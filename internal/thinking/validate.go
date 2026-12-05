@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/registry"
 )
 
 // ValidateConfig validates a thinking configuration against model capabilities.

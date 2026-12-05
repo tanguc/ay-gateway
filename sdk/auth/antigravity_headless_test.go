@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/auth"
+	"github.com/tanguc/tosun-gateway/sdk/auth"
 )
 
 type mockRoundTripper func(req *http.Request) (*http.Response, error)

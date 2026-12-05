@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 const claudeIssue6698SSE = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_test\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":0}}}\n\n" +

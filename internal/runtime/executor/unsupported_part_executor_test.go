@@ -7,11 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // A turn whose only content is a file the target cannot receive must be refused

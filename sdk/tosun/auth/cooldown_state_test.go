@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
 )
 
 type recordingCooldownStateStore struct {

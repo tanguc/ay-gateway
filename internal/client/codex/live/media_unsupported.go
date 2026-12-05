@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"runtime"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 // The solaris build tag also covers illumos. Pion requires SO_REUSEPORT, which is unavailable on these targets.

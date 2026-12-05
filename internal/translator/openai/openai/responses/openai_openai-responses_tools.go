@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	applypatch "github.com/tanguc/tosun-gateway/v8/internal/client/codex/apply-patch"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 // responsesToolDeclaration is one Responses tool declaration paired with the

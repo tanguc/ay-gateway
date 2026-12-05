@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 func TestCodexImagePayloadCompatibility(t *testing.T) {

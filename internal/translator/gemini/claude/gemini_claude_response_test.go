@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 func TestConvertGeminiResponseToClaude_VertexStreamingPartialArgs(t *testing.T) {

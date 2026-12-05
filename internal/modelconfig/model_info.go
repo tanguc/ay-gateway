@@ -3,8 +3,8 @@ package modelconfig
 import (
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
 )
 
 // ResolveModelInfo returns a private capability snapshot for a configured model.

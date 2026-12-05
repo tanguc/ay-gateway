@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	coreusage "github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
+	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
 )
 
 type homeResultCapture func(coreusage.Record)

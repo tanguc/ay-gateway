@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestExtractCanonicalTurnsProtocols(t *testing.T) {

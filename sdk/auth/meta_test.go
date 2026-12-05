@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 type metaTestTransport func(*http.Request) (*http.Response, error)

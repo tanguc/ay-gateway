@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
 )
 
 func TestAuthDispatchTransportsSchedulerContext(t *testing.T) {

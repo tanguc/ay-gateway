@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	coresession "github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
-	coreusage "github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	coresession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
+	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
 	"golang.org/x/net/context"
 )
 

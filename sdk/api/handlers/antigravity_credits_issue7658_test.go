@@ -7,12 +7,12 @@ import (
 	"sync"
 	"testing"
 
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 type issue7658BootstrapTOSExecutor struct {

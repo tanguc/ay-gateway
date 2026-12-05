@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/githubauth"
+	"github.com/tanguc/tosun-gateway/internal/githubauth"
 )
 
 func TestGlobalGitHubTokenAuth(t *testing.T) {

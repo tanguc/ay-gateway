@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 // Applier applies thinking configuration for Antigravity API format.

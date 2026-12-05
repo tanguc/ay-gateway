@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 func TestMetaAuth_StartDeviceFlow(t *testing.T) {

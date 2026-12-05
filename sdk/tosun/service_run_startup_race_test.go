@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	internalregistry "github.com/tanguc/tosun-gateway/v8/internal/registry"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	internalregistry "github.com/tanguc/tosun-gateway/internal/registry"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue6583(t *testing.T) {

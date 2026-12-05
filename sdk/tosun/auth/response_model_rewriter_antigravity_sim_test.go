@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	gemresponses "github.com/tanguc/tosun-gateway/v8/internal/translator/gemini/openai/responses"
+	gemresponses "github.com/tanguc/tosun-gateway/internal/translator/gemini/openai/responses"
 )
 
 func antigravityLiveSSEChunks(t *testing.T) [][]byte {

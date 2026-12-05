@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	claudeauth "github.com/tanguc/tosun-gateway/v8/internal/auth/claude"
-	xaiauth "github.com/tanguc/tosun-gateway/v8/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
+	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 type dummyAuthenticator struct {

@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/home"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
+	"github.com/tanguc/tosun-gateway/internal/home"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
 )
 
 // rebalanceAdmissionHome controls subscription migration and the delivery of an issued RPOP.

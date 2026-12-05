@@ -8,10 +8,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/pluginhost"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestRequestPairWithEmptyPluginHostSanitizesSignaturesOnce(t *testing.T) {

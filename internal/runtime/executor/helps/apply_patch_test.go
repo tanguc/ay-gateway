@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
-	"github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
+	"github.com/tanguc/tosun-gateway/internal/translator/common"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestApplyPatchTranslationError(t *testing.T) {

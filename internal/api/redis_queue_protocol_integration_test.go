@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/redisqueue"
+	"github.com/tanguc/tosun-gateway/internal/redisqueue"
 )
 
 func startRedisMuxListener(t *testing.T, server *Server) (addr string, stop func()) {

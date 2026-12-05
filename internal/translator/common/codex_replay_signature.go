@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	sigcompat "github.com/tanguc/tosun-gateway/v8/internal/signature"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
+	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
 )
 
 // ResolveCodexReplayTargetModel returns the model name to use for reasoning

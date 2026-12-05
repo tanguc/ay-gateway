@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher/synthesizer"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/pluginhost"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/watcher/synthesizer"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // Without a watcher (Home mode), a registration dropped for obsolete global exclusions

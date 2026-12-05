@@ -10,7 +10,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 const (

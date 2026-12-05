@@ -16,7 +16,7 @@ import (
 	gitconfig "github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
 	"github.com/go-git/go-git/v6/plumbing/object"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 type testBranchSpec struct {

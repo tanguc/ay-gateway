@@ -18,12 +18,12 @@ import (
 	"github.com/MoeForge/moego/regexp"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/credentialweight"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	tosunsession "github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
+	"github.com/tanguc/tosun-gateway/internal/credentialweight"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
 )
 
 // RoundRobinSelector provides a simple provider scoped round-robin selection strategy.

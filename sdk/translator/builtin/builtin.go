@@ -2,9 +2,9 @@
 package builtin
 
 import (
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
 )
 
 // Registry exposes the default registry populated with all built-in translators.

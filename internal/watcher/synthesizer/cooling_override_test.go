@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 func boolPointer(value bool) *bool {

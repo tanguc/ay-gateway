@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/go-git/go-git/v6"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func nativeStoreGit(t *testing.T, dir string, args ...string) string {

@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/logging"
 	"sync/atomic"
 	"syscall"
 	"testing"

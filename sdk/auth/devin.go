@@ -9,12 +9,12 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	devinauth "github.com/tanguc/tosun-gateway/v8/internal/auth/devin"
-	"github.com/tanguc/tosun-gateway/v8/internal/browser"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/misc"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	devinauth "github.com/tanguc/tosun-gateway/internal/auth/devin"
+	"github.com/tanguc/tosun-gateway/internal/browser"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/misc"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // DevinAuthenticator implements OAuth and headless authentication for Devin / Cognition.

@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
-	coreexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 	"golang.org/x/net/context"
 )
 

@@ -12,12 +12,12 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	codexauth "github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	sdkauth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	codexauth "github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 const defaultOpenAISIWCBaseURL = "https://api.openai.com/v1"

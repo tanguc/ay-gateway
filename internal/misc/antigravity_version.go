@@ -13,7 +13,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/sdk/proxyutil"
+	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
 	"gopkg.in/yaml.v3"
 )
 

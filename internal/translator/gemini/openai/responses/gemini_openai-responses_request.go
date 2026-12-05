@@ -9,11 +9,11 @@ import (
 	"github.com/MoeForge/moego/json"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/misc"
-	sigcompat "github.com/tanguc/tosun-gateway/v8/internal/signature"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/v8/internal/translator/gemini/common"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	"github.com/tanguc/tosun-gateway/internal/misc"
+	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/internal/translator/gemini/common"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 const geminiResponsesThoughtSignature = "skip_thought_signature_validator"

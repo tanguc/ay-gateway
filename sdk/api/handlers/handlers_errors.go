@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/clienterror"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 	"golang.org/x/net/context"
 )
 

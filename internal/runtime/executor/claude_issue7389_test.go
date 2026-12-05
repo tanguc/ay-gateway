@@ -11,10 +11,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 var claudeIssue7389PropertyKeyPattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)

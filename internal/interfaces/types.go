@@ -3,7 +3,7 @@
 // transformation operations, maintaining compatibility with the SDK translator package.
 package interfaces
 
-import sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+import sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 
 // Backwards compatible aliases for translator function types.
 type TranslateRequestFunc = sdktranslator.RequestTransform

@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
 )
 
 func claudeWebSearchRouteBody(t *testing.T) []byte {

@@ -12,16 +12,16 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	sdkauth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/kvstore"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 const (

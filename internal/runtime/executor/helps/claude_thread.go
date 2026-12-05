@@ -12,9 +12,9 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/v8/internal/kvstore"
-	tosunsession "github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
+	"github.com/tanguc/tosun-gateway/internal/clienterror"
+	"github.com/tanguc/tosun-gateway/internal/kvstore"
+	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
 )
 
 const (

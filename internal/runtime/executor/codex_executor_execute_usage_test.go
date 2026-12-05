@@ -11,12 +11,12 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	coreusage "github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestCodexExecutorExecutePublishesMainUsageBeforeImageUsage(t *testing.T) {

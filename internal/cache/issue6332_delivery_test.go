@@ -12,17 +12,17 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/api/middleware"
-	"github.com/tanguc/tosun-gateway/v8/internal/cache"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/v8/internal/runtime/executor"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers/openai"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/api/middleware"
+	"github.com/tanguc/tosun-gateway/internal/cache"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestIssue6332ReplayCommitPrecedesCompletion(t *testing.T) {

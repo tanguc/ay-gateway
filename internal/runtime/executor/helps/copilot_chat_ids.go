@@ -6,7 +6,7 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // Some Chat models recycle IDs in later rounds. Rename a call and its result

@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/api/middleware"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
+	"github.com/tanguc/tosun-gateway/internal/api/middleware"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
 )
 
 func TestCodexSearchReadErrorDiagnosticInDownstreamLog(t *testing.T) {

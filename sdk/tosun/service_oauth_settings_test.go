@@ -3,8 +3,8 @@ package tosun
 import (
 	"testing"
 
-	codexmodels "github.com/tanguc/tosun-gateway/v8/internal/client/codex/models"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	codexmodels "github.com/tanguc/tosun-gateway/internal/client/codex/models"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 func TestApplyOAuthSettings_MaxContextLength(t *testing.T) {

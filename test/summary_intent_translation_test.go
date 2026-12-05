@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/antigravity"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/antigravity"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestSummaryIntentTranslation(t *testing.T) {

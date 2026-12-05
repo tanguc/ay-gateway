@@ -14,11 +14,11 @@ import (
 	"path/filepath"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/watcher"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // waitForAntigravityClientModel polls until the registry publishes modelID

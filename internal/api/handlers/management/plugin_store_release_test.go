@@ -16,8 +16,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/pluginstore"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/pluginstore"
 )
 
 func listPluginStoreForTest(t *testing.T, h *Handler) pluginStoreListResponse {

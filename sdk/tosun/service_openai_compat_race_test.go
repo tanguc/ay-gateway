@@ -13,10 +13,10 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/api"
-	internalregistry "github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/api"
+	internalregistry "github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestPutOpenAICompatConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {

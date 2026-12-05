@@ -64,8 +64,8 @@ import (
 	"unsafe"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
+	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
 	"gopkg.in/yaml.v3"
 )
 

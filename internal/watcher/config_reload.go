@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher/diff"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/tosun-gateway/internal/watcher/diff"
 	"gopkg.in/yaml.v3"
 
 	log "github.com/sirupsen/logrus"

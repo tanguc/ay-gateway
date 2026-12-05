@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	x "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	tr "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/tosun-gateway/internal/translator/common"
+	x "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	tr "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestCopilotChatSignedMessagesContinuation(t *testing.T) {

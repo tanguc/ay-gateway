@@ -14,14 +14,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/httptransport"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/httptransport"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 type issue7749ContextKey struct{}

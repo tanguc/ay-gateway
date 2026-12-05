@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/v8/internal/clienterror"
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	tosunsession "github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/clienterror"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 type claudeThreadStatusErr struct {

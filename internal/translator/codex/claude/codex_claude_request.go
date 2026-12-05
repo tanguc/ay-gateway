@@ -17,10 +17,10 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	sigcompat "github.com/tanguc/tosun-gateway/v8/internal/signature"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 // ConvertClaudeRequestToCodex parses and transforms a Claude Code API request into the internal client format.

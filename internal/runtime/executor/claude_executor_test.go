@@ -22,14 +22,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
 	log "github.com/sirupsen/logrus"
-	claudeauth "github.com/tanguc/tosun-gateway/v8/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/session"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func resetClaudeDeviceProfileCache() {

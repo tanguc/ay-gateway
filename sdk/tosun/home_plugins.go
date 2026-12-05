@@ -12,10 +12,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/home"
-	"github.com/tanguc/tosun-gateway/v8/internal/homeplugins"
-	sdkpluginstore "github.com/tanguc/tosun-gateway/v8/sdk/pluginstore"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/home"
+	"github.com/tanguc/tosun-gateway/internal/homeplugins"
+	sdkpluginstore "github.com/tanguc/tosun-gateway/sdk/pluginstore"
 	"gopkg.in/yaml.v3"
 )
 

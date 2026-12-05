@@ -5,9 +5,9 @@ import (
 	"sync"
 	"testing"
 
-	claudeauth "github.com/tanguc/tosun-gateway/v8/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // A single Auth is shared by every in-flight request that selects the credential,

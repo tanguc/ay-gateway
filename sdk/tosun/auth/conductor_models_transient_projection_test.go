@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
 )
 
 func openAIListedModelSet(models []map[string]any) map[string]bool {

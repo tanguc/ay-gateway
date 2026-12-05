@@ -12,12 +12,12 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
 )
 
 func TestHomeLocalExecutorSDKCredentials(t *testing.T) {

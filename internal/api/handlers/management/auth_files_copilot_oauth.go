@@ -7,10 +7,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/v8/internal/misc"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
+	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
+	"github.com/tanguc/tosun-gateway/internal/misc"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
 )
 
 func (h *Handler) requestCopilotToken(c *gin.Context) {

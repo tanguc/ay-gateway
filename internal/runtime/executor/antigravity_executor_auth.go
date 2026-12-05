@@ -14,13 +14,13 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/antigravity"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/httptransport"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/auth/antigravity"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/tosun-gateway/sdk/httptransport"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 const antigravityCredentialAcquisitionTimeout = 30 * time.Second

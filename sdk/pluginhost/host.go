@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	internalpluginhost "github.com/tanguc/tosun-gateway/v8/internal/pluginhost"
-	internalregistry "github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	internalpluginhost "github.com/tanguc/tosun-gateway/internal/pluginhost"
+	internalregistry "github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 	"gopkg.in/yaml.v3"
 )
 

@@ -3,7 +3,7 @@ package config_test
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 // TestPerEntryConnectionPoolAccepted pins the per-credential opt-in shape: the

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
 )
 
 func TestPendingStreamErrorReturnsBufferedError(t *testing.T) {

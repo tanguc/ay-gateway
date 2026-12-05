@@ -10,7 +10,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/home"
+	"github.com/tanguc/tosun-gateway/internal/home"
 )
 
 const defaultHomeAppLogQueueSize = 1024

@@ -16,15 +16,15 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/antigravity"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher/synthesizer"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/auth/antigravity"
+	"github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/pluginhost"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/tosun-gateway/internal/watcher/synthesizer"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 type proxyTestCodexOAuthService struct {

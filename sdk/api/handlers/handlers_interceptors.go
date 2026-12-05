@@ -10,11 +10,11 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 	"golang.org/x/net/context"
 )
 

@@ -8,7 +8,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	internallogging "github.com/tanguc/tosun-gateway/v8/internal/logging"
+	internallogging "github.com/tanguc/tosun-gateway/internal/logging"
 )
 
 // persistFailureStore always fails Save to simulate an unwritable auth file.

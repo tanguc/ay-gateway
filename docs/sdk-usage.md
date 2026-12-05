@@ -5,7 +5,7 @@ The `sdk/tosun` module exposes the proxy as a reusable Go library so external pr
 ## Install & Import
 
 ```bash
-go get github.com/tanguc/tosun-gateway/v6/sdk/tosun
+go get github.com/tanguc/tosun-gateway/sdk/tosun
 ```
 
 ```go
@@ -14,8 +14,8 @@ import (
     "errors"
     "time"
 
-    "github.com/tanguc/tosun-gateway/v6/internal/config"
-    "github.com/tanguc/tosun-gateway/v6/sdk/tosun"
+    "github.com/tanguc/tosun-gateway/internal/config"
+    "github.com/tanguc/tosun-gateway/sdk/tosun"
 )
 ```
 

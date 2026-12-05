@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 // ShouldUseMaxCompletionTokensForModel reports whether the resolved model under an

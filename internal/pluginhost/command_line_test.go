@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestRegisterCommandLineFlagsSkipsNativeAndUsesPriority(t *testing.T) {

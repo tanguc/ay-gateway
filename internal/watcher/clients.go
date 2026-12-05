@@ -17,12 +17,12 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/redisqueue"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher/diff"
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher/synthesizer"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/redisqueue"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/tosun-gateway/internal/watcher/diff"
+	"github.com/tanguc/tosun-gateway/internal/watcher/synthesizer"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func (w *Watcher) reloadClients(rescanAuth bool, affectedOAuthProviders []string, forceAuthRefresh bool) {

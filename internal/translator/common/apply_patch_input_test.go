@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	applypatch "github.com/tanguc/tosun-gateway/v8/internal/client/codex/apply-patch"
+	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
 )
 
 func TestApplyPatchInputDecoderEverySplit(t *testing.T) {

@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
 )
 
 func concurrencyReleaseFrameFromFixture(t *testing.T) ConcurrencyReleaseFrame {

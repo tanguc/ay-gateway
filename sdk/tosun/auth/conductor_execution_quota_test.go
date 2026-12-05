@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	internallogging "github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	internalutil "github.com/tanguc/tosun-gateway/v8/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	coresession "github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
+	internallogging "github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	internalutil "github.com/tanguc/tosun-gateway/internal/util"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	coresession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
 )
 
 type quotaAttemptIsolationSelector struct{}

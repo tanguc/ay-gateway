@@ -6,8 +6,8 @@ import (
 	"sync"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/sdk/proxyutil"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // defaultRoundTripperProvider returns a per-auth HTTP RoundTripper based on

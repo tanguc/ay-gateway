@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // ApplyCopilotThinking uses the selected account's capabilities, never a global

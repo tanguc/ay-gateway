@@ -3,8 +3,8 @@ package codex
 
 import (
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
 )
 
 // Applier implements thinking.ProviderApplier for Codex models.

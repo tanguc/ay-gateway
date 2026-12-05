@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	codexauth "github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	codexauth "github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestCodexUnknownRefreshSurvivesForcedRefreshAndFileAlias(t *testing.T) {

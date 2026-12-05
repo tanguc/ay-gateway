@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/config"
 )
 
 func TestHomeOverlayKeepsLocalServerID(t *testing.T) {

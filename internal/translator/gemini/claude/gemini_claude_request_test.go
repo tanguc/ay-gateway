@@ -3,12 +3,12 @@ package claude
 import (
 	"errors"
 	"fmt"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
 	"strings"
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	internalsignature "github.com/tanguc/tosun-gateway/v8/internal/signature"
+	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
 )
 
 func TestConvertClaudeRequestToGemini_ToolUseWithoutInputDefaultsToEmptyObject(t *testing.T) {

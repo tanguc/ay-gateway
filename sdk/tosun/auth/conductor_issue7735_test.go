@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	internallogging "github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	internalutil "github.com/tanguc/tosun-gateway/v8/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	internallogging "github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	internalutil "github.com/tanguc/tosun-gateway/internal/util"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 type issue7735StreamExecutor struct {

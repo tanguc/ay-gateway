@@ -5,17 +5,17 @@ import (
 	"net/http"
 
 	"github.com/MoeForge/moego/ojson"
-	multiagentv2 "github.com/tanguc/tosun-gateway/v8/internal/client/codex/optimize-multi-agent-v2"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	openaichatclaude "github.com/tanguc/tosun-gateway/v8/internal/translator/claude/openai/chat-completions"
-	responsesclaude "github.com/tanguc/tosun-gateway/v8/internal/translator/claude/openai/responses"
-	codexclaude "github.com/tanguc/tosun-gateway/v8/internal/translator/codex/claude"
-	geminiclaude "github.com/tanguc/tosun-gateway/v8/internal/translator/gemini/claude"
-	interactionsclaude "github.com/tanguc/tosun-gateway/v8/internal/translator/interactions/claude"
-	openaiclaude "github.com/tanguc/tosun-gateway/v8/internal/translator/openai/claude"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	multiagentv2 "github.com/tanguc/tosun-gateway/internal/client/codex/optimize-multi-agent-v2"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	openaichatclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/chat-completions"
+	responsesclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/responses"
+	codexclaude "github.com/tanguc/tosun-gateway/internal/translator/codex/claude"
+	geminiclaude "github.com/tanguc/tosun-gateway/internal/translator/gemini/claude"
+	interactionsclaude "github.com/tanguc/tosun-gateway/internal/translator/interactions/claude"
+	openaiclaude "github.com/tanguc/tosun-gateway/internal/translator/openai/claude"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // RewriteCodexSpawnAgentDescription optimizes spawn_agent definitions for

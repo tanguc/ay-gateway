@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestExecutorAdapterCountTokensTranslatesAcrossFormats(t *testing.T) {

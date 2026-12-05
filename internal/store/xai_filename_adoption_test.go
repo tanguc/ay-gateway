@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	git "github.com/go-git/go-git/v6"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // TestFileNameStoresExposeBaseDirCapability pins the capability marker the

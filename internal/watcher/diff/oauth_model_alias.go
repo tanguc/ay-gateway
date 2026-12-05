@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 type OAuthModelAliasSummary struct {

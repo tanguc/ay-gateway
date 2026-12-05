@@ -12,9 +12,9 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/v8/internal/signature"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/tosun-gateway/internal/signature"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 // xAI executes these x_search subtools server-side but exposes their trace as

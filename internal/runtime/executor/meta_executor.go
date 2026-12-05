@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	metaauth "github.com/tanguc/tosun-gateway/v8/internal/auth/meta"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	metaauth "github.com/tanguc/tosun-gateway/internal/auth/meta"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 	"golang.org/x/sync/singleflight"
 )
 

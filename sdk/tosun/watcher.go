@@ -3,9 +3,9 @@ package tosun
 import (
 	"context"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/watcher"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func defaultWatcherFactory(configPath, authDir string, reload func(*config.Config)) (*WatcherWrapper, error) {

@@ -3,8 +3,8 @@ package tosun
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestHasNativeOpenAICompatExecutorConfig(t *testing.T) {

@@ -11,14 +11,14 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/cache"
-	"github.com/tanguc/tosun-gateway/v8/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/cache"
+	"github.com/tanguc/tosun-gateway/internal/clienterror"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // ExecuteStream performs a streaming request to the Antigravity API.

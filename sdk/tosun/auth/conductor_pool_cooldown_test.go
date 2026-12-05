@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 const issue7521PoolModel = "claude-sonnet-4-6-issue-7521"

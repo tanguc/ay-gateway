@@ -2,9 +2,9 @@ package tosun
 
 import (
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/home"
-	"github.com/tanguc/tosun-gateway/v8/internal/kvstore"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/home"
+	"github.com/tanguc/tosun-gateway/internal/kvstore"
 )
 
 func (s *Service) applyKVStoreConfig(cfg *config.Config) {

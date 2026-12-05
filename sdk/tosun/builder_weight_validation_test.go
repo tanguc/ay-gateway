@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
 )
 
 func TestBuilderBuildRejectsInvalidWithConfigCredentialWeight(t *testing.T) {

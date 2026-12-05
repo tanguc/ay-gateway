@@ -9,12 +9,12 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 
-	. "github.com/tanguc/tosun-gateway/v8/internal/constant"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	. "github.com/tanguc/tosun-gateway/internal/constant"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 	"golang.org/x/net/context"
 )
 

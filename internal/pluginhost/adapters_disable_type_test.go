@@ -5,10 +5,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/claude"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/claude"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
 )
 
 func TestPluginThinkingSupportCarriesDisableTypeBothWays(t *testing.T) {

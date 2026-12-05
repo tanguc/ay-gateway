@@ -19,12 +19,12 @@ import (
 	"github.com/MoeForge/moego/json"
 
 	"github.com/gorilla/websocket"
-	codexauth "github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	fileauth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	codexauth "github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	fileauth "github.com/tanguc/tosun-gateway/sdk/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func makeTestCodexRefreshJWT(planType, accountID string) string {

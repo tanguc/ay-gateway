@@ -3,7 +3,7 @@ package auth
 import (
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/registry"
 )
 
 // NativeToolSearchSupport optionally reports whether an executor can send Codex

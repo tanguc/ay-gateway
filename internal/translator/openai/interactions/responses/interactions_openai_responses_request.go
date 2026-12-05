@@ -4,10 +4,10 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	applypatch "github.com/tanguc/tosun-gateway/v8/internal/client/codex/apply-patch"
-	"github.com/tanguc/tosun-gateway/v8/internal/signature"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
+	"github.com/tanguc/tosun-gateway/internal/signature"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 func ConvertOpenAIResponsesRequestToInteractions(modelName string, inputRawJSON []byte, stream bool) ([]byte, error) {

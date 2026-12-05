@@ -10,11 +10,11 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	claudeauth "github.com/tanguc/tosun-gateway/v8/internal/auth/claude"
-	homekv "github.com/tanguc/tosun-gateway/v8/internal/home"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
+	homekv "github.com/tanguc/tosun-gateway/internal/home"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // ClaudeAgentSessionUUID maps the downstream agent conversation to one stable UUID,

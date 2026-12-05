@@ -1,3 +1,3 @@
-module github.com/tanguc/tosun-gateway/v7/examples/plugin/request-normalizer/go
+module github.com/tanguc/tosun-gateway/examples/plugin/request-normalizer/go
 
 go 1.26

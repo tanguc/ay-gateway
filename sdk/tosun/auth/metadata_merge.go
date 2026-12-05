@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
+	"github.com/tanguc/tosun-gateway/internal/auth/codex"
 )
 
 // IsAuthTokenPayloadKey returns true if key is a credential or token lifecycle field

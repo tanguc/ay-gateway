@@ -12,15 +12,15 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/antigravity"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/devin"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/kimi"
-	metaauth "github.com/tanguc/tosun-gateway/v8/internal/auth/meta"
-	xaiauth "github.com/tanguc/tosun-gateway/v8/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/auth/antigravity"
+	"github.com/tanguc/tosun-gateway/internal/auth/claude"
+	"github.com/tanguc/tosun-gateway/internal/auth/devin"
+	"github.com/tanguc/tosun-gateway/internal/auth/kimi"
+	metaauth "github.com/tanguc/tosun-gateway/internal/auth/meta"
+	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

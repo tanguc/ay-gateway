@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/fsnotify/fsnotify"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkauth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // An external edit is read and queued; when the queue applies it, an in-place rewrite of the

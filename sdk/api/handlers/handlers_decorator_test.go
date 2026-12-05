@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/httptransport"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/httptransport"
 )
 
 type handlerTestTransport struct {

@@ -3,7 +3,7 @@ package helps
 import (
 	"strings"
 
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
 )
 
 // CheckDevinUserTurns applies the shared user-turn policy to the parsed prompts.

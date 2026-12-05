@@ -9,12 +9,12 @@ import (
 	"sync"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreusage "github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func (h *Host) RegisterUsagePlugins() {

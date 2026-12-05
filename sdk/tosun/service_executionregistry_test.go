@@ -17,14 +17,14 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/home"
-	"github.com/tanguc/tosun-gateway/v8/internal/homeplugins"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	sdkpluginstore "github.com/tanguc/tosun-gateway/v8/sdk/pluginstore"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/home"
+	"github.com/tanguc/tosun-gateway/internal/homeplugins"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	sdkpluginstore "github.com/tanguc/tosun-gateway/sdk/pluginstore"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 const homeLifecycleTestTimeout = 5 * time.Second

@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
+	"github.com/tanguc/tosun-gateway/internal/auth/codex"
 )
 
 var refreshSQLDriverID atomic.Int64

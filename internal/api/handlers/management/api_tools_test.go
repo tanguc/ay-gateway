@@ -17,12 +17,12 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	xaiauth "github.com/tanguc/tosun-gateway/v8/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestAPICallUsesRequestProxyURL(t *testing.T) {

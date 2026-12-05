@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/misc"
+	"github.com/tanguc/tosun-gateway/internal/misc"
 )
 
 // ClaudeTokenStorage stores OAuth2 token information for Anthropic Claude API authentication.

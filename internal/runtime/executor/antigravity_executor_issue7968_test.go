@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/cache"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/signature/signaturetest"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/cache"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/signature/signaturetest"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestAntigravityFirstRefreshPreservesSignatureCacheScope(t *testing.T) {

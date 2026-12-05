@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 func parseSSEEvent(t *testing.T, chunk []byte) (string, ojson.Result) {

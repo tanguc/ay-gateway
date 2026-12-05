@@ -8,11 +8,11 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/json"
-	claudeauth "github.com/tanguc/tosun-gateway/v8/internal/auth/claude"
-	xaiauth "github.com/tanguc/tosun-gateway/v8/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/proxyutil"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
+	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // Manager aggregates authenticators and coordinates persistence via a token store.

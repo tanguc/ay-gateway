@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"testing"
 
-	claudeauth "github.com/tanguc/tosun-gateway/v8/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestClaudeExecutorDuplicateMetadataIsRequestScoped(t *testing.T) {

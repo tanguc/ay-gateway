@@ -8,8 +8,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
-	_ "github.com/tanguc/tosun-gateway/v8/sdk/translator/builtin"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	_ "github.com/tanguc/tosun-gateway/sdk/translator/builtin"
 )
 
 func TestIssue7000AntigravityClaudeStructuredOutputUsesPromptAndAutoTools(t *testing.T) {

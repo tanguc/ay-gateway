@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 type testTokenStorage struct {

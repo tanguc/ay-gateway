@@ -20,7 +20,7 @@ import (
 	"time"
 
 	tls "github.com/refraction-networking/utls"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 type utlsClientRoundTripFunc func(*http.Request) (*http.Response, error)

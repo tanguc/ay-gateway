@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
+	"github.com/tanguc/tosun-gateway/internal/auth/codex"
 )
 
 func (s *PostgresStore) refreshTable() string {

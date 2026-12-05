@@ -12,10 +12,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/api/handlers/management"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/api/handlers/management"
+	"github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 	"golang.org/x/crypto/bcrypt"
 )
 

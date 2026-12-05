@@ -3,7 +3,7 @@ package helps
 import (
 	"testing"
 
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestVertexDefaultLocation(t *testing.T) {

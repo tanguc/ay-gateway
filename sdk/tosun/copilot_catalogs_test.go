@@ -14,13 +14,13 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/v8/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	sdkauth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
+	"github.com/tanguc/tosun-gateway/internal/pluginhost"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // Exercise synthetic accounts using the same custom models.json path available to operators.

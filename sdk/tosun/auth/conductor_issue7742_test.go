@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 func TestMergeRequestHeaders_DeletesExistingKeysCaseInsensitively_Issue7742(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
 )
 
 func TestResponsesSSEFramerFragmentedMetadataDataField(t *testing.T) {

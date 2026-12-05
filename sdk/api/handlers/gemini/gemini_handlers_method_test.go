@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 func TestGeminiHandlerUnsupportedMethodReturnsError(t *testing.T) {

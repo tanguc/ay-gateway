@@ -23,9 +23,9 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/redis/go-redis/v9/maintnotifications"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginstore"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/kvstore"
+	"github.com/tanguc/tosun-gateway/sdk/pluginstore"
 )
 
 const (

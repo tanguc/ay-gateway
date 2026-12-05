@@ -8,8 +8,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
 )
 
 // ModelSupportsWebSearch checks whether the given model supports native web search,

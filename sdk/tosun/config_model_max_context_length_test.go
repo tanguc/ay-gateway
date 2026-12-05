@@ -3,7 +3,7 @@ package tosun
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 )
 
 func TestBuildConfigModelsPropagatesMaxContextLength(t *testing.T) {

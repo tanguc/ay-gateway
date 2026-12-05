@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 var _ tosunauth.CooldownStateStoreProvider = (*PostgresStore)(nil)

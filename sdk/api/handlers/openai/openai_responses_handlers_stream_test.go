@@ -11,9 +11,9 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
 )
 
 func newResponsesStreamTestHandler(t *testing.T) (*OpenAIResponsesAPIHandler, *httptest.ResponseRecorder, *gin.Context, http.Flusher) {

@@ -7,10 +7,10 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/kimi"
-	"github.com/tanguc/tosun-gateway/v8/internal/browser"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/auth/kimi"
+	"github.com/tanguc/tosun-gateway/internal/browser"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // kimiRefreshLead is the duration before token expiry when refresh should occur.

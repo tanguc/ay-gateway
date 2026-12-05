@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
 )
 
 type multiProviderTestExecutor struct {

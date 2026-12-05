@@ -17,14 +17,14 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/v8/internal/runtime/executor"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 func performImagesEndpointRequest(t *testing.T, endpointPath string, contentType string, body io.Reader, handler gin.HandlerFunc) *httptest.ResponseRecorder {

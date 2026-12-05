@@ -3,7 +3,7 @@ package thinking
 import (
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/registry"
 )
 
 // levelToBudgetMap defines the standard Level → Budget mapping.

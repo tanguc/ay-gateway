@@ -20,7 +20,7 @@ import (
 	"github.com/MoeForge/moego/json"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/logging"
 )
 
 const (

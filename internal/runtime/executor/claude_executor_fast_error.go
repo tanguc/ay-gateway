@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // claudeFastRequestError marks a Fast request failure as request-scoped. Fast

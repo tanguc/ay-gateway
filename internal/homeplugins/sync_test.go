@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkpluginstore "github.com/tanguc/tosun-gateway/v8/sdk/pluginstore"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	sdkpluginstore "github.com/tanguc/tosun-gateway/sdk/pluginstore"
 	"gopkg.in/yaml.v3"
 )
 

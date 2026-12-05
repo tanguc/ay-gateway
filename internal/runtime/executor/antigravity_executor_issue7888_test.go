@@ -11,15 +11,15 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/tanguc/tosun-gateway/v8/internal/cache"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/v8/internal/home"
-	"github.com/tanguc/tosun-gateway/v8/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	homekv "github.com/tanguc/tosun-gateway/internal/home"
+	"github.com/tanguc/tosun-gateway/internal/kvstore"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func enableIssue7888LocalKV(t *testing.T) {

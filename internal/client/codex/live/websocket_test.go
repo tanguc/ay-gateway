@@ -13,9 +13,9 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
 )
 
 func TestHandleDirectWebsocketRejectsClientSecretModelMismatch(t *testing.T) {

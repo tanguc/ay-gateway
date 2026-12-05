@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"testing"
 
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // recordingInterceptorHost7499 implements the public handlers.PluginInterceptorHost

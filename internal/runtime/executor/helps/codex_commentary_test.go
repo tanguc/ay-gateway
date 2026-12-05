@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
 )
 
 func TestCodexCommentaryPolicyDefaultsAndSnapshots(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // weightedAccountingPoolKey carries the manager-validated pre-pin pool. It affects

@@ -3,8 +3,8 @@ package tosun
 import (
 	"context"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
+	"github.com/tanguc/tosun-gateway/internal/watcher"
+	"github.com/tanguc/tosun-gateway/sdk/config"
 )
 
 // NewFileTokenClientProvider returns the default token-backed client loader.

@@ -17,8 +17,8 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/antigravitycatalog"
-	"github.com/tanguc/tosun-gateway/v8/sdk/proxyutil"
+	"github.com/tanguc/tosun-gateway/internal/antigravitycatalog"
+	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
 )
 
 const (

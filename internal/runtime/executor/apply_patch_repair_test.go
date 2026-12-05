@@ -17,13 +17,13 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	codexresponses "github.com/tanguc/tosun-gateway/v8/internal/translator/codex/openai/responses"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	codexresponses "github.com/tanguc/tosun-gateway/internal/translator/codex/openai/responses"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // task6RepairSource completes tool input without implicitly completing the response.

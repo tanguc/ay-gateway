@@ -14,16 +14,16 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers/gemini"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers/openai"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers/gemini"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
 )
 
 func TestHomeLocalExecutorHTTP(t *testing.T) {

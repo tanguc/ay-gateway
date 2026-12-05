@@ -4,7 +4,7 @@
 // embed tosun-gateway without importing internal packages.
 package config
 
-import internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
+import internalconfig "github.com/tanguc/tosun-gateway/internal/config"
 
 type SDKConfig = internalconfig.SDKConfig
 

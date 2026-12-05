@@ -24,8 +24,8 @@ import (
   "context"
   "net/http"
 
-  coreauth "github.com/tanguc/tosun-gateway/v6/sdk/tosun/auth"
-  clipexec "github.com/tanguc/tosun-gateway/v6/sdk/tosun/executor"
+  coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+  clipexec "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 type Executor struct{}
@@ -82,7 +82,7 @@ package myprov
 
 import (
   "context"
-  sdktr "github.com/tanguc/tosun-gateway/v6/sdk/translator"
+  sdktr "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 const (

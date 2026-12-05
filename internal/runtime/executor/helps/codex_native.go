@@ -3,9 +3,9 @@ package helps
 import (
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // IsNativeCodexRequest checks the client dialect for use inside Codex executors.

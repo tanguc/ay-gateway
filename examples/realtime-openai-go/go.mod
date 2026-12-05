@@ -1,4 +1,4 @@
-module github.com/tanguc/tosun-gateway/v7/examples/realtime-openai-go
+module github.com/tanguc/tosun-gateway/examples/realtime-openai-go
 
 go 1.26.0
 

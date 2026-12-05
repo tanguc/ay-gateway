@@ -3,7 +3,7 @@ package auth
 import (
 	"testing"
 
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 func TestPublishSelectedAuthMetadataIncludesStableIndex(t *testing.T) {

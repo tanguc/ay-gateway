@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	coreusage "github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
 )
 
 const homeResultExecutorType = "home-result"

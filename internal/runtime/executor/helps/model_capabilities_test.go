@@ -6,17 +6,17 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	helps "github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/claude"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/codex"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/gemini"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/openai"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	helps "github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/claude"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/codex"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/gemini"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/openai"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 type configuredThinkingExecutor struct {

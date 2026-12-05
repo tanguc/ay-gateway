@@ -10,10 +10,10 @@ import (
 
 	tls "github.com/refraction-networking/utls"
 	log "github.com/sirupsen/logrus"
-	internalcache "github.com/tanguc/tosun-gateway/v8/internal/cache"
-	"github.com/tanguc/tosun-gateway/v8/internal/httpwire"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/proxyutil"
+	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
+	"github.com/tanguc/tosun-gateway/internal/httpwire"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
 	"golang.org/x/net/proxy"
 )
 

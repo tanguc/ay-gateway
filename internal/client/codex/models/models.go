@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/registry"
 )
 
 type codexClientModelsPayload struct {

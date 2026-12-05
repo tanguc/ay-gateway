@@ -14,12 +14,12 @@ import (
 
 	tls "github.com/refraction-networking/utls"
 	log "github.com/sirupsen/logrus"
-	internalcache "github.com/tanguc/tosun-gateway/v8/internal/cache"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/httpwire"
-	"github.com/tanguc/tosun-gateway/v8/sdk/httptransport"
-	"github.com/tanguc/tosun-gateway/v8/sdk/proxyutil"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/httpwire"
+	"github.com/tanguc/tosun-gateway/sdk/httptransport"
+	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/proxy"
 )

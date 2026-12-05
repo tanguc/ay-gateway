@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
 )
 
 // DoMetaLogin triggers the OAuth device-code flow for the Meta provider and saves tokens.

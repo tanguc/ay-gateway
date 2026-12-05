@@ -13,14 +13,14 @@ import (
 	"unsafe"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	coresession "github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	coresession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
 )
 
 type handlerInterceptorTestHost struct {

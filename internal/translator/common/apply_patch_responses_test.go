@@ -7,8 +7,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	applypatch "github.com/tanguc/tosun-gateway/v8/internal/client/codex/apply-patch"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 var patchResponsesRequest = []byte(`{"tools":[{"type":"custom","name":"apply_patch"}]}`)

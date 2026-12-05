@@ -8,16 +8,16 @@ import (
 	"fmt"
 	"strings"
 
-	configaccess "github.com/tanguc/tosun-gateway/v8/internal/access/config_access"
-	"github.com/tanguc/tosun-gateway/v8/internal/api"
-	"github.com/tanguc/tosun-gateway/v8/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher"
-	sdkaccess "github.com/tanguc/tosun-gateway/v8/sdk/access"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	configaccess "github.com/tanguc/tosun-gateway/internal/access/config_access"
+	"github.com/tanguc/tosun-gateway/internal/api"
+	"github.com/tanguc/tosun-gateway/internal/pluginhost"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/tosun-gateway/internal/watcher"
+	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // Builder constructs a Service instance with customizable providers.

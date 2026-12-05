@@ -11,11 +11,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/misc"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	sdkauth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/misc"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 	"golang.org/x/sync/singleflight"
 )
 

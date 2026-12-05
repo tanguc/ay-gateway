@@ -3,10 +3,10 @@ package test
 import (
 	"testing"
 
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
 
 	"github.com/MoeForge/moego/ojson"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestIssue6897_GeminiToolParametersPreserveRefSiblingConstraints(t *testing.T) {

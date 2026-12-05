@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/registry"
 )
 
 // Later failure writes must never shorten a still-live cooldown; they may only

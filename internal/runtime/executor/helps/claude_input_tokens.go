@@ -12,8 +12,8 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/tiktoken-go/tokenizer"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 var (

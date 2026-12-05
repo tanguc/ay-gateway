@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/homeplugins"
+	"github.com/tanguc/tosun-gateway/internal/homeplugins"
 )
 
 type recordingPluginStatusClient struct {

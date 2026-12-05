@@ -12,14 +12,14 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher/synthesizer"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/tosun-gateway/internal/watcher/synthesizer"
 	"gopkg.in/yaml.v3"
 
 	log "github.com/sirupsen/logrus"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // storePersister captures persistence-capable token store methods used by the watcher.

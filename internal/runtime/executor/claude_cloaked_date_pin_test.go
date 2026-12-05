@@ -12,14 +12,14 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	claudeauth "github.com/tanguc/tosun-gateway/v8/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/v8/internal/home"
-	"github.com/tanguc/tosun-gateway/v8/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	homekv "github.com/tanguc/tosun-gateway/internal/home"
+	"github.com/tanguc/tosun-gateway/internal/kvstore"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 var claudeDateReminderPattern = regexp.MustCompile(`Today's date is (\d{4}-\d{2}-\d{2})`)

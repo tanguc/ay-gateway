@@ -1,4 +1,4 @@
-module github.com/tanguc/tosun-gateway/v8
+module github.com/tanguc/tosun-gateway
 
 go 1.26.10
 

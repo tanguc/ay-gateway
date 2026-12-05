@@ -8,7 +8,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // CreateAuthRecord builds the shared CLI and management OAuth credential record.

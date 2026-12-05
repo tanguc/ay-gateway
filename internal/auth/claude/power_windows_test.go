@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	baseauth "github.com/tanguc/tosun-gateway/v8/internal/auth"
+	baseauth "github.com/tanguc/tosun-gateway/internal/auth"
 )
 
 func TestClaudeRefreshDefersOnWindowsStandbyThenRenews(t *testing.T) {

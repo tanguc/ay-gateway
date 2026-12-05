@@ -6,11 +6,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	codexclaude "github.com/tanguc/tosun-gateway/v8/internal/translator/codex/claude"
-	codexchat "github.com/tanguc/tosun-gateway/v8/internal/translator/codex/openai/chat-completions"
-	"github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	codexclaude "github.com/tanguc/tosun-gateway/internal/translator/codex/claude"
+	codexchat "github.com/tanguc/tosun-gateway/internal/translator/codex/openai/chat-completions"
+	"github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // These are standard Responses conversions, not Codex wire defaults. Only a

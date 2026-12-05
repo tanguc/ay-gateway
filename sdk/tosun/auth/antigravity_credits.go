@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	homekv "github.com/tanguc/tosun-gateway/v8/internal/home"
+	homekv "github.com/tanguc/tosun-gateway/internal/home"
 )
 
 type antigravityUseCreditsContextKey struct{}

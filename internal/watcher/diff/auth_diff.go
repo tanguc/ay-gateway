@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // BuildAuthChangeDetails computes a redacted, human-readable list of auth field changes.

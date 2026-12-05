@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkauth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestCodexRefreshWithExplicitFilePathStore(t *testing.T) {

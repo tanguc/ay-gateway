@@ -9,9 +9,9 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	internallogging "github.com/tanguc/tosun-gateway/v8/internal/logging"
-	coresession "github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
-	coreusage "github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
+	internallogging "github.com/tanguc/tosun-gateway/internal/logging"
+	coresession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
+	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
 )
 
 func TestUsageQueuePluginPayloadIncludesStableFieldsAndSuccess(t *testing.T) {

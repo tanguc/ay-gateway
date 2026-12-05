@@ -8,7 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
 )
 
 type modelStreamBridge struct {

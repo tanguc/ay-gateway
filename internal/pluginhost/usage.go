@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreusage "github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
 )
 
 // ErrUsageDeliveryPending leaves ownership with the external sender while the

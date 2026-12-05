@@ -1,3 +1,3 @@
-module github.com/tanguc/tosun-gateway/v7/examples/plugin/protocol-format/go
+module github.com/tanguc/tosun-gateway/examples/plugin/protocol-format/go
 
 go 1.26

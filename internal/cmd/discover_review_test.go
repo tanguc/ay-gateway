@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/discovery"
+	"github.com/tanguc/tosun-gateway/internal/discovery"
 )
 
 func TestReviewScopedIPv6AndWebSocketURLs(t *testing.T) {

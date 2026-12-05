@@ -17,13 +17,13 @@ import (
 	"github.com/MoeForge/moego/json"
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/api"
-	"github.com/tanguc/tosun-gateway/v8/internal/pluginhost"
-	internalregistry "github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/watcher"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/api"
+	"github.com/tanguc/tosun-gateway/internal/pluginhost"
+	internalregistry "github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/watcher"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 func TestRuntimeAuthSyncHook_SynchronousModelAndSchedulerRestoration(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/registry"
 )
 
 type toolSearchSupportExecutor struct {

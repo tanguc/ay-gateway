@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	translatorapi "github.com/tanguc/tosun-gateway/v8/internal/translator/translator"
+	translatorapi "github.com/tanguc/tosun-gateway/internal/translator/translator"
 )
 
 var benchmarkResponseTranslationOutput []byte

@@ -11,10 +11,10 @@ import (
 	"strings"
 
 	"github.com/klauspost/compress/zstd"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkaccess "github.com/tanguc/tosun-gateway/v8/sdk/access"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
+	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
 )
 
 // Decoding runs before authentication, so what it allocates, produces and runs at once is bounded.

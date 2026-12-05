@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
 )
 
 func TestMarkResult_ForceCredentialQuotaDoesNotInheritOrdinaryLongCooldown(t *testing.T) {

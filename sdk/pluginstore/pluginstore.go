@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	internalpluginstore "github.com/tanguc/tosun-gateway/v8/internal/pluginstore"
+	internalpluginstore "github.com/tanguc/tosun-gateway/internal/pluginstore"
 )
 
 const (

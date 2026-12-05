@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	proxyconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
+	proxyconfig "github.com/tanguc/tosun-gateway/internal/config"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
 )
 
 const consoleOrgUUID = "11111111-2222-3333-4444-555555555555"

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	homekv "github.com/tanguc/tosun-gateway/v8/internal/home"
+	homekv "github.com/tanguc/tosun-gateway/internal/home"
 )
 
 func TestGeminiResponsesLateSignaturePreservesSummary(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/clienterror"
+	"github.com/tanguc/tosun-gateway/internal/clienterror"
 )
 
 type oauthCallbackRequest struct {

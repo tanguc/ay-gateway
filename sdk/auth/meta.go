@@ -7,10 +7,10 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	metaauth "github.com/tanguc/tosun-gateway/v8/internal/auth/meta"
-	"github.com/tanguc/tosun-gateway/v8/internal/browser"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	metaauth "github.com/tanguc/tosun-gateway/internal/auth/meta"
+	"github.com/tanguc/tosun-gateway/internal/browser"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // MetaAuthenticator implements the Meta Muse OAuth device-code flow.

@@ -11,17 +11,17 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	managementHandlers "github.com/tanguc/tosun-gateway/v8/internal/api/handlers/management"
-	"github.com/tanguc/tosun-gateway/v8/internal/api/middleware"
-	codexlive "github.com/tanguc/tosun-gateway/v8/internal/client/codex/live"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/home"
-	"github.com/tanguc/tosun-gateway/v8/internal/httpwire"
-	"github.com/tanguc/tosun-gateway/v8/internal/logging"
-	"github.com/tanguc/tosun-gateway/v8/internal/safemode"
-	sdkaccess "github.com/tanguc/tosun-gateway/v8/sdk/access"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api/handlers"
-	coreusage "github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
+	managementHandlers "github.com/tanguc/tosun-gateway/internal/api/handlers/management"
+	"github.com/tanguc/tosun-gateway/internal/api/middleware"
+	codexlive "github.com/tanguc/tosun-gateway/internal/client/codex/live"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/home"
+	"github.com/tanguc/tosun-gateway/internal/httpwire"
+	"github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/tosun-gateway/internal/safemode"
+	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
+	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
+	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
 )
 
 var corsExposedResponseHeaders = []string{

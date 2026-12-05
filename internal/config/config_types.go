@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	sdkpluginstore "github.com/tanguc/tosun-gateway/v8/sdk/pluginstore"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	sdkpluginstore "github.com/tanguc/tosun-gateway/sdk/pluginstore"
 	"gopkg.in/yaml.v3"
 )
 

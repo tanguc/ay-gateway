@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestAntigravityCreditsStateDoesNotCrossRegistrationEpochHomeKV(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // reloadAuthStore snapshots records independently of blocked storage I/O.

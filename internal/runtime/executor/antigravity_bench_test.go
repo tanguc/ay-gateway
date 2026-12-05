@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	antigravitygemini "github.com/tanguc/tosun-gateway/v8/internal/translator/antigravity/gemini"
+	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	antigravitygemini "github.com/tanguc/tosun-gateway/internal/translator/antigravity/gemini"
 )
 
 func buildSynthetic4KAntigravitySSE() ([]byte, []byte) {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	internalpluginstore "github.com/tanguc/tosun-gateway/v8/internal/pluginstore"
+	internalpluginstore "github.com/tanguc/tosun-gateway/internal/pluginstore"
 )
 
 type networkScopeDoer func(*http.Request) (*http.Response, error)

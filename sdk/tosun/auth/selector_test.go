@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	tosunsession "github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 func TestFillFirstSelectorPick_Deterministic(t *testing.T) {

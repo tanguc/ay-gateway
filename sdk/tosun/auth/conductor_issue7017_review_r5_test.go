@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // Review round 5 regressions: an expired own-model quota marker is history,

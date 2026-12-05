@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/credentialweight"
+	"github.com/tanguc/tosun-gateway/internal/credentialweight"
 )
 
 // ValidateAuthWeight validates every explicit credential weight source.

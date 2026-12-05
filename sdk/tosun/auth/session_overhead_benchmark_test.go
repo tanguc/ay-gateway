@@ -8,8 +8,8 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	tosunsession "github.com/tanguc/tosun-gateway/v8/sdk/tosun/session"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
 )
 
 // 1. Explicit Header Fast Path (Pi, Claude Code, OpenCode)

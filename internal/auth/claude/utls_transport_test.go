@@ -15,7 +15,7 @@ import (
 	"time"
 
 	tls "github.com/refraction-networking/utls"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
 )
 
 type claudeTestDialer struct {

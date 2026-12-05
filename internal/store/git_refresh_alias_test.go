@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
+	"github.com/tanguc/tosun-gateway/internal/auth/codex"
 )
 
 func TestGitRefreshJournalCoordinatesRepositoryAliases(t *testing.T) {

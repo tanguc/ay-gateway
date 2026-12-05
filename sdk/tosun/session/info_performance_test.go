@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	"github.com/tanguc/tosun-gateway/internal/util"
 )
 
 func TestHasExplicitSessionDoesNotRescanLargePayload(t *testing.T) {

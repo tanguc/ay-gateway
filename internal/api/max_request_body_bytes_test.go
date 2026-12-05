@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
-	proxyconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkaccess "github.com/tanguc/tosun-gateway/v8/sdk/access"
+	proxyconfig "github.com/tanguc/tosun-gateway/internal/config"
+	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
 )
 
 type countingBodyReader struct {

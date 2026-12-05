@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	sdkaccess "github.com/tanguc/tosun-gateway/v8/sdk/access"
-	sdkconfig "github.com/tanguc/tosun-gateway/v8/sdk/config"
+	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
+	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
 )
 
 // Register ensures the config-access provider is available to the access manager.

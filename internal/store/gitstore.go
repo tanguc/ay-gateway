@@ -24,8 +24,8 @@ import (
 	"github.com/go-git/go-git/v6/storage/filesystem/dotgit"
 
 	log "github.com/sirupsen/logrus"
-	runtimeconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	runtimeconfig "github.com/tanguc/tosun-gateway/internal/config"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 const (

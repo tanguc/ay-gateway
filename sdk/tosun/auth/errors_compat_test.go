@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestErrorLegacyUnkeyedLiteralCompatibility(t *testing.T) {

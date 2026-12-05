@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // When every credential is exhausted by overload rejections the caller must receive a real

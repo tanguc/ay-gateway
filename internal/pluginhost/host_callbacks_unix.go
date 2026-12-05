@@ -17,7 +17,7 @@ import (
 	"context"
 	"unsafe"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/clienterror"
+	"github.com/tanguc/tosun-gateway/internal/clienterror"
 )
 
 //export tosunHostCall

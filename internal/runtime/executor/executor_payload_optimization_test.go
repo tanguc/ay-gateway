@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 func TestEnsureColonSpacedJSONLeavesInvalidPayloadUnchanged(t *testing.T) {

@@ -24,14 +24,14 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/sdk/api"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
-	"github.com/tanguc/tosun-gateway/v8/sdk/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/logging"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	clipexec "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktr "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/sdk/api"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/tosun-gateway/sdk/logging"
+	"github.com/tanguc/tosun-gateway/sdk/tosun"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	clipexec "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktr "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 const (

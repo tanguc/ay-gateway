@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // These tests share the process-wide pool and must not run in parallel.

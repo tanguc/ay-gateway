@@ -6,11 +6,11 @@ import (
 	"strings"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
-	_ "github.com/tanguc/tosun-gateway/v8/sdk/translator/builtin"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	_ "github.com/tanguc/tosun-gateway/sdk/translator/builtin"
 )
 
 type registryModelInfo = registry.ModelInfo

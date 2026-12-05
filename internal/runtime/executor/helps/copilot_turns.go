@@ -6,10 +6,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/v8/internal/cache"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/cache"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 // CopilotTurnInput distinguishes real user turns from user envelopes carrying

@@ -3,7 +3,7 @@ package main
 import (
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
 )
 
 // defaultWebSearchFallbackChain is the ordered backend try list when route=fallback.

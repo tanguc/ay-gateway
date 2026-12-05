@@ -4,10 +4,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/claude"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/kimi"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/claude"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/kimi"
 )
 
 // TestKimiK28ClaudeMessagesMaxPreservesMax verifies that K2.8 models preserve effort=max

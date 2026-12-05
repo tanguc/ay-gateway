@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkAuth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
 )
 
 // DoDevinLogin triggers the OAuth PKCE or headless token flow for Devin / Cognition and saves credentials.

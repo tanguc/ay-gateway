@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // issue7730Executor records which credentials reached Execute/ExecuteStream/CountTokens and

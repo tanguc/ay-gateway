@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // CredentialFileName returns the filename used to persist xAI OAuth credentials.

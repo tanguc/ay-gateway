@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/v8/internal/home"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	homekv "github.com/tanguc/tosun-gateway/internal/home"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 type fakeClaudeDeviceProfileKVClient struct {

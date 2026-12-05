@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/kvstore"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	"github.com/tanguc/tosun-gateway/internal/kvstore"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // ClaudeThreadStateTTL bounds recoverable Thread routing and wire-profile state.

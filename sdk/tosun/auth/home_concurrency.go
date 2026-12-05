@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/executionregistry"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
 )
 
 const (

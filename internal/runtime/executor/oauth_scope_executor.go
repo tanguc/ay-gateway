@@ -1,6 +1,6 @@
 package executor
 
-import tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+import tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 
 // ForAPIKey binds configuration once after credential selection. Value receivers
 // copy executor configuration while preserving shared transport/session stores.

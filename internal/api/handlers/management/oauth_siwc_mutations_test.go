@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestSIWCFileMutationRejectsLateExchange(t *testing.T) {

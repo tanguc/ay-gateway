@@ -3,7 +3,7 @@ package pluginhost
 import (
 	"context"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginabi"
+	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
 )
 
 const pluginHostABIVersion = pluginabi.ABIVersion

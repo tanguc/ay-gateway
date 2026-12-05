@@ -12,7 +12,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/httpfetch"
+	"github.com/tanguc/tosun-gateway/internal/httpfetch"
 )
 
 const userAgent = "tosun-gateway"

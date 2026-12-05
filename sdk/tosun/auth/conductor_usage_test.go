@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	coreusage "github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
 )
 
 func TestContextWithRequestedModelAliasIncludesStream(t *testing.T) {

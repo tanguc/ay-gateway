@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	homekv "github.com/tanguc/tosun-gateway/v8/internal/home"
+	homekv "github.com/tanguc/tosun-gateway/internal/home"
 )
 
 type sessionIDCacheEntry struct {

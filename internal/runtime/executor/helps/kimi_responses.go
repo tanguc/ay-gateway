@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	kimiauth "github.com/tanguc/tosun-gateway/v8/internal/auth/kimi"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	kimiauth "github.com/tanguc/tosun-gateway/internal/auth/kimi"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // ResolveKimiBaseURL resolves the upstream API base URL for Kimi API requests based on auth.

@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
 )
 
 func TestConductorLifecycleExecutorRegistrationNormalizesCase(t *testing.T) {

@@ -14,11 +14,11 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/internal/util"
 
 	"github.com/MoeForge/moego/ojson"
-	. "github.com/tanguc/tosun-gateway/v8/internal/translator/gemini/openai/chat-completions"
+	. "github.com/tanguc/tosun-gateway/internal/translator/gemini/openai/chat-completions"
 )
 
 // convertCliResponseToOpenAIChatParams holds parameters for response conversion.

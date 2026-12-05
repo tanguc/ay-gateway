@@ -3,7 +3,7 @@ package translator
 import (
 	"context"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/registry"
 )
 
 // RequestEnvelope represents a request in the translation pipeline.

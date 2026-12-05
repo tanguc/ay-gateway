@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
 )
 
 func TestBuildExecutionPlansForExecuteRespectsRouteTavily(t *testing.T) {

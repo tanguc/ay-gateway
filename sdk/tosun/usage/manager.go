@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	internallogging "github.com/tanguc/tosun-gateway/v8/internal/logging"
+	internallogging "github.com/tanguc/tosun-gateway/internal/logging"
 )
 
 // DefaultServiceTier is retained for direct SDK and non-OpenAI usage callers.

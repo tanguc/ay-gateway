@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/interfaces"
+	"github.com/tanguc/tosun-gateway/internal/interfaces"
 )
 
 func TestResponseDiagnosticsAreBoundedAndReleased(t *testing.T) {

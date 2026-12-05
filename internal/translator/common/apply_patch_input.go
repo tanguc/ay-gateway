@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MoeForge/moego/json"
-	applypatch "github.com/tanguc/tosun-gateway/v8/internal/client/codex/apply-patch"
+	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
 )
 
 type applyPatchJSONPhase uint8

@@ -3,8 +3,8 @@ package helps
 import (
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
 )
 
 // knownDevinSuffixes lists recognized model uid suffixes.

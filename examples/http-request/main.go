@@ -17,8 +17,8 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	clipexec "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	clipexec "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 const providerKey = "echo"

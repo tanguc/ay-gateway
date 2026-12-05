@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/v8/internal/redisqueue"
+	"github.com/tanguc/tosun-gateway/internal/redisqueue"
 )
 
 type errorEvent struct {

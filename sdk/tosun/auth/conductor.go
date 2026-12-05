@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/sdk/pluginapi"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 	"golang.org/x/sync/semaphore"
 )
 

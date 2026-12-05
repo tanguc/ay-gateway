@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	sdkauth "github.com/tanguc/tosun-gateway/v8/sdk/auth"
+	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
 )
 
 func DoCopilotLogin(cfg *config.Config, opts *LoginOptions) {

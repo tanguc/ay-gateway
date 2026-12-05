@@ -4,10 +4,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/claude"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/openai"
-	openaiclaude "github.com/tanguc/tosun-gateway/v8/internal/translator/openai/claude"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/claude"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/openai"
+	openaiclaude "github.com/tanguc/tosun-gateway/internal/translator/openai/claude"
 )
 
 func TestApplyThinking_ClaudeEnabledWithOutputConfigEffort(t *testing.T) {

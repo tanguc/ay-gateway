@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 var ErrRefreshNotSupported = errors.New("tosun auth: refresh not supported")

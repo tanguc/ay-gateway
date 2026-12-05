@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	kimiauth "github.com/tanguc/tosun-gateway/v8/internal/auth/kimi"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	kimiauth "github.com/tanguc/tosun-gateway/internal/auth/kimi"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 func TestResolveKimiResponsesURL(t *testing.T) {

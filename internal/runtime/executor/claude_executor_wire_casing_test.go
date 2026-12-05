@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
 )
 
 // claudeCode2_1_220WireHeaderOrder is the header name sequence captured from a

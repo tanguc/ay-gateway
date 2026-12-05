@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	internallogging "github.com/tanguc/tosun-gateway/v8/internal/logging"
+	internallogging "github.com/tanguc/tosun-gateway/internal/logging"
 )
 
 func TestQuotaStateObserveResponseHeadersKeepsProviderScopedSignals(t *testing.T) {

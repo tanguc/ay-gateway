@@ -10,7 +10,7 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/config"
 	textunicode "golang.org/x/text/encoding/unicode"
 )
 

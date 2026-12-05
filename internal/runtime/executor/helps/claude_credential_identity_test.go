@@ -10,10 +10,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	claudeauth "github.com/tanguc/tosun-gateway/v8/internal/auth/claude"
-	homekv "github.com/tanguc/tosun-gateway/v8/internal/home"
-	tosunauth "github.com/tanguc/tosun-gateway/v8/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
+	homekv "github.com/tanguc/tosun-gateway/internal/home"
+	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 type fakeClaudeCredentialDevicePoolKV struct {

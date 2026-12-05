@@ -3,7 +3,7 @@ package helps
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/v8/sdk/tosun/usage"
+	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
 )
 
 func TestObservePluginExecutorStreamUsageKeepsTopLevelResponsesTokensWhenServiceTierPresent(t *testing.T) {

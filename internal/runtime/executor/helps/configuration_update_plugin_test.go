@@ -6,14 +6,14 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	helps "github.com/tanguc/tosun-gateway/v8/internal/runtime/executor/helps"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/claude"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/thinking/provider/codex"
-	_ "github.com/tanguc/tosun-gateway/v8/internal/translator"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	helps "github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/claude"
+	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/codex"
+	_ "github.com/tanguc/tosun-gateway/internal/translator"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 type editUpdatePluginHooks struct {

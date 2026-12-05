@@ -9,13 +9,13 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	"github.com/tanguc/tosun-gateway/v8/internal/thinking"
-	"github.com/tanguc/tosun-gateway/v8/internal/translator/antigravity/gemini"
-	translatorcommon "github.com/tanguc/tosun-gateway/v8/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/v8/internal/translator/gemini/common"
-	"github.com/tanguc/tosun-gateway/v8/internal/util"
-	sdktranslator "github.com/tanguc/tosun-gateway/v8/sdk/translator"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/tosun-gateway/internal/thinking"
+	"github.com/tanguc/tosun-gateway/internal/translator/antigravity/gemini"
+	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/tosun-gateway/internal/translator/gemini/common"
+	"github.com/tanguc/tosun-gateway/internal/util"
+	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
 )
 
 const antigravityFunctionThoughtSignature = "skip_thought_signature_validator"

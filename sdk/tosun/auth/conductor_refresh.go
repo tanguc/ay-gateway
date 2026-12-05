@@ -13,11 +13,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	baseauth "github.com/tanguc/tosun-gateway/v8/internal/auth"
-	"github.com/tanguc/tosun-gateway/v8/internal/auth/codex"
-	internalconfig "github.com/tanguc/tosun-gateway/v8/internal/config"
-	"github.com/tanguc/tosun-gateway/v8/internal/registry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/v8/sdk/tosun/executor"
+	baseauth "github.com/tanguc/tosun-gateway/internal/auth"
+	"github.com/tanguc/tosun-gateway/internal/auth/codex"
+	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/tosun-gateway/internal/registry"
+	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
 )
 
 // RefreshEvaluator allows runtime state to override refresh decisions.
