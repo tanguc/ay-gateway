@@ -1,0 +1,30 @@
+services:
+  tosun-gateway:
+    image: ${TOSUN_IMAGE:-tanguc/tosun-gateway:latest}
+    pull_policy: always
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-none}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
+    container_name: tosun-gateway-cluster
+    environment:
+      HOME_JWT: ${HOME_JWT:-}
+    ports:
+      - "8317:8317"
+    volumes:
+      - ${TOSUN_HOME_PATH:-./home}:/root/.tosun-gateway
+      - ${TOSUN_LOG_PATH:-./logs}:/tosun-gateway/logs
+      - ${TOSUN_PLUGIN_PATH:-./plugins}:/tosun-gateway/plugins
+    command: >
+      sh -eu -c '
+        if [ -z "$$HOME_JWT" ]; then
+          echo "HOME_JWT is required" >&2
+          exit 1
+        fi
+
+        exec ./tosun-gateway -home-jwt "$$HOME_JWT"
+      '
+    restart: unless-stopped
