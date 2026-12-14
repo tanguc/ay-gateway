@@ -16,10 +16,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestPluginLoginPollAuthsExpandsMultipleAuths(t *testing.T) {
@@ -432,7 +432,7 @@ func TestV8PluginMultiPortalOAuthListLoginPollAndRelogin(t *testing.T) {
 			Name:             "OMC ZCode OAuth",
 			Version:          "1.0.0",
 			Author:           "test",
-			GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+			GitHubRepository: "https://github.com/tanguc/ay-gateway",
 		},
 		Capabilities: pluginapi.Capabilities{
 			AuthProvider: &testAuthProvider{
@@ -547,7 +547,7 @@ func TestV8PluginMultiPortalOAuthListLoginPollAndRelogin(t *testing.T) {
 			Name:             "OMC ZCode OAuth",
 			Version:          "1.0.0",
 			Author:           "test",
-			GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+			GitHubRepository: "https://github.com/tanguc/ay-gateway",
 		},
 		Capabilities: pluginapi.Capabilities{
 			AuthProvider: &testAuthProvider{
@@ -1021,7 +1021,7 @@ func TestListPluginsExposesOAuthProviderEntriesWithFallbackAndSanitization(t *te
 			Name:             "OMC ZCode OAuth",
 			Version:          "1.0.0",
 			Author:           "test",
-			GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+			GitHubRepository: "https://github.com/tanguc/ay-gateway",
 			Logo:             "https://default.example/logo.svg?x=1&y=2",
 		},
 		Capabilities: pluginapi.Capabilities{

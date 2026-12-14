@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityReasoningReplayClearsOnInvalidSignature400(t *testing.T) {
@@ -35,7 +35,7 @@ func TestAntigravityReasoningReplayClearsOnInvalidSignature400(t *testing.T) {
 	defer server.Close()
 
 	exec := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID: "auth-pr3900-invalid-sig",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -48,10 +48,10 @@ func TestAntigravityReasoningReplayClearsOnInvalidSignature400(t *testing.T) {
 	}
 
 	payload := []byte(`{"sessionId":"pr3900-invalid-sig","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"model","parts":[{"functionCall":{"id":"id1","name":"Bash","args":{}}}]},{"role":"model","parts":[{"functionResponse":{"id":"id1","name":"Bash","response":{"result":"ok"}}}]}]}}`)
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   model,
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatAntigravity,
 		Stream:       false,
 	})

@@ -11,11 +11,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	x "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tr "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	x "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	tr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCopilotClaudeResponsesPrivateHistory(t *testing.T) {
@@ -53,7 +53,7 @@ func TestCopilotClaudeResponsesPrivateHistory(t *testing.T) {
 					ev(`{"type":"response.completed","response":{"id":"resp1","status":"completed","output":[]}}`)
 					up = b.String()
 				}
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					return &http.Response{StatusCode: 200, Header: make(http.Header), Request: r, Body: io.NopCloser(strings.NewReader(up))}, nil
 				}))
 				req := x.Request{Model: model, Payload: []byte(prompt)}
@@ -183,7 +183,7 @@ func TestCopilotClaudeResponsesReplayAcrossToolBatches(t *testing.T) {
 	opts := x.Options{SourceFormat: tr.FormatClaude, Metadata: map[string]any{x.CanonicalSessionIDMetadataKey: "session", x.CallerScopeMetadataKey: "caller"}}
 	d := ojson.NewDocString(`{"messages":[{"role":"user","content":"test"}]}`)
 	var output string
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Request: r, Body: io.NopCloser(strings.NewReader(`{"id":"r","model":"grok-4.6","status":"completed","output":` + output + "}"))}, nil
 	}))
 	prepare := func(doc *ojson.Doc) string {

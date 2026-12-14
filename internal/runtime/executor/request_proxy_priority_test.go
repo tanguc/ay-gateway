@@ -5,19 +5,19 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
 
 func TestRequestProxyOverridesCredentialProxyForWebsocketAndAntigravity(t *testing.T) {
 	t.Parallel()
 
 	const requestProxy = "http://request-proxy.example:8081"
-	ctx := tosunexecutor.WithRequestProxyURL(context.Background(), requestProxy)
+	ctx := ayexecutor.WithRequestProxyURL(context.Background(), requestProxy)
 	cfg := &config.Config{SDKConfig: sdkconfig.SDKConfig{ProxyURL: "http://global-proxy.example:8082"}}
-	auth := &tosunauth.Auth{ProxyURL: "http://auth-proxy.example:8080"}
+	auth := &ayauth.Auth{ProxyURL: "http://auth-proxy.example:8080"}
 
 	if got := antigravityProxyURL(ctx, cfg, auth); got != requestProxy {
 		t.Fatalf("antigravity proxy = %q, want %q", got, requestProxy)

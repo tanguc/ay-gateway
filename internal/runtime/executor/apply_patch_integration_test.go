@@ -14,17 +14,17 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	chatresponses "github.com/tanguc/tosun-gateway/internal/translator/openai/openai/responses"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	chatresponses "github.com/tanguc/ay-gateway/internal/translator/openai/openai/responses"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -86,7 +86,7 @@ func task6ProviderFixture(provider, mode, toolName string) string {
 	}
 }
 
-func task6Executor(provider string) tosunauth.ProviderExecutor {
+func task6Executor(provider string) ayauth.ProviderExecutor {
 	cfg := &config.Config{}
 	switch provider {
 	case "claude", "claude-oauth":
@@ -114,7 +114,7 @@ func assertTask6PatchError(t *testing.T, err error) {
 	}
 }
 
-func assertTask6FailedStream(t *testing.T, chunks <-chan tosunexecutor.StreamChunk) {
+func assertTask6FailedStream(t *testing.T, chunks <-chan ayexecutor.StreamChunk) {
 	t.Helper()
 	var output []byte
 	errors := 0
@@ -136,7 +136,7 @@ func assertTask6FailedStream(t *testing.T, chunks <-chan tosunexecutor.StreamChu
 	}
 }
 
-func assertTask6ZeroOutputStream(t *testing.T, chunks <-chan tosunexecutor.StreamChunk) {
+func assertTask6ZeroOutputStream(t *testing.T, chunks <-chan ayexecutor.StreamChunk) {
 	t.Helper()
 	var output []byte
 	errors := 0
@@ -148,7 +148,7 @@ func assertTask6ZeroOutputStream(t *testing.T, chunks <-chan tosunexecutor.Strea
 				StatusCode() int
 				ErrorCode() string
 			})
-			if !okStatus || status.StatusCode() != http.StatusBadGateway || status.ErrorCode() != tosunauth.ErrorCodeTransientTransport || chunk.Err.Error() != "upstream stream closed with zero output" {
+			if !okStatus || status.StatusCode() != http.StatusBadGateway || status.ErrorCode() != ayauth.ErrorCodeTransientTransport || chunk.Err.Error() != "upstream stream closed with zero output" {
 				t.Fatalf("expected transient zero-output 502, got %T %v", chunk.Err, chunk.Err)
 			}
 		}
@@ -190,7 +190,7 @@ func TestApplyPatchActualProviderErrorAndEOF(t *testing.T) {
 				}))
 				defer server.Close()
 				exec := task6Executor(provider)
-				auth := &tosunauth.Auth{ID: "task6", Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				auth := &ayauth.Auth{ID: "task6", Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 				if provider == "claude-oauth" {
 					auth.Attributes["api_key"] = "sk-ant-oat-test"
 					auth.Metadata = map[string]any{"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}
@@ -200,11 +200,11 @@ func TestApplyPatchActualProviderErrorAndEOF(t *testing.T) {
 				}
 				checkUsage := task6CaptureFailureUsage(t, auth.ID)
 				defer checkUsage()
-				req := tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(task6PatchRequest)}
+				req := ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(task6PatchRequest)}
 				if strings.HasPrefix(provider, "claude") {
 					req.Model = "claude-sonnet-4-6"
 				}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
 				if provider == "kimi-chat" {
 					opts.SourceFormat = sdktranslator.FormatOpenAI
 					opts.ResponseFormat = sdktranslator.FormatOpenAIResponse
@@ -276,11 +276,11 @@ func TestApplyPatchDevinErrorAndEOF(t *testing.T) {
 				}))
 				defer server.Close()
 				exec := NewDevinExecutor(&config.Config{})
-				auth := &tosunauth.Auth{ID: "task6-devin", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				auth := &ayauth.Auth{ID: "task6-devin", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 				checkUsage := task6CaptureFailureUsage(t, auth.ID)
 				defer checkUsage()
-				req := tosunexecutor.Request{Model: "devin/swe-2", Payload: []byte(task6PatchRequest)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
+				req := ayexecutor.Request{Model: "devin/swe-2", Payload: []byte(task6PatchRequest)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
 				if stream {
 					result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, req, opts)
 					if errExecuteStream != nil {
@@ -351,7 +351,7 @@ func TestApplyPatchResponsesInvalidTerminalUsage(t *testing.T) {
 				_, _ = io.WriteString(w, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"r\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"type\":\"function_call\",\"id\":\"c\",\"name\":\"apply_patch\",\"arguments\":\"{}\"}],\"usage\":{\"input_tokens\":5,\"output_tokens\":3}}}\n\n")
 			}))
 			defer server.Close()
-			var exec tosunauth.ProviderExecutor
+			var exec ayauth.ProviderExecutor
 			switch provider {
 			case "xai":
 				exec = NewXAIExecutor(&config.Config{})
@@ -360,11 +360,11 @@ func TestApplyPatchResponsesInvalidTerminalUsage(t *testing.T) {
 			case "kimi":
 				exec = NewKimiExecutor(&config.Config{})
 			}
-			auth := &tosunauth.Auth{ID: "task6-invalid-terminal", Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+			auth := &ayauth.Auth{ID: "task6-invalid-terminal", Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 			checkUsage := task6CaptureFailureUsage(t, auth.ID)
 			defer checkUsage()
-			req := tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}
-			result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload})
+			req := ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}
+			result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload})
 			if errExecuteStream != nil {
 				t.Fatal(errExecuteStream)
 			}
@@ -373,12 +373,12 @@ func TestApplyPatchResponsesInvalidTerminalUsage(t *testing.T) {
 	}
 }
 
-func task6Gateway(t *testing.T, exec tosunauth.ProviderExecutor, auth *tosunauth.Auth, stream bool) *httptest.ResponseRecorder {
+func task6Gateway(t *testing.T, exec ayauth.ProviderExecutor, auth *ayauth.Auth, stream bool) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.RegisterExecutor(exec)
-	auth.Status = tosunauth.StatusActive
+	auth.Status = ayauth.StatusActive
 	if _, errRegister := manager.Register(t.Context(), auth); errRegister != nil {
 		t.Fatal(errRegister)
 	}
@@ -428,20 +428,20 @@ data: {"type":"response.completed","response":{"output":[{"type":"function_call"
 			}))
 			defer server.Close()
 
-			var exec tosunauth.ProviderExecutor
+			var exec ayauth.ProviderExecutor
 			if tc.provider == "meta" {
 				exec = NewMetaExecutor(&config.Config{})
 			} else {
 				exec = NewXAIExecutor(&config.Config{})
 			}
-			auth := &tosunauth.Auth{ID: "task6-usage-" + tc.name, Provider: tc.provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+			auth := &ayauth.Auth{ID: "task6-usage-" + tc.name, Provider: tc.provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 			checkUsage := task6CaptureFailureUsageWithCheck(t, auth.ID, func(record usage.Record) {
 				if record.Detail.InputTokens != 5 || record.Detail.OutputTokens != 3 {
 					t.Errorf("failure usage = %+v, want input/output 5/3", record.Detail)
 				}
 			})
-			req := tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
+			req := ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
 			if tc.compact {
 				opts.Alt = "responses/compact"
 			}
@@ -520,7 +520,7 @@ func TestApplyPatchHTTPGatewayErrorMatrix(t *testing.T) {
 				case "kimi":
 					exec = NewKimiExecutor(&config.Config{})
 				}
-				auth := &tosunauth.Auth{ID: "task6-http-" + provider + mode, Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				auth := &ayauth.Auth{ID: "task6-http-" + provider + mode, Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 				if provider == "claude-oauth" {
 					auth.Attributes["api_key"] = "sk-ant-oat-test"
 					auth.Metadata = map[string]any{"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}
@@ -569,8 +569,8 @@ func TestApplyPatchSDKOriginalRequestFallback(t *testing.T) {
 			}))
 			defer server.Close()
 			exec := task6Executor(provider)
-			auth := &tosunauth.Auth{Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-			response, errExecute := exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+			auth := &ayauth.Auth{Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+			response, errExecute := exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 			if len(response.Payload) > 0 {
 				t.Error("SDK lost original declaration and returned successful raw arguments")
 			}
@@ -596,9 +596,9 @@ func TestApplyPatchFailureStopsConsumptionAndNextAttemptIsFresh(t *testing.T) {
 	}))
 	defer server.Close()
 	exec := NewOpenAICompatExecutor("custom-compat", &config.Config{})
-	auth := &tosunauth.Auth{Provider: "custom-compat", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "patch-model", Payload: []byte(task6PatchRequest)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
+	auth := &ayauth.Auth{Provider: "custom-compat", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "patch-model", Payload: []byte(task6PatchRequest)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
 	stream, errExecuteStream := exec.ExecuteStream(t.Context(), auth, req, opts)
 	if errExecuteStream != nil {
 		t.Fatal(errExecuteStream)
@@ -643,7 +643,7 @@ func TestApplyPatchXAIWebsocketFailureMatrix(t *testing.T) {
 				defer server.Close()
 				exec := NewXAIWebsocketsExecutor(&config.Config{})
 				exec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-				auth := &tosunauth.Auth{ID: "task6-ws-" + t.Name(), Provider: "xai", Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "websockets": "true"}}
+				auth := &ayauth.Auth{ID: "task6-ws-" + t.Name(), Provider: "xai", Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "websockets": "true"}}
 				checkUsage := task6CaptureFailureUsage(t, auth.ID)
 				defer checkUsage()
 				if !raw {
@@ -654,7 +654,7 @@ func TestApplyPatchXAIWebsocketFailureMatrix(t *testing.T) {
 					}
 					return
 				}
-				result, errExecuteStream := exec.ExecuteStream(tosunexecutor.WithDownstreamWebsocket(t.Context()), auth, tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+				result, errExecuteStream := exec.ExecuteStream(ayexecutor.WithDownstreamWebsocket(t.Context()), auth, ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 				if errExecuteStream != nil {
 					t.Fatal(errExecuteStream)
 				}
@@ -694,10 +694,10 @@ func TestApplyPatchNonStreamNativeNilWithoutErrorIs502(t *testing.T) {
 	}))
 	defer server.Close()
 	exec := NewOpenAICompatExecutor("custom-compat", &config.Config{})
-	auth := &tosunauth.Auth{ID: "task6-nil-translation", Provider: "custom-compat", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+	auth := &ayauth.Auth{ID: "task6-nil-translation", Provider: "custom-compat", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 	checkUsage := task6CaptureFailureUsage(t, auth.ID)
 	defer checkUsage()
-	response, errExecute := exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "m", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	response, errExecute := exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "m", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if len(response.Payload) != 0 {
 		t.Errorf("native nil recovered via usage normalization: %s", response.Payload)
 	}
@@ -717,9 +717,9 @@ func TestApplyPatchDevinLegacyOtherToolsPreserved(t *testing.T) {
 			}))
 			defer server.Close()
 			exec := NewDevinExecutor(&config.Config{})
-			auth := &tosunauth.Auth{Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-			req := tosunexecutor.Request{Model: "devin/swe-2", Payload: []byte(fmt.Sprintf(`{"input":"hi","tools":[{"type":%q,"name":%q}]}`, kind, name))}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+			auth := &ayauth.Auth{Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+			req := ayexecutor.Request{Model: "devin/swe-2", Payload: []byte(fmt.Sprintf(`{"input":"hi","tools":[{"type":%q,"name":%q}]}`, kind, name))}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 			response, errExecute := exec.Execute(t.Context(), auth, req, opts)
 			if errExecute != nil {
 				t.Fatal(errExecute)
@@ -763,18 +763,18 @@ func TestApplyPatchInteractionsSourceFailureIsSealed(t *testing.T) {
 			}))
 			defer server.Close()
 			exec := NewGeminiInteractionsExecutor(&config.Config{})
-			auth := &tosunauth.Auth{ID: "task6-source-failed", Provider: "gemini-interactions", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+			auth := &ayauth.Auth{ID: "task6-source-failed", Provider: "gemini-interactions", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 			checkUsage := task6CaptureFailureUsage(t, auth.ID)
 			defer checkUsage()
 			if !streaming {
-				response, errExecute := exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+				response, errExecute := exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 				if len(response.Payload) > 0 {
 					t.Errorf("upstream failed response returned success: %s", response.Payload)
 				}
 				assertTask6PatchError(t, errExecute)
 				return
 			}
-			stream, errExecuteStream := exec.ExecuteStream(t.Context(), auth, tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+			stream, errExecuteStream := exec.ExecuteStream(t.Context(), auth, ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 			if errExecuteStream != nil {
 				t.Fatal(errExecuteStream)
 			}
@@ -798,16 +798,16 @@ func TestApplyPatchDevinLateFailureStopsConsumption(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	exec := NewDevinExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: "task6-devin-late", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+	auth := &ayauth.Auth{ID: "task6-devin-late", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 	checkUsage := task6CaptureFailureUsage(t, auth.ID)
 	defer checkUsage()
-	stream, errExecuteStream := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: "devin/swe-2", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	stream, errExecuteStream := exec.ExecuteStream(ctx, auth, ayexecutor.Request{Model: "devin/swe-2", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errExecuteStream != nil {
 		t.Fatal(errExecuteStream)
 	}
-	consumed := make(chan []tosunexecutor.StreamChunk, 1)
+	consumed := make(chan []ayexecutor.StreamChunk, 1)
 	go func() {
-		var chunks []tosunexecutor.StreamChunk
+		var chunks []ayexecutor.StreamChunk
 		for chunk := range stream.Chunks {
 			chunks = append(chunks, chunk)
 		}
@@ -815,7 +815,7 @@ func TestApplyPatchDevinLateFailureStopsConsumption(t *testing.T) {
 	}()
 	select {
 	case chunks := <-consumed:
-		buffered := make(chan tosunexecutor.StreamChunk, len(chunks))
+		buffered := make(chan ayexecutor.StreamChunk, len(chunks))
 		for _, chunk := range chunks {
 			buffered <- chunk
 		}

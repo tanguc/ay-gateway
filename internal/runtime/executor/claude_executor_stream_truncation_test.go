@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Upstream closes the SSE stream after a partial message without ever sending
@@ -47,7 +47,7 @@ func TestClaudeExecutorStreamTruncationReportsError(t *testing.T) {
 	})
 
 	exec := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -55,10 +55,10 @@ func TestClaudeExecutorStreamTruncationReportsError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: []byte(`{"model":"claude-opus-5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 	})
@@ -123,7 +123,7 @@ func TestClaudeExecutorTranslatedStreamTruncationReportsError(t *testing.T) {
 	})
 
 	exec := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -131,10 +131,10 @@ func TestClaudeExecutorTranslatedStreamTruncationReportsError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: []byte(`{"model":"claude-opus-5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	})
@@ -184,7 +184,7 @@ func TestClaudeExecutorStreamCompleteNoError(t *testing.T) {
 	defer server.Close()
 
 	exec := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -192,10 +192,10 @@ func TestClaudeExecutorStreamCompleteNoError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: []byte(`{"model":"claude-opus-5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 	})
@@ -217,7 +217,7 @@ func TestOpenAICompatExecutorClaudeEOFBeforeFinishReasonFailsStream(t *testing.T
 	exec, auth, _ := newApplyPatchCompatTestExecutor(t, reply)
 	request := []byte(`{"model":"test","max_tokens":64,"messages":[{"role":"user","content":"hello"}],"stream":true}`)
 
-	result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: request}, tosunexecutor.Options{
+	result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: request}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatClaude,
 		ResponseFormat:  sdktranslator.FormatClaude,
 		OriginalRequest: request,
@@ -259,7 +259,7 @@ func TestOpenAICompatExecutorClaudeEOFAfterFinishReasonCompletesStream(t *testin
 	exec, auth, _ := newApplyPatchCompatTestExecutor(t, reply)
 	request := []byte(`{"model":"test","max_tokens":64,"messages":[{"role":"user","content":"hello"}],"stream":true}`)
 
-	result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: request}, tosunexecutor.Options{
+	result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: request}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatClaude,
 		ResponseFormat:  sdktranslator.FormatClaude,
 		OriginalRequest: request,
@@ -291,19 +291,19 @@ func TestGeminiExecutorClaudeStreamTruncationReportsError(t *testing.T) {
 	defer server.Close()
 
 	exec := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "gemini",
 		Attributes: map[string]string{
 			"api_key":  "test-gemini-key",
 			"base_url": server.URL,
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: []byte(`{"model":"gemini-2.5-flash","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`),
 	}
 
-	result, err := exec.ExecuteStream(context.Background(), auth, req, tosunexecutor.Options{
+	result, err := exec.ExecuteStream(context.Background(), auth, req, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         true,
@@ -346,7 +346,7 @@ func TestGeminiVertexExecutorClaudeStreamTruncationReportsError(t *testing.T) {
 			defer server.Close()
 
 			ctx := context.Background()
-			auth := &tosunauth.Auth{Provider: "vertex"}
+			auth := &ayauth.Auth{Provider: "vertex"}
 			if authMode == "api_key" {
 				auth.Attributes = map[string]string{
 					"api_key":  "test-vertex-key",
@@ -369,16 +369,16 @@ func TestGeminiVertexExecutorClaudeStreamTruncationReportsError(t *testing.T) {
 				transport := http.DefaultTransport.(*http.Transport).Clone()
 				transport.Proxy = nil
 				t.Cleanup(transport.CloseIdleConnections)
-				ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+				ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 			}
 
 			exec := NewGeminiVertexExecutor(&config.Config{})
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   "gemini-2.5-flash",
 				Payload: []byte(`{"model":"gemini-2.5-flash","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`),
 			}
 
-			result, err := exec.ExecuteStream(ctx, auth, req, tosunexecutor.Options{
+			result, err := exec.ExecuteStream(ctx, auth, req, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -435,7 +435,7 @@ func TestClaudeExecutorStreamErrorEventDoesNotCommitContinuityAndMarksFailed(t *
 	})
 
 	exec := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -443,10 +443,10 @@ func TestClaudeExecutorStreamErrorEventDoesNotCommitContinuityAndMarksFailed(t *
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: []byte(`{"model":"claude-opus-5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 	})
@@ -506,7 +506,7 @@ func (r *failingTailReader) Close() error { return nil }
 // KimiExecutor.ExecuteStream must check scanner.Err() before synthesizing [DONE]
 // so a mid-stream read error does not emit a synthetic terminal completion chunk first.
 func TestKimiExecutorStreamReadErrorDoesNotSynthesizeDoneBeforeScanError(t *testing.T) {
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", kimiRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", kimiRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -518,16 +518,16 @@ func TestKimiExecutorStreamReadErrorDoesNotSynthesizeDoneBeforeScanError(t *test
 	}))
 
 	exec := NewKimiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{},
 		Metadata:   map[string]any{"access_token": "test-kimi-key"},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "kimi-k2.5",
 		Payload: []byte(`{"model":"kimi-k2.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
 	}
 
-	result, err := exec.ExecuteStream(ctx, auth, req, tosunexecutor.Options{
+	result, err := exec.ExecuteStream(ctx, auth, req, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -577,17 +577,17 @@ func TestGeminiAndVertexClaudeStreamWithFinishSignalCompletes(t *testing.T) {
 			defer server.Close()
 
 			exec := NewGeminiExecutor(&config.Config{})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider: "gemini",
 				Attributes: map[string]string{
 					"api_key":  "test-gemini-key",
 					"base_url": server.URL,
 				},
 			}
-			result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "gemini-2.5-flash",
 				Payload: []byte(`{"model":"gemini-2.5-flash","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -615,17 +615,17 @@ func TestGeminiAndVertexClaudeStreamWithFinishSignalCompletes(t *testing.T) {
 			defer server.Close()
 
 			exec := NewGeminiVertexExecutor(&config.Config{})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider: "vertex",
 				Attributes: map[string]string{
 					"api_key":  "test-vertex-key",
 					"base_url": server.URL,
 				},
 			}
-			result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "gemini-2.5-flash",
 				Payload: []byte(`{"model":"gemini-2.5-flash","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -661,7 +661,7 @@ func TestGeminiAndVertexClaudeStreamWithFinishSignalCompletes(t *testing.T) {
 			if errUnmarshal := json.Unmarshal(testVertexServiceAccountJSON(t, server.URL+"/token"), &serviceAccount); errUnmarshal != nil {
 				t.Fatal(errUnmarshal)
 			}
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider: "vertex",
 				Metadata: map[string]any{
 					"project_id":      "proxy-test",
@@ -676,13 +676,13 @@ func TestGeminiAndVertexClaudeStreamWithFinishSignalCompletes(t *testing.T) {
 			transport := http.DefaultTransport.(*http.Transport).Clone()
 			transport.Proxy = nil
 			t.Cleanup(transport.CloseIdleConnections)
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 
 			exec := NewGeminiVertexExecutor(&config.Config{})
-			result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+			result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 				Model:   "gemini-2.5-flash",
 				Payload: []byte(`{"model":"gemini-2.5-flash","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -723,14 +723,14 @@ func TestClaudeExecutorMultiLineDataMessageStopAndErrorEvents(t *testing.T) {
 	defer server.Close()
 
 	exec := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: []byte(`{"model":"claude-opus-5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 	})
@@ -760,13 +760,13 @@ func TestClaudeExecutorMultiLineDataMessageStopAndErrorEvents(t *testing.T) {
 	}))
 	defer truncServer.Close()
 
-	truncResult, err := exec.ExecuteStream(context.Background(), &tosunauth.Auth{Attributes: map[string]string{
+	truncResult, err := exec.ExecuteStream(context.Background(), &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": truncServer.URL,
-	}}, tosunexecutor.Request{
+	}}, ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: []byte(`{"model":"claude-opus-5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 	})
@@ -815,17 +815,17 @@ func TestTranslatedClaudeStreamTruncationPreservesBufferedUsageOnFailure(t *test
 		})
 
 		exec := NewGeminiExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "gemini",
 			Attributes: map[string]string{
 				"api_key":  "test-gemini-key",
 				"base_url": server.URL,
 			},
 		}
-		result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+		result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-2.5-flash",
 			Payload: []byte(`{"model":"gemini-2.5-flash","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatClaude,
 			ResponseFormat: sdktranslator.FormatClaude,
 			Stream:         true,
@@ -864,17 +864,17 @@ func TestTranslatedClaudeStreamTruncationPreservesBufferedUsageOnFailure(t *test
 		})
 
 		exec := NewGeminiVertexExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "vertex",
 			Attributes: map[string]string{
 				"api_key":  "test-vertex-key",
 				"base_url": server.URL,
 			},
 		}
-		result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+		result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-2.5-flash",
 			Payload: []byte(`{"model":"gemini-2.5-flash","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatClaude,
 			ResponseFormat: sdktranslator.FormatClaude,
 			Stream:         true,
@@ -910,7 +910,7 @@ func TestTranslatedClaudeStreamTruncationPreservesBufferedUsageOnFailure(t *test
 			usage.RegisterNamedPlugin(pluginName, noopClaudeUsagePlugin{})
 		})
 
-		result, err := exec.ExecuteStream(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: request}, tosunexecutor.Options{
+		result, err := exec.ExecuteStream(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: request}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatClaude,
 			ResponseFormat:  sdktranslator.FormatClaude,
 			OriginalRequest: request,
@@ -973,7 +973,7 @@ func TestClaudeExecutorStreamCancel499RecordsLastPacketUsage(t *testing.T) {
 			})
 
 			exec := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{Attributes: map[string]string{
+			auth := &ayauth.Auth{Attributes: map[string]string{
 				"api_key":  "key-123",
 				"base_url": server.URL,
 			}}
@@ -981,10 +981,10 @@ func TestClaudeExecutorStreamCancel499RecordsLastPacketUsage(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+			result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 				Model:   "claude-opus-5-5",
 				Payload: []byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   mode.format,
 				ResponseFormat: mode.format,
 				Stream:         true,

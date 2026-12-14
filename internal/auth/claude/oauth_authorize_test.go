@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/base64"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func TestGenerateStateMatchesNativeClaudeCode(t *testing.T) {

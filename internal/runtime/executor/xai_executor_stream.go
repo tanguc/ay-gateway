@@ -11,13 +11,13 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.Alt == "responses/compact" {
 		return nil, statusErr{code: http.StatusBadRequest, msg: "streaming not supported for /responses/compact"}
@@ -76,7 +76,7 @@ func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, r
 		return nil, xaiStatusErr(httpResp.StatusCode, data)
 	}
 
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	go func() {
 		defer close(out)
 		defer func() {
@@ -133,7 +133,7 @@ func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, r
 			helps.RecordApplyPatchStreamFailureWithUsage(ctx, param, reporter, &streamUsage, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
 			for i := range chunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunks[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: chunks[i]}:
 				case <-ctx.Done():
 					return 0, false
 				}
@@ -145,7 +145,7 @@ func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, r
 				errBridge = statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 				streamUsage.PublishFailure(ctx, reporter, errBridge)
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: errBridge}:
+				case out <- ayexecutor.StreamChunk{Err: errBridge}:
 				case <-ctx.Done():
 				}
 				return 0, false
@@ -183,7 +183,7 @@ func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, r
 							reporter.PublishFailure(ctx, errTerminal)
 						}
 						select {
-						case out <- tosunexecutor.StreamChunk{Err: errTerminal}:
+						case out <- ayexecutor.StreamChunk{Err: errTerminal}:
 						case <-ctx.Done():
 						}
 						return
@@ -249,7 +249,7 @@ func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, r
 		for _, event := range finishEvents {
 			for _, chunk := range helps.TranslateStreamWithClaudeInputTokens(ctx, prepared.to, prepared.responseFormat, req.Model, prepared.originalPayload, prepared.body, event, &param, claudeInputTokens) {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunk}:
+				case out <- ayexecutor.StreamChunk{Payload: chunk}:
 				case <-ctx.Done():
 					return
 				}
@@ -259,7 +259,7 @@ func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, r
 			errFinish = statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 			streamUsage.PublishFailure(ctx, reporter, errFinish)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errFinish}:
+			case out <- ayexecutor.StreamChunk{Err: errFinish}:
 			case <-ctx.Done():
 			}
 			return
@@ -273,7 +273,7 @@ func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, r
 				reporter.PublishFailure(ctx, errScan)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errScan}:
+			case out <- ayexecutor.StreamChunk{Err: errScan}:
 			case <-ctx.Done():
 			}
 			return
@@ -287,9 +287,9 @@ func (e *XAIExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, r
 			reporter.PublishFailure(ctx, truncErr)
 		}
 		select {
-		case out <- tosunexecutor.StreamChunk{Err: truncErr}:
+		case out <- ayexecutor.StreamChunk{Err: truncErr}:
 		case <-ctx.Done():
 		}
 	}()
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }

@@ -12,10 +12,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	core "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	core "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type deadlineObservingConn struct {
@@ -598,7 +598,7 @@ func TestCodexWebsocketDuplexLivenessAndIdleCleanup(t *testing.T) {
 		const sessionID = "duplex-liveness-followup"
 		defer exec.CloseExecutionSession(sessionID)
 
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "duplex-auth",
 			Provider: "codex",
 			Attributes: map[string]string{
@@ -742,7 +742,7 @@ func TestCodexWebsocketDuplexLivenessAndIdleCleanup(t *testing.T) {
 		const sessionID = "duplex-liveness-idle"
 		defer exec.CloseExecutionSession(sessionID)
 
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "duplex-auth-idle",
 			Provider: "codex",
 			Attributes: map[string]string{
@@ -850,7 +850,7 @@ func TestCodexWebsocketDuplexLivenessAndIdleCleanup(t *testing.T) {
 		const sessionID = "duplex-liveness-silent-steer"
 		defer exec.CloseExecutionSession(sessionID)
 
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "duplex-auth-silent-steer",
 			Provider: "codex",
 			Attributes: map[string]string{
@@ -961,7 +961,7 @@ func TestCodexWebsocketDuplexLivenessAndIdleCleanup(t *testing.T) {
 		const sessionID = "duplex-liveness-backpressure"
 		defer exec.CloseExecutionSession(sessionID)
 
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "duplex-auth-bp",
 			Provider: "codex",
 			Attributes: map[string]string{

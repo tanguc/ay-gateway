@@ -7,11 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // A turn whose only content is a file the target cannot receive must be refused
@@ -39,17 +39,17 @@ func TestExecutorsRefuseAFileOnlyTurnBeforeCallingUpstream(t *testing.T) {
 		// The only new user turn is a remote image URL, so the earlier turn must not be answered in its place.
 		openAIImageURL = `{"model":"m","messages":[{"role":"user","content":"hello"},{"role":"assistant","content":"hi"},{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://x.test/a.png"}}]}]}`
 	)
-	keyAuth := func(provider string, extra map[string]string) *tosunauth.Auth {
+	keyAuth := func(provider string, extra map[string]string) *ayauth.Auth {
 		attrs := map[string]string{"api_key": "k", "base_url": server.URL}
 		for k, v := range extra {
 			attrs[k] = v
 		}
-		return &tosunauth.Auth{Provider: provider, Attributes: attrs}
+		return &ayauth.Auth{Provider: provider, Attributes: attrs}
 	}
 	targets := []struct {
 		name     string
-		exec     tosunauth.ProviderExecutor
-		auth     *tosunauth.Auth
+		exec     ayauth.ProviderExecutor
+		auth     *ayauth.Auth
 		source   string
 		payload  string
 		wantPart string
@@ -68,9 +68,9 @@ func TestExecutorsRefuseAFileOnlyTurnBeforeCallingUpstream(t *testing.T) {
 		{"interactions developer type to codex", NewCodexExecutor(&config.Config{}), keyAuth("codex", map[string]string{"plan_type": "pro"}), "interactions", interactionsCodexAudioTypeDeveloper, "audio"},
 	}
 	for _, target := range targets {
-		req := tosunexecutor.Request{Model: "m", Payload: []byte(target.payload)}
-		opts := func(stream bool) tosunexecutor.Options {
-			return tosunexecutor.Options{SourceFormat: sdktranslator.FromString(target.source), Stream: stream}
+		req := ayexecutor.Request{Model: "m", Payload: []byte(target.payload)}
+		opts := func(stream bool) ayexecutor.Options {
+			return ayexecutor.Options{SourceFormat: sdktranslator.FromString(target.source), Stream: stream}
 		}
 		calls := map[string]func() error{
 			"Execute": func() error {

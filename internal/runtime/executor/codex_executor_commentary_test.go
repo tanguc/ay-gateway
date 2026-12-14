@@ -11,11 +11,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexExecutorCommentaryConfigStreamAndNonStream(t *testing.T) {
@@ -57,9 +57,9 @@ data: {"type":"response.completed","response":{"id":"r","model":"gpt-6.1-sol","s
 				cfg := &config.Config{}
 				cfg.Client.Claude.ShowCodexCommentary = enabled
 				exec := NewCodexExecutor(cfg)
-				auth := &tosunauth.Auth{Attributes: map[string]string{"base_url": server.URL, "api_key": "test"}}
-				req := tosunexecutor.Request{Model: "gpt-6.1-sol", Payload: []byte(`{"model":"gpt-6.1-sol","messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"Previous progress","signature":"cpa:commentary:v1"},{"type":"text","text":"Previous progress"}]},{"role":"user","content":"Status?"}]}`)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
+				auth := &ayauth.Auth{Attributes: map[string]string{"base_url": server.URL, "api_key": "test"}}
+				req := ayexecutor.Request{Model: "gpt-6.1-sol", Payload: []byte(`{"model":"gpt-6.1-sol","messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"Previous progress","signature":"cpa:commentary:v1"},{"type":"text","text":"Previous progress"}]},{"role":"user","content":"Status?"}]}`)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
 				var text strings.Builder
 				if stream {
 					result, err := exec.ExecuteStream(context.Background(), auth, req, opts)

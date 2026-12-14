@@ -13,9 +13,9 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	sigcompat "github.com/tanguc/ay-gateway/internal/signature"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 var (
@@ -26,7 +26,7 @@ var (
 // the single thinking block that represents one Codex reasoning item.
 const codexThinkingSummaryPartSeparator = "\n\n"
 
-// codexCommentarySignatureMarker is the tosun-gateway-internal marker carried in
+// codexCommentarySignatureMarker is the ay-gateway-internal marker carried in
 // the signature field of the thinking block that relays a Codex commentary
 // message. The shared definition lives in the signature package so every
 // Claude history consumer recognizes and strips it before it can reach an

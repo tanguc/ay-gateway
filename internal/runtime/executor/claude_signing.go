@@ -10,10 +10,10 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	xxHash64 "github.com/pierrec/xxHash/xxHash64"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 const (
@@ -204,7 +204,7 @@ func isKimiAPIEndpoint(endpoint string) bool {
 	return strings.EqualFold(host, "api.kimi.com") || strings.EqualFold(host, "api.kimi.ai")
 }
 
-func isKimiMessagesUpstream(auth *tosunauth.Auth, endpoint string) bool {
+func isKimiMessagesUpstream(auth *ayauth.Auth, endpoint string) bool {
 	if auth != nil {
 		provider := strings.ToLower(strings.TrimSpace(auth.Provider))
 		if provider == "kimi" || provider == "kimi-ai" || provider == "kimi.ai" || provider == "kimi.com" {
@@ -219,14 +219,14 @@ func isKimiMessagesUpstream(auth *tosunauth.Auth, endpoint string) bool {
 // the full CLI profile. Kimi treats the block as prompt text, so forwarding it
 // unchanged would leak CPA's attribution into the model's context. Other system
 // content is preserved.
-func stripDefaultKimiClaudeCodeAttribution(auth *tosunauth.Auth, endpoint string, cliFingerprint bool, body []byte) []byte {
+func stripDefaultKimiClaudeCodeAttribution(auth *ayauth.Auth, endpoint string, cliFingerprint bool, body []byte) []byte {
 	if cliFingerprint || !isKimiMessagesUpstream(auth, endpoint) {
 		return body
 	}
 	return util.StripClaudeCodeAttributionSystem(body)
 }
 
-func stripDefaultKimiClaudeCodeAttributionDoc(auth *tosunauth.Auth, endpoint string, cliFingerprint bool, doc *ojson.Doc) bool {
+func stripDefaultKimiClaudeCodeAttributionDoc(auth *ayauth.Auth, endpoint string, cliFingerprint bool, doc *ojson.Doc) bool {
 	if cliFingerprint || !isKimiMessagesUpstream(auth, endpoint) {
 		return false
 	}
@@ -623,7 +623,7 @@ func isClaudeCCHExcludedKey(key []byte) bool {
 	}
 }
 
-func resolveClaudeKeyConfig(cfg *config.Config, auth *tosunauth.Auth) *config.ClaudeKey {
+func resolveClaudeKeyConfig(cfg *config.Config, auth *ayauth.Auth) *config.ClaudeKey {
 	if cfg == nil || auth == nil {
 		return nil
 	}
@@ -650,7 +650,7 @@ func resolveClaudeKeyConfig(cfg *config.Config, auth *tosunauth.Auth) *config.Cl
 }
 
 // resolveClaudeKeyCloakConfig finds the matching ClaudeKey config and returns its CloakConfig.
-func resolveClaudeKeyCloakConfig(cfg *config.Config, auth *tosunauth.Auth) *config.CloakConfig {
+func resolveClaudeKeyCloakConfig(cfg *config.Config, auth *ayauth.Auth) *config.CloakConfig {
 	if cfg != nil && cfg.Home.Enabled && auth != nil {
 		if mode, strictMode, words, replacements, cacheUserID, ok := claudeauth.ReadMetadataHomeCloak(&auth.Metadata); ok {
 			rawPatterns := claudeauth.ReadMetadataHomeCloakPatterns(&auth.Metadata)
@@ -690,7 +690,7 @@ func resolveClaudeKeyCloakConfig(cfg *config.Config, auth *tosunauth.Auth) *conf
 	return entry.Cloak
 }
 
-func rebuildMidSystemMessageEnabled(cfg *config.Config, auth *tosunauth.Auth) bool {
+func rebuildMidSystemMessageEnabled(cfg *config.Config, auth *ayauth.Auth) bool {
 	if auth != nil && auth.Attributes != nil && strings.EqualFold(strings.TrimSpace(auth.Attributes["rebuild_mid_system_message"]), "true") {
 		return true
 	}

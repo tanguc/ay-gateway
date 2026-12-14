@@ -12,11 +12,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func codexIncludeCaptureUpstream(t *testing.T) (*httptest.Server, <-chan []byte) {
@@ -60,8 +60,8 @@ func codexIncludeCaptureUpstream(t *testing.T) (*httptest.Server, <-chan []byte)
 	return server, requests
 }
 
-func codexSIWCTestAuth(baseURL string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func codexSIWCTestAuth(baseURL string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:         "codex-siwc-7833-test",
 		Provider:   "codex",
 		Attributes: map[string]string{"base_url": baseURL},
@@ -136,7 +136,7 @@ func TestCodexResponsesIncludePreservation_Issue7833(t *testing.T) {
 
 	cases := []struct {
 		name        string
-		authBuilder func(baseURL string) *tosunauth.Auth
+		authBuilder func(baseURL string) *ayauth.Auth
 		payload     string
 		rules       config.PayloadConfig
 		wantInclude []string
@@ -198,13 +198,13 @@ func TestCodexResponsesIncludePreservation_Issue7833(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/websocket=%t/stream=%t", tc.name, useWebsocket, stream), func(t *testing.T) {
 					server, requests := codexIncludeCaptureUpstream(t)
 					cfg := &config.Config{Payload: tc.rules}
-					var exec tosunauth.ProviderExecutor = NewCodexExecutor(cfg)
+					var exec ayauth.ProviderExecutor = NewCodexExecutor(cfg)
 					if useWebsocket {
 						exec = NewCodexWebsocketsExecutor(cfg)
 					}
 					auth := tc.authBuilder(server.URL)
-					req := tosunexecutor.Request{Model: "gpt-6-luna", Payload: []byte(tc.payload)}
-					opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: stream}
+					req := ayexecutor.Request{Model: "gpt-6-luna", Payload: []byte(tc.payload)}
+					opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: stream}
 
 					var execErr error
 					if stream {
@@ -264,10 +264,10 @@ func TestCodexResponsesIncludeIndividualValues_Issue7833(t *testing.T) {
 			exec := NewCodexExecutor(&config.Config{})
 			auth := codexAPIKeyTestAuth(server.URL)
 			payload := []byte(fmt.Sprintf(`{"model":"gpt-6-luna","input":"hello","include":[%q]}`, value))
-			_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "gpt-6-luna",
 				Payload: payload,
-			}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+			}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 			if errExec != nil {
 				t.Fatalf("Execute() error = %v", errExec)
 			}
@@ -288,7 +288,7 @@ func TestShouldPreserveFullCodexOpenAIInclude_Issue7833(t *testing.T) {
 	codexHeaders := http.Header{"User-Agent": []string{"codex-tui/0.154.0"}}
 	tests := []struct {
 		name    string
-		auth    *tosunauth.Auth
+		auth    *ayauth.Auth
 		baseURL string
 		headers http.Header
 		want    bool
@@ -352,10 +352,10 @@ func TestCodexSharedFormatNonOpenAIIncludeIsolation_Issue7833(t *testing.T) {
 
 	t.Run("xai strips openai-only output.encrypted_content and web_search_call.results", func(t *testing.T) {
 		exec := NewXAIExecutor(&config.Config{})
-		prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+		prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 			Model:   "grok-4.5",
 			Payload: payload,
-		}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
+		}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
 		if errPrepare != nil {
 			t.Fatalf("prepareResponsesRequest() error = %v", errPrepare)
 		}
@@ -376,10 +376,10 @@ func TestCodexSharedFormatNonOpenAIIncludeIsolation_Issue7833(t *testing.T) {
 			},
 		}
 		exec := NewXAIExecutor(cfg)
-		prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+		prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 			Model:   "grok-4.5",
 			Payload: payload,
-		}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
+		}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
 		if errPrepare != nil {
 			t.Fatalf("prepareResponsesRequest() error = %v", errPrepare)
 		}
@@ -393,14 +393,14 @@ func TestCodexSharedFormatNonOpenAIIncludeIsolation_Issue7833(t *testing.T) {
 
 	t.Run("meta strips openai-only output.encrypted_content and web_search_call.results", func(t *testing.T) {
 		exec := NewMetaExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider:   "meta",
 			Attributes: map[string]string{"base_url": "https://meta.example.invalid", "api_key": "test"},
 		}
-		prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), auth, tosunexecutor.Request{
+		prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), auth, ayexecutor.Request{
 			Model:   "muse-spark-1.3",
 			Payload: payload,
-		}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
+		}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
 		if errPrepare != nil {
 			t.Fatalf("prepareResponsesRequest() error = %v", errPrepare)
 		}
@@ -421,14 +421,14 @@ func TestCodexSharedFormatNonOpenAIIncludeIsolation_Issue7833(t *testing.T) {
 			},
 		}
 		exec := NewMetaExecutor(cfg)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider:   "meta",
 			Attributes: map[string]string{"base_url": "https://meta.example.invalid", "api_key": "test"},
 		}
-		prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), auth, tosunexecutor.Request{
+		prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), auth, ayexecutor.Request{
 			Model:   "muse-spark-1.3",
 			Payload: payload,
-		}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
+		}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
 		if errPrepare != nil {
 			t.Fatalf("prepareResponsesRequest() error = %v", errPrepare)
 		}

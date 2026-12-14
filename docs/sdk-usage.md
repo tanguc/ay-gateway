@@ -1,11 +1,11 @@
-# tosun-gateway SDK Guide
+# ay-gateway SDK Guide
 
-The `sdk/tosun` module exposes the proxy as a reusable Go library so external programs can embed the routing, authentication, hot‑reload, and translation layers without depending on the CLI binary.
+The `sdk/ay` module exposes the proxy as a reusable Go library so external programs can embed the routing, authentication, hot‑reload, and translation layers without depending on the CLI binary.
 
 ## Install & Import
 
 ```bash
-go get github.com/tanguc/tosun-gateway/sdk/tosun
+go get github.com/tanguc/ay-gateway/sdk/ay
 ```
 
 ```go
@@ -14,8 +14,8 @@ import (
     "errors"
     "time"
 
-    "github.com/tanguc/tosun-gateway/internal/config"
-    "github.com/tanguc/tosun-gateway/sdk/tosun"
+    "github.com/tanguc/ay-gateway/internal/config"
+    "github.com/tanguc/ay-gateway/sdk/ay"
 )
 ```
 
@@ -27,7 +27,7 @@ Note the `/v6` module path.
 cfg, err := config.LoadConfig("config.yaml")
 if err != nil { panic(err) }
 
-svc, err := tosun.NewBuilder().
+svc, err := ay.NewBuilder().
     WithConfig(cfg).
     WithConfigPath("config.yaml"). // absolute or working-dir relative
     Build()
@@ -48,20 +48,20 @@ The service manages config/auth watching, background token refresh, and graceful
 The server accepts options via `WithServerOptions`:
 
 ```go
-svc, _ := tosun.NewBuilder().
+svc, _ := ay.NewBuilder().
   WithConfig(cfg).
   WithConfigPath("config.yaml").
   WithServerOptions(
     // Add global middleware
-    tosun.WithMiddleware(func(c *gin.Context) { c.Header("X-Embed", "1"); c.Next() }),
+    ay.WithMiddleware(func(c *gin.Context) { c.Header("X-Embed", "1"); c.Next() }),
     // Tweak gin engine early (CORS, trusted proxies, etc.)
-    tosun.WithEngineConfigurator(func(e *gin.Engine) { e.ForwardedByClientIP = true }),
+    ay.WithEngineConfigurator(func(e *gin.Engine) { e.ForwardedByClientIP = true }),
     // Add your own routes after defaults
-    tosun.WithRouterConfigurator(func(e *gin.Engine, _ *handlers.BaseAPIHandler, _ *config.Config) {
+    ay.WithRouterConfigurator(func(e *gin.Engine, _ *handlers.BaseAPIHandler, _ *config.Config) {
       e.GET("/healthz", func(c *gin.Context) { c.String(200, "ok") })
     }),
     // Override request log writer/dir
-    tosun.WithRequestLoggerFactory(func(cfg *config.Config, cfgPath string) logging.RequestLogger {
+    ay.WithRequestLoggerFactory(func(cfg *config.Config, cfgPath string) logging.RequestLogger {
       return logging.NewFileRequestLogger(true, "logs", filepath.Dir(cfgPath))
     }),
   ).
@@ -84,7 +84,7 @@ The service uses a core `auth.Manager` for selection, execution, and auto‑refr
 core := coreauth.NewManager(coreauth.NewFileStore(cfg.AuthDir), nil, nil)
 core.SetRoundTripperProvider(myRTProvider) // per‑auth *http.Transport
 
-svc, _ := tosun.NewBuilder().
+svc, _ := ay.NewBuilder().
     WithConfig(cfg).
     WithConfigPath("config.yaml").
     WithCoreAuthManager(core).
@@ -121,16 +121,16 @@ Replace the default loaders if your creds live outside the local filesystem:
 
 ```go
 type memoryTokenProvider struct{}
-func (p *memoryTokenProvider) Load(ctx context.Context, cfg *config.Config) (*tosun.TokenClientResult, error) {
+func (p *memoryTokenProvider) Load(ctx context.Context, cfg *config.Config) (*ay.TokenClientResult, error) {
     // Populate from memory/remote store and return counts
-    return &tosun.TokenClientResult{}, nil
+    return &ay.TokenClientResult{}, nil
 }
 
-svc, _ := tosun.NewBuilder().
+svc, _ := ay.NewBuilder().
   WithConfig(cfg).
   WithConfigPath("config.yaml").
   WithTokenClientProvider(&memoryTokenProvider{}).
-  WithAPIKeyClientProvider(tosun.NewAPIKeyClientProvider()).
+  WithAPIKeyClientProvider(ay.NewAPIKeyClientProvider()).
   Build()
 ```
 
@@ -139,11 +139,11 @@ svc, _ := tosun.NewBuilder().
 Observe lifecycle without patching internals:
 
 ```go
-hooks := tosun.Hooks{
+hooks := ay.Hooks{
   OnBeforeStart: func(cfg *config.Config) { log.Infof("starting on :%d", cfg.Port) },
-  OnAfterStart:  func(s *tosun.Service) { log.Info("ready") },
+  OnAfterStart:  func(s *ay.Service) { log.Info("ready") },
 }
-svc, _ := tosun.NewBuilder().WithConfig(cfg).WithConfigPath("config.yaml").WithHooks(hooks).Build()
+svc, _ := ay.NewBuilder().WithConfig(cfg).WithConfigPath("config.yaml").WithHooks(hooks).Build()
 ```
 
 ## Shutdown

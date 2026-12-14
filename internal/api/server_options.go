@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	"github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type serverOptionConfig struct {

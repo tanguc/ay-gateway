@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/redisqueue"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tr "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/redisqueue"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	tr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type copilotHomeDispatcher struct{ qualified bool }
@@ -81,7 +81,7 @@ func TestCopilotHomeExecutionWithoutLocalModel(t *testing.T) {
 	}
 
 	cfg := &config.Config{Home: config.HomeConfig{Enabled: true}}
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(cfg)
 	manager.PublishHomeDispatch(copilotHomeDispatcher{}, executionregistry.New(), 1)
 	manager.RegisterExecutor(NewCopilotExecutor(cfg))
@@ -123,7 +123,7 @@ func TestCopilotHomeExecutionWithoutLocalModel(t *testing.T) {
 				executionModel = "copilot/" + model
 			}
 			calls := 0
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				calls++
 				if req.URL.String() != "https://api.enterprise.githubcopilot.com/responses" ||
 					req.Header.Get("Authorization") != "Bearer mock-short-token" {
@@ -147,19 +147,19 @@ func TestCopilotHomeExecutionWithoutLocalModel(t *testing.T) {
 				return &http.Response{StatusCode: test.status, Header: make(http.Header), Request: req, Body: io.NopCloser(strings.NewReader(body))}, nil
 			}))
 			intercepted := false
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat: tr.FormatOpenAIResponse, Stream: test.stream,
-				RequestAfterAuthInterceptor: func(_ context.Context, req tosunexecutor.RequestAfterAuthInterceptRequest) tosunexecutor.RequestAfterAuthInterceptResponse {
+				RequestAfterAuthInterceptor: func(_ context.Context, req ayexecutor.RequestAfterAuthInterceptRequest) ayexecutor.RequestAfterAuthInterceptResponse {
 					intercepted = true
 					plan, ok := req.Metadata[copilotRouteKey].(copilotAttemptRoute)
 					if !ok || plan.route.Info == nil || plan.route.Info.ContextLength != 32768 ||
 						req.ToFormat != tr.FormatOpenAIResponse || req.Model != executionModel {
 						t.Error("route planner did not see the Home model information before interception")
 					}
-					return tosunexecutor.RequestAfterAuthInterceptResponse{}
+					return ayexecutor.RequestAfterAuthInterceptResponse{}
 				},
 			}
-			req := tosunexecutor.Request{Model: "copilot/home-alias", Payload: []byte(`{"input":"Hello"}`)}
+			req := ayexecutor.Request{Model: "copilot/home-alias", Payload: []byte(`{"input":"Hello"}`)}
 			providers := []string{"copilot"}
 			switch {
 			case test.countPayload != "":

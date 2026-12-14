@@ -13,7 +13,7 @@ import (
 	"github.com/go-git/go-git/v6"
 	gitconfig "github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing/object"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func TestGitConfigBootstrapUsesWinningRemoteBlob(t *testing.T) {

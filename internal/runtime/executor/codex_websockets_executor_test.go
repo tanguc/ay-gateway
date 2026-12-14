@@ -19,14 +19,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 var benchmarkBuildCodexWebsocketRequestBodyOutput []byte
@@ -136,8 +136,8 @@ func TestCodexWebsocketsExecuteRestoresClaudeAgentReasoningReplay(t *testing.T) 
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-	auth := &tosunauth.Auth{Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model: "gpt-5.4",
 		Payload: []byte(`{
 			"model":"gpt-5.4",
@@ -151,7 +151,7 @@ func TestCodexWebsocketsExecuteRestoresClaudeAgentReasoningReplay(t *testing.T) 
 	headers := http.Header{}
 	headers.Set("X-Claude-Code-Session-Id", "ws-replay-session")
 	headers.Set("X-Claude-Code-Agent-Id", "agent-a")
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("claude"), Headers: headers}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("claude"), Headers: headers}
 
 	if _, errExecute := exec.Execute(context.Background(), auth, req, opts); errExecute != nil {
 		t.Fatalf("Execute() error = %v", errExecute)
@@ -216,7 +216,7 @@ func TestCodexWebsocketsExecuteResponsesLiteDoesNotInjectImageGenerationTool(t *
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":   "sk-test",
@@ -224,11 +224,11 @@ func TestCodexWebsocketsExecuteResponsesLiteDoesNotInjectImageGenerationTool(t *
 			"plan_type": "pro",
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-sol",
 		Payload: []byte(`{"model":"gpt-5.6-sol","input":[{"type":"additional_tools","role":"developer","tools":[{"type":"custom","name":"exec"}]},{"role":"user","content":"hello"}],"parallel_tool_calls":true,"client_metadata":{"ws_request_header_x_openai_internal_codex_responses_lite":"true"}}`),
 	}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("codex")}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("codex")}
 
 	if _, err := exec.Execute(context.Background(), auth, req, opts); err != nil {
 		t.Fatalf("Execute() error = %v", err)
@@ -283,7 +283,7 @@ func TestCodexWebsocketsExecuteStreamResponsesLiteForcesParallelToolCallsFalse(t
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":   "sk-test",
@@ -291,11 +291,11 @@ func TestCodexWebsocketsExecuteStreamResponsesLiteForcesParallelToolCallsFalse(t
 			"plan_type": "pro",
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-luna",
 		Payload: []byte(`{"model":"gpt-5.6-luna","input":[{"type":"additional_tools","role":"developer","tools":[{"type":"custom","name":"exec"}]},{"role":"user","content":"hello"}],"parallel_tool_calls":true,"client_metadata":{"ws_request_header_x_openai_internal_codex_responses_lite":"true"}}`),
 	}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("codex")}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("codex")}
 
 	result, errExecute := exec.ExecuteStream(context.Background(), auth, req, opts)
 	if errExecute != nil {
@@ -358,12 +358,12 @@ func TestCodexWebsocketsExecutePreservesPreviousResponseIDUpstream(t *testing.T)
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model:   "gpt-5-codex",
 		Payload: []byte(`{"model":"gpt-5-codex","previous_response_id":"resp-1","input":[{"type":"message","id":"msg-1"}]}`),
 	}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("codex")}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("codex")}
 
 	if _, err := exec.Execute(context.Background(), auth, req, opts); err != nil {
 		t.Fatalf("Execute() error = %v", err)
@@ -399,7 +399,7 @@ func TestCodexWebsocketsExecuteStreamUpgradeRequiredReturnsWithoutLockingSession
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 	const executionSessionID = "ws-upgrade-required-session"
 	t.Cleanup(func() { exec.CloseExecutionSession(executionSessionID) })
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-test",
 		Provider: "codex",
 		Attributes: map[string]string{
@@ -407,20 +407,20 @@ func TestCodexWebsocketsExecuteStreamUpgradeRequiredReturnsWithoutLockingSession
 			"base_url": server.URL,
 		},
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: executionSessionID,
+			ayexecutor.ExecutionSessionMetadataKey: executionSessionID,
 		},
 	}
-	ctx := tosunexecutor.WithDownstreamWebsocket(context.Background())
+	ctx := ayexecutor.WithDownstreamWebsocket(context.Background())
 
 	execute := func(payload string) {
 		t.Helper()
 		done := make(chan error, 1)
 		go func() {
-			_, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+			_, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: []byte(payload),
 			}, opts)
@@ -459,7 +459,7 @@ func TestCodexWebsocketsExecuteStreamHandshakeErrorReturnsWithoutLockingSession(
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 	const executionSessionID = "ws-handshake-error-session"
 	t.Cleanup(func() { exec.CloseExecutionSession(executionSessionID) })
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-test",
 		Provider: "codex",
 		Attributes: map[string]string{
@@ -467,18 +467,18 @@ func TestCodexWebsocketsExecuteStreamHandshakeErrorReturnsWithoutLockingSession(
 			"base_url": server.URL,
 		},
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: executionSessionID,
+			ayexecutor.ExecutionSessionMetadataKey: executionSessionID,
 		},
 	}
 
 	for i := 0; i < 2; i++ {
-		attemptCtx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+		attemptCtx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 		done := make(chan error, 1)
 		go func(ctx context.Context) {
-			_, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+			_, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: []byte(`{"model":"gpt-5.4","input":[{"type":"message","id":"msg-1"}]}`),
 			}, opts)
@@ -490,7 +490,7 @@ func TestCodexWebsocketsExecuteStreamHandshakeErrorReturnsWithoutLockingSession(
 			if !ok || statusErr.StatusCode() != http.StatusUnauthorized {
 				t.Fatalf("attempt %d error = %T %v, want status 401", i+1, errExecute, errExecute)
 			}
-			if !tosunexecutor.UpstreamAttempted(attemptCtx) {
+			if !ayexecutor.UpstreamAttempted(attemptCtx) {
 				t.Fatalf("attempt %d websocket handshake was not marked as upstream", i+1)
 			}
 		case <-time.After(5 * time.Second):
@@ -528,23 +528,23 @@ func TestCodexWebsocketExecuteStreamHandlesNilAuthWithoutPanicking(t *testing.T)
 	tests := []struct {
 		name       string
 		ctx        context.Context
-		opts       tosunexecutor.Options
+		opts       ayexecutor.Options
 		wantStatus int
 	}{
 		{
 			name: "compact stream",
 			ctx:  context.Background(),
-			opts: tosunexecutor.Options{
+			opts: ayexecutor.Options{
 				Alt: "responses/compact",
 			},
 			wantStatus: http.StatusBadRequest,
 		},
 		{
 			name: "required websocket",
-			ctx: tosunexecutor.WithRequiredUpstreamWebsocket(
+			ctx: ayexecutor.WithRequiredUpstreamWebsocket(
 				context.Background(),
 			),
-			opts: tosunexecutor.Options{
+			opts: ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAIResponse,
 				ResponseFormat: sdktranslator.FormatOpenAIResponse,
 				Stream:         true,
@@ -556,7 +556,7 @@ func TestCodexWebsocketExecuteStreamHandlesNilAuthWithoutPanicking(t *testing.T)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-			_, errExecute := exec.ExecuteStream(tc.ctx, nil, tosunexecutor.Request{
+			_, errExecute := exec.ExecuteStream(tc.ctx, nil, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: []byte(`{"model":"gpt-5.4","input":[{"type":"message","role":"user","content":"hello"}]}`),
 			}, tc.opts)
@@ -576,20 +576,20 @@ func TestCodexWebsocketExecuteStreamHandlesNilAuthWithoutPanicking(t *testing.T)
 
 func TestCodexAutoExecutorRequiredUpstreamWebsocketRejectsHTTPFallback(t *testing.T) {
 	exec := NewCodexAutoExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-http-only",
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key": "sk-test",
 		},
 	}
-	ctx := tosunexecutor.WithRequiredUpstreamWebsocket(
-		tosunexecutor.WithDownstreamWebsocket(context.Background()),
+	ctx := ayexecutor.WithRequiredUpstreamWebsocket(
+		ayexecutor.WithDownstreamWebsocket(context.Background()),
 	)
-	_, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	_, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","previous_response_id":"resp-1","input":[{"type":"message","id":"msg-2"}]}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
 	if errExecute == nil {
 		t.Fatal("ExecuteStream() error = nil, want replay-required error")
 	}
@@ -600,7 +600,7 @@ func TestCodexAutoExecutorRequiredUpstreamWebsocketRejectsHTTPFallback(t *testin
 	if got := ojson.Get(errExecute.Error(), "error.code").String(); got != "upstream_http_replay_required" {
 		t.Fatalf("ExecuteStream() error code = %q, want upstream_http_replay_required", got)
 	}
-	requestScoped, ok := errExecute.(tosunexecutor.RequestScopedError)
+	requestScoped, ok := errExecute.(ayexecutor.RequestScopedError)
 	if !ok || !requestScoped.IsRequestScoped() {
 		t.Fatalf("ExecuteStream() error = %T, want request-scoped replay signal", errExecute)
 	}
@@ -609,18 +609,18 @@ func TestCodexAutoExecutorRequiredUpstreamWebsocketRejectsHTTPFallback(t *testin
 func TestCodexWebsocketUpgradeFallbackLocalErrorDoesNotMarkUpstreamAttempt(t *testing.T) {
 	tests := []struct {
 		name    string
-		execute func(*CodexWebsocketsExecutor, context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) error
+		execute func(*CodexWebsocketsExecutor, context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) error
 	}{
 		{
 			name: "non-stream",
-			execute: func(exec *CodexWebsocketsExecutor, ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) error {
+			execute: func(exec *CodexWebsocketsExecutor, ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) error {
 				_, errExecute := exec.Execute(ctx, auth, req, opts)
 				return errExecute
 			},
 		},
 		{
 			name: "stream",
-			execute: func(exec *CodexWebsocketsExecutor, ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) error {
+			execute: func(exec *CodexWebsocketsExecutor, ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) error {
 				_, errExecute := exec.ExecuteStream(ctx, auth, req, opts)
 				return errExecute
 			},
@@ -643,7 +643,7 @@ func TestCodexWebsocketUpgradeFallbackLocalErrorDoesNotMarkUpstreamAttempt(t *te
 			defer server.Close()
 
 			exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "codex-fallback-local-error",
 				Provider: "codex",
 				Attributes: map[string]string{
@@ -651,9 +651,9 @@ func TestCodexWebsocketUpgradeFallbackLocalErrorDoesNotMarkUpstreamAttempt(t *te
 					"base_url": server.URL,
 				},
 			}
-			ctx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+			ctx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 			opts := codexOpenAIImageTestOptions(codexImagesGenerationsPath, tc.name == "stream")
-			errExecute := tc.execute(exec, ctx, auth, tosunexecutor.Request{
+			errExecute := tc.execute(exec, ctx, auth, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: []byte("not-json"),
 			}, opts)
@@ -663,7 +663,7 @@ func TestCodexWebsocketUpgradeFallbackLocalErrorDoesNotMarkUpstreamAttempt(t *te
 			if got := upgradeAttempts.Load(); got != 1 {
 				t.Fatalf("websocket upgrade attempts = %d, want 1", got)
 			}
-			if tosunexecutor.UpstreamAttempted(ctx) {
+			if ayexecutor.UpstreamAttempted(ctx) {
 				t.Fatal("transparent 426 fallback marked a local HTTP preparation error as an upstream attempt")
 			}
 		})
@@ -673,29 +673,29 @@ func TestCodexWebsocketUpgradeFallbackLocalErrorDoesNotMarkUpstreamAttempt(t *te
 func TestCodexWebsocketMissingRequiredSessionDoesNotMarkUpstreamAttempt(t *testing.T) {
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 	exec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-required-session",
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key": "sk-test",
 		},
 	}
-	ctx := tosunexecutor.WithUpstreamAttemptTracker(
-		tosunexecutor.WithRequiredUpstreamWebsocket(context.Background()),
+	ctx := ayexecutor.WithUpstreamAttemptTracker(
+		ayexecutor.WithRequiredUpstreamWebsocket(context.Background()),
 	)
-	_, errExecute := exec.Execute(ctx, auth, tosunexecutor.Request{
+	_, errExecute := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","previous_response_id":"resp-1","input":[{"type":"message","role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "missing-codex-session",
+			ayexecutor.ExecutionSessionMetadataKey: "missing-codex-session",
 		},
 	})
-	if !tosunexecutor.IsUpstreamWebsocketReplayRequired(errExecute) {
+	if !ayexecutor.IsUpstreamWebsocketReplayRequired(errExecute) {
 		t.Fatalf("Execute() error = %T %v, want replay-required", errExecute, errExecute)
 	}
-	if tosunexecutor.UpstreamAttempted(ctx) {
+	if ayexecutor.UpstreamAttempted(ctx) {
 		t.Fatal("missing retained websocket connection was marked as an upstream attempt")
 	}
 }
@@ -731,24 +731,24 @@ func TestCodexWebsocketsExecuteStreamPassesThroughUpstreamWebsocketPayloadForDow
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model:   "gpt-5-codex",
 		Payload: []byte(`{"model":"prolite/gpt-5-codex","input":[{"type":"additional_tools","role":"developer","tools":[{"type":"custom","name":"exec"}]},{"type":"message","role":"user","content":"hello"}],"parallel_tool_calls":true}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 	}
-	ctx := tosunexecutor.WithUpstreamAttemptTracker(
-		tosunexecutor.WithDownstreamWebsocket(context.Background()),
+	ctx := ayexecutor.WithUpstreamAttemptTracker(
+		ayexecutor.WithDownstreamWebsocket(context.Background()),
 	)
 
 	result, err := exec.ExecuteStream(ctx, auth, req, opts)
 	if err != nil {
 		t.Fatalf("ExecuteStream() error = %v", err)
 	}
-	if !tosunexecutor.UpstreamAttempted(ctx) {
+	if !ayexecutor.UpstreamAttempted(ctx) {
 		t.Fatal("websocket write did not mark an upstream attempt")
 	}
 
@@ -804,16 +804,16 @@ func TestCodexWebsocketsExecuteStreamPropagatesUpstreamErrorForDownstreamWebsock
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model:   "gpt-5-codex",
 		Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 	}
-	ctx := tosunexecutor.WithDownstreamWebsocket(context.Background())
+	ctx := ayexecutor.WithDownstreamWebsocket(context.Background())
 
 	result, err := exec.ExecuteStream(ctx, auth, req, opts)
 	if err != nil {
@@ -1034,12 +1034,12 @@ func TestCodexWebsocketsExecuteStreamMapsMessageTooBigClose(t *testing.T) {
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model:   "gpt-5-codex",
 		Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 	}
@@ -1173,12 +1173,12 @@ func TestApplyCodexWebsocketHeadersDefaultsToCurrentResponsesBeta(t *testing.T) 
 func TestApplyCodexWebsocketHeadersDefaultsToCodexCloaking(t *testing.T) {
 	tests := []struct {
 		name  string
-		auth  *tosunauth.Auth
+		auth  *ayauth.Auth
 		token string
 	}{
 		{
 			name: "OAuth",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "codex",
 				Attributes: map[string]string{
 					"header:User-Agent": "custom-ua",
@@ -1188,7 +1188,7 @@ func TestApplyCodexWebsocketHeadersDefaultsToCodexCloaking(t *testing.T) {
 		},
 		{
 			name: "API key",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "codex",
 				Attributes: map[string]string{
 					"api_key":           "sk-test",
@@ -1227,7 +1227,7 @@ func TestApplyCodexWebsocketHeadersDefaultsToCodexCloaking(t *testing.T) {
 
 func TestApplyCodexWebsocketHeadersPassesThroughClientIdentityHeadersWhenCloakingDisabled(t *testing.T) {
 	cfg := &config.Config{Codex: config.CodexConfig{DisableCodexCloaking: true}}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"email": "user@example.com"},
 	}
@@ -1277,7 +1277,7 @@ func TestApplyCodexWebsocketHeadersNativeSessionCombinations(t *testing.T) {
 	cfg := &config.Config{
 		Codex: config.CodexConfig{DisableCodexCloaking: true},
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"email": "user@example.com"},
 	}
@@ -1359,7 +1359,7 @@ func TestApplyCodexWebsocketHeadersNativeSessionCombinations(t *testing.T) {
 }
 
 func TestApplyCodexWebsocketHeadersCanonicalizesLegacyUnderscoreSessionHeader(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"email": "user@example.com"},
 	}
@@ -1387,7 +1387,7 @@ func TestApplyCodexWebsocketHeadersUsesConfigDefaultsForOAuth(t *testing.T) {
 			BetaFeatures: "feature-a,feature-b",
 		},
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"email": "user@example.com"},
 	}
@@ -1413,7 +1413,7 @@ func TestApplyCodexWebsocketHeadersPrefersExistingHeadersOverClientAndConfig(t *
 			BetaFeatures: "config-beta",
 		},
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"email": "user@example.com"},
 	}
@@ -1443,7 +1443,7 @@ func TestApplyCodexWebsocketHeadersConfigUserAgentOverridesClientHeader(t *testi
 			BetaFeatures: "config-beta",
 		},
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"email": "user@example.com"},
 	}
@@ -1470,7 +1470,7 @@ func TestApplyCodexWebsocketHeadersIgnoresConfigForAPIKeyAuth(t *testing.T) {
 			BetaFeatures: "config-beta",
 		},
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "codex",
 		Attributes: map[string]string{"api_key": "sk-test"},
 	}
@@ -1489,7 +1489,7 @@ func TestApplyCodexWebsocketHeadersIgnoresConfigForAPIKeyAuth(t *testing.T) {
 }
 
 func TestApplyCodexWebsocketHeadersPreservesExplicitAPIKeyUserAgent(t *testing.T) {
-	auth := &tosunauth.Auth{Provider: "codex", Attributes: map[string]string{"api_key": "sk-test"}}
+	auth := &ayauth.Auth{Provider: "codex", Attributes: map[string]string{"api_key": "sk-test"}}
 	ctx := contextWithGinHeaders(map[string]string{"User-Agent": "api-key-client/1.0", "Originator": "explicit-origin"})
 
 	headers := applyCodexWebsocketHeaders(ctx, http.Header{}, auth, "sk-test", nil, false)
@@ -1503,7 +1503,7 @@ func TestApplyCodexWebsocketHeadersPreservesExplicitAPIKeyUserAgent(t *testing.T
 }
 
 func TestApplyCodexWebsocketHeadersUsesCanonicalAccountHeader(t *testing.T) {
-	auth := &tosunauth.Auth{Provider: "codex", Metadata: map[string]any{"account_id": "acct-1"}}
+	auth := &ayauth.Auth{Provider: "codex", Metadata: map[string]any{"account_id": "acct-1"}}
 
 	headers := applyCodexWebsocketHeaders(context.Background(), http.Header{}, auth, "", nil, false)
 
@@ -1520,7 +1520,7 @@ func TestApplyCodexWebsocketHeadersUsesCanonicalAccountHeader(t *testing.T) {
 }
 
 func TestApplyCodexPromptCacheHeadersSetsSessionIDAndLegacyConversation(t *testing.T) {
-	req := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"prompt_cache_key":"cache-1"}`)}
+	req := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"prompt_cache_key":"cache-1"}`)}
 
 	_, headers := applyCodexPromptCacheHeaders("openai-response", req, []byte(`{"model":"gpt-5-codex"}`))
 
@@ -1538,10 +1538,10 @@ func TestApplyCodexPromptCacheHeadersSetsSessionIDAndLegacyConversation(t *testi
 func TestApplyCodexPromptCacheHeadersUsesDerivedSessionUUID(t *testing.T) {
 	t.Parallel()
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:    "gpt-5-codex",
 		Payload:  []byte(`{"input":"hello"}`),
-		Metadata: map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-root"},
+		Metadata: map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-root"},
 	}
 	body, headers := applyCodexPromptCacheHeaders(sdktranslator.FormatInteractions, req, []byte(`{"model":"gpt-5-codex"}`))
 	cacheKey := ojson.GetBytes(body, "prompt_cache_key").String()
@@ -1559,20 +1559,20 @@ func TestApplyCodexPromptCacheHeadersUsesDerivedSessionUUID(t *testing.T) {
 func TestApplyCodexPromptCacheHeadersKeepsExecutionSessionAcrossIncrementalRoots(t *testing.T) {
 	t.Parallel()
 
-	firstReq := tosunexecutor.Request{
+	firstReq := ayexecutor.Request{
 		Model:   "gpt-5-codex",
 		Payload: []byte(`{"input":"first"}`),
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "connection-1",
-			tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:first-root",
+			ayexecutor.ExecutionSessionMetadataKey: "connection-1",
+			ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:first-root",
 		},
 	}
-	secondReq := tosunexecutor.Request{
+	secondReq := ayexecutor.Request{
 		Model:   "gpt-5-codex",
 		Payload: []byte(`{"input":"second"}`),
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "connection-1",
-			tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:second-root",
+			ayexecutor.ExecutionSessionMetadataKey: "connection-1",
+			ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:second-root",
 		},
 	}
 	firstBody, _ := applyCodexPromptCacheHeaders(sdktranslator.FormatOpenAIResponse, firstReq, []byte(`{"model":"gpt-5-codex"}`))
@@ -1585,14 +1585,14 @@ func TestApplyCodexPromptCacheHeadersKeepsExecutionSessionAcrossIncrementalRoots
 }
 
 func TestApplyCodexPromptCacheHeadersClaudeUsesClaudeCodeSessionID(t *testing.T) {
-	firstReq := tosunexecutor.Request{
+	firstReq := ayexecutor.Request{
 		Model: "gpt-5-codex-claude-ws-cache-session",
 		Payload: []byte(`{
 			"metadata":{"user_id":"{\"device_id\":\"device-a\",\"account_uuid\":\"\",\"session_id\":\"ws-cache-session-1\"}"},
 			"messages":[{"role":"user","content":[{"type":"text","text":"first"}]}]
 		}`),
 	}
-	secondReq := tosunexecutor.Request{
+	secondReq := ayexecutor.Request{
 		Model: "gpt-5-codex-claude-ws-cache-session",
 		Payload: []byte(`{
 			"metadata":{"user_id":"{\"device_id\":\"device-b\",\"account_uuid\":\"\",\"session_id\":\"ws-cache-session-1\"}"},
@@ -1620,7 +1620,7 @@ func TestApplyCodexPromptCacheHeadersClaudeUsesClaudeCodeSessionID(t *testing.T)
 }
 
 func TestApplyCodexPromptCacheHeadersClaudeRejectsBareUserID(t *testing.T) {
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5-codex-claude-ws-cache-bare-user",
 		Payload: []byte(`{"metadata":{"user_id":"same-user-across-chats"},"messages":[{"role":"user","content":[{"type":"text","text":"first"}]}]}`),
 	}
@@ -1728,7 +1728,7 @@ func TestApplyCodexHeadersUsesConfigUserAgentForOAuth(t *testing.T) {
 			BetaFeatures: "config-beta",
 		},
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"email": "user@example.com"},
 	}
@@ -1758,7 +1758,7 @@ func TestApplyCodexHeadersDefaultsToCodexCloaking(t *testing.T) {
 			UserAgent: "config-ua",
 		},
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":           "api-key",
@@ -1786,7 +1786,7 @@ func TestApplyCodexHeaders_EmptyAPIKey_OmitsAuthorizationAndOAuthHeaders(t *test
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"auth_kind": "apikey",
@@ -1821,7 +1821,7 @@ func TestApplyCodexHeaders_EmptyAPIKey_OmitsAuthorizationAndOAuthHeaders(t *test
 }
 
 func TestApplyCodexWebsocketHeaders_EmptyAPIKey_OmitsAuthorizationAndOAuthHeaders(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"auth_kind": "apikey",
@@ -1869,7 +1869,7 @@ func TestApplyModelHeaderOverridesFromModelConfig(t *testing.T) {
 			UserAgent: "config-ua",
 		},
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"email": "user@example.com"},
 	}
@@ -1928,7 +1928,7 @@ func TestApplyCodexHeadersPassesThroughClientIdentityHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"email": "user@example.com"},
 	}
@@ -2000,7 +2000,7 @@ func TestNewProxyAwareWebsocketDialerDirectDisablesProxy(t *testing.T) {
 	dialer := newProxyAwareWebsocketDialer(
 		context.Background(),
 		&config.Config{SDKConfig: sdkconfig.SDKConfig{ProxyURL: "http://global-proxy.example.com:8080"}},
-		&tosunauth.Auth{ProxyURL: "direct"},
+		&ayauth.Auth{ProxyURL: "direct"},
 	)
 
 	if dialer.Proxy != nil {
@@ -2021,9 +2021,9 @@ func TestCodexWebsocketUpgradeRequiredDoesNotFallbackToHTTPWithLifecycle(t *test
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-	auth := &tosunauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
-	opts := tosunexecutor.Options{
+	auth := &ayauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
+	opts := ayexecutor.Options{
 		SourceFormat:       sdktranslator.FromString("openai-response"),
 		ResponseFormat:     sdktranslator.FromString("openai-response"),
 		ExecutionLifecycle: newTerminalFailureLifecycle(),
@@ -2047,13 +2047,13 @@ func TestCodexWebsocketHandshakeFailureReleasesSessionRequestLock(t *testing.T) 
 
 			exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 			exec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-			auth := &tosunauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-			req := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
-			opts := tosunexecutor.Options{
+			auth := &ayauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+			req := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FromString("openai-response"),
 				ResponseFormat: sdktranslator.FromString("openai-response"),
 				Metadata: map[string]any{
-					tosunexecutor.ExecutionSessionMetadataKey: "failed-handshake",
+					ayexecutor.ExecutionSessionMetadataKey: "failed-handshake",
 				},
 			}
 
@@ -2119,14 +2119,14 @@ func TestCodexWebsocketTerminalFailureInvalidatesRetainedLifecycle(t *testing.T)
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 	exec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-	auth := &tosunauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
-	opts := tosunexecutor.Options{
+	auth := &ayauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
+	opts := ayexecutor.Options{
 		SourceFormat:       sdktranslator.FromString("openai-response"),
 		ResponseFormat:     sdktranslator.FromString("openai-response"),
 		ExecutionLifecycle: newTerminalFailureLifecycle(),
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "terminal-failure",
+			ayexecutor.ExecutionSessionMetadataKey: "terminal-failure",
 		},
 	}
 
@@ -2203,21 +2203,21 @@ func TestCodexWebsocketNonstreamLifecycleBindFailureDetachesConnection(t *testin
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 	exec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-	auth := &tosunauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
-	opts := tosunexecutor.Options{
+	auth := &ayauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
+	opts := ayexecutor.Options{
 		SourceFormat:       sdktranslator.FromString("openai-response"),
 		ResponseFormat:     sdktranslator.FromString("openai-response"),
 		ExecutionLifecycle: rejectingExecutionLifecycle{},
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "nonstream-bind-failed",
+			ayexecutor.ExecutionSessionMetadataKey: "nonstream-bind-failed",
 		},
 	}
-	attemptCtx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+	attemptCtx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 	if _, errExecute := exec.Execute(attemptCtx, auth, req, opts); errExecute == nil {
 		t.Fatal("Execute() error = nil, want lifecycle bind failure")
 	}
-	if tosunexecutor.UpstreamAttempted(attemptCtx) {
+	if ayexecutor.UpstreamAttempted(attemptCtx) {
 		t.Fatal("successful handshake marked a lifecycle bind failure as an upstream request attempt")
 	}
 	select {
@@ -2265,21 +2265,21 @@ func TestCodexWebsocketLifecycleBindFailureReleasesSessionRequestLock(t *testing
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 	exec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-	auth := &tosunauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
-	opts := tosunexecutor.Options{
+	auth := &ayauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
+	opts := ayexecutor.Options{
 		SourceFormat:       sdktranslator.FromString("openai-response"),
 		ResponseFormat:     sdktranslator.FromString("openai-response"),
 		ExecutionLifecycle: rejectingExecutionLifecycle{},
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "bind-failed",
+			ayexecutor.ExecutionSessionMetadataKey: "bind-failed",
 		},
 	}
-	attemptCtx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+	attemptCtx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 	if _, errExecute := exec.ExecuteStream(attemptCtx, auth, req, opts); errExecute == nil {
 		t.Fatal("ExecuteStream() error = nil, want lifecycle bind failure")
 	}
-	if tosunexecutor.UpstreamAttempted(attemptCtx) {
+	if ayexecutor.UpstreamAttempted(attemptCtx) {
 		t.Fatal("successful handshake marked a lifecycle bind failure as an upstream request attempt")
 	}
 	select {
@@ -2328,7 +2328,7 @@ func TestCodexWebsocketsExecuteObservesWebSocketResponseEvents(t *testing.T) {
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "auth-codex-1",
 		Label:    "codex-account",
 		Provider: "codex",
@@ -2341,18 +2341,18 @@ func TestCodexWebsocketsExecuteObservesWebSocketResponseEvents(t *testing.T) {
 			"email": "user@example.com",
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-sol",
 		Payload: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":"hello"}]}`),
 	}
 
-	var observedEvents []tosunexecutor.WebSocketResponseEvent
-	opts := tosunexecutor.Options{
+	var observedEvents []ayexecutor.WebSocketResponseEvent
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("codex"),
 		Metadata: map[string]any{
 			"request_id": "test-req-codex",
 		},
-		WebSocketResponseObserver: func(_ context.Context, ev tosunexecutor.WebSocketResponseEvent) {
+		WebSocketResponseObserver: func(_ context.Context, ev ayexecutor.WebSocketResponseEvent) {
 			observedEvents = append(observedEvents, ev)
 		},
 	}
@@ -2406,7 +2406,7 @@ func TestCodexWebsocketsExecuteStreamObservesWebSocketResponseEvents(t *testing.
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "auth-stream-1",
 		Label:    "codex-stream-account",
 		Provider: "codex",
@@ -2416,18 +2416,18 @@ func TestCodexWebsocketsExecuteStreamObservesWebSocketResponseEvents(t *testing.
 			"auth_kind": "oauth",
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-sol",
 		Payload: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":"hello"}]}`),
 	}
 
-	var observedEvents []tosunexecutor.WebSocketResponseEvent
-	opts := tosunexecutor.Options{
+	var observedEvents []ayexecutor.WebSocketResponseEvent
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("codex"),
 		Metadata: map[string]any{
 			"request_id": "test-req-stream",
 		},
-		WebSocketResponseObserver: func(_ context.Context, ev tosunexecutor.WebSocketResponseEvent) {
+		WebSocketResponseObserver: func(_ context.Context, ev ayexecutor.WebSocketResponseEvent) {
 			observedEvents = append(observedEvents, ev)
 		},
 	}
@@ -2475,7 +2475,7 @@ func TestCodexWebsocketsExecuteHandshakeUsageLimitReachedSetsRetryAfter(t *testi
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-auth-quota-exhausted",
 		Provider: "codex",
 		Attributes: map[string]string{
@@ -2484,21 +2484,21 @@ func TestCodexWebsocketsExecuteHandshakeUsageLimitReachedSetsRetryAfter(t *testi
 			"api_key":    "sk-test",
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-luna",
 		Payload: []byte(`{"model":"gpt-5.6-luna","input":[{"type":"message","id":"msg-1"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 	}
 
-	ctx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+	ctx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 	_, errExecute := exec.Execute(ctx, auth, req, opts)
 	if errExecute == nil {
 		t.Fatal("Execute() error = nil, want handshake rejection")
 	}
-	if !tosunexecutor.UpstreamAttempted(ctx) {
+	if !ayexecutor.UpstreamAttempted(ctx) {
 		t.Fatal("429 websocket handshake was not marked as an upstream attempt")
 	}
 	statusErr, ok := errExecute.(interface{ StatusCode() int })
@@ -2526,7 +2526,7 @@ func TestCodexWebsocketsExecuteStreamHandshakeUsageLimitReachedSetsRetryAfter(t 
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-auth-quota-exhausted-stream",
 		Provider: "codex",
 		Attributes: map[string]string{
@@ -2535,21 +2535,21 @@ func TestCodexWebsocketsExecuteStreamHandshakeUsageLimitReachedSetsRetryAfter(t 
 			"api_key":    "sk-test",
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-luna",
 		Payload: []byte(`{"model":"gpt-5.6-luna","input":[{"type":"message","id":"msg-1"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 	}
 
-	ctx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+	ctx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 	_, errExecuteStream := exec.ExecuteStream(ctx, auth, req, opts)
 	if errExecuteStream == nil {
 		t.Fatal("ExecuteStream() error = nil, want handshake rejection")
 	}
-	if !tosunexecutor.UpstreamAttempted(ctx) {
+	if !ayexecutor.UpstreamAttempted(ctx) {
 		t.Fatal("429 streaming websocket handshake was not marked as an upstream attempt")
 	}
 	statusErr, ok := errExecuteStream.(interface{ StatusCode() int })
@@ -2591,13 +2591,13 @@ func TestCodexWebsocketZeroTokenIncompleteReleasesSessionRequestLock(t *testing.
 		},
 	})
 	exec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-	auth := &tosunauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
-	opts := tosunexecutor.Options{
+	auth := &ayauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "zero-token-session",
+			ayexecutor.ExecutionSessionMetadataKey: "zero-token-session",
 		},
 	}
 
@@ -2784,16 +2784,16 @@ func TestCodexWebsockets_KeepalivePingDuringUpload_WithSession(t *testing.T) {
 			DisableImageGeneration: config.DisableImageGenerationAll,
 		},
 	})
-	auth := &tosunauth.Auth{ID: "auth-session-ping", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{ID: "auth-session-ping", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-sol",
 		Payload: []byte(`{"model":"gpt-5.6-sol","input":[{"type":"message","role":"user","content":"ping test"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "session-ping-test",
+			ayexecutor.ExecutionSessionMetadataKey: "session-ping-test",
 		},
 	}
 
@@ -2897,12 +2897,12 @@ func TestCodexWebsockets_KeepalivePingDuringUpload_Sessionless(t *testing.T) {
 			DisableImageGeneration: config.DisableImageGenerationAll,
 		},
 	})
-	auth := &tosunauth.Auth{ID: "auth-sessionless-ping", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{ID: "auth-sessionless-ping", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-sol",
 		Payload: []byte(`{"model":"gpt-5.6-sol","input":[{"type":"message","role":"user","content":"ping test sessionless"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 	}
@@ -3007,12 +3007,12 @@ func TestCodexWebsockets_KeepalivePingDuringUpload_NonstreamSessionless(t *testi
 			DisableImageGeneration: config.DisableImageGenerationAll,
 		},
 	})
-	auth := &tosunauth.Auth{ID: "auth-nonstream-ping", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{ID: "auth-nonstream-ping", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-sol",
 		Payload: []byte(`{"model":"gpt-5.6-sol","input":[{"type":"message","role":"user","content":"ping test nonstream"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 	}
@@ -3067,12 +3067,12 @@ func TestCodexWebsockets_SessionlessBufferingImmediateTerminalClosesConnection(t
 			DisableImageGeneration: config.DisableImageGenerationAll,
 		},
 	})
-	auth := &tosunauth.Auth{ID: "auth-buffering-close", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{ID: "auth-buffering-close", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-sol",
 		Payload: []byte(`{"model":"gpt-5.6-sol","input":[{"type":"message","role":"user","content":"buffering close test"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 		// Sessionless
@@ -3367,12 +3367,12 @@ func TestCodexWebsockets_SendErrorLogsSessionObject(t *testing.T) {
 			DisableImageGeneration: config.DisableImageGenerationAll,
 		},
 	})
-	auth := &tosunauth.Auth{ID: "auth-send-fail", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
-	req := tosunexecutor.Request{
+	auth := &ayauth.Auth{ID: "auth-send-fail", Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL}}
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-sol",
 		Payload: []byte(`{"model":"gpt-5.6-sol","input":[{"type":"message","role":"user","content":"send fail"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 		// Sessionless -> ephemeral
@@ -3445,19 +3445,19 @@ func TestCodexWebsocketReconnectUpgradeRejectionRecordedWhenRequestLogDisabled(t
 					DisableImageGeneration: config.DisableImageGenerationAll,
 				},
 			})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:         "codex-ws-reconnect",
 				Attributes: map[string]string{"api_key": "sk-test", "base_url": server.URL},
 			}
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   "gpt-5.6-sol",
 				Payload: []byte(`{"model":"gpt-5.6-sol","input":[{"type":"message","role":"user","content":"reconnect"}]}`),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAIResponse,
 				ResponseFormat: sdktranslator.FormatOpenAIResponse,
 				Metadata: map[string]any{
-					tosunexecutor.ExecutionSessionMetadataKey: "sess-codex-reconnect-" + name,
+					ayexecutor.ExecutionSessionMetadataKey: "sess-codex-reconnect-" + name,
 				},
 			}
 
@@ -3518,15 +3518,15 @@ func TestCodexWebsocketReconnectUpgradeRejectionRecordedWhenRequestLogDisabled(t
 			writes.Store(0)
 			subGinCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
 			subCtx := context.WithValue(context.Background(), "gin", subGinCtx)
-			subAuth := &tosunauth.Auth{
+			subAuth := &ayauth.Auth{
 				ID:         "codex-ws-transport-" + name,
 				Attributes: map[string]string{"api_key": "sk-test", "base_url": transportServer.URL},
 			}
-			subOpts := tosunexecutor.Options{
+			subOpts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAIResponse,
 				ResponseFormat: sdktranslator.FormatOpenAIResponse,
 				Metadata: map[string]any{
-					tosunexecutor.ExecutionSessionMetadataKey: "sess-codex-transport-" + name,
+					ayexecutor.ExecutionSessionMetadataKey: "sess-codex-transport-" + name,
 				},
 			}
 			if stream {
@@ -3569,11 +3569,11 @@ func TestCodexWebsocketReconnectUpgradeRejectionRecordedWhenRequestLogDisabled(t
 
 			initGinCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
 			initCtx := context.WithValue(context.Background(), "gin", initGinCtx)
-			initAuth := &tosunauth.Auth{
+			initAuth := &ayauth.Auth{
 				ID:         "codex-ws-init-" + name,
 				Attributes: map[string]string{"api_key": "sk-test", "base_url": initServer.URL},
 			}
-			initOpts := tosunexecutor.Options{
+			initOpts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAIResponse,
 				ResponseFormat: sdktranslator.FormatOpenAIResponse,
 			}

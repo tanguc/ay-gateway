@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tr "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	tr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCopilotClaudeToolImageViaKimiChat(t *testing.T) {
@@ -33,11 +33,11 @@ func TestCopilotClaudeToolImageViaKimiChat(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := NewCopilotExecutor(&config.Config{})
 			auth := copilotTestAuth(t, "account", model, copilot.Chat)
-			opts := tosunexecutor.Options{SourceFormat: tr.FormatClaude, Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "session"}}
+			opts := ayexecutor.Options{SourceFormat: tr.FormatClaude, Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "session"}}
 			doc := ojson.NewDocString(`{"messages":[{"role":"user","content":"Take a screenshot"}],"tools":[{"name":"screenshot","input_schema":{"type":"object"}}]}`)
 			var first http.Header
 			for i, initiator := range []string{"user", "agent", "user"} {
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					response := `{"id":"chat-2","model":"kimi-k3","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}`
 					if got := r.Header.Get("X-Initiator"); got != initiator {
 						t.Errorf("request %d: initiator = %q, want %q", i, got, initiator)
@@ -92,7 +92,7 @@ func TestCopilotClaudeToolImageViaKimiChat(t *testing.T) {
 					}
 					return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
 				}))
-				resp, err := e.Execute(ctx, auth, tosunexecutor.Request{Model: model, Payload: doc.Bytes()}, opts)
+				resp, err := e.Execute(ctx, auth, ayexecutor.Request{Model: model, Payload: doc.Bytes()}, opts)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -147,10 +147,10 @@ func TestCopilotToolRoundTrip(t *testing.T) {
 			const model = "claude-opus-5"
 			executor := NewCopilotExecutor(&config.Config{})
 			auth := copilotTestAuth(t, "one", model, tc.endpoint)
-			opts := tosunexecutor.Options{SourceFormat: tc.from}
+			opts := ayexecutor.Options{SourceFormat: tc.from}
 			var firstHeaders http.Header
 			attempt := 0
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				attempt++
 				response := tc.first
 				if attempt == 1 {
@@ -178,7 +178,7 @@ func TestCopilotToolRoundTrip(t *testing.T) {
 				}
 				return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
 			}))
-			req := tosunexecutor.Request{Model: model, Payload: []byte(tc.prompt)}
+			req := ayexecutor.Request{Model: model, Payload: []byte(tc.prompt)}
 			first, err := executor.Execute(ctx, auth, req, opts)
 			if err != nil {
 				t.Fatal(err)

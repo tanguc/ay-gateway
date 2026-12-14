@@ -11,8 +11,8 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/klauspost/compress/zstd"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestCodexImageCompressionRejectedFallback(t *testing.T) {
@@ -56,7 +56,7 @@ func TestCodexImageCompressionRejectedFallback(t *testing.T) {
 						}
 						return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(output))}, nil
 					})
-					ctx := context.WithValue(t.Context(), "tosun.roundtripper", transport)
+					ctx := context.WithValue(t.Context(), "ay.roundtripper", transport)
 					cfg := codexCompressionConfig()
 					cfg.Payload.Override = []config.PayloadRule{{Models: []config.PayloadModelRule{{Name: "*"}}, Params: map[string]any{"audit.-1": "once"}}}
 					executor := NewCodexExecutor(cfg)
@@ -64,7 +64,7 @@ func TestCodexImageCompressionRejectedFallback(t *testing.T) {
 					if direct {
 						model = "gpt-image-2"
 					}
-					req := tosunexecutor.Request{Model: model, Payload: []byte(`{"model":"` + model + `","prompt":"` + strings.Repeat("a compressible cat ", 400) + `"}`)}
+					req := ayexecutor.Request{Model: model, Payload: []byte(`{"model":"` + model + `","prompt":"` + strings.Repeat("a compressible cat ", 400) + `"}`)}
 					opts := codexOpenAIImageTestOptions(codexImagesGenerationsPath, stream)
 					auth := codexCompressionAuth()
 					// Custom headers must not relabel the plaintext fallback or direct body.

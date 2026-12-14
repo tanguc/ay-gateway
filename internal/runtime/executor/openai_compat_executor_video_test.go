@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestOpenAICompatExecutor_VideoInput(t *testing.T) {
@@ -43,7 +43,7 @@ func TestOpenAICompatExecutor_VideoInput(t *testing.T) {
 				defer server.Close()
 
 				executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					Provider: "openai-compatibility",
 					Attributes: map[string]string{
 						"base_url": server.URL + "/v1",
@@ -54,8 +54,8 @@ func TestOpenAICompatExecutor_VideoInput(t *testing.T) {
 				if source == "openai-response" {
 					payload = `{"model":"client-alias","input":[{"role":"user","content":[{"type":"input_text","text":"Describe the videos."},{"type":"input_video","video_url":"https://example.com/clip.mp4?part=1&name=a%20b","processing":"agentic"},{"type":"input_video","video_url":"data:video/mp4;base64,AAECAwQ="}]}]}`
 				}
-				req := tosunexecutor.Request{Model: "video-model", Payload: []byte(payload)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString(source), Stream: stream}
+				req := ayexecutor.Request{Model: "video-model", Payload: []byte(payload)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString(source), Stream: stream}
 				var response strings.Builder
 				if stream {
 					result, errExecute := executor.ExecuteStream(context.Background(), auth, req, opts)

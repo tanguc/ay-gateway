@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const interactionsCodexHistory = `{"type":"user_input","content":[{"type":"text","text":"a"}]},{"type":"model_output","content":[{"type":"text","text":"b"}]}`

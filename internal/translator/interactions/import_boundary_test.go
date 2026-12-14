@@ -17,7 +17,7 @@ func TestInteractionsTranslatorsDoNotImportGeminiTranslators(t *testing.T) {
 		"internal/translator/codex/interactions",
 		"internal/translator/antigravity/interactions",
 	}
-	forbidden := regexp.MustCompile(`"github\.com/tanguc/tosun-gateway/internal/translator/[^"]*/gemini[^"]*"`)
+	forbidden := regexp.MustCompile(`"github\.com/tanguc/ay-gateway/internal/translator/[^"]*/gemini[^"]*"`)
 	var violations []string
 	for _, scanDir := range scanDirs {
 		root := filepath.Join(repoRoot, scanDir)
@@ -55,7 +55,7 @@ func TestInteractionsTranslatorsDoNotImportGeminiTranslators(t *testing.T) {
 func hasForbiddenImport(forbidden *regexp.Regexp, data []byte, scanDir string) bool {
 	for _, match := range forbidden.FindAll(data, -1) {
 		if scanDir == "internal/translator/antigravity/interactions" &&
-			string(match) == `"github.com/tanguc/tosun-gateway/internal/translator/antigravity/gemini"` {
+			string(match) == `"github.com/tanguc/ay-gateway/internal/translator/antigravity/gemini"` {
 			continue
 		}
 		return true

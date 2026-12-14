@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func websocketUpstreamSupportsIncrementalInput(attributes map[string]string, metadata map[string]any) bool {

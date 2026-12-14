@@ -1,5 +1,5 @@
 [package]
-name = "tosun-frontend-auth-rust"
+name = "ay-frontend-auth-rust"
 version = "0.1.0"
 edition = "2021"
 

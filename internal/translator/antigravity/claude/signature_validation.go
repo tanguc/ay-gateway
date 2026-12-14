@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/signature"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/signature"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
 )
 
 const (

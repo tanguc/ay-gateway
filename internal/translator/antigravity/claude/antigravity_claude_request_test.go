@@ -12,11 +12,11 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

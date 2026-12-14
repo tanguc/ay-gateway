@@ -18,11 +18,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/githubauth"
-	"github.com/tanguc/tosun-gateway/internal/httpfetch"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/githubauth"
+	"github.com/tanguc/ay-gateway/internal/httpfetch"
+	"github.com/tanguc/ay-gateway/internal/util"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -30,7 +30,7 @@ const (
 	defaultManagementReleaseURL  = "https://api.github.com/repos/router-for-me/Cli-Proxy-API-Management-Center/releases/latest"
 	defaultManagementFallbackURL = "https://cpamc.router-for.me/"
 	managementAssetName          = "management.html"
-	httpUserAgent                = "tosun-gateway-management-updater"
+	httpUserAgent                = "ay-gateway-management-updater"
 	managementSyncMinInterval    = 30 * time.Second
 	updateCheckInterval          = 3 * time.Hour
 	maxAssetDownloadSize         = 50 << 20 // 10 MB safety limit for management asset downloads

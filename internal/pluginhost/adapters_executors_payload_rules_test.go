@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // payloadUpstream records the JSON bodies a plugin sends through host.http.

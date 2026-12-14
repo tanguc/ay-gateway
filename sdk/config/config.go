@@ -1,10 +1,10 @@
 // Package config provides the public SDK configuration API.
 //
 // It re-exports the server configuration types and helpers so external projects can
-// embed tosun-gateway without importing internal packages.
+// embed ay-gateway without importing internal packages.
 package config
 
-import internalconfig "github.com/tanguc/tosun-gateway/internal/config"
+import internalconfig "github.com/tanguc/ay-gateway/internal/config"
 
 type SDKConfig = internalconfig.SDKConfig
 

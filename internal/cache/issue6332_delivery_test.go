@@ -12,17 +12,17 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/api/middleware"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/api/middleware"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	runtimeexecutor "github.com/tanguc/ay-gateway/internal/runtime/executor"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
 
 func TestIssue6332ReplayCommitPrecedesCompletion(t *testing.T) {
@@ -53,9 +53,9 @@ func TestIssue6332ReplayCommitPrecedesCompletion(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.RegisterExecutor(runtimeexecutor.NewAntigravityExecutor(&config.Config{}))
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: "antigravity", Status: tosunauth.StatusActive, ProxyURL: "direct", Metadata: map[string]any{"access_token": "token", "expired": time.Now().Add(time.Hour).Format(time.RFC3339), "project_id": "project"}, Attributes: map[string]string{"base_url": server.URL}}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: "antigravity", Status: ayauth.StatusActive, ProxyURL: "direct", Metadata: map[string]any{"access_token": "token", "expired": time.Now().Add(time.Hour).Format(time.RFC3339), "project_id": "project"}, Attributes: map[string]string{"base_url": server.URL}}
 			if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
 				t.Fatal(errRegister)
 			}

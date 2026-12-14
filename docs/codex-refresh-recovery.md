@@ -1,6 +1,6 @@
 # Codex refresh recovery
 
-A lost refresh response does not establish whether the provider consumed the refresh token. tosun-gateway records a claim **before** sending a Codex or local SIWC refresh request. Failures proven to occur before any request bytes can be written (request creation, DNS resolution, TCP/proxy dial, HTTP proxy `CONNECT`, and origin TLS handshake prior to connection handoff) release the pending claim so the grant can be retried later; on macOS, maintenance wakes lacking interactive power capabilities also defer renewal before claiming. Ambiguous post-connection transport failures, unreadable or invalid successful responses, and HTTP responses without a qualified no-effect contract keep the claim and stop replay. A 429 or 5xx status alone is not such a contract. Redirects cannot replay refresh POSTs.
+A lost refresh response does not establish whether the provider consumed the refresh token. ay-gateway records a claim **before** sending a Codex or local SIWC refresh request. Failures proven to occur before any request bytes can be written (request creation, DNS resolution, TCP/proxy dial, HTTP proxy `CONNECT`, and origin TLS handshake prior to connection handoff) release the pending claim so the grant can be retried later; on macOS, maintenance wakes lacking interactive power capabilities also defer renewal before claiming. Ambiguous post-connection transport failures, unreadable or invalid successful responses, and HTTP responses without a qualified no-effect contract keep the claim and stop replay. A 429 or 5xx status alone is not such a contract. Redirects cannot replay refresh POSTs.
 
 ## Recovery
 
@@ -18,7 +18,7 @@ The journal must accompany credentials across backups, migrations, and restores:
 | --- | --- |
 | Files | `.codex-refresh/` under the auth directory |
 | PostgreSQL | `<auth-table>_refresh_journal` in the configured schema |
-| Git | Immutable `refs/tags/tosun-refresh/` references in the same remote |
+| Git | Immutable `refs/tags/ay-refresh/` references in the same remote |
 | S3-compatible storage | `codex-refresh/` under the configured object prefix |
 
 Receipts contain credentials. Protect them with the same access controls as auth files. Do not publish the Git repository, bucket, database, or journal directory. Claims and receipts are retained rather than expiring automatically. Revoke the associated grants before administratively removing their journal history. Restoring older credentials without their complete journal history is unsafe.
@@ -31,4 +31,4 @@ All processes sharing credentials must use the same authoritative journal and th
 
 Direct SDK users can attach a `codex.RefreshJournal` using `WithRefreshJournal` or `SetRefreshJournal`. Without a configured auth directory or explicit journal, protection is process-local only; a caller persisting credentials across restarts must also provide a durable journal.
 
-tosun-gateway Home owns its separate outer-token refresh implementation. These changes cover refreshes performed in this repository (including local SIWC refreshes in Home mode); the Home service requires its own corresponding update.
+ay-gateway Home owns its separate outer-token refresh implementation. These changes cover refreshes performed in this repository (including local SIWC refreshes in Home mode); the Home service requires its own corresponding update.

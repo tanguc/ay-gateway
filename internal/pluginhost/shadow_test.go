@@ -31,7 +31,7 @@ func TestShadowPluginDirUsesSharedCache(t *testing.T) {
 	if errDir != nil {
 		t.Fatalf("shadowPluginDir() error = %v", errDir)
 	}
-	want := filepath.Join(os.TempDir(), "tosun-pluginhost", "cache")
+	want := filepath.Join(os.TempDir(), "ay-pluginhost", "cache")
 	if dir != want {
 		t.Fatalf("shadowPluginDir() = %q, want %q", dir, want)
 	}
@@ -428,8 +428,8 @@ func TestPruneShadowDirPreservesConcurrentlyInstalledPluginAndLiveGuard(t *testi
 	cmd.Env = append(
 		os.Environ(),
 		"GO_WANT_SHADOW_HOLD_LOCK_EXIT_HELPER=1",
-		"TOSUN_SHADOW_HELPER_SOURCE_DIR="+platformDir,
-		"TOSUN_SHADOW_HELPER_SHADOW_DIR="+shadowDir,
+		"AY_SHADOW_HELPER_SOURCE_DIR="+platformDir,
+		"AY_SHADOW_HELPER_SHADOW_DIR="+shadowDir,
 	)
 	if output, errRun := cmd.CombinedOutput(); errRun == nil {
 		t.Fatalf("helper unexpectedly exited with status 0: %s", string(output))
@@ -693,7 +693,7 @@ func TestRemoveStaleShadowPluginDirsOnlyRemovesDeadProcesses(t *testing.T) {
 func startExitedProcessPID(t *testing.T) int {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestShadowHelperProcessExits$")
-	cmd.Env = append(os.Environ(), "TOSUN_SHADOW_HELPER=1")
+	cmd.Env = append(os.Environ(), "AY_SHADOW_HELPER=1")
 	if errRun := cmd.Run(); errRun != nil {
 		t.Fatalf("helper process error = %v", errRun)
 	}
@@ -704,7 +704,7 @@ func startExitedProcessPID(t *testing.T) int {
 }
 
 func TestShadowHelperProcessExits(t *testing.T) {
-	if os.Getenv("TOSUN_SHADOW_HELPER") != "1" {
+	if os.Getenv("AY_SHADOW_HELPER") != "1" {
 		t.Skip("helper process entry point")
 	}
 }
@@ -714,10 +714,10 @@ func runChildShadowCopyPlugin(t *testing.T, file pluginFile) string {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestShadowHelperCopyPlugin$")
 	cmd.Env = append(
 		os.Environ(),
-		"TOSUN_SHADOW_COPY_HELPER=1",
-		"TOSUN_SHADOW_COPY_ID="+file.ID,
-		"TOSUN_SHADOW_COPY_PATH="+file.Path,
-		"TOSUN_SHADOW_COPY_VERSION="+file.Version,
+		"AY_SHADOW_COPY_HELPER=1",
+		"AY_SHADOW_COPY_ID="+file.ID,
+		"AY_SHADOW_COPY_PATH="+file.Path,
+		"AY_SHADOW_COPY_VERSION="+file.Version,
 	)
 	out, errRun := cmd.CombinedOutput()
 	if errRun != nil {
@@ -733,13 +733,13 @@ func runChildShadowCopyPlugin(t *testing.T, file pluginFile) string {
 }
 
 func TestShadowHelperCopyPlugin(t *testing.T) {
-	if os.Getenv("TOSUN_SHADOW_COPY_HELPER") != "1" {
+	if os.Getenv("AY_SHADOW_COPY_HELPER") != "1" {
 		t.Skip("shadow copy helper process entry point")
 	}
 	got, errShadow := shadowCopyPlugin(pluginFile{
-		ID:      os.Getenv("TOSUN_SHADOW_COPY_ID"),
-		Path:    os.Getenv("TOSUN_SHADOW_COPY_PATH"),
-		Version: os.Getenv("TOSUN_SHADOW_COPY_VERSION"),
+		ID:      os.Getenv("AY_SHADOW_COPY_ID"),
+		Path:    os.Getenv("AY_SHADOW_COPY_PATH"),
+		Version: os.Getenv("AY_SHADOW_COPY_VERSION"),
 	})
 	if errShadow != nil {
 		t.Fatalf("shadowCopyPlugin() error = %v", errShadow)
@@ -750,7 +750,7 @@ func TestShadowHelperCopyPlugin(t *testing.T) {
 func startWaitingProcess(t *testing.T) (*exec.Cmd, int) {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestShadowHelperProcessWaits$")
-	cmd.Env = append(os.Environ(), "TOSUN_SHADOW_HELPER_WAIT=1")
+	cmd.Env = append(os.Environ(), "AY_SHADOW_HELPER_WAIT=1")
 	stdin, errStdin := cmd.StdinPipe()
 	if errStdin != nil {
 		t.Fatalf("StdinPipe() error = %v", errStdin)
@@ -781,8 +781,8 @@ func TestShadowHelperHoldLockAndExit(t *testing.T) {
 	if os.Getenv("GO_WANT_SHADOW_HOLD_LOCK_EXIT_HELPER") != "1" {
 		t.Skip("crash lock helper entry point")
 	}
-	sourceDir := os.Getenv("TOSUN_SHADOW_HELPER_SOURCE_DIR")
-	shadowDir := os.Getenv("TOSUN_SHADOW_HELPER_SHADOW_DIR")
+	sourceDir := os.Getenv("AY_SHADOW_HELPER_SOURCE_DIR")
+	shadowDir := os.Getenv("AY_SHADOW_HELPER_SHADOW_DIR")
 	if sourceDir == "" || shadowDir == "" {
 		os.Exit(2)
 	}
@@ -794,7 +794,7 @@ func TestShadowHelperHoldLockAndExit(t *testing.T) {
 }
 
 func TestShadowHelperProcessWaits(t *testing.T) {
-	if os.Getenv("TOSUN_SHADOW_HELPER_WAIT") != "1" {
+	if os.Getenv("AY_SHADOW_HELPER_WAIT") != "1" {
 		t.Skip("waiting helper process entry point")
 	}
 	buf := make([]byte, 1)

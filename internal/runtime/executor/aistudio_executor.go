@@ -14,15 +14,15 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	"github.com/tanguc/tosun-gateway/internal/wsrelay"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/wsrelay"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // AIStudioExecutor routes AI Studio requests through a websocket-backed transport.
@@ -49,7 +49,7 @@ func NewAIStudioExecutor(cfg *config.Config, provider string, relay *wsrelay.Man
 func (e *AIStudioExecutor) Identifier() string { return "aistudio" }
 
 // PrepareRequest prepares the HTTP request for execution.
-func (e *AIStudioExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *AIStudioExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	if req == nil {
 		return nil
 	}
@@ -62,7 +62,7 @@ func (e *AIStudioExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Aut
 }
 
 // HttpRequest forwards an arbitrary HTTP request through the websocket relay.
-func (e *AIStudioExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *AIStudioExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("aistudio executor: request is nil")
 	}
@@ -123,7 +123,7 @@ func (e *AIStudioExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth
 }
 
 // Execute performs a non-streaming request to the AI Studio API.
-func (e *AIStudioExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *AIStudioExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	if opts.Alt == "responses/compact" {
 		return resp, statusErr{code: http.StatusNotImplemented, msg: "/responses/compact not supported"}
 	}
@@ -191,7 +191,7 @@ func (e *AIStudioExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, re
 		}
 		return resp, statusErr{code: wsResp.Status, msg: string(wsResp.Body)}
 	}
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	reporter.ObserveResponseModel(wsResp.Body)
 	if body.action != "countTokens" {
 		if _, zeroErrMsg, zeroOutput := helps.CheckGeminiZeroOutputNonStream(responseFormat, wsResp.Body, false); zeroOutput {
@@ -200,19 +200,19 @@ func (e *AIStudioExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, re
 			err = newGeminiZeroOutputStatusErr(zeroErrMsg)
 			helps.RecordAPIResponseError(ctx, e.cfg, err)
 			reporter.PublishFailureWithDetail(ctx, gemDetail, err)
-			return tosunexecutor.Response{}, err
+			return ayexecutor.Response{}, err
 		}
 		cacheAntigravityReasoningReplayFromResponse(ctx, body.replayScope, body.replayRequestPayload, wsResp.Body)
 	}
 	var param any
 	out := sdktranslator.TranslateNonStream(ctx, body.toFormat, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translatedReq, wsResp.Body, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	if errPayload, okErr := helps.TranslatedClaudeErrorPayload(responseFormat, out); okErr {
 		err = newGeminiTranslatedClaudeErrorStatusErr(errPayload)
 		reporter.PublishFailureWithDetail(ctx, helps.ParseGeminiUsage(wsResp.Body), err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	gemDetail := helps.ParseGeminiUsage(wsResp.Body)
 	helps.ApplyGeminiRequestImageConfig(&gemDetail, body.payload)
@@ -220,12 +220,12 @@ func (e *AIStudioExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, re
 	if responseFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	resp = tosunexecutor.Response{Payload: ensureColonSpacedJSON(out), Headers: wsResp.Headers.Clone()}
+	resp = ayexecutor.Response{Payload: ensureColonSpacedJSON(out), Headers: wsResp.Headers.Clone()}
 	return resp, nil
 }
 
 // ExecuteStream performs a streaming request to the AI Studio API.
-func (e *AIStudioExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *AIStudioExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	if opts.Alt == "responses/compact" {
 		return nil, statusErr{code: http.StatusNotImplemented, msg: "/responses/compact not supported"}
 	}
@@ -339,29 +339,29 @@ func (e *AIStudioExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Au
 	}
 	replayAccumulator := newAntigravityReasoningReplayAccumulator(body.replayScope, body.replayRequestPayload)
 	out := e.consumeStream(ctx, cancelStream, req, opts, body, translatedReq, reporter, replayAccumulator, firstEvent, wsStream)
-	return &tosunexecutor.StreamResult{Headers: firstEvent.Headers.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: firstEvent.Headers.Clone(), Chunks: out}, nil
 }
 
 func (e *AIStudioExecutor) consumeStream(
 	ctx context.Context,
 	cancelStream context.CancelFunc,
-	req tosunexecutor.Request,
-	opts tosunexecutor.Options,
+	req ayexecutor.Request,
+	opts ayexecutor.Options,
 	body translatedPayload,
 	translatedReq []byte,
 	reporter *helps.UsageReporter,
 	replayAccumulator *antigravityReasoningReplayAccumulator,
 	firstEvent wsrelay.StreamEvent,
 	wsStream <-chan wsrelay.StreamEvent,
-) <-chan tosunexecutor.StreamChunk {
-	out := make(chan tosunexecutor.StreamChunk, 1)
+) <-chan ayexecutor.StreamChunk {
+	out := make(chan ayexecutor.StreamChunk, 1)
 	go func(first wsrelay.StreamEvent) {
 		defer close(out)
 		if cancelStream != nil {
 			defer cancelStream()
 		}
 		defer reporter.EnsurePublished(ctx)
-		responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+		responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 		originalRequest := opts.OriginalRequest
 		if len(originalRequest) == 0 {
 			originalRequest = req.Payload
@@ -405,7 +405,7 @@ func (e *AIStudioExecutor) consumeStream(
 			for i := range lines {
 				spaced := ensureColonSpacedJSON(lines[i])
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: spaced}:
+				case out <- ayexecutor.StreamChunk{Payload: spaced}:
 					if len(spaced) > 0 {
 						zeroOutputGuard.MarkEmitted()
 					}
@@ -498,7 +498,7 @@ func (e *AIStudioExecutor) consumeStream(
 			commitReplay()
 			for _, line := range lines {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: ensureColonSpacedJSON(line)}:
+				case out <- ayexecutor.StreamChunk{Payload: ensureColonSpacedJSON(line)}:
 				case <-ctx.Done():
 					return
 				}
@@ -514,7 +514,7 @@ func (e *AIStudioExecutor) consumeStream(
 				helps.RecordAPIResponseError(ctx, e.cfg, event.Err)
 				reporter.PublishFailure(ctx, event.Err)
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: fmt.Errorf("wsrelay: %v", event.Err)}:
+				case out <- ayexecutor.StreamChunk{Err: fmt.Errorf("wsrelay: %v", event.Err)}:
 				case <-ctx.Done():
 				}
 				return false
@@ -556,7 +556,7 @@ func (e *AIStudioExecutor) consumeStream(
 					helps.RecordAPIResponseError(ctx, e.cfg, errResponse)
 					reporter.PublishFailure(ctx, errResponse)
 					select {
-					case out <- tosunexecutor.StreamChunk{Err: errResponse}:
+					case out <- ayexecutor.StreamChunk{Err: errResponse}:
 					case <-ctx.Done():
 					}
 					return false
@@ -607,7 +607,7 @@ func (e *AIStudioExecutor) consumeStream(
 				commitReplay()
 				for i := range lines {
 					select {
-					case out <- tosunexecutor.StreamChunk{Payload: ensureColonSpacedJSON(lines[i])}:
+					case out <- ayexecutor.StreamChunk{Payload: ensureColonSpacedJSON(lines[i])}:
 					case <-ctx.Done():
 						return false
 					}
@@ -624,7 +624,7 @@ func (e *AIStudioExecutor) consumeStream(
 				helps.RecordAPIResponseError(ctx, e.cfg, event.Err)
 				reporter.PublishFailure(ctx, event.Err)
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: fmt.Errorf("wsrelay: %v", event.Err)}:
+				case out <- ayexecutor.StreamChunk{Err: fmt.Errorf("wsrelay: %v", event.Err)}:
 				case <-ctx.Done():
 				}
 				return false
@@ -673,7 +673,7 @@ func (e *AIStudioExecutor) consumeStream(
 }
 
 // CountTokens counts tokens for the given request using the AI Studio API.
-func (e *AIStudioExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *AIStudioExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	countReq := req
 	countMetadata := make(map[string]any, len(req.Metadata)+1)
@@ -685,7 +685,7 @@ func (e *AIStudioExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth
 
 	_, body, err := e.translateRequest(ctx, countReq, opts, false)
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 
 	endpoint := e.buildEndpoint(baseModel, "countTokens", "")
@@ -715,26 +715,26 @@ func (e *AIStudioExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth
 	resp, err := e.relay.NonStream(ctx, authID, wsReq)
 	if err != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	helps.RecordAPIResponseMetadata(ctx, e.cfg, resp.Status, resp.Headers.Clone())
 	if len(resp.Body) > 0 {
 		helps.AppendAPIResponseChunk(ctx, e.cfg, resp.Body)
 	}
 	if resp.Status < 200 || resp.Status >= 300 {
-		return tosunexecutor.Response{}, statusErr{code: resp.Status, msg: string(resp.Body)}
+		return ayexecutor.Response{}, statusErr{code: resp.Status, msg: string(resp.Body)}
 	}
 	totalTokens := ojson.GetBytesNoCopy(resp.Body, "totalTokens").Int()
 	if totalTokens <= 0 {
-		return tosunexecutor.Response{}, fmt.Errorf("wsrelay: totalTokens missing in response")
+		return ayexecutor.Response{}, fmt.Errorf("wsrelay: totalTokens missing in response")
 	}
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	translated := sdktranslator.TranslateTokenCount(ctx, body.toFormat, responseFormat, totalTokens, resp.Body)
-	return tosunexecutor.Response{Payload: translated}, nil
+	return ayexecutor.Response{Payload: translated}, nil
 }
 
 // Refresh refreshes the authentication credentials (no-op for AI Studio).
-func (e *AIStudioExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *AIStudioExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if refreshed, handled, err := helps.RefreshAuthViaHome(ctx, e.cfg, auth); handled {
 		return refreshed, err
 	}
@@ -749,7 +749,7 @@ type translatedPayload struct {
 	replayRequestPayload []byte
 }
 
-func (e *AIStudioExecutor) translateRequest(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options, stream bool) ([]byte, translatedPayload, error) {
+func (e *AIStudioExecutor) translateRequest(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options, stream bool) ([]byte, translatedPayload, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	from := opts.SourceFormat

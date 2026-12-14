@@ -10,30 +10,30 @@
 typedef struct {
 	void* ptr;
 	size_t len;
-} tosun_test_buffer;
+} ay_test_buffer;
 
-typedef int (*tosun_test_host_call_fn)(void*, const char*, const uint8_t*, size_t, tosun_test_buffer*);
-typedef void (*tosun_test_host_free_fn)(void*, size_t);
+typedef int (*ay_test_host_call_fn)(void*, const char*, const uint8_t*, size_t, ay_test_buffer*);
+typedef void (*ay_test_host_free_fn)(void*, size_t);
 
 typedef struct {
 	uint32_t abi_version;
 	void* host_ctx;
-	tosun_test_host_call_fn call;
-	tosun_test_host_free_fn free_buffer;
-} tosun_test_host_api;
+	ay_test_host_call_fn call;
+	ay_test_host_free_fn free_buffer;
+} ay_test_host_api;
 
 #if PLUGIN_VERSION == 4
 #include <signal.h>
-__attribute__((constructor)) static void tosunTestSigillOnDlopen(void) {
+__attribute__((constructor)) static void ayTestSigillOnDlopen(void) {
 	raise(SIGILL);
 }
 #elif PLUGIN_VERSION == 5
-__attribute__((constructor)) static void tosunTestPrematureExitZeroOnDlopen(void) {
+__attribute__((constructor)) static void ayTestPrematureExitZeroOnDlopen(void) {
 	_exit(0);
 }
 #elif PLUGIN_VERSION == 6
 #include <signal.h>
-__attribute__((constructor)) static void tosunTestSigkillOnDlopen(void) {
+__attribute__((constructor)) static void ayTestSigkillOnDlopen(void) {
 	raise(SIGKILL);
 }
 #elif PLUGIN_VERSION == 7
@@ -43,8 +43,8 @@ __attribute__((constructor)) static void tosunTestSigkillOnDlopen(void) {
 #include <stdio.h>
 #include <sys/file.h>
 #include <sys/wait.h>
-__attribute__((constructor)) static void tosunTestInheritedStdioGrandchildOnDlopen(void) {
-	const char* pid_path = getenv("TOSUN_TEST_GRANDCHILD_PID_FILE");
+__attribute__((constructor)) static void ayTestInheritedStdioGrandchildOnDlopen(void) {
+	const char* pid_path = getenv("AY_TEST_GRANDCHILD_PID_FILE");
 	if (pid_path == NULL || pid_path[0] == '\0') {
 		return;
 	}
@@ -53,7 +53,7 @@ __attribute__((constructor)) static void tosunTestInheritedStdioGrandchildOnDlop
 		_exit(1);
 	}
 	int lock_fd = -1;
-	const char* lock_path = getenv("TOSUN_TEST_GRANDCHILD_LOCK_FILE");
+	const char* lock_path = getenv("AY_TEST_GRANDCHILD_LOCK_FILE");
 	if (lock_path != NULL && lock_path[0] != '\0') {
 		lock_fd = open(lock_path, O_CREAT | O_RDWR, 0600);
 		if (lock_fd < 0 || flock(lock_fd, LOCK_SH) != 0) {
@@ -103,7 +103,7 @@ __attribute__((constructor)) static void tosunTestInheritedStdioGrandchildOnDlop
 }
 #endif
 
-const char* tosunTestMarker(void) {
+const char* ayTestMarker(void) {
 #if PLUGIN_VERSION == 2
 	return "v2";
 #else
@@ -111,7 +111,7 @@ const char* tosunTestMarker(void) {
 #endif
 }
 
-int tosunTestFailInit(void) {
+int ayTestFailInit(void) {
 #if PLUGIN_VERSION == 3
 	return 1;
 #else
@@ -119,17 +119,17 @@ int tosunTestFailInit(void) {
 #endif
 }
 
-static const tosun_test_host_api* tosun_test_stored_host = NULL;
+static const ay_test_host_api* ay_test_stored_host = NULL;
 
-void tosunTestStoreHost(const void* host) {
-	tosun_test_stored_host = (const tosun_test_host_api*)host;
+void ayTestStoreHost(const void* host) {
+	ay_test_stored_host = (const ay_test_host_api*)host;
 }
 
-void tosunTestOnShutdown(void) {
+void ayTestOnShutdown(void) {
 #if PLUGIN_VERSION == 8
-	if (tosun_test_stored_host != NULL && tosun_test_stored_host->call != NULL) {
-		tosun_test_buffer resp = {0};
-		(void)tosun_test_stored_host->call(tosun_test_stored_host->host_ctx, "host.log", NULL, 0, &resp);
+	if (ay_test_stored_host != NULL && ay_test_stored_host->call != NULL) {
+		ay_test_buffer resp = {0};
+		(void)ay_test_stored_host->call(ay_test_stored_host->host_ctx, "host.log", NULL, 0, &resp);
 	}
 	char chunk[4096];
 	for (size_t i = 0; i < sizeof(chunk); i++) {

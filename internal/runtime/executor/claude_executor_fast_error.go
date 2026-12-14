@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // claudeFastRequestError marks a Fast request failure as request-scoped. Fast
@@ -88,7 +88,7 @@ func (e *claudeFastRequestError) RetryAfter() *time.Duration {
 // the auth manager and protocol handlers without retrying or rebuilding its
 // status and JSON body.
 type claudeFastDirectResponseError struct {
-	response         *tosunexecutor.RequestTerminatedError
+	response         *ayexecutor.RequestTerminatedError
 	retryAfter       *time.Duration
 	credentialScoped bool
 }
@@ -162,7 +162,7 @@ func newClaudeFastDirectResponseError(resp *http.Response, body []byte) error {
 	}
 
 	return &claudeFastDirectResponseError{
-		response: &tosunexecutor.RequestTerminatedError{
+		response: &ayexecutor.RequestTerminatedError{
 			HTTPStatus: resp.StatusCode,
 			Header:     headers,
 			Body:       bytes.Clone(body),
@@ -180,7 +180,7 @@ func claudeRequestIsFast(req *http.Request, body []byte) bool {
 	return claudeRequestUsesFastMode(body, claudeRequestedBetas(betas, nil))
 }
 
-func claudeAuthLogIdentity(auth *tosunauth.Auth) (id, label, authType, authValue string) {
+func claudeAuthLogIdentity(auth *ayauth.Auth) (id, label, authType, authValue string) {
 	if auth == nil {
 		return "", "", "", ""
 	}

@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	chat "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/chat-completions"
-	responses "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/responses"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	chat "github.com/tanguc/ay-gateway/internal/translator/claude/openai/chat-completions"
+	responses "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 func TestClaudeNativeResponseNonStreamModelAndContent(t *testing.T) {

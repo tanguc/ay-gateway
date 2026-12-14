@@ -7,12 +7,12 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type recordingThinkingApplier struct {

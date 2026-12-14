@@ -15,12 +15,12 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/auth/antigravity"
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/credentialweight"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/auth/antigravity"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/credentialweight"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 var lastRefreshKeys = []string{"last_refresh", "lastRefresh", "last_refreshed_at", "lastRefreshedAt"}

@@ -12,10 +12,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -51,7 +51,7 @@ func issue6630VertexContents(t *testing.T, cfg *config.Config, authMode string, 
 	defer server.Close()
 
 	ctx := context.Background()
-	auth := &tosunauth.Auth{ID: t.Name(), Provider: "vertex"}
+	auth := &ayauth.Auth{ID: t.Name(), Provider: "vertex"}
 	if authMode == "api_key" {
 		auth.Attributes = map[string]string{"api_key": "test-key", "base_url": server.URL}
 	} else {
@@ -67,12 +67,12 @@ func issue6630VertexContents(t *testing.T, cfg *config.Config, authMode string, 
 		transport := http.DefaultTransport.(*http.Transport).Clone()
 		transport.Proxy = nil
 		t.Cleanup(transport.CloseIdleConnections)
-		ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+		ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 	}
 
 	payload := []byte(fmt.Sprintf(`{"model":"gemini-4-argon","input":[%s],"stream":%t,"store":false}`, input, stream))
-	req := tosunexecutor.Request{Model: "gemini-4-argon", Payload: payload}
-	opts := tosunexecutor.Options{
+	req := ayexecutor.Request{Model: "gemini-4-argon", Payload: payload}
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,

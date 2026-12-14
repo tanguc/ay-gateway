@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func codexAllocationStream(deltas, deltaSize int) string {
@@ -48,9 +48,9 @@ func TestCodexStreamChunksRemainOwnedAfterScannerAdvances(t *testing.T) {
 				cfg := &config.Config{}
 				cfg.Codex.StreamBootstrapBuffering = buffered
 				executor := NewCodexExecutor(cfg)
-				ctx := context.WithValue(t.Context(), "tosun.roundtripper", codexAllocationTransport{stream: codexAllocationStream(deltas, deltaSize)})
-				auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "test"}}
-				result, err := executor.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: "gpt-5.4", Payload: []byte(`{"model":"gpt-5.4","input":"hello"}`)}, tosunexecutor.Options{Stream: true, SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: format})
+				ctx := context.WithValue(t.Context(), "ay.roundtripper", codexAllocationTransport{stream: codexAllocationStream(deltas, deltaSize)})
+				auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "test"}}
+				result, err := executor.ExecuteStream(ctx, auth, ayexecutor.Request{Model: "gpt-5.4", Payload: []byte(`{"model":"gpt-5.4","input":"hello"}`)}, ayexecutor.Options{Stream: true, SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: format})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -104,10 +104,10 @@ func BenchmarkCodexExecuteStreamAllocations(b *testing.B) {
 				cfg := &config.Config{}
 				cfg.Codex.StreamBootstrapBuffering = buffered
 				executor := NewCodexExecutor(cfg)
-				ctx := context.WithValue(b.Context(), "tosun.roundtripper", codexAllocationTransport{stream: stream})
-				auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "test"}}
-				request := tosunexecutor.Request{Model: "gpt-5.4", Payload: []byte(`{"model":"gpt-5.4","input":"hello"}`)}
-				opts := tosunexecutor.Options{Stream: true, SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: format}
+				ctx := context.WithValue(b.Context(), "ay.roundtripper", codexAllocationTransport{stream: stream})
+				auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "test"}}
+				request := ayexecutor.Request{Model: "gpt-5.4", Payload: []byte(`{"model":"gpt-5.4","input":"hello"}`)}
+				opts := ayexecutor.Options{Stream: true, SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: format}
 				b.ReportAllocs()
 				b.SetBytes(int64(len(stream)))
 				b.ResetTimer()

@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityExecutorDirectModelCreditsAdmission_Issue8182(t *testing.T) {
@@ -28,26 +28,26 @@ func TestAntigravityExecutorDirectModelCreditsAdmission_Issue8182(t *testing.T) 
 
 	cases := []struct {
 		name       string
-		state      *tosunauth.ModelState
+		state      *ayauth.ModelState
 		wantAllow  bool
 		wantStatus int
 	}{
 		{
 			name: "model_status_disabled",
-			state: &tosunauth.ModelState{
-				Status:         tosunauth.StatusDisabled,
+			state: &ayauth.ModelState{
+				Status:         ayauth.StatusDisabled,
 				Unavailable:    true,
 				NextRetryAfter: future,
-				Quota:          tosunauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: future},
-				LastError:      &tosunauth.Error{HTTPStatus: http.StatusTooManyRequests, Message: quotaError},
+				Quota:          ayauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: future},
+				LastError:      &ayauth.Error{HTTPStatus: http.StatusTooManyRequests, Message: quotaError},
 			},
 			wantAllow:  false,
 			wantStatus: http.StatusServiceUnavailable,
 		},
 		{
 			name: "permanent_unavailability",
-			state: &tosunauth.ModelState{
-				Status:      tosunauth.StatusError,
+			state: &ayauth.ModelState{
+				Status:      ayauth.StatusError,
 				Unavailable: true,
 			},
 			wantAllow:  false,
@@ -55,12 +55,12 @@ func TestAntigravityExecutorDirectModelCreditsAdmission_Issue8182(t *testing.T) 
 		},
 		{
 			name: "forced_model_cooldown",
-			state: &tosunauth.ModelState{
-				Status:         tosunauth.StatusError,
+			state: &ayauth.ModelState{
+				Status:         ayauth.StatusError,
 				Unavailable:    true,
 				NextRetryAfter: future,
-				LastError: &tosunauth.Error{
-					Code:       tosunauth.ErrorCodeForceCooldown,
+				LastError: &ayauth.Error{
+					Code:       ayauth.ErrorCodeForceCooldown,
 					HTTPStatus: http.StatusTooManyRequests,
 					Message:    quotaError,
 				},
@@ -70,33 +70,33 @@ func TestAntigravityExecutorDirectModelCreditsAdmission_Issue8182(t *testing.T) 
 		},
 		{
 			name: "active_non_quota_cooldown_403",
-			state: &tosunauth.ModelState{
-				Status:         tosunauth.StatusError,
+			state: &ayauth.ModelState{
+				Status:         ayauth.StatusError,
 				Unavailable:    true,
 				NextRetryAfter: future,
-				LastError:      &tosunauth.Error{HTTPStatus: http.StatusForbidden, Message: "forbidden"},
+				LastError:      &ayauth.Error{HTTPStatus: http.StatusForbidden, Message: "forbidden"},
 			},
 			wantAllow:  false,
 			wantStatus: http.StatusTooManyRequests,
 		},
 		{
 			name: "eligible_quota_429_cooldown",
-			state: &tosunauth.ModelState{
-				Status:         tosunauth.StatusError,
+			state: &ayauth.ModelState{
+				Status:         ayauth.StatusError,
 				Unavailable:    true,
 				NextRetryAfter: future,
-				Quota:          tosunauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: future},
-				LastError:      &tosunauth.Error{HTTPStatus: http.StatusTooManyRequests, Message: quotaError},
+				Quota:          ayauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: future},
+				LastError:      &ayauth.Error{HTTPStatus: http.StatusTooManyRequests, Message: quotaError},
 			},
 			wantAllow: true,
 		},
 		{
 			name: "eligible_capacity_503_cooldown",
-			state: &tosunauth.ModelState{
-				Status:         tosunauth.StatusError,
+			state: &ayauth.ModelState{
+				Status:         ayauth.StatusError,
 				Unavailable:    true,
 				NextRetryAfter: time.Now().Add(5 * time.Second),
-				LastError:      &tosunauth.Error{HTTPStatus: http.StatusServiceUnavailable, Message: capacityError},
+				LastError:      &ayauth.Error{HTTPStatus: http.StatusServiceUnavailable, Message: capacityError},
 			},
 			wantAllow: true,
 		},
@@ -129,7 +129,7 @@ func TestAntigravityExecutorDirectModelCreditsAdmission_Issue8182(t *testing.T) 
 
 				auth := newIssue7865TestAuth(t.Name())
 				auth.Attributes = map[string]string{"base_url": server.URL}
-				auth.ModelStates = map[string]*tosunauth.ModelState{
+				auth.ModelStates = map[string]*ayauth.ModelState{
 					model: tc.state,
 				}
 
@@ -137,9 +137,9 @@ func TestAntigravityExecutorDirectModelCreditsAdmission_Issue8182(t *testing.T) 
 				reg.RegisterClient(auth.ID, "antigravity", []*registry.ModelInfo{{ID: model}})
 				t.Cleanup(func() {
 					reg.UnregisterClient(auth.ID)
-					tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{})
+					ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{})
 				})
-				tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+				ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 					Known:     true,
 					Available: true,
 					UpdatedAt: time.Now(),
@@ -147,17 +147,17 @@ func TestAntigravityExecutorDirectModelCreditsAdmission_Issue8182(t *testing.T) 
 
 				cfg := &config.Config{QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true}}
 				e := NewAntigravityExecutor(cfg)
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   model,
 					Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 				}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
 				var payload []byte
 				var errExec error
 				if stream {
-					var streamRes *tosunexecutor.StreamResult
-					streamRes, errExec = e.ExecuteStream(tosunauth.WithAntigravityCredits(t.Context()), auth, req, opts)
+					var streamRes *ayexecutor.StreamResult
+					streamRes, errExec = e.ExecuteStream(ayauth.WithAntigravityCredits(t.Context()), auth, req, opts)
 					if errExec == nil && streamRes != nil {
 						for chunk := range streamRes.Chunks {
 							if chunk.Err != nil {
@@ -167,8 +167,8 @@ func TestAntigravityExecutorDirectModelCreditsAdmission_Issue8182(t *testing.T) 
 						}
 					}
 				} else {
-					var resp tosunexecutor.Response
-					resp, errExec = e.Execute(tosunauth.WithAntigravityCredits(t.Context()), auth, req, opts)
+					var resp ayexecutor.Response
+					resp, errExec = e.Execute(ayauth.WithAntigravityCredits(t.Context()), auth, req, opts)
 					payload = resp.Payload
 				}
 				if tc.wantAllow {
@@ -228,9 +228,9 @@ func TestAntigravityExecutorDirectModelCredits_Capacity503DoesNotMaskPrior404Coo
 			cdsDir := t.TempDir()
 			cfg := &config.Config{QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true}}
 			e := NewAntigravityExecutor(cfg)
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.SetConfig(cfg)
-			manager.SetCooldownStateStore(tosunauth.NewFileCooldownStateStore(cdsDir))
+			manager.SetCooldownStateStore(ayauth.NewFileCooldownStateStore(cdsDir))
 			manager.RegisterExecutor(e)
 
 			auth := newIssue7865TestAuth(t.Name())
@@ -239,37 +239,37 @@ func TestAntigravityExecutorDirectModelCredits_Capacity503DoesNotMaskPrior404Coo
 			reg.RegisterClient(auth.ID, "antigravity", []*registry.ModelInfo{{ID: model}})
 			t.Cleanup(func() {
 				reg.UnregisterClient(auth.ID)
-				tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{})
+				ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{})
 			})
 
 			registered, errReg := manager.Register(t.Context(), auth)
 			if errReg != nil {
 				t.Fatalf("Register() error = %v", errReg)
 			}
-			tosunauth.SetAntigravityCreditsHintForAuth(registered, tosunauth.AntigravityCreditsHint{
+			ayauth.SetAntigravityCreditsHintForAuth(registered, ayauth.AntigravityCreditsHint{
 				Known:     true,
 				Available: true,
 				UpdatedAt: time.Now(),
 			})
 
 			// Record 404 (12h non-quota cooldown) followed by 503 MODEL_CAPACITY_EXHAUSTED.
-			manager.MarkResult(t.Context(), tosunauth.Result{
+			manager.MarkResult(t.Context(), ayauth.Result{
 				AuthID:            registered.ID,
 				Provider:          "antigravity",
 				Model:             model,
 				RouteModel:        model,
 				Success:           false,
-				Error:             &tosunauth.Error{HTTPStatus: http.StatusNotFound, Message: "model not found"},
+				Error:             &ayauth.Error{HTTPStatus: http.StatusNotFound, Message: "model not found"},
 				CredentialVersion: registered.CredentialVersion,
 				RegistrationEpoch: registered.RegistrationEpoch,
 			})
-			manager.MarkResult(t.Context(), tosunauth.Result{
+			manager.MarkResult(t.Context(), ayauth.Result{
 				AuthID:            registered.ID,
 				Provider:          "antigravity",
 				Model:             model,
 				RouteModel:        model,
 				Success:           false,
-				Error:             &tosunauth.Error{HTTPStatus: http.StatusServiceUnavailable, Message: capacityError},
+				Error:             &ayauth.Error{HTTPStatus: http.StatusServiceUnavailable, Message: capacityError},
 				CredentialVersion: registered.CredentialVersion,
 				RegistrationEpoch: registered.RegistrationEpoch,
 			})
@@ -279,16 +279,16 @@ func TestAntigravityExecutorDirectModelCredits_Capacity503DoesNotMaskPrior404Coo
 				t.Fatal("failed to load registered auth")
 			}
 
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 			}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
 			var errExec error
 			if stream {
-				var streamRes *tosunexecutor.StreamResult
-				streamRes, errExec = e.ExecuteStream(tosunauth.WithAntigravityCredits(t.Context()), current, req, opts)
+				var streamRes *ayexecutor.StreamResult
+				streamRes, errExec = e.ExecuteStream(ayauth.WithAntigravityCredits(t.Context()), current, req, opts)
 				if errExec == nil && streamRes != nil {
 					for chunk := range streamRes.Chunks {
 						if chunk.Err != nil {
@@ -297,7 +297,7 @@ func TestAntigravityExecutorDirectModelCredits_Capacity503DoesNotMaskPrior404Coo
 					}
 				}
 			} else {
-				_, errExec = e.Execute(tosunauth.WithAntigravityCredits(t.Context()), current, req, opts)
+				_, errExec = e.Execute(ayauth.WithAntigravityCredits(t.Context()), current, req, opts)
 			}
 
 			if errExec == nil {
@@ -312,9 +312,9 @@ func TestAntigravityExecutorDirectModelCredits_Capacity503DoesNotMaskPrior404Coo
 			}
 
 			// Verify the same rejection holds after persisting and restoring into a fresh Manager.
-			restoredManager := tosunauth.NewManager(nil, nil, nil)
+			restoredManager := ayauth.NewManager(nil, nil, nil)
 			restoredManager.SetConfig(cfg)
-			restoredManager.SetCooldownStateStore(tosunauth.NewFileCooldownStateStore(cdsDir))
+			restoredManager.SetCooldownStateStore(ayauth.NewFileCooldownStateStore(cdsDir))
 			restoredManager.RegisterExecutor(e)
 			freshAuth := newIssue7865TestAuth(t.Name())
 			freshAuth.Attributes = map[string]string{"base_url": server.URL}
@@ -330,8 +330,8 @@ func TestAntigravityExecutorDirectModelCredits_Capacity503DoesNotMaskPrior404Coo
 			}
 			var errRestoredExec error
 			if stream {
-				var streamRes *tosunexecutor.StreamResult
-				streamRes, errRestoredExec = e.ExecuteStream(tosunauth.WithAntigravityCredits(t.Context()), restoredAuth, req, opts)
+				var streamRes *ayexecutor.StreamResult
+				streamRes, errRestoredExec = e.ExecuteStream(ayauth.WithAntigravityCredits(t.Context()), restoredAuth, req, opts)
 				if errRestoredExec == nil && streamRes != nil {
 					for chunk := range streamRes.Chunks {
 						if chunk.Err != nil {
@@ -340,7 +340,7 @@ func TestAntigravityExecutorDirectModelCredits_Capacity503DoesNotMaskPrior404Coo
 					}
 				}
 			} else {
-				_, errRestoredExec = e.Execute(tosunauth.WithAntigravityCredits(t.Context()), restoredAuth, req, opts)
+				_, errRestoredExec = e.Execute(ayauth.WithAntigravityCredits(t.Context()), restoredAuth, req, opts)
 			}
 			if errRestoredExec == nil {
 				t.Fatalf("%s unexpectedly allowed paid credits request after restart restore of 404+503; upstreamCalls=%d", mode, upstreamCalls.Load())
@@ -370,12 +370,12 @@ func TestAntigravityManagerCreditsFallback_SwitchedVariantRecoversDespiteSourceM
 		t.Run(mode, func(t *testing.T) {
 			cfg := &config.Config{QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true}}
 			e := NewAntigravityExecutor(cfg)
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.SetConfig(cfg)
 			manager.SetRetryConfig(0, 0, 1)
 			manager.RegisterExecutor(e)
 
-			var registered *tosunauth.Auth
+			var registered *ayauth.Auth
 			attempts := make(chan string, 4)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v1internal:loadCodeAssist" {
@@ -391,13 +391,13 @@ func TestAntigravityManagerCreditsFallback_SwitchedVariantRecoversDespiteSourceM
 				if credit == "" {
 					// Simulate a concurrent request placing the source model ("high") into a
 					// non-quota 403 cooldown while this request fails with quota 429 on "low".
-					manager.MarkResult(t.Context(), tosunauth.Result{
+					manager.MarkResult(t.Context(), ayauth.Result{
 						AuthID:            registered.ID,
 						Provider:          "antigravity",
 						Model:             high,
 						RouteModel:        high,
 						Success:           false,
-						Error:             &tosunauth.Error{HTTPStatus: http.StatusForbidden, Message: "forbidden"},
+						Error:             &ayauth.Error{HTTPStatus: http.StatusForbidden, Message: "forbidden"},
 						CredentialVersion: registered.CredentialVersion,
 						RegistrationEpoch: registered.RegistrationEpoch,
 					})
@@ -416,7 +416,7 @@ func TestAntigravityManagerCreditsFallback_SwitchedVariantRecoversDespiteSourceM
 			reg.RegisterClient(auth.ID, "antigravity", []*registry.ModelInfo{{ID: high}, {ID: low}})
 			t.Cleanup(func() {
 				reg.UnregisterClient(auth.ID)
-				tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{})
+				ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{})
 			})
 
 			var errReg error
@@ -427,22 +427,22 @@ func TestAntigravityManagerCreditsFallback_SwitchedVariantRecoversDespiteSourceM
 			if !manager.StoreAntigravityModelCatalog(t.Context(), registered, map[string]string{high: "HIGH", low: "LOW"}, map[string]map[string]int{group: {"low": 50000, "high": 60000}}, nil) {
 				t.Fatal("failed to publish catalog")
 			}
-			tosunauth.SetAntigravityCreditsHintForAuth(registered, tosunauth.AntigravityCreditsHint{
+			ayauth.SetAntigravityCreditsHintForAuth(registered, ayauth.AntigravityCreditsHint{
 				Known:     true,
 				Available: true,
 				UpdatedAt: time.Now(),
 			})
 
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   high,
 				Payload: []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"messages":[{"role":"user","content":"hi"}]}`),
 			}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
 			var payload []byte
 			var errExec error
 			if stream {
-				var streamRes *tosunexecutor.StreamResult
+				var streamRes *ayexecutor.StreamResult
 				streamRes, errExec = manager.ExecuteStream(t.Context(), []string{"antigravity"}, req, opts)
 				if errExec == nil && streamRes != nil {
 					for chunk := range streamRes.Chunks {
@@ -453,7 +453,7 @@ func TestAntigravityManagerCreditsFallback_SwitchedVariantRecoversDespiteSourceM
 					}
 				}
 			} else {
-				var resp tosunexecutor.Response
+				var resp ayexecutor.Response
 				resp, errExec = manager.Execute(t.Context(), []string{"antigravity"}, req, opts)
 				payload = resp.Payload
 			}

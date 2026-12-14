@@ -12,14 +12,14 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	"github.com/tanguc/ay-gateway/internal/config"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 var claudeDateReminderPattern = regexp.MustCompile(`Today's date is (\d{4}-\d{2}-\d{2})`)
@@ -51,7 +51,7 @@ func TestClaudeCloakedDateReminderPinnedToSessionAcrossMidnight(t *testing.T) {
 	helps.ResetClaudeDiagnosticsForTest()
 	t.Cleanup(helps.ResetClaudeDiagnosticsForTest)
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "test-date-pin-cred",
 		Attributes: map[string]string{"timezone": "Asia/Shanghai"},
 	}
@@ -122,7 +122,7 @@ func TestClaudeCloakedDateReminderSessionByteStability(t *testing.T) {
 	t.Cleanup(helps.ResetClaudeDiagnosticsForTest)
 
 	var mockTime time.Time
-	claudeCodeCurrentTimeFunc = func(cfg *config.Config, auth *tosunauth.Auth) time.Time {
+	claudeCodeCurrentTimeFunc = func(cfg *config.Config, auth *ayauth.Auth) time.Time {
 		return mockTime
 	}
 	t.Cleanup(func() {
@@ -155,7 +155,7 @@ func TestClaudeCloakedDateReminderSessionByteStability(t *testing.T) {
 	})
 
 	cfg := &config.Config{}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "test-date-pin-exec-oauth",
 		Attributes: map[string]string{"api_key": "sk-ant-oat-test-oauth-key-date-pin", "cloak_mode": "always", "timezone": "Asia/Shanghai"},
 		Metadata: map[string]any{
@@ -173,15 +173,15 @@ func TestClaudeCloakedDateReminderSessionByteStability(t *testing.T) {
 		"messages": [{"role": "user", "content": "Say OK."}],
 		"max_tokens": 100
 	}`
-	options := tosunexecutor.Options{
+	options := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers:      http.Header{"X-Session-ID": []string{"date-pin-session-1"}},
 	}
 
 	// Request 1: before midnight
 	mockTime = time.Date(2026, 8, 1, 23, 59, 0, 0, time.UTC)
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
-	req := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(payload)}
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
+	req := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(payload)}
 	if _, err := exec.Execute(ctx, auth, req, options); err != nil {
 		t.Fatalf("request 1 failed: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t 
 	t.Cleanup(helps.ResetClaudeDiagnosticsForTest)
 
 	var mockTime time.Time
-	claudeCodeCurrentTimeFunc = func(cfg *config.Config, auth *tosunauth.Auth) time.Time {
+	claudeCodeCurrentTimeFunc = func(cfg *config.Config, auth *ayauth.Auth) time.Time {
 		return mockTime
 	}
 	t.Cleanup(func() {
@@ -283,7 +283,7 @@ func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t 
 			},
 		},
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "test-date-pin-exec-oauth-declass",
 		Attributes: map[string]string{"api_key": "sk-ant-oat-test-oauth-key-date-pin", "cloak_mode": "always", "timezone": "Asia/Shanghai"},
 		Metadata: map[string]any{
@@ -302,12 +302,12 @@ func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t 
 		"messages": [{"role": "user", "content": "normal request"}],
 		"max_tokens": 100
 	}`
-	options := tosunexecutor.Options{
+	options := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers:      http.Header{"X-Session-ID": []string{"declass-session-1"}},
 	}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
-	req1 := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(normalPayload)}
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
+	req1 := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(normalPayload)}
 	if _, err := exec.Execute(ctx, auth, req1, options); err != nil {
 		t.Fatalf("request 1 failed: %v", err)
 	}
@@ -320,13 +320,13 @@ func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t 
 		"messages": [{"role": "user", "content": "probe"}],
 		"max_tokens": 1
 	}`
-	req2 := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(probePayload)}
+	req2 := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(probePayload)}
 	if _, err := exec.Execute(ctx, auth, req2, options); err != nil {
 		t.Fatalf("request 2 (Execute) failed: %v", err)
 	}
 
 	// Request 3: Same thing for ExecuteStream
-	req3 := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(probePayload)}
+	req3 := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(probePayload)}
 	if _, err := exec.ExecuteStream(ctx, auth, req3, options); err != nil {
 		t.Fatalf("request 3 (ExecuteStream) failed: %v", err)
 	}
@@ -366,7 +366,7 @@ func TestClaudeCloakedDateReminderPersistsAcrossRestartWithLocalBBoltKV(t *testi
 	}
 
 	var mockTime time.Time
-	claudeCodeCurrentTimeFunc = func(cfg *config.Config, auth *tosunauth.Auth) time.Time {
+	claudeCodeCurrentTimeFunc = func(cfg *config.Config, auth *ayauth.Auth) time.Time {
 		return mockTime
 	}
 	t.Cleanup(func() {
@@ -404,7 +404,7 @@ func TestClaudeCloakedDateReminderPersistsAcrossRestartWithLocalBBoltKV(t *testi
 	cfg := &config.Config{
 		Claude: config.ClaudeConfig{SessionDatePinDays: &zero},
 	}
-	authA := &tosunauth.Auth{
+	authA := &ayauth.Auth{
 		ID:         "test-date-pin-bbolt-oauth-a",
 		Attributes: map[string]string{"api_key": "sk-ant-oat-test-oauth-key-a", "cloak_mode": "always", "timezone": "UTC"},
 		Metadata: map[string]any{
@@ -414,7 +414,7 @@ func TestClaudeCloakedDateReminderPersistsAcrossRestartWithLocalBBoltKV(t *testi
 			},
 		},
 	}
-	authB := &tosunauth.Auth{
+	authB := &ayauth.Auth{
 		ID:         "test-date-pin-bbolt-oauth-b",
 		Attributes: map[string]string{"api_key": "sk-ant-oat-test-oauth-key-b", "cloak_mode": "always", "timezone": "UTC"},
 		Metadata: map[string]any{
@@ -432,12 +432,12 @@ func TestClaudeCloakedDateReminderPersistsAcrossRestartWithLocalBBoltKV(t *testi
 		"messages": [{"role": "user", "content": "Say OK."}],
 		"max_tokens": 100
 	}`
-	options := tosunexecutor.Options{
+	options := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers:      http.Header{"X-Session-ID": []string{"bbolt-restart-session-1"}},
 	}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
-	req := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(payload)}
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
+	req := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(payload)}
 
 	// 1. Send request 1 on day 1 (2026-08-01).
 	mockTime = time.Date(2026, 8, 1, 10, 0, 0, 0, time.UTC)
@@ -488,14 +488,14 @@ func TestClaudeCloakedDateReminderPersistsAcrossRestartWithLocalBBoltKV(t *testi
 	// 5. Verify that a caller-supplied string-form currentDate reminder seeds the
 	// permanent KV anchor, strips the duplicate string reminder while preserving
 	// user text, and survives a restart + 45-day clock jump with session-date-pin-days: 0.
-	callerOptions := tosunexecutor.Options{
+	callerOptions := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers:      http.Header{"X-Session-ID": []string{"bbolt-restart-caller-session-2"}},
 	}
 	callerDoc1 := ojson.NewDocString(`{"model":"claude-opus-5","messages":[{"role":"user","content":""}],"max_tokens":100}`)
 	_ = callerDoc1.Set("messages.0.content", claudeCodeCurrentDateReminder("2026-07-20")+"Say OK.")
 	mockTime = time.Date(2026, 8, 1, 10, 0, 0, 0, time.UTC)
-	if _, err := exec2.Execute(ctx, authA, tosunexecutor.Request{Model: "claude-opus-5", Payload: callerDoc1.Bytes()}, callerOptions); err != nil {
+	if _, err := exec2.Execute(ctx, authA, ayexecutor.Request{Model: "claude-opus-5", Payload: callerDoc1.Bytes()}, callerOptions); err != nil {
 		t.Fatalf("caller reminder request 1 failed: %v", err)
 	}
 
@@ -511,7 +511,7 @@ func TestClaudeCloakedDateReminderPersistsAcrossRestartWithLocalBBoltKV(t *testi
 	mockTime = time.Date(2026, 9, 15, 18, 0, 0, 0, time.UTC)
 	callerDoc2 := ojson.NewDocString(`{"model":"claude-opus-5","messages":[{"role":"user","content":""}],"max_tokens":100}`)
 	_ = callerDoc2.Set("messages.0.content", claudeCodeCurrentDateReminder("2026-09-15")+"Say OK.")
-	if _, err := exec3.Execute(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5", Payload: callerDoc2.Bytes()}, callerOptions); err != nil {
+	if _, err := exec3.Execute(ctx, authB, ayexecutor.Request{Model: "claude-opus-5", Payload: callerDoc2.Bytes()}, callerOptions); err != nil {
 		t.Fatalf("caller reminder request 2 after restart failed: %v", err)
 	}
 

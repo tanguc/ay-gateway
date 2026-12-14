@@ -93,8 +93,8 @@ func TestParseConfigBytes_CodexSignInWithChatGPTIdentifier(t *testing.T) {
 	if errDefault != nil {
 		t.Fatalf("ParseConfigBytes (default) error: %v", errDefault)
 	}
-	if got := defaultCfg.Codex.EffectiveSignInWithChatGPTIdentifier(); got != "tosun-gateway" {
-		t.Fatalf("EffectiveSignInWithChatGPTIdentifier (default) = %q, want tosun-gateway", got)
+	if got := defaultCfg.Codex.EffectiveSignInWithChatGPTIdentifier(); got != "ay-gateway" {
+		t.Fatalf("EffectiveSignInWithChatGPTIdentifier (default) = %q, want ay-gateway", got)
 	}
 
 	rawV8 := []byte(`oauth:

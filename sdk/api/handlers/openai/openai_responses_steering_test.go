@@ -12,11 +12,11 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	runtimeexecutor "github.com/tanguc/ay-gateway/internal/runtime/executor"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // TestResponsesSteerRejectedWhenDisabled verifies that when codex.response-steering is

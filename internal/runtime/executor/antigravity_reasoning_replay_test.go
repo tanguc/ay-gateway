@@ -10,17 +10,17 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	translatorgeminigemini "github.com/tanguc/tosun-gateway/internal/translator/gemini/gemini"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	translatorgeminigemini "github.com/tanguc/ay-gateway/internal/translator/gemini/gemini"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	aysession "github.com/tanguc/ay-gateway/sdk/ay/session"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityReasoningReplayAccumulatorMultiToolSSEChunks(t *testing.T) {
@@ -67,7 +67,7 @@ func TestPrepareAntigravityGeminiReasoningReplayPayloadToleratesHomeKVFailure(t 
 	t.Cleanup(func() { homekv.SetCurrent(nil) })
 
 	payload := []byte(`{"sessionId":"kv-failure","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare != nil {
 		t.Fatalf("prepare error = %v, want nil so the request proceeds without replay", errPrepare)
 	}
@@ -81,7 +81,7 @@ func TestPrepareAntigravityGeminiReasoningReplayPayloadToleratesHomeKVFailure(t 
 
 func TestPrepareAntigravityGeminiReasoningReplayPayloadRejectsToolOutputsAcrossUserBoundary(t *testing.T) {
 	payload := []byte(`{"sessionId":"tool-output-boundary","request":{"contents":[{"role":"model","parts":[{"functionCall":{"id":"call-1","name":"run","args":{}}},{"functionCall":{"id":"call-2","name":"run","args":{}}}]},{"role":"model","parts":[{"functionResponse":{"id":"call-1","name":"run","response":{"result":"one"}}}]},{"role":"user","parts":[{"text":"boundary"}]},{"role":"model","parts":[{"functionResponse":{"id":"call-2","name":"run","response":{"result":"two"}}}]}]}}`)
-	_, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	_, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare == nil {
 		t.Fatal("invalid tool output history was not rejected")
 	}
@@ -100,7 +100,7 @@ func TestPrepareAntigravityGeminiReasoningReplayPayloadKeepsCacheForAlreadyInval
 		t.Fatal("cache write failed")
 	}
 	payload := []byte(`{"sessionId":"invalid-injected-tool-history","request":{"contents":[{"role":"model","parts":[{"functionCall":{"id":"call-1","name":"run","args":{}}}]},{"role":"model","parts":[{"functionResponse":{"id":"call-2","name":"run","response":{"result":"two"}}}]}]}}`)
-	_, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	_, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare == nil {
 		t.Fatal("invalid replay-injected history was not rejected")
 	}
@@ -120,7 +120,7 @@ func TestPrepareAntigravityGeminiReasoningReplayPayloadKeepsCacheForClientMalfor
 	if !internalcache.CacheAntigravityReasoningReplayItems(model, sessionKey, [][]byte{item}) {
 		t.Fatal("cache write failed")
 	}
-	_, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	_, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare == nil {
 		t.Fatal("client-malformed history was not rejected")
 	}
@@ -138,8 +138,8 @@ func TestPrepareAntigravityGeminiReasoningReplayPayloadInjectsCachedToolPart(t *
 		t.Fatal("cache write failed")
 	}
 
-	req := tosunexecutor.Request{}
-	opts := tosunexecutor.Options{}
+	req := ayexecutor.Request{}
+	opts := ayexecutor.Options{}
 	payload := []byte(`{"sessionId":"sess-2","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"user","parts":[{"functionResponse":{"id":"id1","name":"Read","response":{"result":"ok"}}}]}]}}`)
 	out, scope, err := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", req, opts, payload)
 	if err != nil {
@@ -173,7 +173,7 @@ func TestPrepareAntigravityGeminiReasoningReplayPayloadSanitizesInsertedUnsigned
 
 	payload := []byte(`{"sessionId":"sess-unsigned-replay","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"user","parts":[{"functionResponse":{"id":"id1","name":"Read","response":{"result":"ok"}}}]}]}}`)
 	payload = sanitizeAntigravityGeminiRequestSignatures("gemini-3-flash-agent", payload)
-	out, _, err := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, err := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if err != nil {
 		t.Fatalf("prepare error: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestPrepareAntigravityGeminiReasoningReplayInsertsBeforeModelFunctionRespon
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3-flash-agent", "session:sess-3", [][]byte{item})
 
 	payload := []byte(`{"sessionId":"sess-3","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"model","parts":[{"functionResponse":{"id":"id1","name":"Read","response":{"result":"ok"}}}]}]}}`)
-	out, _, err := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, err := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestMergeAntigravityFunctionCallPartReplayMergesSignatureIntoExistingFuncti
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3-flash-agent", "session:sess-merge", [][]byte{item})
 
 	payload := []byte(`{"sessionId":"sess-merge","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"model","parts":[{"functionCall":{"id":"id1","name":"Read","args":{"file_path":"/a"}}}]},{"role":"user","parts":[{"functionResponse":{"id":"id1","name":"Read","response":{"result":"ok"}}}]}]}}`)
-	out, _, err := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, err := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestPrepareAntigravityGeminiReasoningReplayPayloadDropsStaleThoughtSignatur
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3-flash-agent", "session:sess-stale-text", [][]byte{item})
 
 	payload := []byte(`{"sessionId":"sess-stale-text","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"model","parts":[{"text":"visible answer"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, err := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, err := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3-flash-agent", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestAntigravityReasoningReplayAccumulatesCompleteTextSignatureChain(t *test
 	acc1.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"chain-session","request":{"contents":[{"role":"user","parts":[{"text":"turn one"}]},{"role":"model","parts":[{"text":"answer-one"}]},{"role":"user","parts":[{"text":"turn two"}]}]}}`)
-	prepared2, _, errPrepare2 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	prepared2, _, errPrepare2 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare2 != nil {
 		t.Fatal(errPrepare2)
 	}
@@ -289,7 +289,7 @@ func TestAntigravityReasoningReplayAccumulatesCompleteTextSignatureChain(t *test
 	}
 
 	request3 := []byte(`{"sessionId":"chain-session","request":{"contents":[{"role":"user","parts":[{"text":"turn one"}]},{"role":"model","parts":[{"text":"answer-one"}]},{"role":"user","parts":[{"text":"turn two"}]},{"role":"model","parts":[{"text":"answer-two"}]},{"role":"user","parts":[{"text":"turn three"}]}]}}`)
-	prepared3, _, errPrepare3 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, request3)
+	prepared3, _, errPrepare3 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, request3)
 	if errPrepare3 != nil {
 		t.Fatal(errPrepare3)
 	}
@@ -321,7 +321,7 @@ func TestAntigravityReasoningReplaySplitsConsecutiveSignedTextSegments(t *testin
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"consecutive-signed-text","request":{"contents":[{"role":"user","parts":[{"text":"turn"}]},{"role":"model","parts":[{"text":"ab"},{"text":"c"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -351,7 +351,7 @@ func TestAntigravityReasoningReplaySignatureOnlyCarrierEndsTextSegment(t *testin
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"trailing-signed-text","request":{"contents":[{"role":"user","parts":[{"text":"turn"}]},{"role":"model","parts":[{"text":"a"},{"text":"bc"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -379,7 +379,7 @@ func TestAntigravityReasoningReplayDropsUnmatchedConsecutiveCarrier(t *testing.T
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"unmatched-detached","request":{"contents":[{"role":"user","parts":[{"text":"turn"}]},{"role":"model","parts":[{"text":"a"},{"text":"b"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -409,7 +409,7 @@ func TestAntigravityReasoningReplayDuplicateCarrierDoesNotSplitSegment(t *testin
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"duplicate-carrier","request":{"contents":[{"role":"user","parts":[{"text":"turn"}]},{"role":"model","parts":[{"text":"a","thought":true},{"text":"bc","thought":true}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -436,7 +436,7 @@ func TestAntigravityReasoningReplayDirectTextSignatureWinsOverUnboundPrefix(t *t
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"direct-over-prefix","request":{"contents":[{"role":"user","parts":[{"text":"turn"}]},{"role":"model","parts":[{"text":"hidden","thought":true}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -460,7 +460,7 @@ func TestAntigravityReasoningReplaySameDirectSignatureReplacesPrefix(t *testing.
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"same-direct-prefix","request":{"contents":[{"role":"user","parts":[{"text":"turn"}]},{"role":"model","parts":[{"text":"hidden","thought":true}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -484,7 +484,7 @@ func TestAntigravityReasoningReplayDirectToolSignatureWinsOverPrefix(t *testing.
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"direct-tool-over-prefix","request":{"contents":[{"role":"user","parts":[{"text":"run"}]},{"role":"model","parts":[{"functionCall":{"id":"call-1","name":"run","args":{}}},{"text":"after"}]},{"role":"user","parts":[{"functionResponse":{"id":"call-1","name":"run","response":{"result":"ok"}}}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -508,7 +508,7 @@ func TestAntigravityReasoningReplayAttachesDetachedSignatureToFunctionCall(t *te
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"detached-function","request":{"contents":[{"role":"user","parts":[{"text":"run"}]},{"role":"model","parts":[{"functionCall":{"id":"call-1","name":"run","args":{"n":1}}}]},{"role":"function","parts":[{"functionResponse":{"id":"call-1","name":"run","response":{"result":"ok"}}}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -532,7 +532,7 @@ func TestPrepareAntigravityGeminiReasoningReplayRestoresParallelOmittedCalls(t *
 	}
 
 	rebuilt := []byte(`{"sessionId":"parallel-omitted-calls","request":{"contents":[{"role":"user","parts":[{"text":"run both"}]},{"role":"user","parts":[{"functionResponse":{"id":"id1","name":"run","response":{"result":"one"}}},{"functionResponse":{"id":"id2","name":"run","response":{"result":"two"}}}]},{"role":"user","parts":[{"text":"finish"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, rebuilt)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, rebuilt)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -559,7 +559,7 @@ func TestPrepareAntigravityGeminiReasoningReplayReordersResponsesAfterRestoringP
 	}
 
 	rebuilt := []byte(`{"sessionId":"parallel-reversed-responses","request":{"contents":[{"role":"user","parts":[{"text":"run both"}]},{"role":"user","parts":[{"functionResponse":{"id":"id2","name":"run","response":{"result":"two"}}},{"functionResponse":{"id":"id1","name":"run","response":{"result":"one"}}}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, rebuilt)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, rebuilt)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -591,7 +591,7 @@ func TestPrepareAntigravityGeminiReasoningReplayRestoresSyntheticParallelCallsWi
 
 	rebuilt := []byte(`{"sessionId":"parallel-omitted-synthetic-calls","request":{"contents":[{"role":"user","parts":[{"text":"run both"}]},{"role":"user","parts":[{"functionResponse":{"id":"id1","name":"run","response":{"result":"one"}}},{"functionResponse":{"id":"id2","name":"run","response":{"result":"two"}}}]}]}}`)
 	rebuilt = sanitizeAntigravityGeminiRequestSignatures(model, rebuilt)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, rebuilt)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, rebuilt)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -622,7 +622,7 @@ func TestPrepareAntigravityGeminiReasoningReplayRestoresSequentialOmittedCalls(t
 	}
 
 	rebuilt := []byte(`{"sessionId":"sequential-omitted-calls","request":{"contents":[{"role":"user","parts":[{"text":"run1"}]},{"role":"function","parts":[{"functionResponse":{"id":"id1","name":"run","response":{"result":"one"}}}]},{"role":"user","parts":[{"text":"run2"}]},{"role":"function","parts":[{"functionResponse":{"id":"id2","name":"run","response":{"result":"two"}}}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, rebuilt)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, rebuilt)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -659,7 +659,7 @@ func TestAntigravityReasoningReplayAccumulatesCompleteToolSignatureChain(t *test
 
 	request2 := []byte(`{"sessionId":"tool-chain","request":{"contents":[{"role":"user","parts":[{"text":"run first"}]},{"role":"model","parts":[{"functionCall":{"id":"call-1","name":"run_command","args":{"command":"one"}}}]},{"role":"function","parts":[{"functionResponse":{"id":"call-1","name":"run_command","response":{"result":"ok"}}}]},{"role":"user","parts":[{"text":"run second"}]}]}}`)
 	request2 = normalizeAntigravityGeminiFunctionResponseRoles(request2)
-	prepared2, _, errPrepare2 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	prepared2, _, errPrepare2 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare2 != nil {
 		t.Fatal(errPrepare2)
 	}
@@ -673,7 +673,7 @@ func TestAntigravityReasoningReplayAccumulatesCompleteToolSignatureChain(t *test
 
 	request3 := []byte(`{"sessionId":"tool-chain","request":{"contents":[{"role":"user","parts":[{"text":"run first"}]},{"role":"model","parts":[{"functionCall":{"id":"call-1","name":"run_command","args":{"command":"one"}}}]},{"role":"function","parts":[{"functionResponse":{"id":"call-1","name":"run_command","response":{"result":"ok"}}}]},{"role":"user","parts":[{"text":"run second"}]},{"role":"model","parts":[{"functionCall":{"id":"call-2","name":"view_file","args":{"path":"two"}}}]},{"role":"function","parts":[{"functionResponse":{"id":"call-2","name":"view_file","response":{"result":"ok"}}}]},{"role":"user","parts":[{"text":"finish"}]}]}}`)
 	request3 = normalizeAntigravityGeminiFunctionResponseRoles(request3)
-	prepared3, _, errPrepare3 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{}, request3)
+	prepared3, _, errPrepare3 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{}, request3)
 	if errPrepare3 != nil {
 		t.Fatal(errPrepare3)
 	}
@@ -698,7 +698,7 @@ func TestAntigravityReasoningReplayDirectSignatureClosesSegmentBeforeUnsignedTex
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"direct-signed-unsigned","request":{"contents":[{"role":"user","parts":[{"text":"start"}]},{"role":"model","parts":[{"text":"signed"},{"text":"unsigned"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -739,7 +739,7 @@ func TestAntigravityReasoningReplayKeepsMixedTextToolTextFingerprintsSeparate(t 
 	}
 
 	request2 := []byte(`{"sessionId":"mixed-segments","request":{"contents":[{"role":"user","parts":[{"text":"mixed"}]},{"role":"model","parts":[{"text":"same"},{"functionCall":{"id":"call-1","name":"run_command","args":{"command":"true"}}},{"text":"same"}]},{"role":"function","parts":[{"functionResponse":{"id":"call-1","name":"run_command","response":{"result":"ok"}}}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -785,7 +785,7 @@ func TestAntigravityReasoningReplayAccumulatorCountsExistingFunctionOccurrenceTh
 		t.Fatalf("function occurrences were not committed: ok=%v items=%q", ok, items)
 	}
 	replayPayload := []byte(`{"sessionId":"existing-function","request":{"contents":[{"role":"model","parts":[{"functionCall":{"name":"run","args":{"value":"same"}}},{"functionCall":{"name":"run","args":{"value":"same"}}}]}]}}`)
-	prepared, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, replayPayload)
+	prepared, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, replayPayload)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -810,7 +810,7 @@ func TestAntigravityReasoningReplayCapturesSignatureBeforeThoughtText(t *testing
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"thought-first","request":{"contents":[{"role":"user","parts":[{"text":"think"}]},{"role":"model","parts":[{"text":"hidden thought","thought":true}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -826,7 +826,7 @@ func TestPrepareAntigravityGeminiReasoningReplayReplacesIDLessFunctionCallBypass
 	item := []byte(`{"type":"function_call_part","contentIndex":1,"partIndex":0,"name":"run_command","args":{"command":"same"},"thoughtSignature":"idless-native-signature-123456"}`)
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3.6-flash-high", "session:idless", [][]byte{item})
 	payload := []byte(`{"sessionId":"idless","request":{"contents":[{"role":"user","parts":[{"text":"run"}]},{"role":"model","parts":[{"functionCall":{"name":"run_command","args":{"command":"same"}},"thoughtSignature":"skip_thought_signature_validator"}]},{"role":"function","parts":[{"functionResponse":{"name":"run_command","response":{"result":"ok"}}}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -855,7 +855,7 @@ func TestPrepareAntigravityGeminiReasoningReplayMatchesRewrittenToolCallID(t *te
 	item := []byte(`{"type":"function_call_part","contentIndex":1,"partIndex":0,"call_id":"native-call-id","name":"run_command","args":{"command":"same"},"thoughtSignature":"rewritten-id-signature-123456"}`)
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3.6-flash-high", "session:rewritten-id", [][]byte{item})
 	payload := []byte(`{"sessionId":"rewritten-id","request":{"contents":[{"role":"user","parts":[{"text":"run"}]},{"role":"model","parts":[{"functionCall":{"id":"claude-generated-id","name":"run_command","args":{"command":"same"}}}]},{"role":"function","parts":[{"functionResponse":{"id":"claude-generated-id","name":"run_command","response":{"result":"ok"}}}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -871,7 +871,7 @@ func TestPrepareAntigravityGeminiReasoningReplayRejectsReusedIDWithChangedCall(t
 	item := []byte(`{"type":"function_call_part","contentIndex":1,"partIndex":0,"call_id":"reused-id","name":"run_command","args":{"command":"old"},"thoughtSignature":"reused-id-stale-signature-123456"}`)
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3.6-flash-high", "session:reused-id", [][]byte{item})
 	payload := []byte(`{"sessionId":"reused-id","request":{"contents":[{"role":"user","parts":[{"text":"run"}]},{"role":"model","parts":[{"functionCall":{"id":"reused-id","name":"run_command","args":{"command":"new"}}},{"functionCall":{"id":"other-id","name":"run_command","args":{"command":"old"}}}]},{"role":"function","parts":[{"functionResponse":{"id":"reused-id","name":"run_command","response":{"result":"ok"}}},{"functionResponse":{"id":"other-id","name":"run_command","response":{"result":"ok"}}}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -903,7 +903,7 @@ func TestPrepareAntigravityGeminiReasoningReplayRejectsChangedIDLessCallAtSamePo
 	item := []byte(`{"type":"function_call_part","contentIndex":1,"partIndex":0,"name":"run_command","args":{"command":"old"},"thoughtSignature":"idless-stale-signature-123456"}`)
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3.6-flash-high", "session:idless-changed", [][]byte{item})
 	payload := []byte(`{"sessionId":"idless-changed","request":{"contents":[{"role":"user","parts":[{"text":"run"}]},{"role":"model","parts":[{"functionCall":{"name":"run_command","args":{"command":"new"}}}]},{"role":"function","parts":[{"functionResponse":{"name":"run_command","response":{"result":"ok"}}}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -927,7 +927,7 @@ func TestAntigravityReasoningReplayPreservesRepeatedIDLessCalls(t *testing.T) {
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"repeated-idless","request":{"contents":[{"role":"user","parts":[{"text":"run twice"}]},{"role":"model","parts":[{"functionCall":{"name":"run_command","args":{"command":"same"}}},{"functionCall":{"name":"run_command","args":{"command":"same"}}}]},{"role":"model","parts":[{"functionResponse":{"name":"run_command","response":{"result":"one"}}},{"functionResponse":{"name":"run_command","response":{"result":"two"}}}]},{"role":"user","parts":[{"text":"continue"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -966,7 +966,7 @@ func TestAntigravityReasoningReplayPreservesRepeatedIDLessCallsAcrossSplitSSEPar
 	}
 
 	request2 := []byte(`{"sessionId":"split-repeated-idless","request":{"contents":[{"role":"user","parts":[{"text":"run twice"}]},{"role":"model","parts":[{"functionCall":{"name":"run_command","args":{"command":"same"}}},{"functionCall":{"name":"run_command","args":{"command":"same"}}}]},{"role":"model","parts":[{"functionResponse":{"name":"run_command","response":{"result":"one"}}},{"functionResponse":{"name":"run_command","response":{"result":"two"}}}]},{"role":"user","parts":[{"text":"continue"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -1005,7 +1005,7 @@ func TestAntigravityReasoningReplayAssociatesSignatureBeforeFunctionCall(t *test
 	acc.Commit(context.Background())
 
 	request2 := []byte(`{"sessionId":"signature-first-tool","request":{"contents":[{"role":"user","parts":[{"text":"run"}]},{"role":"model","parts":[{"functionCall":{"id":"call-1","name":"run_command","args":{"command":"one"}}}]},{"role":"function","parts":[{"functionResponse":{"id":"call-1","name":"run_command","response":{"result":"ok"}}}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, tosunexecutor.Request{}, tosunexecutor.Options{}, request2)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), scope.modelName, ayexecutor.Request{}, ayexecutor.Options{}, request2)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -1057,7 +1057,7 @@ func TestPrepareAntigravityGeminiReasoningReplayKeepsTextSignatureOnContextDrift
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3.6-flash-high", "session:rebuilt", [][]byte{item})
 
 	payload := []byte(`{"sessionId":"rebuilt","request":{"contents":[{"role":"user","parts":[{"text":"new context"}]},{"role":"model","parts":[{"text":"same answer"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -1080,7 +1080,7 @@ func TestPrepareAntigravityGeminiReasoningReplayRejectsFingerprintMismatch(t *te
 	// The client rewrote the signed part, so the cached signature describes text
 	// that is no longer in the request and must not be attached to the new text.
 	payload := []byte(`{"sessionId":"edited","request":{"contents":[{"role":"user","parts":[{"text":"turn"}]},{"role":"model","parts":[{"text":"edited answer"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -1097,7 +1097,7 @@ func TestPrepareAntigravityGeminiReasoningReplayMovesClientSignatureToNativePart
 	item := buildAntigravityThoughtSignatureItem(1, 1, "client-carried-signature-123456", kind, fingerprint)
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3.6-flash-high", "session:client-carried", [][]byte{item})
 	payload := []byte(`{"sessionId":"client-carried","request":{"contents":[{"role":"user","parts":[{"text":"turn"}]},{"role":"model","parts":[{"text":"hidden","thought":true,"thoughtSignature":"client-carried-signature-123456"},{"text":"visible answer"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -1116,7 +1116,7 @@ func TestPrepareAntigravityGeminiReasoningReplayReplacesBypassSignature(t *testi
 	item := []byte(`{"type":"thought_signature","contentIndex":1,"partIndex":0,"thoughtSignature":"native-real-signature-123456"}`)
 	internalcache.CacheAntigravityReasoningReplayItems("gemini-3.6-flash-high", "session:bypass", [][]byte{item})
 	payload := []byte(`{"sessionId":"bypass","request":{"contents":[{"role":"user","parts":[{"text":"turn"}]},{"role":"model","parts":[{"text":"answer","thoughtSignature":"skip_thought_signature_validator"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{}, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{}, payload)
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}
@@ -1126,59 +1126,59 @@ func TestPrepareAntigravityGeminiReasoningReplayReplacesBypassSignature(t *testi
 }
 
 func TestAntigravityReasoningReplayScopePrefersExecutionSession(t *testing.T) {
-	req := tosunexecutor.Request{Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "client-session"}}
+	req := ayexecutor.Request{Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "client-session"}}
 	payload := []byte(`{"sessionId":"provider-session","request":{"contents":[{"role":"user","parts":[{"text":"same prompt"}]}]}}`)
-	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", req, tosunexecutor.Options{}, payload)
+	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", req, ayexecutor.Options{}, payload)
 	if got := scope.sessionKey; got != "execution:client-session" {
 		t.Fatalf("session key = %q, want downstream execution session", got)
 	}
 }
 
 func TestAntigravityReasoningReplayScopePrefersStableSessionOverExecutionUUID(t *testing.T) {
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		Headers:  http.Header{"Session-Id": []string{"stable-session"}},
-		Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "socket-uuid"},
+		Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "socket-uuid"},
 	}
-	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, opts, nil)
+	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, opts, nil)
 	if got := scope.sessionKey; got != "responses:stable-session" {
 		t.Fatalf("session key = %q, want stable Responses session", got)
 	}
 }
 
 func TestAntigravityReasoningReplayScopeSupportsUnderscoreSessionIDHeader(t *testing.T) {
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		Headers:  http.Header{"Session_id": []string{"underscore-session"}},
-		Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "socket-uuid"},
+		Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "socket-uuid"},
 	}
-	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, opts, nil)
+	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, opts, nil)
 	if got := scope.sessionKey; got != "responses:underscore-session" {
 		t.Fatalf("session key = %q, want stable Responses session from Session_id header", got)
 	}
 }
 
 func TestAntigravityReasoningReplayScopeKeepsExecutionAheadOfPromptCacheKey(t *testing.T) {
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		OriginalRequest: []byte(`{"prompt_cache_key":"shared-cache-bucket"}`),
-		Metadata:        map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "socket-session"},
+		Metadata:        map[string]any{ayexecutor.ExecutionSessionMetadataKey: "socket-session"},
 	}
-	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, opts, nil)
+	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, opts, nil)
 	if got := scope.sessionKey; got != "execution:socket-session" {
 		t.Fatalf("session key = %q, want execution scope ahead of prompt cache key", got)
 	}
 }
 
 func TestAntigravityReasoningReplayScopeSeparatesPromptCacheAndExplicitSessionNamespaces(t *testing.T) {
-	promptScope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{OriginalRequest: []byte(`{"prompt_cache_key":"same-value"}`)}, nil)
-	sessionScope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, tosunexecutor.Options{OriginalRequest: []byte(`{"session_id":"same-value"}`)}, nil)
+	promptScope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{OriginalRequest: []byte(`{"prompt_cache_key":"same-value"}`)}, nil)
+	sessionScope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, ayexecutor.Options{OriginalRequest: []byte(`{"session_id":"same-value"}`)}, nil)
 	if promptScope.sessionKey != "prompt-cache:same-value" || sessionScope.sessionKey != "responses:same-value" || promptScope.sessionKey == sessionScope.sessionKey {
 		t.Fatalf("prompt/session namespaces collided: %q vs %q", promptScope.sessionKey, sessionScope.sessionKey)
 	}
 }
 
 func TestAntigravityReasoningReplayScopeUsesClaudeMetadataSession(t *testing.T) {
-	opts := tosunexecutor.Options{OriginalRequest: []byte(`{"metadata":{"user_id":"{\"session_id\":\"claude-session\",\"device_id\":\"device\"}"}}`)}
+	opts := ayexecutor.Options{OriginalRequest: []byte(`{"metadata":{"user_id":"{\"session_id\":\"claude-session\",\"device_id\":\"device\"}"}}`)}
 	payload := []byte(`{"sessionId":"generated-from-prompt","request":{"contents":[{"role":"user","parts":[{"text":"same prompt"}]}]}}`)
-	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, opts, payload)
+	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, opts, payload)
 	if got := scope.sessionKey; got != "claude:claude-session:agent:main" {
 		t.Fatalf("session key = %q, want Claude root-agent session", got)
 	}
@@ -1196,7 +1196,7 @@ func TestAntigravityReasoningReplaySeparatesClaudeSessionTitleFromResumedTranscr
 	headers := http.Header{"X-Claude-Code-Session-Id": []string{"claude-resume-session"}}
 	mainOriginal1 := []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"root prompt"}]}],"system":[{"type":"text","text":"You are Claude Code."}],"thinking":{"type":"enabled"},"tools":[{"name":"Read"}]}`)
 	mainRequest1 := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"root prompt"}]}]}}`)
-	mainScope := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{Headers: headers, OriginalRequest: mainOriginal1}, mainRequest1)
+	mainScope := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{Headers: headers, OriginalRequest: mainOriginal1}, mainRequest1)
 	mainAccumulator1 := newAntigravityReasoningReplayAccumulator(mainScope, mainRequest1)
 	mainAccumulator1.observeResponsePayload([]byte(`{"response":{"candidates":[{"content":{"parts":[{"text":"answer one"},{"text":"","thoughtSignature":"` + sig1 + `"}]},"finishReason":"STOP"}]}}`))
 	mainAccumulator1.Commit(context.Background())
@@ -1205,7 +1205,7 @@ func TestAntigravityReasoningReplaySeparatesClaudeSessionTitleFromResumedTranscr
 	// reproduces Claude Code's concurrent title/main request ordering.
 	mainOriginal2 := []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"root prompt"}]},{"role":"assistant","content":[{"type":"text","text":"answer one"}]},{"role":"user","content":[{"type":"text","text":"next prompt"}]}],"system":[{"type":"text","text":"You are Claude Code."}],"thinking":{"type":"enabled"},"tools":[{"name":"Read"}]}`)
 	mainRequest2 := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"root prompt"}]},{"role":"model","parts":[{"text":"answer one"}]},{"role":"user","parts":[{"text":"next prompt"}]}]}}`)
-	prepared2, scope2, errPrepare2 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{Headers: headers, OriginalRequest: mainOriginal2}, mainRequest2)
+	prepared2, scope2, errPrepare2 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{Headers: headers, OriginalRequest: mainOriginal2}, mainRequest2)
 	if errPrepare2 != nil {
 		t.Fatal(errPrepare2)
 	}
@@ -1215,7 +1215,7 @@ func TestAntigravityReasoningReplaySeparatesClaudeSessionTitleFromResumedTranscr
 
 	titleOriginal := []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"root prompt"}]}],"system":[{"type":"text","text":"Generate a concise title that summarizes this session."}],"tools":[]}`)
 	titleRequest := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"root prompt"}]}]}}`)
-	preparedTitle, titleScope, errPrepareTitle := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{Headers: headers, OriginalRequest: titleOriginal}, titleRequest)
+	preparedTitle, titleScope, errPrepareTitle := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{Headers: headers, OriginalRequest: titleOriginal}, titleRequest)
 	if errPrepareTitle != nil {
 		t.Fatal(errPrepareTitle)
 	}
@@ -1235,7 +1235,7 @@ func TestAntigravityReasoningReplaySeparatesClaudeSessionTitleFromResumedTranscr
 
 	resumeOriginal := []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"root prompt"}]},{"role":"assistant","content":[{"type":"text","text":"answer one"}]},{"role":"user","content":[{"type":"text","text":"next prompt"}]},{"role":"assistant","content":[{"type":"text","text":"answer two"}]},{"role":"user","content":[{"type":"text","text":"resumed prompt"}]}],"system":[{"type":"text","text":"You are Claude Code.","cache_control":{"type":"ephemeral"}}],"thinking":{"type":"enabled"},"tools":[{"name":"Read"}]}`)
 	resumeRequest := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"root prompt"}]},{"role":"model","parts":[{"text":"answer one"}]},{"role":"user","parts":[{"text":"next prompt"}]},{"role":"model","parts":[{"text":"answer two"}]},{"role":"user","parts":[{"text":"resumed prompt"}]}]}}`)
-	resumed, resumeScope, errResume := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{Headers: headers, OriginalRequest: resumeOriginal}, resumeRequest)
+	resumed, resumeScope, errResume := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{Headers: headers, OriginalRequest: resumeOriginal}, resumeRequest)
 	if errResume != nil {
 		t.Fatal(errResume)
 	}
@@ -1265,8 +1265,8 @@ func TestAntigravityReasoningReplayIgnoresClaudeCodeAttributionSystemBlock(t *te
 	scope1, replayReq1, _, errPrepare1 := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 		context.Background(),
 		model,
-		tosunexecutor.Request{Model: model, Payload: turn1Original},
-		tosunexecutor.Options{Headers: headers, OriginalRequest: turn1Original, SourceFormat: sdktranslator.FormatClaude},
+		ayexecutor.Request{Model: model, Payload: turn1Original},
+		ayexecutor.Options{Headers: headers, OriginalRequest: turn1Original, SourceFormat: sdktranslator.FormatClaude},
 		turn1Doc,
 	)
 	if errPrepare1 != nil {
@@ -1282,8 +1282,8 @@ func TestAntigravityReasoningReplayIgnoresClaudeCodeAttributionSystemBlock(t *te
 	scope2, _, changed2, errPrepare2 := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 		context.Background(),
 		model,
-		tosunexecutor.Request{Model: model, Payload: turn2Original},
-		tosunexecutor.Options{Headers: headers, OriginalRequest: turn2Original, SourceFormat: sdktranslator.FormatClaude},
+		ayexecutor.Request{Model: model, Payload: turn2Original},
+		ayexecutor.Options{Headers: headers, OriginalRequest: turn2Original, SourceFormat: sdktranslator.FormatClaude},
 		turn2Doc,
 	)
 	if errPrepare2 != nil {
@@ -1304,8 +1304,8 @@ func TestAntigravityReasoningReplayIgnoresClaudeCodeAttributionSystemBlock(t *te
 	strippedScope := antigravityReasoningReplayScopeFromRequest(
 		context.Background(),
 		model,
-		tosunexecutor.Request{Model: model, Payload: strippedOriginal},
-		tosunexecutor.Options{Headers: headers, OriginalRequest: strippedOriginal, SourceFormat: sdktranslator.FormatClaude},
+		ayexecutor.Request{Model: model, Payload: strippedOriginal},
+		ayexecutor.Options{Headers: headers, OriginalRequest: strippedOriginal, SourceFormat: sdktranslator.FormatClaude},
 		nil,
 	)
 	if strippedScope.sessionKey != scope1.sessionKey {
@@ -1317,8 +1317,8 @@ func TestAntigravityReasoningReplayIgnoresClaudeCodeAttributionSystemBlock(t *te
 	titleScope := antigravityReasoningReplayScopeFromRequest(
 		context.Background(),
 		model,
-		tosunexecutor.Request{Model: model, Payload: titleOriginal},
-		tosunexecutor.Options{Headers: headers, OriginalRequest: titleOriginal, SourceFormat: sdktranslator.FormatClaude},
+		ayexecutor.Request{Model: model, Payload: titleOriginal},
+		ayexecutor.Options{Headers: headers, OriginalRequest: titleOriginal, SourceFormat: sdktranslator.FormatClaude},
 		nil,
 	)
 	if titleScope.sessionKey == scope1.sessionKey {
@@ -1354,11 +1354,11 @@ func TestAntigravityClaudeReplaySystemLaneAttributionEdgeCases(t *testing.T) {
 }
 
 func TestAntigravityReasoningReplayScopeSeparatesClaudeAgents(t *testing.T) {
-	opts := tosunexecutor.Options{Headers: http.Header{
+	opts := ayexecutor.Options{Headers: http.Header{
 		"X-Claude-Code-Session-Id": []string{"claude-session"},
 		"X-Claude-Code-Agent-Id":   []string{"subagent-1"},
 	}}
-	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", tosunexecutor.Request{}, opts, nil)
+	scope := antigravityReasoningReplayScopeFromRequest(context.Background(), "gemini-3.6-flash-high", ayexecutor.Request{}, opts, nil)
 	if got := scope.sessionKey; got != "claude:claude-session:agent:subagent-1" {
 		t.Fatalf("session key = %q, want agent-scoped Claude session", got)
 	}
@@ -1455,8 +1455,8 @@ func TestPrepareAntigravityGeminiReasoningReplayRepairsSequentialCompactedUnknow
 		}
 	}`)
 
-	req := tosunexecutor.Request{Model: model, Payload: compactedPayload}
-	opts := tosunexecutor.Options{}
+	req := ayexecutor.Request{Model: model, Payload: compactedPayload}
+	opts := ayexecutor.Options{}
 	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, req, opts, compactedPayload)
 	if errPrepare != nil {
 		t.Fatalf("prepare failed unexpectedly: %v", errPrepare)
@@ -1545,8 +1545,8 @@ func TestPrepareAntigravityGeminiReasoningReplayRepairsParallelCompactedUnknownR
 		}
 	}`)
 
-	req := tosunexecutor.Request{Model: model, Payload: compactedPayload}
-	opts := tosunexecutor.Options{}
+	req := ayexecutor.Request{Model: model, Payload: compactedPayload}
+	opts := ayexecutor.Options{}
 	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, req, opts, compactedPayload)
 	if errPrepare != nil {
 		t.Fatalf("prepare parallel failed: %v", errPrepare)
@@ -1605,9 +1605,9 @@ func TestPrepareAntigravityGeminiReasoningReplayRestoresClaudeToolProvenanceWith
 		t.Fatal("failed to cache native Edit provenance")
 	}
 	original := []byte(`{"model":"` + model + `","tools":[{"name":"Edit","input_schema":{"type":"object","properties":{"file_path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"replace_all":{"type":"boolean","default":false}}}}]}`)
-	opts := tosunexecutor.Options{OriginalRequest: original, SourceFormat: sdktranslator.FromString("claude")}
+	opts := ayexecutor.Options{OriginalRequest: original, SourceFormat: sdktranslator.FromString("claude")}
 
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, opts, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, opts, payload)
 	if errPrepare != nil {
 		t.Fatalf("prepare failed: %v", errPrepare)
 	}
@@ -1637,9 +1637,9 @@ func TestPrepareAntigravityGeminiReasoningReplayRestoresLegacyClaudeToolIDWithSc
 	sessionKey := antigravityReasoningReplayScopeFromPayload(model, payload).sessionKey
 	internalcache.CacheAntigravityReasoningReplayItems(model, sessionKey, [][]byte{item})
 	original := []byte(`{"tools":[{"name":"Edit","input_schema":{"type":"object","properties":{"replace_all":{"type":"boolean","default":false}}}}]}`)
-	opts := tosunexecutor.Options{OriginalRequest: original, SourceFormat: sdktranslator.FromString("claude")}
+	opts := ayexecutor.Options{OriginalRequest: original, SourceFormat: sdktranslator.FromString("claude")}
 
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, opts, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, opts, payload)
 	if errPrepare != nil {
 		t.Fatalf("prepare failed: %v", errPrepare)
 	}
@@ -1658,11 +1658,11 @@ func TestPrepareAntigravityGeminiReasoningReplayDegradesWithoutClaudeToolProvena
 	const model = "gemini-3.6-flash-high"
 	clientID := util.GeminiClaudeToolUseID("native-missing", "Read", `{"file_path":"/tmp/a"}`)
 	payload := []byte(`{"sessionId":"sess-missing-provenance","request":{"contents":[{"role":"model","parts":[{"thoughtSignature":"skip_thought_signature_validator","functionCall":{"id":"` + clientID + `","name":"Read","args":{"file_path":"/tmp/a"}}}]},{"role":"user","parts":[{"functionResponse":{"id":"` + clientID + `","name":"Read","response":{"result":"ok"}}}]}]}}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("claude")}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("claude")}
 
 	// An empty ledger must not kill the conversation: the reserved IDs are
 	// rewritten to neutral synthetic IDs and the request stays valid.
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, opts, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, opts, payload)
 	if errPrepare != nil {
 		t.Fatalf("prepare failed: %v", errPrepare)
 	}
@@ -1702,9 +1702,9 @@ func TestPrepareAntigravityGeminiReasoningReplayRestoresParallelClaudeToolProven
 		t.Fatal("failed to cache parallel provenance")
 	}
 	original := []byte(`{"tools":[{"name":"Read","input_schema":{"type":"object","properties":{"file_path":{"type":"string"},"offset":{"type":"integer","default":0}}}}]}`)
-	opts := tosunexecutor.Options{OriginalRequest: original, SourceFormat: sdktranslator.FromString("claude")}
+	opts := ayexecutor.Options{OriginalRequest: original, SourceFormat: sdktranslator.FromString("claude")}
 
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, opts, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, opts, payload)
 	if errPrepare != nil {
 		t.Fatalf("prepare failed: %v", errPrepare)
 	}
@@ -1742,12 +1742,12 @@ func TestPrepareAntigravityGeminiReasoningReplayRejectsChangedClaudeToolArgument
 	sessionKey := antigravityReasoningReplayScopeFromPayload(model, payload).sessionKey
 	internalcache.CacheAntigravityReasoningReplayItems(model, sessionKey, [][]byte{item})
 	original := []byte(`{"tools":[{"name":"Edit","input_schema":{"type":"object","properties":{"replace_all":{"type":"boolean","default":false}}}}]}`)
-	opts := tosunexecutor.Options{OriginalRequest: original, SourceFormat: sdktranslator.FromString("claude")}
+	opts := ayexecutor.Options{OriginalRequest: original, SourceFormat: sdktranslator.FromString("claude")}
 
 	// The client changed the arguments, so the native call must NOT be restored.
 	// The request still goes through, but only with a neutral synthetic ID and
 	// without the native identity or the cached signature.
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, opts, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, opts, payload)
 	if errPrepare != nil {
 		t.Fatalf("prepare failed: %v", errPrepare)
 	}
@@ -1813,8 +1813,8 @@ func TestPrepareAntigravityGeminiReasoningReplayRejectsUnmatchedNonPlaceholderRe
 		}
 	}`)
 
-	req := tosunexecutor.Request{Model: model, Payload: mismatchedPayload}
-	opts := tosunexecutor.Options{}
+	req := ayexecutor.Request{Model: model, Payload: mismatchedPayload}
+	opts := ayexecutor.Options{}
 	_, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, req, opts, mismatchedPayload)
 	if errPrepare == nil {
 		t.Fatal("expected 400 error for non-placeholder name mismatch, got nil")
@@ -1840,9 +1840,9 @@ func TestPrepareAntigravityGeminiReasoningReplayRestoresIdentityOnContextDrift(t
 	if !internalcache.CacheAntigravityReasoningReplayItems(model, sessionKey, [][]byte{item}) {
 		t.Fatal("failed to cache drifted provenance")
 	}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("claude")}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("claude")}
 
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, opts, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, opts, payload)
 	if errPrepare != nil {
 		t.Fatalf("prepare failed: %v", errPrepare)
 	}
@@ -2042,8 +2042,8 @@ func TestPrepareAntigravityGeminiReasoningReplay_ReordersPermutedParallelToolRes
 		strings.Join(responses, ","),
 	))
 
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("claude")}
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, opts, payload)
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("claude")}
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, opts, payload)
 	if errPrepare != nil {
 		t.Fatalf("prepareAntigravityGeminiReasoningReplayPayload error: %v", errPrepare)
 	}
@@ -2075,9 +2075,9 @@ func TestPrepareAntigravityGeminiReasoningReplayStillRejectsBrokenPairing(t *tes
 	// A functionResponse with no preceding functionCall is structurally invalid and
 	// must keep failing even though provenance degradation is now in play.
 	payload := []byte(`{"sessionId":"sess-orphan","request":{"contents":[{"role":"user","parts":[{"functionResponse":{"id":"` + clientID + `","name":"Read","response":{"result":"ok"}}}]}]}}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("claude")}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("claude")}
 
-	_, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, opts, payload)
+	_, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, opts, payload)
 	if errPrepare == nil || !strings.Contains(errPrepare.Error(), "invalid Gemini function call history") {
 		t.Fatalf("error = %v, want structural pairing rejection", errPrepare)
 	}
@@ -2094,8 +2094,8 @@ func TestAntigravityReasoningReplaySkipsSymmetricGeminiAndInteractionsButKeepsAs
 	for _, format := range []sdktranslator.Format{sdktranslator.FormatGemini, sdktranslator.FormatInteractions} {
 		t.Run("symmetric_"+format.String(), func(t *testing.T) {
 			internalcache.ClearAntigravityReasoningReplayCache()
-			req := tosunexecutor.Request{Model: model, Payload: payload}
-			opts := tosunexecutor.Options{
+			req := ayexecutor.Request{Model: model, Payload: payload}
+			opts := ayexecutor.Options{
 				SourceFormat:   format,
 				ResponseFormat: format,
 			}
@@ -2116,12 +2116,12 @@ func TestAntigravityReasoningReplaySkipsSymmetricGeminiAndInteractionsButKeepsAs
 		internalcache.ClearAntigravityReasoningReplayCache()
 		// Downstream client sends Claude /v1/messages with model="claude-haiku-4-5-20251001",
 		// which model-alias resolves to baseModel="gemini-3-flash" inside AntigravityExecutor.
-		req := tosunexecutor.Request{Model: model, Payload: payload}
-		opts := tosunexecutor.Options{
+		req := ayexecutor.Request{Model: model, Payload: payload}
+		opts := ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatClaude,
 			ResponseFormat: sdktranslator.FormatClaude,
 			Metadata: map[string]any{
-				tosunexecutor.RequestedModelMetadataKey: "claude-haiku-4-5-20251001",
+				ayexecutor.RequestedModelMetadataKey: "claude-haiku-4-5-20251001",
 			},
 		}
 		_, scope, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, req, opts, payload)
@@ -2154,8 +2154,8 @@ func TestAntigravityReasoningReplaySkipsSymmetricGeminiAndInteractionsButKeepsAs
 		symScope, _, _, errSym := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 			context.Background(),
 			model,
-			tosunexecutor.Request{Model: model, Payload: topLevelTurn1},
-			tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini, ResponseFormat: sdktranslator.FormatGemini},
+			ayexecutor.Request{Model: model, Payload: topLevelTurn1},
+			ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini, ResponseFormat: sdktranslator.FormatGemini},
 			symDoc,
 		)
 		if errSym != nil {
@@ -2167,7 +2167,7 @@ func TestAntigravityReasoningReplaySkipsSymmetricGeminiAndInteractionsButKeepsAs
 
 		headers := make(http.Header)
 		headers.Set("Session-Id", "sess-non-ag-gemini")
-		asymOpts := tosunexecutor.Options{
+		asymOpts := ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatOpenAIResponse,
 			ResponseFormat: sdktranslator.FormatOpenAIResponse,
 			Headers:        headers,
@@ -2176,7 +2176,7 @@ func TestAntigravityReasoningReplaySkipsSymmetricGeminiAndInteractionsButKeepsAs
 		scope1, replayReq1, _, err1 := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 			context.Background(),
 			model,
-			tosunexecutor.Request{Model: model, Payload: topLevelTurn1},
+			ayexecutor.Request{Model: model, Payload: topLevelTurn1},
 			asymOpts,
 			doc1,
 		)
@@ -2189,7 +2189,7 @@ func TestAntigravityReasoningReplaySkipsSymmetricGeminiAndInteractionsButKeepsAs
 		scope2, replayReq2, changed2, err2 := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 			context.Background(),
 			model,
-			tosunexecutor.Request{Model: model, Payload: topLevelTurn2},
+			ayexecutor.Request{Model: model, Payload: topLevelTurn2},
 			asymOpts,
 			doc2,
 		)
@@ -2216,7 +2216,7 @@ func TestAntigravityReasoningReplaySkipsSymmetricGeminiAndInteractionsButKeepsAs
 		_, _, changed3, err3 := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 			context.Background(),
 			model,
-			tosunexecutor.Request{Model: model, Payload: topLevelTurn3},
+			ayexecutor.Request{Model: model, Payload: topLevelTurn3},
 			asymOpts,
 			doc3,
 		)
@@ -2249,9 +2249,9 @@ func TestPrepareAntigravityGeminiReasoningReplayDegradesWhenReplayBreaksPairing(
 	if !internalcache.CacheAntigravityReasoningReplayItems(model, sessionKey, [][]byte{item}) {
 		t.Fatal("failed to cache replay item")
 	}
-	opts := tosunexecutor.Options{}
+	opts := ayexecutor.Options{}
 
-	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, opts, payload)
+	out, _, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, opts, payload)
 	if errPrepare != nil {
 		t.Fatalf("prepareAntigravityGeminiReasoningReplayPayload error: %v, want graceful degradation to original payload", errPrepare)
 	}
@@ -2309,14 +2309,14 @@ func TestPrepareAntigravityGeminiReasoningReplayDegradesAndCommitsNextTurn(t *te
 				t.Fatal("failed to cache bad replay item")
 			}
 
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:    sdktranslator.FromString("claude"),
 				OriginalRequest: []byte(`{"tools":[{"name":"Read","input_schema":{"type":"object","properties":{"file_path":{"type":"string"}}}}]}`),
 			}
 			out, scope, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(
 				context.Background(),
 				model,
-				tosunexecutor.Request{Model: model, Payload: payload},
+				ayexecutor.Request{Model: model, Payload: payload},
 				opts,
 				payload,
 			)
@@ -2359,7 +2359,7 @@ func TestPrepareAntigravityGeminiReasoningReplayDegradesAndCommitsNextTurn(t *te
 			replayedNext, _, errNext := prepareAntigravityGeminiReasoningReplayPayload(
 				context.Background(),
 				model,
-				tosunexecutor.Request{Model: model, Payload: nextTurnPayload},
+				ayexecutor.Request{Model: model, Payload: nextTurnPayload},
 				opts,
 				nextTurnPayload,
 			)
@@ -2398,14 +2398,14 @@ func TestPrepareAntigravityGeminiReasoningReplayDegradedCommitDoesNotClobberConc
 		t.Fatal("failed to cache bad replay item")
 	}
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("claude"),
 		OriginalRequest: []byte(`{"tools":[{"name":"Read","input_schema":{"type":"object","properties":{"file_path":{"type":"string"}}}}]}`),
 	}
 	out, scope, errPrepare := prepareAntigravityGeminiReasoningReplayPayload(
 		context.Background(),
 		model,
-		tosunexecutor.Request{Model: model, Payload: payload},
+		ayexecutor.Request{Model: model, Payload: payload},
 		opts,
 		payload,
 	)
@@ -2479,7 +2479,7 @@ func TestAntigravityReasoningReplayAccumulatorAssemblesVertexStreamingPartialArg
 	t.Cleanup(internalcache.ClearAntigravityReasoningReplayCache)
 
 	const model = "gemini-3.8-flash"
-	asymOpts := tosunexecutor.Options{
+	asymOpts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Headers:        http.Header{"X-Session-Id": []string{"sess-vertex-partial-args"}},
@@ -2490,7 +2490,7 @@ func TestAntigravityReasoningReplayAccumulatorAssemblesVertexStreamingPartialArg
 	scope1, replayReq1, _, err1 := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 		context.Background(),
 		model,
-		tosunexecutor.Request{Model: model, Payload: turn1},
+		ayexecutor.Request{Model: model, Payload: turn1},
 		asymOpts,
 		doc1,
 	)
@@ -2509,7 +2509,7 @@ func TestAntigravityReasoningReplayAccumulatorAssemblesVertexStreamingPartialArg
 	_, _, changed2, err2 := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 		context.Background(),
 		model,
-		tosunexecutor.Request{Model: model, Payload: turn2},
+		ayexecutor.Request{Model: model, Payload: turn2},
 		asymOpts,
 		doc2,
 	)
@@ -2528,7 +2528,7 @@ func TestNonVertexSanitizesReplayedVertexBareTinkSignature(t *testing.T) {
 	const vertexBareTinkSig = "AY89a18f0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	internalcache.ClearAntigravityReasoningReplayCache()
 	const model = "gemini-3.8-flash"
-	asymOpts := tosunexecutor.Options{
+	asymOpts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Headers:        http.Header{"X-Session-Id": []string{"sess-vertex-to-gemini"}},
@@ -2538,7 +2538,7 @@ func TestNonVertexSanitizesReplayedVertexBareTinkSignature(t *testing.T) {
 	scope1, replayReq1, _, err1 := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 		context.Background(),
 		model,
-		tosunexecutor.Request{Model: model, Payload: turn1},
+		ayexecutor.Request{Model: model, Payload: turn1},
 		asymOpts,
 		doc1,
 	)
@@ -2553,7 +2553,7 @@ func TestNonVertexSanitizesReplayedVertexBareTinkSignature(t *testing.T) {
 	_, _, changed2, err2 := prepareGeminiTopLevelReasoningReplayPayloadDoc(
 		context.Background(),
 		model,
-		tosunexecutor.Request{Model: model, Payload: turn2},
+		ayexecutor.Request{Model: model, Payload: turn2},
 		asymOpts,
 		nonVertexDoc,
 	)
@@ -2571,14 +2571,14 @@ func TestCountTokensReasoningReplayPeeksWithoutReservingTombstone(t *testing.T) 
 	t.Cleanup(internalcache.ClearAntigravityReasoningReplayCache)
 
 	const model = "gemini-3.8-flash"
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Headers:        http.Header{"X-Session-Id": []string{"sess-count-tokens-no-tombstone"}},
 	}
 	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"Count tokens only"}]}]}`)
 	doc := ojson.NewDoc(payload)
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:    model,
 		Payload:  payload,
 		Metadata: map[string]any{"action": "countTokens"},
@@ -2606,16 +2606,16 @@ func TestAntigravityReasoningReplayScopeIsolatesBodySubagentsAndCanonicalSession
 		payload1 := []byte(`{"sessionId":"root-swarm","metadata":{"agent_id":"worker-1"},"request":{"contents":[{"role":"user","parts":[{"text":"shared swarm prompt"}]}]}}`)
 		payload2 := []byte(`{"sessionId":"root-swarm","metadata":{"agent_id":"worker-2"},"request":{"contents":[{"role":"user","parts":[{"text":"shared swarm prompt"}]}]}}`)
 
-		req1 := tosunexecutor.Request{Model: model, Payload: payload1}
-		req2 := tosunexecutor.Request{Model: model, Payload: payload2}
-		opts1 := tosunexecutor.Options{
+		req1 := ayexecutor.Request{Model: model, Payload: payload1}
+		req2 := ayexecutor.Request{Model: model, Payload: payload2}
+		opts1 := ayexecutor.Options{
 			Metadata: map[string]any{
-				tosunexecutor.CanonicalSessionIDMetadataKey: "session:root-swarm:agent:worker-1",
+				ayexecutor.CanonicalSessionIDMetadataKey: "session:root-swarm:agent:worker-1",
 			},
 		}
-		opts2 := tosunexecutor.Options{
+		opts2 := ayexecutor.Options{
 			Metadata: map[string]any{
-				tosunexecutor.CanonicalSessionIDMetadataKey: "session:root-swarm:agent:worker-2",
+				ayexecutor.CanonicalSessionIDMetadataKey: "session:root-swarm:agent:worker-2",
 			},
 		}
 
@@ -2639,8 +2639,8 @@ func TestAntigravityReasoningReplayScopeIsolatesBodySubagentsAndCanonicalSession
 
 		// Direct unenriched calls without CanonicalSessionIDMetadataKey must still isolate
 		// via body session extraction and match the enriched key format.
-		directScope1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req1, tosunexecutor.Options{}, req1.Payload)
-		directScope2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req2, tosunexecutor.Options{}, req2.Payload)
+		directScope1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req1, ayexecutor.Options{}, req1.Payload)
+		directScope2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req2, ayexecutor.Options{}, req2.Payload)
 		if directScope1.sessionKey == directScope2.sessionKey {
 			t.Fatalf("unenriched parallel workers collided on replay scope: %q", directScope1.sessionKey)
 		}
@@ -2654,8 +2654,8 @@ func TestAntigravityReasoningReplayScopeIsolatesBodySubagentsAndCanonicalSession
 		payload1 := []byte(`{"session_id":"root-swarm","metadata":{"subagent_id":"sub-1"},"request":{"contents":[{"role":"user","parts":[{"text":"shared swarm prompt"}]}]}}`)
 		payload2 := []byte(`{"session_id":"root-swarm","metadata":{"subagent_id":"sub-2"},"request":{"contents":[{"role":"user","parts":[{"text":"shared swarm prompt"}]}]}}`)
 
-		req1, opts1 := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: payload1}, tosunexecutor.Options{})
-		req2, opts2 := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: payload2}, tosunexecutor.Options{})
+		req1, opts1 := aysession.Enrich(ayexecutor.Request{Model: model, Payload: payload1}, ayexecutor.Options{})
+		req2, opts2 := aysession.Enrich(ayexecutor.Request{Model: model, Payload: payload2}, ayexecutor.Options{})
 
 		enriched1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req1, opts1, payload1)
 		enriched2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req2, opts2, payload2)
@@ -2666,8 +2666,8 @@ func TestAntigravityReasoningReplayScopeIsolatesBodySubagentsAndCanonicalSession
 			t.Fatalf("expected subagent IDs in replay scopes, got %q vs %q", enriched1.sessionKey, enriched2.sessionKey)
 		}
 
-		direct1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload1}, tosunexecutor.Options{}, payload1)
-		direct2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload2}, tosunexecutor.Options{}, payload2)
+		direct1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload1}, ayexecutor.Options{}, payload1)
+		direct2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload2}, ayexecutor.Options{}, payload2)
 		if direct1.sessionKey != enriched1.sessionKey || direct2.sessionKey != enriched2.sessionKey {
 			t.Fatalf("unenriched snake_case subagent keys diverged: direct=(%q,%q) enriched=(%q,%q)",
 				direct1.sessionKey, direct2.sessionKey, enriched1.sessionKey, enriched2.sessionKey)
@@ -2676,18 +2676,18 @@ func TestAntigravityReasoningReplayScopeIsolatesBodySubagentsAndCanonicalSession
 
 	t.Run("request_metadata_canonical_session_id_fallback", func(t *testing.T) {
 		payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"shared template"}]}]}}`)
-		req1 := tosunexecutor.Request{
+		req1 := ayexecutor.Request{
 			Model:    model,
 			Payload:  payload,
-			Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "session:swarm:agent:req-1"},
+			Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "session:swarm:agent:req-1"},
 		}
-		req2 := tosunexecutor.Request{
+		req2 := ayexecutor.Request{
 			Model:    model,
 			Payload:  payload,
-			Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "session:swarm:agent:req-2"},
+			Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "session:swarm:agent:req-2"},
 		}
-		scope1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req1, tosunexecutor.Options{}, payload)
-		scope2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req2, tosunexecutor.Options{}, payload)
+		scope1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req1, ayexecutor.Options{}, payload)
+		scope2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req2, ayexecutor.Options{}, payload)
 		if scope1.sessionKey == scope2.sessionKey || !strings.Contains(scope1.sessionKey, "req-1") || !strings.Contains(scope2.sessionKey, "req-2") {
 			t.Fatalf("req.Metadata CanonicalSessionIDMetadataKey not isolated: %q vs %q", scope1.sessionKey, scope2.sessionKey)
 		}
@@ -2698,8 +2698,8 @@ func TestAntigravityReasoningReplayScopeIsolatesBodySubagentsAndCanonicalSession
 		payload1 := []byte(`{"metadata":{"agent_id":"worker-1"},"system":[{"type":"text","text":"You are Claude Code."}],"messages":[{"role":"user","content":"hi"}]}`)
 		payload2 := []byte(`{"metadata":{"user_id":"{\"session_id\":\"claude-swarm-sess\",\"agent_id\":\"worker-2\"}"},"system":[{"type":"text","text":"You are Claude Code."}],"messages":[{"role":"user","content":"hi"}]}`)
 
-		scope1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload1}, tosunexecutor.Options{Headers: headers}, payload1)
-		scope2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload2}, tosunexecutor.Options{Headers: headers}, payload2)
+		scope1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload1}, ayexecutor.Options{Headers: headers}, payload1)
+		scope2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload2}, ayexecutor.Options{Headers: headers}, payload2)
 		if scope1.sessionKey == scope2.sessionKey {
 			t.Fatalf("Claude body subagents collided: %q", scope1.sessionKey)
 		}
@@ -2710,20 +2710,20 @@ func TestAntigravityReasoningReplayScopeIsolatesBodySubagentsAndCanonicalSession
 	})
 
 	t.Run("canonical_prefix_normalization_matches_existing_namespaces", func(t *testing.T) {
-		plain := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{
-			Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "session:plain-id"},
+		plain := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{
+			Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "session:plain-id"},
 		}, nil)
 		if plain.sessionKey != "session:plain-id" {
 			t.Fatalf("canonical session:* key = %q, want session:plain-id", plain.sessionKey)
 		}
-		execOnly := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{
-			Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "execution:exec-only"},
+		execOnly := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{
+			Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "execution:exec-only"},
 		}, nil)
 		if execOnly.sessionKey != "execution:exec-only" {
 			t.Fatalf("canonical execution:* key = %q, want execution:exec-only", execOnly.sessionKey)
 		}
-		derivedOnly := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{
-			Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "derived:ctx:v1:abc"},
+		derivedOnly := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{
+			Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "derived:ctx:v1:abc"},
 		}, nil)
 		if derivedOnly.sessionKey != "derived:ctx:v1:abc" {
 			t.Fatalf("canonical derived:* key = %q, want derived:ctx:v1:abc", derivedOnly.sessionKey)
@@ -2741,8 +2741,8 @@ func TestAntigravityReasoningReplayScopeIsolatesBodyTaskThreadConversationAndLCP
 		name      string
 		payloadA  []byte
 		payloadB  []byte
-		optsA     tosunexecutor.Options
-		optsB     tosunexecutor.Options
+		optsA     ayexecutor.Options
+		optsB     ayexecutor.Options
 		enrich    bool
 		wantPartA string
 		wantPartB string
@@ -2780,11 +2780,11 @@ func TestAntigravityReasoningReplayScopeIsolatesBodyTaskThreadConversationAndLCP
 			name:     "lcp_canonical_session_without_derived",
 			payloadA: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]}]}}`),
 			payloadB: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]}]}}`),
-			optsA: tosunexecutor.Options{
-				Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "lcp:v1:branch-alpha"},
+			optsA: ayexecutor.Options{
+				Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "lcp:v1:branch-alpha"},
 			},
-			optsB: tosunexecutor.Options{
-				Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "lcp:v1:branch-beta"},
+			optsB: ayexecutor.Options{
+				Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "lcp:v1:branch-beta"},
 			},
 			wantPartA: "lcp:v1:branch-alpha",
 			wantPartB: "lcp:v1:branch-beta",
@@ -2793,16 +2793,16 @@ func TestAntigravityReasoningReplayScopeIsolatesBodyTaskThreadConversationAndLCP
 			name:     "lcp_canonical_session_overrides_shared_derived",
 			payloadA: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]}]}}`),
 			payloadB: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]}]}}`),
-			optsA: tosunexecutor.Options{
+			optsA: ayexecutor.Options{
 				Metadata: map[string]any{
-					tosunexecutor.CanonicalSessionIDMetadataKey: "lcp:v1:branch-alpha",
-					tosunexecutor.DerivedSessionIDMetadataKey:   "ctx:v1:shared-root",
+					ayexecutor.CanonicalSessionIDMetadataKey: "lcp:v1:branch-alpha",
+					ayexecutor.DerivedSessionIDMetadataKey:   "ctx:v1:shared-root",
 				},
 			},
-			optsB: tosunexecutor.Options{
+			optsB: ayexecutor.Options{
 				Metadata: map[string]any{
-					tosunexecutor.CanonicalSessionIDMetadataKey: "lcp:v1:branch-beta",
-					tosunexecutor.DerivedSessionIDMetadataKey:   "ctx:v1:shared-root",
+					ayexecutor.CanonicalSessionIDMetadataKey: "lcp:v1:branch-beta",
+					ayexecutor.DerivedSessionIDMetadataKey:   "ctx:v1:shared-root",
 				},
 			},
 			wantPartA: "lcp:v1:branch-alpha",
@@ -2812,11 +2812,11 @@ func TestAntigravityReasoningReplayScopeIsolatesBodyTaskThreadConversationAndLCP
 			name:     "lcp_affinity_metadata_without_canonical",
 			payloadA: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]}]}}`),
 			payloadB: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]}]}}`),
-			optsA: tosunexecutor.Options{
-				Metadata: map[string]any{tosunexecutor.LCPAffinitySessionIDMetadataKey: "lcp:v1:affinity-alpha"},
+			optsA: ayexecutor.Options{
+				Metadata: map[string]any{ayexecutor.LCPAffinitySessionIDMetadataKey: "lcp:v1:affinity-alpha"},
 			},
-			optsB: tosunexecutor.Options{
-				Metadata: map[string]any{tosunexecutor.LCPAffinitySessionIDMetadataKey: "lcp:v1:affinity-beta"},
+			optsB: ayexecutor.Options{
+				Metadata: map[string]any{ayexecutor.LCPAffinitySessionIDMetadataKey: "lcp:v1:affinity-beta"},
 			},
 			wantPartA: "lcp:v1:affinity-alpha",
 			wantPartB: "lcp:v1:affinity-beta",
@@ -2825,12 +2825,12 @@ func TestAntigravityReasoningReplayScopeIsolatesBodyTaskThreadConversationAndLCP
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reqA := tosunexecutor.Request{Model: model, Payload: tc.payloadA}
-			reqB := tosunexecutor.Request{Model: model, Payload: tc.payloadB}
+			reqA := ayexecutor.Request{Model: model, Payload: tc.payloadA}
+			reqB := ayexecutor.Request{Model: model, Payload: tc.payloadB}
 			optsA, optsB := tc.optsA, tc.optsB
 			if tc.enrich {
-				reqA, optsA = tosunsession.Enrich(reqA, optsA)
-				reqB, optsB = tosunsession.Enrich(reqB, optsB)
+				reqA, optsA = aysession.Enrich(reqA, optsA)
+				reqB, optsB = aysession.Enrich(reqB, optsB)
 			}
 			scopeA := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqA, optsA, tc.payloadA)
 			scopeB := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqB, optsB, tc.payloadB)
@@ -2850,8 +2850,8 @@ func TestAntigravityReasoningReplayScopeIsolatesBodyTaskThreadConversationAndLCP
 	// leak into worker-2 sharing the same prompt template and parent sessionId.
 	turn1Worker1 := []byte(`{"sessionId":"root-swarm","metadata":{"agent_id":"worker-1"},"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]}]}}`)
 	turn2Worker2 := []byte(`{"sessionId":"root-swarm","metadata":{"agent_id":"worker-2"},"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]},{"role":"model","parts":[{"text":"same reply"}]},{"role":"user","parts":[{"text":"next"}]}]}}`)
-	req1, opts1 := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: turn1Worker1}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
-	req2, opts2 := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: turn2Worker2}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
+	req1, opts1 := aysession.Enrich(ayexecutor.Request{Model: model, Payload: turn1Worker1}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
+	req2, opts2 := aysession.Enrich(ayexecutor.Request{Model: model, Payload: turn2Worker2}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
 
 	_, scope1, errPrepare1 := prepareAntigravityGeminiReasoningReplayPayload(context.Background(), model, req1, opts1, turn1Worker1)
 	if errPrepare1 != nil {
@@ -2884,8 +2884,8 @@ func TestAntigravityReasoningReplayScopeIsolatesCodexSubagentsSharingSessionIDHe
 	}
 
 	// Direct unenriched call
-	scope1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, tosunexecutor.Options{Headers: headers1}, payload)
-	scope2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payload}, tosunexecutor.Options{Headers: headers2}, payload)
+	scope1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, ayexecutor.Options{Headers: headers1}, payload)
+	scope2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{Model: model, Payload: payload}, ayexecutor.Options{Headers: headers2}, payload)
 	if scope1.sessionKey == scope2.sessionKey {
 		t.Fatalf("Codex subagents sharing Session-Id collided: %q", scope1.sessionKey)
 	}
@@ -2894,8 +2894,8 @@ func TestAntigravityReasoningReplayScopeIsolatesCodexSubagentsSharingSessionIDHe
 	}
 
 	// Enriched call must match unenriched key
-	req1, opts1 := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: payload}, tosunexecutor.Options{Headers: headers1})
-	req2, opts2 := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: payload}, tosunexecutor.Options{Headers: headers2})
+	req1, opts1 := aysession.Enrich(ayexecutor.Request{Model: model, Payload: payload}, ayexecutor.Options{Headers: headers1})
+	req2, opts2 := aysession.Enrich(ayexecutor.Request{Model: model, Payload: payload}, ayexecutor.Options{Headers: headers2})
 	enriched1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req1, opts1, payload)
 	enriched2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req2, opts2, payload)
 	if enriched1.sessionKey != scope1.sessionKey || enriched2.sessionKey != scope2.sessionKey {
@@ -2908,7 +2908,7 @@ func TestAntigravityReasoningReplayScopeIsolatesCodexSubagentsSharingSessionIDHe
 		"Session-Id":            []string{"codex-root-sess"},
 		"X-Codex-Turn-Metadata": []string{`{"turn_id":"turn-1"}`},
 	}
-	normalReq, normalOpts := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: payload}, tosunexecutor.Options{Headers: normalHeaders})
+	normalReq, normalOpts := aysession.Enrich(ayexecutor.Request{Model: model, Payload: payload}, ayexecutor.Options{Headers: normalHeaders})
 	normalScope := antigravityReasoningReplayScopeFromRequest(context.Background(), model, normalReq, normalOpts, payload)
 	if normalScope.sessionKey != "responses:codex-root-sess" {
 		t.Fatalf("normal Session-Id replay scope = %q, want responses:codex-root-sess", normalScope.sessionKey)
@@ -2920,11 +2920,11 @@ func TestAntigravityReasoningReplayScopePreservesPriorityInvariantsWithCanonical
 
 	// 1. ExecutionSessionMetadataKey remains ahead of prompt_cache_key even after session.Enrich sets pck:* canonical ID.
 	pckPayload := []byte(`{"prompt_cache_key":"shared-cache-bucket"}`)
-	reqExec, optsExec := tosunsession.Enrich(
-		tosunexecutor.Request{Model: model, Payload: pckPayload},
-		tosunexecutor.Options{
+	reqExec, optsExec := aysession.Enrich(
+		ayexecutor.Request{Model: model, Payload: pckPayload},
+		ayexecutor.Options{
 			OriginalRequest: pckPayload,
-			Metadata:        map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "socket-session"},
+			Metadata:        map[string]any{ayexecutor.ExecutionSessionMetadataKey: "socket-session"},
 		},
 	)
 	execScope := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqExec, optsExec, nil)
@@ -2933,9 +2933,9 @@ func TestAntigravityReasoningReplayScopePreservesPriorityInvariantsWithCanonical
 	}
 
 	// 2. prompt_cache_key alone preserves prompt-cache:<value> namespace even after session.Enrich.
-	reqPCK, optsPCK := tosunsession.Enrich(
-		tosunexecutor.Request{Model: model, Payload: []byte(`{"prompt_cache_key":"same-value"}`)},
-		tosunexecutor.Options{OriginalRequest: []byte(`{"prompt_cache_key":"same-value"}`)},
+	reqPCK, optsPCK := aysession.Enrich(
+		ayexecutor.Request{Model: model, Payload: []byte(`{"prompt_cache_key":"same-value"}`)},
+		ayexecutor.Options{OriginalRequest: []byte(`{"prompt_cache_key":"same-value"}`)},
 	)
 	pckScope := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqPCK, optsPCK, nil)
 	if pckScope.sessionKey != "prompt-cache:same-value" {
@@ -2944,9 +2944,9 @@ func TestAntigravityReasoningReplayScopePreservesPriorityInvariantsWithCanonical
 
 	// 3. Claude Code keeps :context:<lane> even when CanonicalSessionIDMetadataKey is populated.
 	claudePayload := []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"system":[{"type":"text","text":"You are Claude Code."}]}`)
-	claudeReq, claudeOpts := tosunsession.Enrich(
-		tosunexecutor.Request{Model: model, Payload: claudePayload},
-		tosunexecutor.Options{
+	claudeReq, claudeOpts := aysession.Enrich(
+		ayexecutor.Request{Model: model, Payload: claudePayload},
+		ayexecutor.Options{
 			Headers:         http.Header{"X-Claude-Code-Session-Id": []string{"claude-sess-priority"}},
 			OriginalRequest: claudePayload,
 		},
@@ -2957,16 +2957,16 @@ func TestAntigravityReasoningReplayScopePreservesPriorityInvariantsWithCanonical
 	}
 
 	// 4. CallerScope still isolates identical CanonicalSessionIDMetadataKey values across callers.
-	callerA := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{
+	callerA := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{
 		Metadata: map[string]any{
-			tosunexecutor.CanonicalSessionIDMetadataKey: "session:shared:agent:worker-1",
-			tosunexecutor.CallerScopeMetadataKey:        tosunsession.CallerScope("caller-A"),
+			ayexecutor.CanonicalSessionIDMetadataKey: "session:shared:agent:worker-1",
+			ayexecutor.CallerScopeMetadataKey:        aysession.CallerScope("caller-A"),
 		},
 	}, nil)
-	callerB := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{}, tosunexecutor.Options{
+	callerB := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{}, ayexecutor.Options{
 		Metadata: map[string]any{
-			tosunexecutor.CanonicalSessionIDMetadataKey: "session:shared:agent:worker-1",
-			tosunexecutor.CallerScopeMetadataKey:        tosunsession.CallerScope("caller-B"),
+			ayexecutor.CanonicalSessionIDMetadataKey: "session:shared:agent:worker-1",
+			ayexecutor.CallerScopeMetadataKey:        aysession.CallerScope("caller-B"),
 		},
 	}, nil)
 	if !callerA.valid() || !callerB.valid() || callerA.sessionKey == callerB.sessionKey {
@@ -2984,8 +2984,8 @@ func TestAntigravityReasoningReplayScopeReviewFindingsRegressions(t *testing.T) 
 		payloadA := []byte(`{"session_id":"root","thread_id":"thread-A","request":{"contents":[{"role":"user","parts":[{"text":"shared prompt"}]}]}}`)
 		payloadB := []byte(`{"session_id":"root","thread_id":"thread-B","request":{"contents":[{"role":"user","parts":[{"text":"shared prompt"}]}]}}`)
 
-		reqA, optsA := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: payloadA}, tosunexecutor.Options{})
-		reqB, optsB := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: payloadB}, tosunexecutor.Options{})
+		reqA, optsA := aysession.Enrich(ayexecutor.Request{Model: model, Payload: payloadA}, ayexecutor.Options{})
+		reqB, optsB := aysession.Enrich(ayexecutor.Request{Model: model, Payload: payloadB}, ayexecutor.Options{})
 
 		enrichedA := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqA, optsA, payloadA)
 		enrichedB := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqB, optsB, payloadB)
@@ -2996,8 +2996,8 @@ func TestAntigravityReasoningReplayScopeReviewFindingsRegressions(t *testing.T) 
 			t.Fatalf("expected thread-scoped keys, got A=%q B=%q", enrichedA.sessionKey, enrichedB.sessionKey)
 		}
 
-		directA := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payloadA}, tosunexecutor.Options{}, payloadA)
-		directB := antigravityReasoningReplayScopeFromRequest(context.Background(), model, tosunexecutor.Request{Model: model, Payload: payloadB}, tosunexecutor.Options{}, payloadB)
+		directA := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{Model: model, Payload: payloadA}, ayexecutor.Options{}, payloadA)
+		directB := antigravityReasoningReplayScopeFromRequest(context.Background(), model, ayexecutor.Request{Model: model, Payload: payloadB}, ayexecutor.Options{}, payloadB)
 		if directA.sessionKey == directB.sessionKey {
 			t.Fatalf("direct shared session_id with distinct thread_id collided: %q", directA.sessionKey)
 		}
@@ -3010,13 +3010,13 @@ func TestAntigravityReasoningReplayScopeReviewFindingsRegressions(t *testing.T) 
 	t.Run("plain_user_id_does_not_override_execution_session_or_collapse_conversations", func(t *testing.T) {
 		payload := []byte(`{"metadata":{"user_id":"alice"},"request":{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}}`)
 
-		reqA, optsA := tosunsession.Enrich(
-			tosunexecutor.Request{Model: model, Payload: payload},
-			tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "exec-A"}},
+		reqA, optsA := aysession.Enrich(
+			ayexecutor.Request{Model: model, Payload: payload},
+			ayexecutor.Options{Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "exec-A"}},
 		)
-		reqB, optsB := tosunsession.Enrich(
-			tosunexecutor.Request{Model: model, Payload: payload},
-			tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "exec-B"}},
+		reqB, optsB := aysession.Enrich(
+			ayexecutor.Request{Model: model, Payload: payload},
+			ayexecutor.Options{Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "exec-B"}},
 		)
 		enrichedA := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqA, optsA, payload)
 		enrichedB := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqB, optsB, payload)
@@ -3027,15 +3027,15 @@ func TestAntigravityReasoningReplayScopeReviewFindingsRegressions(t *testing.T) 
 		directA := antigravityReasoningReplayScopeFromRequest(
 			context.Background(),
 			model,
-			tosunexecutor.Request{Model: model, Payload: payload},
-			tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "exec-A"}},
+			ayexecutor.Request{Model: model, Payload: payload},
+			ayexecutor.Options{Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "exec-A"}},
 			payload,
 		)
 		directB := antigravityReasoningReplayScopeFromRequest(
 			context.Background(),
 			model,
-			tosunexecutor.Request{Model: model, Payload: payload},
-			tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "exec-B"}},
+			ayexecutor.Request{Model: model, Payload: payload},
+			ayexecutor.Options{Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "exec-B"}},
 			payload,
 		)
 		if directA.sessionKey != "execution:exec-A" || directB.sessionKey != "execution:exec-B" {
@@ -3046,8 +3046,8 @@ func TestAntigravityReasoningReplayScopeReviewFindingsRegressions(t *testing.T) 
 		// must not collapse onto a shared user:alice replay key.
 		conv1 := []byte(`{"metadata":{"user_id":"alice"},"request":{"contents":[{"role":"user","parts":[{"text":"topic one"}]}]}}`)
 		conv2 := []byte(`{"metadata":{"user_id":"alice"},"request":{"contents":[{"role":"user","parts":[{"text":"topic two"}]}]}}`)
-		req1, opts1 := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: conv1}, tosunexecutor.Options{})
-		req2, opts2 := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: conv2}, tosunexecutor.Options{})
+		req1, opts1 := aysession.Enrich(ayexecutor.Request{Model: model, Payload: conv1}, ayexecutor.Options{})
+		req2, opts2 := aysession.Enrich(ayexecutor.Request{Model: model, Payload: conv2}, ayexecutor.Options{})
 		scope1 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req1, opts1, conv1)
 		scope2 := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req2, opts2, conv2)
 		if scope1.sessionKey == scope2.sessionKey || strings.Contains(scope1.sessionKey, "user:alice") {
@@ -3070,10 +3070,10 @@ func TestAntigravityReasoningReplayScopeReviewFindingsRegressions(t *testing.T) 
 			{name: "forkB_direct", payload: forkB},
 			{name: "nested_fork_direct", payload: nestedFork},
 		} {
-			req := tosunexecutor.Request{Model: model, Payload: tc.payload}
-			opts := tosunexecutor.Options{}
+			req := ayexecutor.Request{Model: model, Payload: tc.payload}
+			opts := ayexecutor.Options{}
 			if tc.enrich {
-				req, opts = tosunsession.Enrich(req, opts)
+				req, opts = aysession.Enrich(req, opts)
 			}
 			scope := antigravityReasoningReplayScopeFromRequest(context.Background(), model, req, opts, tc.payload)
 			if scope.valid() {
@@ -3090,8 +3090,8 @@ func TestAntigravityReasoningReplayScopeReviewFindingsRegressions(t *testing.T) 
 		metaForkScope := antigravityReasoningReplayScopeFromRequest(
 			context.Background(),
 			model,
-			tosunexecutor.Request{Model: model, Payload: plainBody},
-			tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.IsForkMetadataKey: true}},
+			ayexecutor.Request{Model: model, Payload: plainBody},
+			ayexecutor.Options{Metadata: map[string]any{ayexecutor.IsForkMetadataKey: true}},
 			plainBody,
 		)
 		if metaForkScope.valid() {
@@ -3101,8 +3101,8 @@ func TestAntigravityReasoningReplayScopeReviewFindingsRegressions(t *testing.T) 
 		// A fork with an explicit child sessionId remains isolated and valid.
 		childForkA := []byte(`{"sessionId":"child-A","forkSource":{"sessionId":"parent-A"},"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]}]}}`)
 		childForkB := []byte(`{"sessionId":"child-B","forkSource":{"sessionId":"parent-A"},"request":{"contents":[{"role":"user","parts":[{"text":"shared template prompt"}]}]}}`)
-		reqChildA, optsChildA := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: childForkA}, tosunexecutor.Options{})
-		reqChildB, optsChildB := tosunsession.Enrich(tosunexecutor.Request{Model: model, Payload: childForkB}, tosunexecutor.Options{})
+		reqChildA, optsChildA := aysession.Enrich(ayexecutor.Request{Model: model, Payload: childForkA}, ayexecutor.Options{})
+		reqChildB, optsChildB := aysession.Enrich(ayexecutor.Request{Model: model, Payload: childForkB}, ayexecutor.Options{})
 		scopeChildA := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqChildA, optsChildA, childForkA)
 		scopeChildB := antigravityReasoningReplayScopeFromRequest(context.Background(), model, reqChildB, optsChildB, childForkB)
 		if !scopeChildA.valid() || !scopeChildB.valid() || scopeChildA.sessionKey == scopeChildB.sessionKey {
@@ -3268,8 +3268,8 @@ func TestPrepareGeminiTopLevelReasoningReplayPayloadDoc_AcceptsGroupedSplitFunct
 		t.Fatalf("ConvertGeminiRequestToGemini failed: %v", errTranslate)
 	}
 	doc := ojson.NewDoc(translated)
-	req := tosunexecutor.Request{Model: "gemini-4-hydrogen", Payload: rawGemini}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini}
+	req := ayexecutor.Request{Model: "gemini-4-hydrogen", Payload: rawGemini}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini}
 
 	if _, _, _, errPrepare := prepareGeminiTopLevelReasoningReplayPayloadDoc(context.Background(), "gemini-4-hydrogen", req, opts, doc); errPrepare != nil {
 		t.Fatalf("expected split parallel functionResponses to pass top-level Gemini replay validation after translation, got: %v", errPrepare)
@@ -3321,8 +3321,8 @@ func TestPrepareGeminiTopLevelReasoningReplayPayloadDoc_AcceptsGroupedSplitFunct
 					t.Fatalf("ConvertGeminiRequestToGemini failed: %v", errTr)
 				}
 				d := ojson.NewDoc(tr)
-				r := tosunexecutor.Request{Model: "gemini-4-hydrogen", Payload: raw}
-				o := tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini}
+				r := ayexecutor.Request{Model: "gemini-4-hydrogen", Payload: raw}
+				o := ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini}
 				if _, _, _, errPrep := prepareGeminiTopLevelReasoningReplayPayloadDoc(context.Background(), "gemini-4-hydrogen", r, o, d); errPrep != nil {
 					t.Fatalf("expected top-level Gemini replay validation to succeed, got: %v", errPrep)
 				}
@@ -3386,8 +3386,8 @@ func TestPrepareGeminiTopLevelReasoningReplayPayloadDoc_AcceptsGroupedSplitFunct
 					t.Fatalf("ConvertGeminiRequestToGemini failed: %v", errTr)
 				}
 				d := ojson.NewDoc(tr)
-				r := tosunexecutor.Request{Model: "gemini-4-hydrogen", Payload: raw}
-				o := tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini}
+				r := ayexecutor.Request{Model: "gemini-4-hydrogen", Payload: raw}
+				o := ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini}
 				_, _, _, errPrep := prepareGeminiTopLevelReasoningReplayPayloadDoc(context.Background(), "gemini-4-hydrogen", r, o, d)
 				if errPrep == nil || !strings.Contains(errPrep.Error(), tc.wantErr) {
 					t.Fatalf("expected error containing %q, got: %v", tc.wantErr, errPrep)

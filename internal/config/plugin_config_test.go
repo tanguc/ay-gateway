@@ -38,13 +38,13 @@ func TestParseConfigBytes_PluginsDirExpandsLeadingTilde(t *testing.T) {
 
 	cfg, errParse := ParseConfigBytes([]byte(`
 plugins:
-  dir: "~/.tosun-gateway/plugins"
+  dir: "~/.ay-gateway/plugins"
 `))
 	if errParse != nil {
 		t.Fatalf("ParseConfigBytes() error = %v", errParse)
 	}
 
-	want := filepath.Join(homeDir, ".tosun-gateway", "plugins")
+	want := filepath.Join(homeDir, ".ay-gateway", "plugins")
 	if cfg.Plugins.Dir != want {
 		t.Fatalf("Plugins.Dir = %q, want %q", cfg.Plugins.Dir, want)
 	}
@@ -55,7 +55,7 @@ func TestLoadConfig_PluginsDirExpandsLeadingTilde(t *testing.T) {
 	t.Setenv("HOME", homeDir)
 	t.Setenv("USERPROFILE", homeDir)
 	configPath := filepath.Join(t.TempDir(), "config.yaml")
-	if errWrite := os.WriteFile(configPath, []byte("plugins:\n  dir: \"~/.tosun-gateway/plugins\"\n"), 0o600); errWrite != nil {
+	if errWrite := os.WriteFile(configPath, []byte("plugins:\n  dir: \"~/.ay-gateway/plugins\"\n"), 0o600); errWrite != nil {
 		t.Fatalf("os.WriteFile() error = %v", errWrite)
 	}
 
@@ -64,7 +64,7 @@ func TestLoadConfig_PluginsDirExpandsLeadingTilde(t *testing.T) {
 		t.Fatalf("LoadConfig() error = %v", errLoad)
 	}
 
-	want := filepath.Join(homeDir, ".tosun-gateway", "plugins")
+	want := filepath.Join(homeDir, ".ay-gateway", "plugins")
 	if cfg.Plugins.Dir != want {
 		t.Fatalf("Plugins.Dir = %q, want %q", cfg.Plugins.Dir, want)
 	}
@@ -97,7 +97,7 @@ plugins:
     - match: " https://plugins.example.com/ "
       apply-to: ["registry", "artifact", "registry"]
       type: bearer
-      token-env: " TOSUN_PLUGIN_STORE_TOKEN "
+      token-env: " AY_PLUGIN_STORE_TOKEN "
     - match: ""
       type: bearer
 `))
@@ -109,7 +109,7 @@ plugins:
 		t.Fatalf("Plugins.StoreAuth len = %d, want 1", len(cfg.Plugins.StoreAuth))
 	}
 	auth := cfg.Plugins.StoreAuth[0]
-	if auth.Match != "https://plugins.example.com/" || auth.Type != "bearer" || auth.TokenEnv != "TOSUN_PLUGIN_STORE_TOKEN" {
+	if auth.Match != "https://plugins.example.com/" || auth.Type != "bearer" || auth.TokenEnv != "AY_PLUGIN_STORE_TOKEN" {
 		t.Fatalf("Plugins.StoreAuth[0] = %#v", auth)
 	}
 	if len(auth.ApplyTo) != 2 || auth.ApplyTo[0] != "registry" || auth.ApplyTo[1] != "artifact" {

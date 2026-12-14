@@ -13,13 +13,13 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/auth/antigravity"
-	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/auth/antigravity"
+	xaiauth "github.com/tanguc/ay-gateway/internal/auth/xai"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 const defaultAPICallTimeout = 60 * time.Second
@@ -96,7 +96,7 @@ type apiCallResponse struct {
 //	curl -sS -X POST "http://127.0.0.1:8317/v0/management/api-call" \
 //	  -H "Authorization: Bearer 831227" \
 //	  -H "Content-Type: application/json" \
-//	  -d '{"auth_index":"<AUTH_INDEX>","method":"POST","url":"https://api.example.com/v1/fetchAvailableModels","header":{"Authorization":"Bearer $TOKEN$","Content-Type":"application/json","User-Agent":"tosun-gateway"},"data":"{}"}'
+//	  -d '{"auth_index":"<AUTH_INDEX>","method":"POST","url":"https://api.example.com/v1/fetchAvailableModels","header":{"Authorization":"Bearer $TOKEN$","Content-Type":"application/json","User-Agent":"ay-gateway"},"data":"{}"}'
 func (h *Handler) APICall(c *gin.Context) {
 	var body apiCallRequest
 	if errBindJSON := c.ShouldBindJSON(&body); errBindJSON != nil {

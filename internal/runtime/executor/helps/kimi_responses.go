@@ -5,13 +5,13 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	kimiauth "github.com/tanguc/tosun-gateway/internal/auth/kimi"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	kimiauth "github.com/tanguc/ay-gateway/internal/auth/kimi"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // ResolveKimiBaseURL resolves the upstream API base URL for Kimi API requests based on auth.
-func ResolveKimiBaseURL(auth *tosunauth.Auth) string {
+func ResolveKimiBaseURL(auth *ayauth.Auth) string {
 	if auth != nil {
 		if auth.Attributes != nil {
 			if raw := strings.TrimRight(strings.TrimSpace(auth.Attributes["base_url"]), "/"); raw != "" {
@@ -31,7 +31,7 @@ func ResolveKimiBaseURL(auth *tosunauth.Auth) string {
 }
 
 // ResolveKimiResponsesURL resolves the upstream URL for Kimi Responses API requests.
-func ResolveKimiResponsesURL(auth *tosunauth.Auth) string {
+func ResolveKimiResponsesURL(auth *ayauth.Auth) string {
 	baseURL := ResolveKimiBaseURL(auth)
 	if strings.HasSuffix(baseURL, "/v1") {
 		return baseURL + "/responses"
@@ -40,7 +40,7 @@ func ResolveKimiResponsesURL(auth *tosunauth.Auth) string {
 }
 
 // ResolveKimiChatURL resolves the upstream URL for Kimi Chat Completions requests.
-func ResolveKimiChatURL(auth *tosunauth.Auth) string {
+func ResolveKimiChatURL(auth *ayauth.Auth) string {
 	baseURL := ResolveKimiBaseURL(auth)
 	if strings.HasSuffix(baseURL, "/v1") {
 		return baseURL + "/chat/completions"
@@ -49,7 +49,7 @@ func ResolveKimiChatURL(auth *tosunauth.Auth) string {
 }
 
 // ResolveKimiClaudeBaseURL resolves the base URL for Kimi Claude Messages delegation.
-func ResolveKimiClaudeBaseURL(auth *tosunauth.Auth) string {
+func ResolveKimiClaudeBaseURL(auth *ayauth.Auth) string {
 	baseURL := ResolveKimiBaseURL(auth)
 	return strings.TrimSuffix(baseURL, "/v1")
 }

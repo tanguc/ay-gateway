@@ -14,11 +14,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 type refreshRecordExecutor struct {
@@ -42,16 +42,16 @@ func (e *refreshRecordExecutor) Refresh(ctx context.Context, auth *coreauth.Auth
 	return auth, nil
 }
 
-func (e *refreshRecordExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
-	return tosunexecutor.Response{}, nil
+func (e *refreshRecordExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+	return ayexecutor.Response{}, nil
 }
 
-func (e *refreshRecordExecutor) ExecuteStream(ctx context.Context, auth *coreauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *refreshRecordExecutor) ExecuteStream(ctx context.Context, auth *coreauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	return nil, nil
 }
 
-func (e *refreshRecordExecutor) CountTokens(ctx context.Context, auth *coreauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
-	return tosunexecutor.Response{}, nil
+func (e *refreshRecordExecutor) CountTokens(ctx context.Context, auth *coreauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+	return ayexecutor.Response{}, nil
 }
 
 func (e *refreshRecordExecutor) HttpRequest(ctx context.Context, auth *coreauth.Auth, req *http.Request) (*http.Response, error) {
@@ -299,16 +299,16 @@ func (e *pluginRefreshHostExecutor) Refresh(ctx context.Context, auth *coreauth.
 	return auth, nil
 }
 
-func (e *pluginRefreshHostExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
-	return tosunexecutor.Response{}, nil
+func (e *pluginRefreshHostExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+	return ayexecutor.Response{}, nil
 }
 
-func (e *pluginRefreshHostExecutor) ExecuteStream(ctx context.Context, auth *coreauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *pluginRefreshHostExecutor) ExecuteStream(ctx context.Context, auth *coreauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	return nil, nil
 }
 
-func (e *pluginRefreshHostExecutor) CountTokens(ctx context.Context, auth *coreauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
-	return tosunexecutor.Response{}, nil
+func (e *pluginRefreshHostExecutor) CountTokens(ctx context.Context, auth *coreauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+	return ayexecutor.Response{}, nil
 }
 
 func (e *pluginRefreshHostExecutor) HttpRequest(ctx context.Context, auth *coreauth.Auth, req *http.Request) (*http.Response, error) {

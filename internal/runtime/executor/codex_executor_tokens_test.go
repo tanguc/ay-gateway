@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type codexTokenSchemaHooks struct {
@@ -53,13 +53,13 @@ func TestCodexExecutorCountTokensPreservesToolNumberSchemas(t *testing.T) {
 				sdktranslator.SetPluginHooks(hooks)
 				t.Cleanup(func() { sdktranslator.SetPluginHooks(nil) })
 				exec := NewCodexExecutor(&config.Config{})
-				resp, errCount := exec.CountTokens(t.Context(), nil, tosunexecutor.Request{
+				resp, errCount := exec.CountTokens(t.Context(), nil, ayexecutor.Request{
 					Model:   "gpt-5.4",
 					Payload: []byte(source.payload),
 					Metadata: map[string]any{
-						"tosun.resolved_api_key_model_info": &registry.ModelInfo{ID: "gpt-5.4", IsCompat: compat},
+						"ay.resolved_api_key_model_info": &registry.ModelInfo{ID: "gpt-5.4", IsCompat: compat},
 					},
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat: source.format,
 					Headers:      http.Header{"User-Agent": []string{"codex_cli_rs/0.1"}},
 				})

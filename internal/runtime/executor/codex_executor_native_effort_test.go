@@ -10,9 +10,9 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexSIWCNormalizesNativeResponsesEffort(t *testing.T) {
@@ -95,13 +95,13 @@ func TestCodexSIWCNormalizesNativeResponsesEffort(t *testing.T) {
 					}}
 				}
 				auth := codexSIWCAuthForUpdateTest(server.URL)
-				req := tosunexecutor.Request{Model: "gpt-6.1-sol", Payload: []byte(tc.body)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")}
+				req := ayexecutor.Request{Model: "gpt-6.1-sol", Payload: []byte(tc.body)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")}
 				executor := NewCodexExecutor(cfg)
 				var err error
 				switch mode {
 				case "stream":
-					var result *tosunexecutor.StreamResult
+					var result *ayexecutor.StreamResult
 					result, err = executor.ExecuteStream(context.Background(), auth, req, opts)
 					if err == nil {
 						for chunk := range result.Chunks {

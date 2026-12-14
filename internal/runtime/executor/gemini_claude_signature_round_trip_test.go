@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestGeminiClaudeCarrierExecutorReplay(t *testing.T) {
@@ -62,11 +62,11 @@ func TestGeminiClaudeCarrierExecutorReplay(t *testing.T) {
 						vertex := NewGeminiVertexExecutor(cfg)
 						execute, executeStream = vertex.Execute, vertex.ExecuteStream
 					}
-					auth := &tosunauth.Auth{ID: t.Name(), Provider: backend, Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
+					auth := &ayauth.Auth{ID: t.Name(), Provider: backend, Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
 					request := ojson.NewDocString(`{"model":"gemini-4-carbon","max_tokens":1024,"messages":[{"role":"user","content":"lookup"},{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":""},{"type":"tool_use","id":"call-1","name":"lookup","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-1","content":"ok"}]}]}`)
 					_ = request.Set("messages.1.content.0.signature", signature)
-					req := tosunexecutor.Request{Model: "gemini-4-carbon", Payload: request.Bytes()}
-					opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+					req := ayexecutor.Request{Model: "gemini-4-carbon", Payload: request.Bytes()}
+					opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 					if stream {
 						response, errExecute := executeStream(context.Background(), auth, req, opts)
 						if errExecute != nil {

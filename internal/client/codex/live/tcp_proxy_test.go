@@ -20,7 +20,7 @@ import (
 	"github.com/pion/sdp/v3"
 	"github.com/pion/stun/v3"
 	"github.com/pion/webrtc/v4"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 type recordedProxyDial struct {

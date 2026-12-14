@@ -10,7 +10,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestTavilyClientSearchMockAPI(t *testing.T) {

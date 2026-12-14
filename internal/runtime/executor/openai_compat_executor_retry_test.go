@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestOpenAICompatRetryAfter(t *testing.T) {
@@ -91,11 +91,11 @@ func TestOpenAICompatExecutorPropagatesRetryAfter(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL + "/v1",
 		"api_key":  "test",
 	}}
-	request := tosunexecutor.Request{
+	request := ayexecutor.Request{
 		Model:   "compatible-model",
 		Payload: []byte(`{"model":"compatible-model","messages":[{"role":"user","content":"hi"}]}`),
 	}
@@ -106,7 +106,7 @@ func TestOpenAICompatExecutorPropagatesRetryAfter(t *testing.T) {
 		{
 			name: "nonstream",
 			invoke: func() error {
-				_, errExecute := executor.Execute(context.Background(), auth, request, tosunexecutor.Options{
+				_, errExecute := executor.Execute(context.Background(), auth, request, ayexecutor.Options{
 					SourceFormat: sdktranslator.FromString("openai"),
 				})
 				return errExecute
@@ -115,7 +115,7 @@ func TestOpenAICompatExecutorPropagatesRetryAfter(t *testing.T) {
 		{
 			name: "stream bootstrap",
 			invoke: func() error {
-				_, errExecute := executor.ExecuteStream(context.Background(), auth, request, tosunexecutor.Options{
+				_, errExecute := executor.ExecuteStream(context.Background(), auth, request, ayexecutor.Options{
 					SourceFormat: sdktranslator.FromString("openai"),
 					Stream:       true,
 				})

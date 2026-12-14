@@ -9,19 +9,19 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func directClaudeMessagesContext() context.Context {
 	return context.Background()
 }
 
-func directClaudeOAuthAuth() *tosunauth.Auth {
-	return &tosunauth.Auth{
+func directClaudeOAuthAuth() *ayauth.Auth {
+	return &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key": "sk-ant-oat-direct-messages-test",
 		},
@@ -85,7 +85,7 @@ func TestClaudeExecutor_DirectMessagesOfficialUpstreamPreservesCallerShape(t *te
 			Request:    req,
 		}, nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	incoming := http.Header{
 		"User-Agent":     {"pi (darwin; arm64)"},
 		"Anthropic-Beta": {"caller-beta-2099-01-01"},
@@ -94,7 +94,7 @@ func TestClaudeExecutor_DirectMessagesOfficialUpstreamPreservesCallerShape(t *te
 	auth.Attributes["base_url"] = "https://api.anthropic.com"
 	payload := []byte(`{"model":"claude-opus-5-5","system":[{"type":"text","text":"caller system","cache_control":{"type":"ephemeral"}}],"thinking":{"type":"adaptive","display":"summarized"},"tools":[{"name":"caller_tool","description":"caller tool","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hello"}],"max_tokens":32}`)
 
-	_, err := NewClaudeExecutor(&config.Config{}).Execute(ctx, auth, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, tosunexecutor.Options{
+	_, err := NewClaudeExecutor(&config.Config{}).Execute(ctx, auth, ayexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers:      incoming,
 	})
@@ -124,8 +124,8 @@ func TestClaudeExecutor_DirectMessagesOfficialUpstreamPreservesCallerShape(t *te
 	}
 }
 
-func directClaudeAPIKeyAuth() *tosunauth.Auth {
-	return &tosunauth.Auth{
+func directClaudeAPIKeyAuth() *ayauth.Auth {
+	return &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key": "sk-ant-api03-direct-messages-test",
 		},
@@ -186,7 +186,7 @@ func TestClaudeExecutor_PreserveCallerFingerprintAlignsSessionIDWithBody(t *test
 			Request:    req,
 		}, nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	incoming := http.Header{
 		"User-Agent":                  {"pi (darwin; arm64)"},
 		"X-Claude-Code-Session-Id":    {"forged-session-a"},
@@ -196,7 +196,7 @@ func TestClaudeExecutor_PreserveCallerFingerprintAlignsSessionIDWithBody(t *test
 	auth.Attributes["base_url"] = "https://api.anthropic.com"
 	payload := []byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hello"}],"max_tokens":32}`)
 
-	_, err := NewClaudeExecutor(&config.Config{}).Execute(ctx, auth, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, tosunexecutor.Options{
+	_, err := NewClaudeExecutor(&config.Config{}).Execute(ctx, auth, ayexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers:      incoming,
 	})

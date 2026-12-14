@@ -18,8 +18,8 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 const (
@@ -169,12 +169,12 @@ func (s *ObjectTokenStore) BootstrapConfig(ctx context.Context, exampleConfigPat
 }
 
 // Save persists authentication metadata to disk and uploads it to the object storage backend.
-func (s *ObjectTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (string, error) {
+func (s *ObjectTokenStore) Save(ctx context.Context, auth *ayauth.Auth) (string, error) {
 	if auth == nil {
 		return "", fmt.Errorf("object store: auth is nil")
 	}
-	tosunauth.NormalizeCredentialMetadata(auth.Metadata)
-	if errWeight := tosunauth.ValidateAuthWeight(auth); errWeight != nil {
+	ayauth.NormalizeCredentialMetadata(auth.Metadata)
+	if errWeight := ayauth.ValidateAuthWeight(auth); errWeight != nil {
 		return "", fmt.Errorf("object store: %w", errWeight)
 	}
 
@@ -189,7 +189,7 @@ func (s *ObjectTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (stri
 	// Runtime updates must not recreate a disabled credential whose source file
 	// was deliberately removed. Login and migration callers explicitly mark the
 	// save when creating a missing disabled credential is intentional.
-	if auth.Disabled && !tosunauth.HasAuthCreationIntent(ctx) {
+	if auth.Disabled && !ayauth.HasAuthCreationIntent(ctx) {
 		if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
 			return "", nil
 		}
@@ -202,7 +202,7 @@ func (s *ObjectTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (stri
 		return "", fmt.Errorf("object store: create auth directory: %w", err)
 	}
 
-	if handled, errCodex := tosunauth.PersistCodexAuthFile(ctx, path, auth); handled {
+	if handled, errCodex := ayauth.PersistCodexAuthFile(ctx, path, auth); handled {
 		if errCodex != nil {
 			return "", errCodex
 		}
@@ -248,8 +248,8 @@ func (s *ObjectTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (stri
 	if auth.Attributes == nil {
 		auth.Attributes = make(map[string]string)
 	}
-	auth.Attributes[tosunauth.AttributePath] = path
-	auth.Attributes[tosunauth.AttributeSourceBackend] = tosunauth.AuthSourceObjectStore
+	auth.Attributes[ayauth.AttributePath] = path
+	auth.Attributes[ayauth.AttributeSourceBackend] = ayauth.AuthSourceObjectStore
 
 	if strings.TrimSpace(auth.FileName) == "" {
 		auth.FileName = auth.ID
@@ -262,12 +262,12 @@ func (s *ObjectTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (stri
 }
 
 // List enumerates auth JSON files from the mirrored workspace.
-func (s *ObjectTokenStore) List(_ context.Context) ([]*tosunauth.Auth, error) {
+func (s *ObjectTokenStore) List(_ context.Context) ([]*ayauth.Auth, error) {
 	dir := strings.TrimSpace(s.AuthDir())
 	if dir == "" {
 		return nil, fmt.Errorf("object store: auth directory not configured")
 	}
-	entries := make([]*tosunauth.Auth, 0, 32)
+	entries := make([]*ayauth.Auth, 0, 32)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -568,7 +568,7 @@ func (s *ObjectTokenStore) prefixedKey(key string) string {
 	return strings.TrimLeft(s.cfg.Prefix+"/"+key, "/")
 }
 
-func (s *ObjectTokenStore) resolveAuthPath(auth *tosunauth.Auth) (string, error) {
+func (s *ObjectTokenStore) resolveAuthPath(auth *ayauth.Auth) (string, error) {
 	if auth == nil {
 		return "", fmt.Errorf("object store: auth is nil")
 	}
@@ -615,7 +615,7 @@ func (s *ObjectTokenStore) resolveDeletePath(id string) (string, error) {
 	return filepath.Join(s.authDir, clean), nil
 }
 
-func (s *ObjectTokenStore) readAuthFile(path, baseDir string) (*tosunauth.Auth, error) {
+func (s *ObjectTokenStore) readAuthFile(path, baseDir string) (*ayauth.Auth, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read file: %w", err)
@@ -627,8 +627,8 @@ func (s *ObjectTokenStore) readAuthFile(path, baseDir string) (*tosunauth.Auth, 
 	if err = json.Unmarshal(data, &metadata); err != nil {
 		return nil, fmt.Errorf("unmarshal auth json: %w", err)
 	}
-	tosunauth.NormalizeCredentialMetadata(metadata)
-	if errWeight := tosunauth.ValidateAuthWeight(&tosunauth.Auth{Metadata: metadata}); errWeight != nil {
+	ayauth.NormalizeCredentialMetadata(metadata)
+	if errWeight := ayauth.ValidateAuthWeight(&ayauth.Auth{Metadata: metadata}); errWeight != nil {
 		return nil, errWeight
 	}
 	provider := strings.TrimSpace(valueAsString(metadata["type"]))
@@ -645,18 +645,18 @@ func (s *ObjectTokenStore) readAuthFile(path, baseDir string) (*tosunauth.Auth, 
 	}
 	rel = normalizeAuthID(rel)
 	attr := map[string]string{
-		tosunauth.AttributePath:          path,
-		tosunauth.AttributeSourceBackend: tosunauth.AuthSourceObjectStore,
+		ayauth.AttributePath:          path,
+		ayauth.AttributeSourceBackend: ayauth.AuthSourceObjectStore,
 	}
 	if email := strings.TrimSpace(valueAsString(metadata["email"])); email != "" {
 		attr["email"] = email
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:               rel,
 		Provider:         provider,
 		FileName:         rel,
 		Label:            labelFor(metadata),
-		Status:           tosunauth.StatusActive,
+		Status:           ayauth.StatusActive,
 		Attributes:       attr,
 		Metadata:         metadata,
 		CreatedAt:        info.ModTime(),
@@ -664,10 +664,10 @@ func (s *ObjectTokenStore) readAuthFile(path, baseDir string) (*tosunauth.Auth, 
 		LastRefreshedAt:  time.Time{},
 		NextRefreshAfter: time.Time{},
 	}
-	tosunauth.ApplyCustomHeadersFromMetadata(auth)
+	ayauth.ApplyCustomHeadersFromMetadata(auth)
 	if disabled, ok := metadata["disabled"].(bool); ok && disabled {
 		auth.Disabled = true
-		auth.Status = tosunauth.StatusDisabled
+		auth.Status = ayauth.StatusDisabled
 	}
 	return auth, nil
 }

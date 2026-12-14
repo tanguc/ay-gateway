@@ -11,12 +11,12 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const executorPatchRequest = `{"tools":[{"type":"namespace","name":"functions","tools":[{"type":"custom","name":"apply_patch","format":{"type":"grammar","definition":"start: patch"}}]}],"input":"patch a file"}`
@@ -37,7 +37,7 @@ func assertExecutorPatchOutput(t *testing.T, payload []byte) {
 		t.Fatalf("wrong patch output: %s", payload)
 	}
 }
-func assertExecutorPatchStream(t *testing.T, chunks <-chan tosunexecutor.StreamChunk, acknowledgeSnapshot ...func()) {
+func assertExecutorPatchStream(t *testing.T, chunks <-chan ayexecutor.StreamChunk, acknowledgeSnapshot ...func()) {
 	t.Helper()
 	acknowledged := len(acknowledgeSnapshot) == 0
 	var delta strings.Builder
@@ -99,9 +99,9 @@ func TestGeminiVertexApplyPatchExecutorReuse(t *testing.T) {
 	}))
 	defer server.Close()
 	exec := NewGeminiVertexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: "vertex-patch", Provider: "vertex", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(executorPatchRequest)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
+	auth := &ayauth.Auth{ID: "vertex-patch", Provider: "vertex", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(executorPatchRequest)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
 	response, errExecute := exec.Execute(context.Background(), auth, req, opts)
 	if errExecute != nil {
 		t.Fatal(errExecute)
@@ -137,7 +137,7 @@ func TestGeminiVertexExecutorClaudeMalformedFunctionCallReturnsRetryableError(t 
 			defer server.Close()
 
 			ctx := context.Background()
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: "vertex"}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: "vertex"}
 			if authMode == "api_key" {
 				auth.Attributes = map[string]string{"api_key": "test-key", "base_url": server.URL}
 			} else {
@@ -157,7 +157,7 @@ func TestGeminiVertexExecutorClaudeMalformedFunctionCallReturnsRetryableError(t 
 				transport := http.DefaultTransport.(*http.Transport).Clone()
 				transport.Proxy = nil
 				t.Cleanup(transport.CloseIdleConnections)
-				ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+				ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 			}
 
 			capture := &malformedFunctionCallUsageCapture{authID: auth.ID, records: make(chan usage.Record, 2)}
@@ -167,11 +167,11 @@ func TestGeminiVertexExecutorClaudeMalformedFunctionCallReturnsRetryableError(t 
 			})
 
 			exec := NewGeminiVertexExecutor(&config.Config{})
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   "gemini-4-argon",
 				Payload: []byte(`{"model":"gemini-4-argon","max_tokens":1024,"messages":[{"role":"user","content":"hi"}]}`),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 			}
@@ -241,7 +241,7 @@ func TestGeminiVertexExecutorClaudeMalformedFunctionCallCancelAfterErrorRecordsF
 			defer server.Close()
 
 			ctx := context.Background()
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: "vertex", Status: tosunauth.StatusActive}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: "vertex", Status: ayauth.StatusActive}
 			if authMode == "api_key" {
 				auth.Attributes = map[string]string{"api_key": "test-key", "base_url": server.URL}
 			} else {
@@ -261,7 +261,7 @@ func TestGeminiVertexExecutorClaudeMalformedFunctionCallCancelAfterErrorRecordsF
 				transport := http.DefaultTransport.(*http.Transport).Clone()
 				transport.Proxy = nil
 				t.Cleanup(transport.CloseIdleConnections)
-				ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+				ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 			}
 
 			capture := &malformedFunctionCallUsageCapture{authID: auth.ID, records: make(chan usage.Record, 1)}
@@ -271,8 +271,8 @@ func TestGeminiVertexExecutorClaudeMalformedFunctionCallCancelAfterErrorRecordsF
 			})
 
 			exec := NewGeminiVertexExecutor(&config.Config{})
-			resultHook := &malformedFunctionCallResultHook{authID: auth.ID, results: make(chan tosunauth.Result, 1)}
-			manager := tosunauth.NewManager(nil, nil, resultHook)
+			resultHook := &malformedFunctionCallResultHook{authID: auth.ID, results: make(chan ayauth.Result, 1)}
+			manager := ayauth.NewManager(nil, nil, resultHook)
 			manager.RegisterExecutor(exec)
 			if _, errRegister := manager.Register(ctx, auth); errRegister != nil {
 				t.Fatalf("Register() error = %v", errRegister)
@@ -284,11 +284,11 @@ func TestGeminiVertexExecutorClaudeMalformedFunctionCallCancelAfterErrorRecordsF
 
 			streamCtx, cancel := context.WithCancel(ctx)
 			defer cancel()
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   "gemini-4-argon",
 				Payload: []byte(`{"model":"gemini-4-argon","max_tokens":1024,"messages":[{"role":"user","content":"hi"}]}`),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -478,7 +478,7 @@ func TestGeminiVertexExecutorPromptFeedbackBlockWithoutCandidatesReturnsError(t 
 			defer server.Close()
 
 			ctx := context.Background()
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: "vertex"}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: "vertex"}
 			if authMode == "api_key" {
 				auth.Attributes = map[string]string{"api_key": "test-key", "base_url": server.URL}
 			} else {
@@ -498,7 +498,7 @@ func TestGeminiVertexExecutorPromptFeedbackBlockWithoutCandidatesReturnsError(t 
 				transport := http.DefaultTransport.(*http.Transport).Clone()
 				transport.Proxy = nil
 				t.Cleanup(transport.CloseIdleConnections)
-				ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+				ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 			}
 
 			capture := &malformedFunctionCallUsageCapture{authID: auth.ID, records: make(chan usage.Record, 2)}
@@ -508,11 +508,11 @@ func TestGeminiVertexExecutorPromptFeedbackBlockWithoutCandidatesReturnsError(t 
 			})
 
 			exec := NewGeminiVertexExecutor(&config.Config{})
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   "gemini-4-argon",
 				Payload: []byte(`{"model":"gemini-4-argon","messages":[{"role":"user","content":"hi"}]}`),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAI,
 				ResponseFormat: sdktranslator.FormatOpenAI,
 			}
@@ -636,10 +636,10 @@ func TestGeminiVertexExecutor_AliasedHydrogenPreservesNativeThinkingLevelWhenSha
 				if !okSA {
 					t.Fatal("failed to parse test service account JSON into map")
 				}
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID:       t.Name() + "-vertex",
 					Provider: "vertex",
-					Status:   tosunauth.StatusActive,
+					Status:   ayauth.StatusActive,
 					Metadata: map[string]any{
 						"project_id":      "proxy-test",
 						"location":        "global",
@@ -654,10 +654,10 @@ func TestGeminiVertexExecutor_AliasedHydrogenPreservesNativeThinkingLevelWhenSha
 				transport := http.DefaultTransport.(*http.Transport).Clone()
 				transport.Proxy = nil
 				t.Cleanup(transport.CloseIdleConnections)
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 
 				exec := NewGeminiVertexExecutor(&config.Config{})
-				manager := tosunauth.NewManager(nil, nil, nil)
+				manager := ayauth.NewManager(nil, nil, nil)
 				manager.SetOAuthModelAlias(map[string][]config.OAuthModelAlias{
 					"vertex": {{Name: "gemini-4-hydrogen", Alias: "vertex/gemini-4-hydrogen", Fork: false}},
 				})
@@ -679,11 +679,11 @@ func TestGeminiVertexExecutor_AliasedHydrogenPreservesNativeThinkingLevelWhenSha
 					reg.UnregisterClient(shadowClientID)
 				})
 
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   "vertex/gemini-4-hydrogen",
 					Payload: []byte(`{"generationConfig":{"maxOutputTokens":1030323,"thinkingConfig":{"includeThoughts":true,"thinkingLevel":"` + level + `"}},"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
 				}
-				opts := tosunexecutor.Options{
+				opts := ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatGemini,
 					ResponseFormat: sdktranslator.FormatGemini,
 					Stream:         true,

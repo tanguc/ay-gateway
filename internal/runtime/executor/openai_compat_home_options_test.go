@@ -11,13 +11,13 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	cpaauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	cpaexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	cpaauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	cpaexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestHomeV8PromptCacheKey(t *testing.T) {

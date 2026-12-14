@@ -1,4 +1,4 @@
-// Package middleware provides HTTP middleware components for the tosun-gateway server.
+// Package middleware provides HTTP middleware components for the ay-gateway server.
 // This file contains the request logging middleware that captures comprehensive
 // request and response data when enabled through configuration.
 package middleware
@@ -18,8 +18,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 const (

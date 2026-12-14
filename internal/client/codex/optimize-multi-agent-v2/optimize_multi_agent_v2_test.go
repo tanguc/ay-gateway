@@ -9,10 +9,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestIsCodexMultiAgentClient(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/MoeForge/moego/ojson"
-	toolschema "github.com/tanguc/tosun-gateway/internal/client/codex/tool-schema"
+	toolschema "github.com/tanguc/ay-gateway/internal/client/codex/tool-schema"
 )
 
 // IsCodexUserAgent reports whether headers contain a User-Agent indicating a Codex client.

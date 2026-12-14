@@ -7,13 +7,13 @@ import (
 	"net/http"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"golang.org/x/net/context"
 )
 

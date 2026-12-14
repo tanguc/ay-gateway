@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // testVertexBareTinkSignature mirrors the Vertex AI serve-path shape: a TINK
@@ -53,9 +53,9 @@ func TestGeminiExecutorReplacesVertexBareTinkSignature(t *testing.T) {
 	defer server.Close()
 
 	exec := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: vertexBareTinkGeminiHistory(sig)}
-	if _, err := exec.Execute(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini}); err != nil {
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: vertexBareTinkGeminiHistory(sig)}
+	if _, err := exec.Execute(context.Background(), auth, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini}); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
 
@@ -94,8 +94,8 @@ func TestAntigravityExecutorReplacesVertexBareTinkSignature(t *testing.T) {
 	exec := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
 	auth := testAntigravityAuth(server.URL)
 	auth.Metadata["project_id"] = "project-1"
-	req := tosunexecutor.Request{Model: "gemini-3.6-flash-high", Payload: vertexBareTinkGeminiHistory(sig)}
-	_, errExec := exec.Execute(context.Background(), auth, req, tosunexecutor.Options{
+	req := ayexecutor.Request{Model: "gemini-3.6-flash-high", Payload: vertexBareTinkGeminiHistory(sig)}
+	_, errExec := exec.Execute(context.Background(), auth, req, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatGemini,
 		ResponseFormat:  sdktranslator.FormatGemini,
 		OriginalRequest: req.Payload,

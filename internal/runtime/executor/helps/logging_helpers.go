@@ -15,9 +15,9 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 const (

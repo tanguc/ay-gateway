@@ -8,7 +8,7 @@ import (
 	"github.com/MoeForge/moego/base64"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/signature"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestClaudeExecutor_CloakedOAuthOmitsServerSideFallbackByDefault_Issue7440(t *testing.T) {
@@ -75,7 +75,7 @@ func TestClaudeExecutor_CloakedOAuthOmitsServerSideFallbackByDefault_Issue7440(t
 					}))
 					defer server.Close()
 
-					auth := &tosunauth.Auth{
+					auth := &ayauth.Auth{
 						ID:       "oauth-issue-7440-" + model,
 						Metadata: claudeOAuthTestMetadata(),
 						Attributes: map[string]string{
@@ -85,11 +85,11 @@ func TestClaudeExecutor_CloakedOAuthOmitsServerSideFallbackByDefault_Issue7440(t
 						},
 					}
 					executor := NewClaudeExecutor(&config.Config{})
-					req := tosunexecutor.Request{
+					req := ayexecutor.Request{
 						Model:   model,
 						Payload: source.payload(model),
 					}
-					opts := tosunexecutor.Options{
+					opts := ayexecutor.Options{
 						SourceFormat: source.format,
 						Stream:       stream,
 					}
@@ -181,7 +181,7 @@ func TestClaudeExecutor_ServerSideFallbackOptInAndPayloadFilter_Issue7440(t *tes
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "oauth-optin-7440",
 		Metadata: claudeOAuthTestMetadata(),
 		Attributes: map[string]string{
@@ -190,12 +190,12 @@ func TestClaudeExecutor_ServerSideFallbackOptInAndPayloadFilter_Issue7440(t *tes
 			"cloak_mode": "always",
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: []byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hello"}]}`),
 	}
 
-	if _, errExec := NewClaudeExecutor(optInCfg).Execute(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}); errExec != nil {
+	if _, errExec := NewClaudeExecutor(optInCfg).Execute(context.Background(), auth, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}); errExec != nil {
 		t.Fatalf("Execute(optIn) error = %v", errExec)
 	}
 	if got := ojson.GetBytesNoCopy(seenBody, "fallbacks.0.model").String(); got != "claude-opus-4-8" {
@@ -212,7 +212,7 @@ func TestClaudeExecutor_ServerSideFallbackOptInAndPayloadFilter_Issue7440(t *tes
 	if errParseFilter != nil {
 		t.Fatalf("ParseConfigBytes(filtered) error = %v", errParseFilter)
 	}
-	if _, errExec := NewClaudeExecutor(filteredCfg).Execute(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}); errExec != nil {
+	if _, errExec := NewClaudeExecutor(filteredCfg).Execute(context.Background(), auth, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}); errExec != nil {
 		t.Fatalf("Execute(filtered) error = %v", errExec)
 	}
 	if ojson.GetBytesNoCopy(seenBody, "fallbacks").Exists() {
@@ -237,7 +237,7 @@ func TestClaudeExecutor_DefaultNoFallbackPreservesCallerFallbackAndRefusalTransp
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "oauth-caller-fb-7440",
 		Metadata: claudeOAuthTestMetadata(),
 		Attributes: map[string]string{
@@ -246,11 +246,11 @@ func TestClaudeExecutor_DefaultNoFallbackPreservesCallerFallbackAndRefusalTransp
 			"cloak_mode": "always",
 		},
 	}
-	callerFallbackReq := tosunexecutor.Request{
+	callerFallbackReq := ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: []byte(`{"model":"claude-opus-5-5","fallbacks":[{"model":"claude-sonnet-5"}],"messages":[{"role":"user","content":"hello"}]}`),
 	}
-	if _, errExec := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), auth, callerFallbackReq, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}); errExec != nil {
+	if _, errExec := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), auth, callerFallbackReq, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}); errExec != nil {
 		t.Fatalf("Execute(caller fallback) error = %v", errExec)
 	}
 	if got := ojson.GetBytesNoCopy(seenBody, "fallbacks.0.model").String(); got != "claude-sonnet-5" {
@@ -281,7 +281,7 @@ func TestClaudeExecutor_DefaultNoFallbackPreservesCallerFallbackAndRefusalTransp
 	}))
 	defer refusalServer.Close()
 
-	refusalAuth := &tosunauth.Auth{
+	refusalAuth := &ayauth.Auth{
 		ID:       "oauth-refusal-7440",
 		Metadata: claudeOAuthTestMetadata(),
 		Attributes: map[string]string{
@@ -290,17 +290,17 @@ func TestClaudeExecutor_DefaultNoFallbackPreservesCallerFallbackAndRefusalTransp
 			"cloak_mode": "always",
 		},
 	}
-	chatReq := tosunexecutor.Request{
+	chatReq := ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: []byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hello"}]}`),
 	}
 
-	_, errRefusalExec := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), refusalAuth, chatReq, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
+	_, errRefusalExec := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), refusalAuth, chatReq, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
 	if errRefusalExec == nil || !strings.Contains(errRefusalExec.Error(), "reasoning_extraction") {
 		t.Fatalf("Execute(refusal) err = %v, want reasoning_extraction refusal error", errRefusalExec)
 	}
 
-	streamRes, errRefusalStream := NewClaudeExecutor(&config.Config{}).ExecuteStream(context.Background(), refusalAuth, chatReq, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Stream: true})
+	streamRes, errRefusalStream := NewClaudeExecutor(&config.Config{}).ExecuteStream(context.Background(), refusalAuth, chatReq, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Stream: true})
 	if errRefusalStream != nil {
 		t.Fatalf("ExecuteStream(refusal) initial err = %v", errRefusalStream)
 	}
@@ -346,7 +346,7 @@ func TestClaudeExecutor_OpenAIResponsesSurfacesServingModelAndFallbackWhenOptedI
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "oauth-responses-fb-7440",
 		Metadata: claudeOAuthTestMetadata(),
 		Attributes: map[string]string{
@@ -357,12 +357,12 @@ func TestClaudeExecutor_OpenAIResponsesSurfacesServingModelAndFallbackWhenOptedI
 	}
 	cfg := &config.Config{Claude: config.ClaudeConfig{ServerSideFallback: true}}
 	exec := NewClaudeExecutor(cfg)
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: []byte(`{"model":"claude-opus-5-5","input":[{"role":"user","content":"hello"}]}`),
 	}
 
-	nonStreamResp, errExec := exec.Execute(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	nonStreamResp, errExec := exec.Execute(context.Background(), auth, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errExec != nil {
 		t.Fatalf("Execute(OpenAIResponses) error = %v", errExec)
 	}
@@ -373,7 +373,7 @@ func TestClaudeExecutor_OpenAIResponsesSurfacesServingModelAndFallbackWhenOptedI
 		t.Fatalf("Execute(OpenAIResponses) fallback = %s, want from=5-5 to=4-8", fb.Raw)
 	}
 
-	streamResp, errStream := exec.ExecuteStream(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: true})
+	streamResp, errStream := exec.ExecuteStream(context.Background(), auth, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: true})
 	if errStream != nil {
 		t.Fatalf("ExecuteStream(OpenAIResponses) error = %v", errStream)
 	}

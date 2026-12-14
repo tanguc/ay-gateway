@@ -5,17 +5,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // fixtureAuth builds a cloaked direct-Anthropic API-key auth for header tests.
 // The key value is a placeholder that never reaches a real upstream.
-func fixtureAuth() *tosunauth.Auth {
+func fixtureAuth() *ayauth.Auth {
 	attrs := map[string]string{}
-	attrs[tosunauth.AttributeAPIKey] = strings.Join([]string{"test", "fixture", "key"}, "-")
+	attrs[ayauth.AttributeAPIKey] = strings.Join([]string{"test", "fixture", "key"}, "-")
 	attrs["fingerprint_profile"] = "claude-code-cli"
-	return &tosunauth.Auth{Attributes: attrs}
+	return &ayauth.Auth{Attributes: attrs}
 }
 
 // A caller the cloak does not recognize (a Claude Code newer than the pinned
@@ -32,7 +32,7 @@ func TestApplyClaudeHeaders_ForwardsUnmanagedCallerBetas(t *testing.T) {
 	}
 	incoming := http.Header{}
 	incoming.Set("Anthropic-Beta", "future-feature-2030-01-01")
-	if errHeaders := applyClaudeHeaders(req, auth, auth.Attributes[tosunauth.AttributeAPIKey], false, nil, []byte(`{"model":"claude-fable-5-1"}`), &config.Config{}, incoming, false); errHeaders != nil {
+	if errHeaders := applyClaudeHeaders(req, auth, auth.Attributes[ayauth.AttributeAPIKey], false, nil, []byte(`{"model":"claude-fable-5-1"}`), &config.Config{}, incoming, false); errHeaders != nil {
 		t.Fatalf("applyClaudeHeaders() error = %v", errHeaders)
 	}
 	betas := req.Header.Get("Anthropic-Beta")
@@ -57,7 +57,7 @@ func TestApplyClaudeHeaders_StillGatesManagedCallerBetas(t *testing.T) {
 	}
 	incoming := http.Header{}
 	incoming.Set("Anthropic-Beta", "effort-2025-11-24")
-	if errHeaders := applyClaudeHeaders(req, auth, auth.Attributes[tosunauth.AttributeAPIKey], false, nil, []byte(`{"model":"claude-haiku-4-5"}`), &config.Config{}, incoming, false); errHeaders != nil {
+	if errHeaders := applyClaudeHeaders(req, auth, auth.Attributes[ayauth.AttributeAPIKey], false, nil, []byte(`{"model":"claude-haiku-4-5"}`), &config.Config{}, incoming, false); errHeaders != nil {
 		t.Fatalf("applyClaudeHeaders() error = %v", errHeaders)
 	}
 	if betas := req.Header.Get("Anthropic-Beta"); strings.Contains(betas, "effort-2025-11-24") {
@@ -88,7 +88,7 @@ func TestApplyClaudeHeaders_PreservesNativeGatewayHintsOnly(t *testing.T) {
 				"x-claude-code-context-compacted":   {"false"},
 			}
 			auth := fixtureAuth()
-			if err := applyClaudeHeaders(req, auth, auth.Attributes[tosunauth.AttributeAPIKey], false, nil,
+			if err := applyClaudeHeaders(req, auth, auth.Attributes[ayauth.AttributeAPIKey], false, nil,
 				[]byte(`{"model":"claude-opus-5-5"}`), &config.Config{}, incoming, tt.confirmed); err != nil {
 				t.Fatal(err)
 			}
@@ -111,7 +111,7 @@ func TestApplyClaudeHeaders_PreservesNativeGatewayHintsOnly(t *testing.T) {
 func TestApplyClaudeHeaders_ForwardsUnmanagedCallerBetas_OAuth(t *testing.T) {
 	t.Parallel()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "claude-oauth-fixture",
 		Metadata: map[string]any{"access_token": "sk-ant-oat-fixture"},
 	}

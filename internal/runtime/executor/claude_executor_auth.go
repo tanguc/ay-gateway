@@ -7,9 +7,9 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 const (
@@ -17,9 +17,9 @@ const (
 	claudeAccountProfileTimeout      = 10 * time.Second
 )
 
-type claudeOAuthProfileFetcher func(context.Context, *tosunauth.Auth, string) (*claudeauth.OAuthProfile, error)
+type claudeOAuthProfileFetcher func(context.Context, *ayauth.Auth, string) (*claudeauth.OAuthProfile, error)
 
-func (e *ClaudeExecutor) ShouldPrepareRequestAuth(auth *tosunauth.Auth) bool {
+func (e *ClaudeExecutor) ShouldPrepareRequestAuth(auth *ayauth.Auth) bool {
 	apiKey, _ := claudeCreds(auth)
 	if !isClaudeOAuthToken(apiKey) || auth == nil {
 		return false
@@ -30,7 +30,7 @@ func (e *ClaudeExecutor) ShouldPrepareRequestAuth(auth *tosunauth.Auth) bool {
 	return helps.ClaudeCredentialAccountUUID(auth) == ""
 }
 
-func isClaudeSetupToken(auth *tosunauth.Auth, apiKey string) bool {
+func isClaudeSetupToken(auth *ayauth.Auth, apiKey string) bool {
 	if !isClaudeOAuthToken(apiKey) || auth == nil {
 		return false
 	}
@@ -72,7 +72,7 @@ func isClaudeOAuthScope403(err error) bool {
 		strings.Contains(msg, "user:office")
 }
 
-func (e *ClaudeExecutor) PrepareRequestAuth(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *ClaudeExecutor) PrepareRequestAuth(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if auth == nil || !e.ShouldPrepareRequestAuth(auth) {
 		return auth, nil
 	}
@@ -130,7 +130,7 @@ func (e *ClaudeExecutor) PrepareRequestAuth(ctx context.Context, auth *tosunauth
 	return auth, nil
 }
 
-func (e *ClaudeExecutor) fetchClaudeOAuthProfile(ctx context.Context, auth *tosunauth.Auth, apiKey string) (*claudeauth.OAuthProfile, error) {
+func (e *ClaudeExecutor) fetchClaudeOAuthProfile(ctx context.Context, auth *ayauth.Auth, apiKey string) (*claudeauth.OAuthProfile, error) {
 	if e == nil {
 		return nil, fmt.Errorf("fetch Claude OAuth profile: executor is nil")
 	}
@@ -146,7 +146,7 @@ func (e *ClaudeExecutor) fetchClaudeOAuthProfile(ctx context.Context, auth *tosu
 	return service.FetchOAuthProfile(profileCtx, apiKey)
 }
 
-func (e *ClaudeExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *ClaudeExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	log.Debugf("claude executor: refresh called")
 	if refreshed, handled, err := helps.RefreshAuthViaHome(ctx, e.cfg, auth); handled {
 		return refreshed, err

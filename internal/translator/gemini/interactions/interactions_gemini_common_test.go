@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/signature"
 )
 
 func TestConvertInteractionsRequestToGeminiStringInput(t *testing.T) {

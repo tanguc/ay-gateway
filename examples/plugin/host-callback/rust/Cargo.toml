@@ -1,5 +1,5 @@
 [package]
-name = "tosun-host-callback-rust"
+name = "ay-host-callback-rust"
 version = "0.1.0"
 edition = "2021"
 

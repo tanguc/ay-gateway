@@ -11,8 +11,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestAntigravityConnectionTraceRedirect(t *testing.T) {
@@ -51,7 +51,7 @@ func TestAntigravityConnectionTraceRedirect(t *testing.T) {
 				}
 				return nil
 			}
-			tracedClient := WithAntigravityHTTPClientTrace(client, &tosunauth.Auth{Index: "redirect-index"}, operation)
+			tracedClient := WithAntigravityHTTPClientTrace(client, &ayauth.Auth{Index: "redirect-index"}, operation)
 			existingCalls := 0
 			ctx := logging.WithRequestID(context.Background(), "redirect-request-id")
 			ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { existingCalls++ }})

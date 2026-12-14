@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestExternalUsagePublicSurface(t *testing.T) {

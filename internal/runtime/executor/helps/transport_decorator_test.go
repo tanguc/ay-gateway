@@ -10,11 +10,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	"github.com/tanguc/tosun-gateway/sdk/httptransport"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/sdk/httptransport"
 )
 
 type observingTransport struct {

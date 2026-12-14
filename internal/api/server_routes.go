@@ -14,27 +14,27 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	managementHandlers "github.com/tanguc/tosun-gateway/internal/api/handlers/management"
-	"github.com/tanguc/tosun-gateway/internal/api/middleware"
-	claudemodels "github.com/tanguc/tosun-gateway/internal/client/claude/models"
-	codexlive "github.com/tanguc/tosun-gateway/internal/client/codex/live"
-	codexmodels "github.com/tanguc/tosun-gateway/internal/client/codex/models"
-	"github.com/tanguc/tosun-gateway/internal/client/grokbuild"
-	"github.com/tanguc/tosun-gateway/internal/client/musecode"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	responsesclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/responses"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers/claude"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers/gemini"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	managementHandlers "github.com/tanguc/ay-gateway/internal/api/handlers/management"
+	"github.com/tanguc/ay-gateway/internal/api/middleware"
+	claudemodels "github.com/tanguc/ay-gateway/internal/client/claude/models"
+	codexlive "github.com/tanguc/ay-gateway/internal/client/codex/live"
+	codexmodels "github.com/tanguc/ay-gateway/internal/client/codex/models"
+	"github.com/tanguc/ay-gateway/internal/client/grokbuild"
+	"github.com/tanguc/ay-gateway/internal/client/musecode"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers/claude"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers/gemini"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
+	"github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 const oauthCallbackSuccessHTML = `<html><head><meta charset="utf-8"><title>Authentication successful</title><script>setTimeout(function(){window.close();},5000);</script></head><body><h1>Authentication successful!</h1><p>You can close this window.</p><p>This window will close automatically in 5 seconds.</p></body></html>`
@@ -159,7 +159,7 @@ func (s *Server) setupRoutes() {
 	// Root endpoint
 	s.engine.GET("/", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
-			"message": "tosun-gateway Server",
+			"message": "ay-gateway Server",
 			"endpoints": []string{
 				"POST /v1/chat/completions",
 				"POST /v1/completions",

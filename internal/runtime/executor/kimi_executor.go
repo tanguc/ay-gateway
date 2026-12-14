@@ -16,15 +16,15 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	kimiauth "github.com/tanguc/tosun-gateway/internal/auth/kimi"
-	"github.com/tanguc/tosun-gateway/internal/buildinfo"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	kimiauth "github.com/tanguc/ay-gateway/internal/auth/kimi"
+	"github.com/tanguc/ay-gateway/internal/buildinfo"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const kimiReasoningUnavailable = "[reasoning unavailable]"
@@ -55,10 +55,10 @@ func (e *KimiExecutor) Identifier() string { return "kimi" }
 // SupportsNativeToolSearch keeps Kimi out of native tool search. Catalog checks
 // see Kimi credentials before their base_url is filled in, so the embedded
 // Claude rule would mistake them for Anthropic's origin.
-func (e *KimiExecutor) SupportsNativeToolSearch(*tosunauth.Auth, string) bool { return false }
+func (e *KimiExecutor) SupportsNativeToolSearch(*ayauth.Auth, string) bool { return false }
 
 // RequestToFormat reports the upstream request format used after auth selection.
-func (e *KimiExecutor) RequestToFormat(_ tosunexecutor.Request, opts tosunexecutor.Options) sdktranslator.Format {
+func (e *KimiExecutor) RequestToFormat(_ ayexecutor.Request, opts ayexecutor.Options) sdktranslator.Format {
 	if opts.SourceFormat == sdktranslator.FormatClaude {
 		return sdktranslator.FormatClaude
 	}
@@ -69,7 +69,7 @@ func (e *KimiExecutor) RequestToFormat(_ tosunexecutor.Request, opts tosunexecut
 }
 
 // PrepareRequest injects Kimi credentials into the outgoing HTTP request.
-func (e *KimiExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *KimiExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	if req == nil {
 		return nil
 	}
@@ -86,7 +86,7 @@ func (e *KimiExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) e
 }
 
 // HttpRequest injects Kimi credentials into the request and executes it.
-func (e *KimiExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *KimiExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("kimi executor: request is nil")
 	}
@@ -102,7 +102,7 @@ func (e *KimiExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, re
 }
 
 // Execute performs a non-streaming chat completion request to Kimi.
-func (e *KimiExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *KimiExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	from := opts.SourceFormat
 	if from.String() == "claude" {
 		if auth != nil {
@@ -125,7 +125,7 @@ func (e *KimiExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req to
 	if from == sdktranslator.FormatOpenAIResponse {
 		return e.executeResponses(ctx, auth, req, opts)
 	}
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
@@ -233,18 +233,18 @@ func (e *KimiExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req to
 	// the original model name in the response for client compatibility.
 	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), body, data, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	reporter.Publish(ctx, helps.ParseOpenAIUsage(data))
 	if responseFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	resp = tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
 	return resp, nil
 }
 
 // ExecuteStream performs a streaming chat completion request to Kimi.
-func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	from := opts.SourceFormat
 	if from.String() == "claude" {
 		if auth != nil {
@@ -266,7 +266,7 @@ func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, 
 	if from == sdktranslator.FormatOpenAIResponse {
 		return e.executeResponsesStream(ctx, auth, req, opts)
 	}
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	token := kimiCreds(auth)
@@ -362,7 +362,7 @@ func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, 
 		err = statusErr{code: httpResp.StatusCode, msg: string(b)}
 		return nil, err
 	}
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	go func() {
 		defer close(out)
 		defer func() {
@@ -399,7 +399,7 @@ func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, 
 				reporter.PublishFailure(ctx, loggedErr)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errStream}:
+			case out <- ayexecutor.StreamChunk{Err: errStream}:
 			case <-ctx.Done():
 			}
 		}
@@ -469,7 +469,7 @@ func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, 
 			helps.RecordApplyPatchStreamFailure(ctx, param, reporter, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
 			for i := range chunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunks[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: chunks[i]}:
 					if kimiStreamChunkIsTerminal(chunks[i]) {
 						terminalDelivered = true
 					}
@@ -554,7 +554,7 @@ func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, 
 			helps.RecordApplyPatchStreamFailure(ctx, param, reporter, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
 			for i := range doneChunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: doneChunks[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: doneChunks[i]}:
 					if kimiStreamChunkIsTerminal(doneChunks[i]) {
 						terminalDelivered = true
 					}
@@ -568,10 +568,10 @@ func (e *KimiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, 
 		}
 		terminalDelivered = true
 	}()
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
-func (e *KimiExecutor) executeResponses(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *KimiExecutor) executeResponses(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	if opts.Alt == "responses/compact" {
 		return resp, statusErr{code: http.StatusNotImplemented, msg: "/responses/compact not supported"}
 	}
@@ -582,7 +582,7 @@ func (e *KimiExecutor) executeResponses(ctx context.Context, auth *tosunauth.Aut
 		return e.executeKimiResponsesCompaction(ctx, auth, req, opts)
 	}
 
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	token := kimiCreds(auth)
 
@@ -692,7 +692,7 @@ func (e *KimiExecutor) executeResponses(ctx context.Context, auth *tosunauth.Aut
 		var param any
 		out = sdktranslator.TranslateNonStream(ctx, sdktranslator.FormatOpenAIResponse, responseFormat, req.Model, originalRequest, body, out, &param)
 		if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-			return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+			return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 		}
 	}
 	if usage, ok := helps.ParseCodexUsage(data); ok && (usage.TotalTokens > 0 || usage.InputTokens > 0) {
@@ -701,11 +701,11 @@ func (e *KimiExecutor) executeResponses(ctx context.Context, auth *tosunauth.Aut
 		reporter.Publish(ctx, usage)
 	}
 
-	resp = tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
 	return resp, nil
 }
 
-func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	if opts.Alt == "responses/compact" {
 		return nil, statusErr{code: http.StatusBadRequest, msg: "streaming not supported for /responses/compact"}
 	}
@@ -716,7 +716,7 @@ func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *tosunau
 		return e.executeKimiResponsesCompactionStream(ctx, auth, req, opts)
 	}
 
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	token := kimiCreds(auth)
 
@@ -803,7 +803,7 @@ func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *tosunau
 		return nil, err
 	}
 
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	go func() {
 		defer close(out)
 		defer func() {
@@ -823,7 +823,7 @@ func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *tosunau
 			errFailure = statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 			reporter.PublishFailure(ctx, errFailure)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errFailure}:
+			case out <- ayexecutor.StreamChunk{Err: errFailure}:
 			case <-ctx.Done():
 			}
 		}
@@ -856,7 +856,7 @@ func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *tosunau
 				copy(chunkPayload, line)
 				chunkPayload[len(line)] = '\n'
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunkPayload}:
+				case out <- ayexecutor.StreamChunk{Payload: chunkPayload}:
 					if isTerminalLine {
 						pendingTerminalFrame = true
 					} else if isBlankLine && pendingTerminalFrame {
@@ -872,7 +872,7 @@ func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *tosunau
 			helps.RecordApplyPatchStreamFailure(ctx, param, reporter, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
 			for i := range chunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunks[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: chunks[i]}:
 					if kimiStreamChunkIsTerminal(chunks[i]) {
 						terminalDelivered = true
 					}
@@ -943,7 +943,7 @@ func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *tosunau
 				reporter.PublishFailure(ctx, errScan)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errScan}:
+			case out <- ayexecutor.StreamChunk{Err: errScan}:
 			case <-ctx.Done():
 			}
 			return
@@ -955,7 +955,7 @@ func (e *KimiExecutor) executeResponsesStream(ctx context.Context, auth *tosunau
 		}
 	}()
 
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
 func kimiChunkHasPrimaryFinishReason(payload []byte) bool {
@@ -990,11 +990,11 @@ func kimiStreamChunkIsTerminal(chunk []byte) bool {
 	return false
 }
 
-func (e *KimiExecutor) executeKimiResponsesCompaction(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
-	var resp tosunexecutor.Response
+func (e *KimiExecutor) executeKimiResponsesCompaction(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+	var resp ayexecutor.Response
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryPayload := helps.PrepareAntigravityCompactionSummaryPayload(helps.ResponsesCompactionSourcePayload(req, opts), baseModel)
-	summaryReq := tosunexecutor.Request{
+	summaryReq := ayexecutor.Request{
 		Model:    req.Model,
 		Payload:  summaryPayload,
 		Metadata: req.Metadata,
@@ -1014,13 +1014,13 @@ func (e *KimiExecutor) executeKimiResponsesCompaction(ctx context.Context, auth 
 	if errBuild != nil {
 		return resp, statusErr{code: http.StatusBadGateway, msg: errBuild.Error()}
 	}
-	return tosunexecutor.Response{
+	return ayexecutor.Response{
 		Payload: respPayload,
 		Headers: summaryResp.Headers,
 	}, nil
 }
 
-func (e *KimiExecutor) executeKimiResponsesCompactionStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *KimiExecutor) executeKimiResponsesCompactionStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryResp, errSummary := e.executeKimiResponsesCompaction(ctx, auth, req, opts)
 	if errSummary != nil {
@@ -1030,9 +1030,9 @@ func (e *KimiExecutor) executeKimiResponsesCompactionStream(ctx context.Context,
 	if errChunks != nil {
 		return nil, statusErr{code: http.StatusBadGateway, msg: errChunks.Error()}
 	}
-	out := make(chan tosunexecutor.StreamChunk, len(chunks))
+	out := make(chan ayexecutor.StreamChunk, len(chunks))
 	for _, chunk := range chunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	close(out)
 
@@ -1041,19 +1041,19 @@ func (e *KimiExecutor) executeKimiResponsesCompactionStream(ctx context.Context,
 		headers = make(http.Header)
 	}
 	headers.Set("Content-Type", "text/event-stream")
-	return &tosunexecutor.StreamResult{Headers: headers, Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: headers, Chunks: out}, nil
 }
 
 // CountTokens estimates token count for Kimi requests.
-func (e *KimiExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *KimiExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	if opts.SourceFormat == sdktranslator.FormatOpenAIResponse {
 		if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, "kimi"); errExpand != nil {
-			return tosunexecutor.Response{}, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
+			return ayexecutor.Response{}, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
 		}
 		var errNormalize error
 		req.Payload, errNormalize = helps.NormalizeApplyPatchResponsesRequest(req.Payload)
 		if errNormalize != nil {
-			return tosunexecutor.Response{}, errNormalize
+			return ayexecutor.Response{}, errNormalize
 		}
 	}
 
@@ -1350,7 +1350,7 @@ func fallbackAssistantReasoning(msg ojson.Result, hasLatest bool, latest string)
 }
 
 // Refresh refreshes the Kimi token using the refresh token.
-func (e *KimiExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *KimiExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	log.Debugf("kimi executor: refresh called")
 	if refreshed, handled, err := helps.RefreshAuthViaHome(ctx, e.cfg, auth); handled {
 		return refreshed, err
@@ -1426,13 +1426,13 @@ func (e *KimiExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosu
 }
 
 // applyKimiHeaders sets required headers for Kimi API requests.
-// Headers identify tosun-gateway with the current build version.
+// Headers identify ay-gateway with the current build version.
 func applyKimiHeaders(r *http.Request, token string, stream bool) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Authorization", "Bearer "+token)
-	// Identify requests with the current tosun-gateway version.
-	r.Header.Set("User-Agent", "tosun-gateway/"+buildinfo.Version)
-	r.Header.Set("X-Msh-Platform", "tosun-gateway")
+	// Identify requests with the current ay-gateway version.
+	r.Header.Set("User-Agent", "ay-gateway/"+buildinfo.Version)
+	r.Header.Set("X-Msh-Platform", "ay-gateway")
 	r.Header.Set("X-Msh-Version", buildinfo.Version)
 	r.Header.Set("X-Msh-Device-Name", getKimiHostname())
 	r.Header.Set("X-Msh-Device-Model", getKimiDeviceModel())
@@ -1444,7 +1444,7 @@ func applyKimiHeaders(r *http.Request, token string, stream bool) {
 	r.Header.Set("Accept", "application/json")
 }
 
-func resolveKimiDeviceIDFromAuth(auth *tosunauth.Auth) string {
+func resolveKimiDeviceIDFromAuth(auth *ayauth.Auth) string {
 	if auth == nil || auth.Metadata == nil {
 		return ""
 	}
@@ -1462,7 +1462,7 @@ func resolveKimiDeviceIDFromAuth(auth *tosunauth.Auth) string {
 	return strings.TrimSpace(deviceID)
 }
 
-func resolveKimiDeviceIDFromStorage(auth *tosunauth.Auth) string {
+func resolveKimiDeviceIDFromStorage(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -1475,7 +1475,7 @@ func resolveKimiDeviceIDFromStorage(auth *tosunauth.Auth) string {
 	return strings.TrimSpace(storage.DeviceID)
 }
 
-func resolveKimiDeviceID(auth *tosunauth.Auth) string {
+func resolveKimiDeviceID(auth *ayauth.Auth) string {
 	deviceID := resolveKimiDeviceIDFromAuth(auth)
 	if deviceID != "" {
 		return deviceID
@@ -1483,7 +1483,7 @@ func resolveKimiDeviceID(auth *tosunauth.Auth) string {
 	return resolveKimiDeviceIDFromStorage(auth)
 }
 
-func applyKimiHeadersWithAuth(r *http.Request, token string, stream bool, auth *tosunauth.Auth) {
+func applyKimiHeadersWithAuth(r *http.Request, token string, stream bool, auth *ayauth.Auth) {
 	applyKimiHeaders(r, token, stream)
 
 	if deviceID := resolveKimiDeviceID(auth); deviceID != "" {
@@ -1509,7 +1509,7 @@ func getKimiDeviceModel() string {
 func getKimiDeviceID() string {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
-		return "tosun-gateway-device"
+		return "ay-gateway-device"
 	}
 	// Check kimi-cli's device_id location first (platform-specific)
 	var kimiShareDir string
@@ -1529,11 +1529,11 @@ func getKimiDeviceID() string {
 	if data, err := os.ReadFile(deviceIDPath); err == nil {
 		return strings.TrimSpace(string(data))
 	}
-	return "tosun-gateway-device"
+	return "ay-gateway-device"
 }
 
 // kimiCreds extracts the access token from auth.
-func kimiCreds(a *tosunauth.Auth) (token string) {
+func kimiCreds(a *ayauth.Auth) (token string) {
 	if a == nil {
 		return ""
 	}
@@ -1565,7 +1565,7 @@ func stripKimiPrefix(model string) string {
 }
 
 // normalizeKimiUpstreamModel returns the canonical upstream model ID for Kimi.
-// It strips the tosun-gateway "kimi-" prefix and any Claude Code "[1m]" context
+// It strips the ay-gateway "kimi-" prefix and any Claude Code "[1m]" context
 // suffix while preserving a trailing thinking suffix (e.g. "(1024)"), so that
 // the upstream API receives IDs such as "k3(1024)" instead of "kimi-k3[1m](1024)".
 // K2.8 and K2.7 Code aliases are remapped to the official Kimi Code model IDs before
@@ -1779,7 +1779,7 @@ func normalizeKimiTemperatureDoc(doc *ojson.Doc) bool {
 func (e *KimiExecutor) SupportsApplyPatch() bool { return e != nil }
 
 // ForAPIKey preserves Kimi's actual Responses/Chat routing while scoping its config.
-func (e KimiExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e KimiExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	e.cfg = e.cfg.ForAPIKey()
 	e.ClaudeExecutor = *e.ClaudeExecutor.ForAPIKey().(*ClaudeExecutor)
 	return &e

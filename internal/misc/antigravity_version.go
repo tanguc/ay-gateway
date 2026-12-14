@@ -1,4 +1,4 @@
-// Package misc provides miscellaneous utility functions for the tosun-gateway server.
+// Package misc provides miscellaneous utility functions for the ay-gateway server.
 package misc
 
 import (
@@ -13,7 +13,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 	"gopkg.in/yaml.v3"
 )
 

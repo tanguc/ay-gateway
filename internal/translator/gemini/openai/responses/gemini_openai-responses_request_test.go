@@ -9,8 +9,8 @@ import (
 	"github.com/MoeForge/moego/json"
 
 	"github.com/MoeForge/moego/ojson"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 const testResponsesGeminiThoughtSignature = "EjQKMgEMOdbHO0Gd+c9Mxk4ELwPGbpCEcp2mFfYYLix2UVtBH3fL8GECc4+JITVnHF4qZDsA"

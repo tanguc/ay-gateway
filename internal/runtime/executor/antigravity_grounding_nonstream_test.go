@@ -23,14 +23,14 @@ func TestAntigravityConvertStreamChunksToNonStream_PreservesGroundingMetadataWhe
 		t.Run(tc.name, func(t *testing.T) {
 			exec := &AntigravityExecutor{}
 			chunks := [][]byte{
-				[]byte(`{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"Search result answer."}]},"groundingMetadata":{"webSearchQueries":["tosun gateway"],"groundingChunks":[{"web":{"uri":"https://example.com","title":"Example"}}],"groundingSupports":[{"segment":{"startIndex":0,"endIndex":6},"groundingChunkIndices":[0]}]}}],"modelVersion":"gemini-3-pro","responseId":"resp-ground-empty-trailing"}}`),
+				[]byte(`{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"Search result answer."}]},"groundingMetadata":{"webSearchQueries":["ay gateway"],"groundingChunks":[{"web":{"uri":"https://example.com","title":"Example"}}],"groundingSupports":[{"segment":{"startIndex":0,"endIndex":6},"groundingChunkIndices":[0]}]}}],"modelVersion":"gemini-3-pro","responseId":"resp-ground-empty-trailing"}}`),
 				[]byte(tc.trailing),
 			}
 
 			out := exec.convertStreamChunksToNonStream(chunks)
 			grounding := ojson.GetBytes(out, "response.candidates.0.groundingMetadata")
-			if got := grounding.Get("webSearchQueries.0").String(); got != "tosun gateway" {
-				t.Fatalf("expected webSearchQueries.0 = %q, got %q (raw=%s)", "tosun gateway", got, grounding.Raw)
+			if got := grounding.Get("webSearchQueries.0").String(); got != "ay gateway" {
+				t.Fatalf("expected webSearchQueries.0 = %q, got %q (raw=%s)", "ay gateway", got, grounding.Raw)
 			}
 			if got := grounding.Get("groundingChunks.0.web.uri").String(); got != "https://example.com" {
 				t.Fatalf("expected groundingChunks.0.web.uri = %q, got %q (raw=%s)", "https://example.com", got, grounding.Raw)
@@ -60,14 +60,14 @@ func TestAntigravityConvertStreamChunksToNonStream_UsesLatestNonEmptyGroundingMe
 	exec := &AntigravityExecutor{}
 	chunks := [][]byte{
 		[]byte(`{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"First "}]},"groundingMetadata":{"webSearchQueries":["initial query"],"groundingChunks":[{"web":{"uri":"https://first.example","title":"First"}}]}}],"modelVersion":"gemini-3-pro","responseId":"resp-ground-latest"}}`),
-		[]byte(`{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"Second"}]},"groundingMetadata":{"webSearchQueries":["tosun gateway"],"groundingChunks":[{"web":{"uri":"https://latest.example","title":"Latest"}}]}}],"modelVersion":"gemini-3-pro","responseId":"resp-ground-latest"}}`),
+		[]byte(`{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"Second"}]},"groundingMetadata":{"webSearchQueries":["ay gateway"],"groundingChunks":[{"web":{"uri":"https://latest.example","title":"Latest"}}]}}],"modelVersion":"gemini-3-pro","responseId":"resp-ground-latest"}}`),
 		[]byte(`{"response":{"candidates":[{"content":{"role":"model","parts":[]},"finishReason":"STOP","groundingMetadata":{}}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":5,"totalTokenCount":17}}}`),
 	}
 
 	out := exec.convertStreamChunksToNonStream(chunks)
 	grounding := ojson.GetBytes(out, "response.candidates.0.groundingMetadata")
-	if got := grounding.Get("webSearchQueries.0").String(); got != "tosun gateway" {
-		t.Fatalf("expected webSearchQueries.0 = %q, got %q (raw=%s)", "tosun gateway", got, grounding.Raw)
+	if got := grounding.Get("webSearchQueries.0").String(); got != "ay gateway" {
+		t.Fatalf("expected webSearchQueries.0 = %q, got %q (raw=%s)", "ay gateway", got, grounding.Raw)
 	}
 	if got := grounding.Get("groundingChunks.0.web.uri").String(); got != "https://latest.example" {
 		t.Fatalf("expected groundingChunks.0.web.uri = %q, got %q (raw=%s)", "https://latest.example", got, grounding.Raw)

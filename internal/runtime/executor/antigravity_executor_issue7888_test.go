@@ -11,15 +11,15 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func enableIssue7888LocalKV(t *testing.T) {
@@ -42,8 +42,8 @@ func enableIssue7888LocalKV(t *testing.T) {
 	})
 }
 
-func newIssue7888TestAuth(id string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func newIssue7888TestAuth(id string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:       id,
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -55,7 +55,7 @@ func newIssue7888TestAuth(id string) *tosunauth.Auth {
 	}
 }
 
-func issue7888ReplayItems(t *testing.T, model string, req tosunexecutor.Request, opts tosunexecutor.Options) ([][]byte, bool) {
+func issue7888ReplayItems(t *testing.T, model string, req ayexecutor.Request, opts ayexecutor.Options) ([][]byte, bool) {
 	t.Helper()
 	scope := antigravityReasoningReplayScopeFromRequestDoc(context.Background(), model, req, opts, ojson.NewDocString("{}"))
 	if !scope.valid() {
@@ -89,7 +89,7 @@ func TestAntigravityIssue7888_ExecuteClaudeNonStreamDoesNotCommitReplayOnApplyPa
 
 			invalidPatchSSE := "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"thinking\",\"thought\":true,\"thoughtSignature\":\"" + rejectedSig + "\"},{\"functionCall\":{\"id\":\"call_bad_patch\",\"name\":\"functions__apply_patch\",\"args\":{\"input\":7}},\"thoughtSignature\":\"" + rejectedSig + "\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":10,\"candidatesTokenCount\":5,\"totalTokenCount\":15},\"modelVersion\":\"" + model + "\",\"responseId\":\"resp-issue7888-bad\"}}\n\n"
 
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 				if !strings.Contains(r.URL.Path, ":streamGenerateContent") {
 					t.Errorf("request path = %q, want :streamGenerateContent via executeClaudeNonStream", r.URL.Path)
 				}
@@ -100,11 +100,11 @@ func TestAntigravityIssue7888_ExecuteClaudeNonStreamDoesNotCommitReplayOnApplyPa
 				}, nil
 			}))
 
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(executorPatchRequest),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatOpenAIResponse,
 				ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 				OriginalRequest: req.Payload,
@@ -115,7 +115,7 @@ func TestAntigravityIssue7888_ExecuteClaudeNonStreamDoesNotCommitReplayOnApplyPa
 			if errExec == nil {
 				t.Fatal("Execute() error = nil, want 502 apply_patch translation error")
 			}
-			var status tosunexecutor.StatusError
+			var status ayexecutor.StatusError
 			if !errors.As(errExec, &status) || status.StatusCode() != http.StatusBadGateway {
 				t.Fatalf("Execute() error = %T (%v), want HTTP 502", errExec, errExec)
 			}
@@ -142,7 +142,7 @@ func TestAntigravityIssue7888_ExecuteClaudeNonStreamDoesNotCommitReplayOnApplyPa
 			invalidPatchSSE := "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"thinking2\",\"thought\":true,\"thoughtSignature\":\"" + rejectedSig + "\"},{\"functionCall\":{\"id\":\"call_bad_patch\",\"name\":\"functions__apply_patch\",\"args\":{\"input\":7}},\"thoughtSignature\":\"" + rejectedSig + "\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":12,\"candidatesTokenCount\":6,\"totalTokenCount\":18},\"modelVersion\":\"" + model + "\",\"responseId\":\"resp-issue7888-bad2\"}}\n\n"
 
 			turn := 0
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 				turn++
 				body := validPatchSSE
 				if turn > 1 {
@@ -155,11 +155,11 @@ func TestAntigravityIssue7888_ExecuteClaudeNonStreamDoesNotCommitReplayOnApplyPa
 				}, nil
 			}))
 
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(executorPatchRequest),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatOpenAIResponse,
 				ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 				OriginalRequest: req.Payload,
@@ -204,7 +204,7 @@ func TestAntigravityIssue7888_ExecuteClaudeNonStreamDoesNotCommitReplayOnTransla
 	// with finishReason=MALFORMED_FUNCTION_CALL and emits a Claude error object.
 	malformedClaudeSSE := "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"thinking\",\"thought\":true,\"thoughtSignature\":\"" + rejectedSig + "\"}]},\"finishReason\":\"MALFORMED_FUNCTION_CALL\",\"groundingMetadata\":{\"groundingChunks\":[{\"web\":{\"uri\":\"https://example.com\",\"title\":\"Example\"}}]}}],\"usageMetadata\":{\"promptTokenCount\":10,\"candidatesTokenCount\":0,\"thoughtsTokenCount\":5,\"totalTokenCount\":15},\"modelVersion\":\"" + model + "\",\"responseId\":\"resp-issue7888-claude-err\"}}\n\n"
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		if !strings.Contains(r.URL.Path, ":streamGenerateContent") {
 			t.Errorf("request path = %q, want :streamGenerateContent via executeClaudeNonStream", r.URL.Path)
 		}
@@ -216,11 +216,11 @@ func TestAntigravityIssue7888_ExecuteClaudeNonStreamDoesNotCommitReplayOnTransla
 	}))
 
 	reqPayload := []byte(`{"model":"` + model + `","max_tokens":1024,"messages":[{"role":"user","content":"hello"}]}`)
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   model,
 		Payload: reqPayload,
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatClaude,
 		ResponseFormat:  sdktranslator.FormatClaude,
 		OriginalRequest: reqPayload,
@@ -231,7 +231,7 @@ func TestAntigravityIssue7888_ExecuteClaudeNonStreamDoesNotCommitReplayOnTransla
 	if errExec == nil {
 		t.Fatal("Execute() error = nil, want 502 translated Claude error")
 	}
-	var status tosunexecutor.StatusError
+	var status ayexecutor.StatusError
 	if !errors.As(errExec, &status) || status.StatusCode() != http.StatusBadGateway {
 		t.Fatalf("Execute() error = %T (%v), want HTTP 502", errExec, errExec)
 	}
@@ -258,7 +258,7 @@ func TestAntigravityIssue7888_ExecuteNonStreamDoesNotCommitReplayOnTranslationEr
 
 		invalidPatchJSON := `{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"thinking","thought":true,"thoughtSignature":"` + rejectedSig + `"},{"functionCall":{"id":"call_bad_exec","name":"functions__apply_patch","args":{"input":7}},"thoughtSignature":"` + rejectedSig + `"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"totalTokenCount":15},"modelVersion":"` + model + `","responseId":"resp-issue7888-exec-bad"}}`
 
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 			if !strings.Contains(r.URL.Path, ":generateContent") {
 				t.Errorf("request path = %q, want :generateContent via Execute", r.URL.Path)
 			}
@@ -269,11 +269,11 @@ func TestAntigravityIssue7888_ExecuteNonStreamDoesNotCommitReplayOnTranslationEr
 			}, nil
 		}))
 
-		req := tosunexecutor.Request{
+		req := ayexecutor.Request{
 			Model:   model,
 			Payload: []byte(executorPatchRequest),
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatOpenAIResponse,
 			ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 			OriginalRequest: req.Payload,
@@ -284,7 +284,7 @@ func TestAntigravityIssue7888_ExecuteNonStreamDoesNotCommitReplayOnTranslationEr
 		if errExec == nil {
 			t.Fatal("Execute() error = nil, want 502 apply_patch translation error")
 		}
-		var status tosunexecutor.StatusError
+		var status ayexecutor.StatusError
 		if !errors.As(errExec, &status) || status.StatusCode() != http.StatusBadGateway {
 			t.Fatalf("Execute() error = %T (%v), want HTTP 502", errExec, errExec)
 		}
@@ -305,7 +305,7 @@ func TestAntigravityIssue7888_ExecuteNonStreamDoesNotCommitReplayOnTranslationEr
 
 		malformedClaudeJSON := `{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"thinking","thought":true,"thoughtSignature":"` + rejectedSig + `"}]},"finishReason":"MALFORMED_FUNCTION_CALL","groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://example.com","title":"Example"}}]}}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":0,"thoughtsTokenCount":5,"totalTokenCount":15},"modelVersion":"` + model + `","responseId":"resp-issue7888-exec-claude-err"}}`
 
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 			if !strings.Contains(r.URL.Path, ":generateContent") {
 				t.Errorf("request path = %q, want :generateContent via Execute", r.URL.Path)
 			}
@@ -317,11 +317,11 @@ func TestAntigravityIssue7888_ExecuteNonStreamDoesNotCommitReplayOnTranslationEr
 		}))
 
 		reqPayload := []byte(`{"model":"` + model + `","max_tokens":1024,"messages":[{"role":"user","content":"hello"}]}`)
-		req := tosunexecutor.Request{
+		req := ayexecutor.Request{
 			Model:   model,
 			Payload: reqPayload,
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatClaude,
 			ResponseFormat:  sdktranslator.FormatClaude,
 			OriginalRequest: reqPayload,
@@ -332,7 +332,7 @@ func TestAntigravityIssue7888_ExecuteNonStreamDoesNotCommitReplayOnTranslationEr
 		if errExec == nil {
 			t.Fatal("Execute() error = nil, want 502 translated Claude error")
 		}
-		var status tosunexecutor.StatusError
+		var status ayexecutor.StatusError
 		if !errors.As(errExec, &status) || status.StatusCode() != http.StatusBadGateway {
 			t.Fatalf("Execute() error = %T (%v), want HTTP 502", errExec, errExec)
 		}
@@ -378,7 +378,7 @@ func TestAntigravityIssue7888_NonStreamCommitsReplayAfterSuccessfulTranslation(t
 			exec := NewAntigravityExecutor(&config.Config{})
 			auth := newIssue7888TestAuth("auth-ok-" + tc.name)
 
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Header:     http.Header{"Content-Type": []string{tc.contentType}},
@@ -386,11 +386,11 @@ func TestAntigravityIssue7888_NonStreamCommitsReplayAfterSuccessfulTranslation(t
 				}, nil
 			}))
 
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   tc.model,
 				Payload: []byte(executorPatchRequest),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatOpenAIResponse,
 				ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 				OriginalRequest: req.Payload,

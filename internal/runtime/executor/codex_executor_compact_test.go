@@ -13,13 +13,13 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexExecutorCompactAddsDefaultInstructionsWithoutInjectingImageTool(t *testing.T) {
@@ -51,15 +51,15 @@ func TestCodexExecutorCompactAddsDefaultInstructionsWithoutInjectingImageTool(t 
 			defer server.Close()
 
 			executor := NewCodexExecutor(&config.Config{})
-			auth := &tosunauth.Auth{Attributes: map[string]string{
+			auth := &ayauth.Auth{Attributes: map[string]string{
 				"base_url": server.URL,
 				"api_key":  "test",
 			}}
 
-			resp, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+			resp, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: []byte(tc.payload),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FromString("openai-response"),
 				Alt:          "responses/compact",
 				Stream:       false,
@@ -112,7 +112,7 @@ func TestCodexExecutorCompactUseSIWCAppliesSIWCRulesBeforePayloadFinalizer(t *te
 		},
 	}
 	executor := NewCodexExecutor(cfg)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-siwc-compact",
 		Provider: "codex",
 		Attributes: map[string]string{
@@ -131,10 +131,10 @@ func TestCodexExecutorCompactUseSIWCAppliesSIWCRulesBeforePayloadFinalizer(t *te
 	}
 
 	payload := `{"model":"gpt-5.4","instructions":null,"temperature":0.9,"max_output_tokens":512,"prompt_cache_retention":"in_memory","prompt_cache_options":{"ttl":60},"input":[{"type":"message","role":"user","content":"history"},{"type":"compaction_trigger"}]}`
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(payload),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Alt:          "responses/compact",
 	})
@@ -200,7 +200,7 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 		defer server.Close()
 
 		executor := NewCodexExecutor(&config.Config{Codex: config.CodexConfig{StreamBootstrapBuffering: true}})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url":  server.URL,
@@ -209,10 +209,10 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 			},
 		}
 
-		streamResult, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+		streamResult, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(compactionPayloadWithEmptyTools),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString("openai-response"),
 			Stream:       true,
 		})
@@ -244,7 +244,7 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 		defer server.Close()
 
 		executor := NewCodexExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url": server.URL,
@@ -252,10 +252,10 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 			},
 		}
 
-		_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(compactionPayloadWithEmptyTools),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString("openai-response"),
 		})
 		if err != nil {
@@ -285,7 +285,7 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 		defer server.Close()
 
 		executor := NewCodexExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url": server.URL,
@@ -294,10 +294,10 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 		}
 
 		compactPayload := `{"model":"gpt-6.1-sol","input":[{"type":"message","role":"user","content":"history"},{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"q"}},{"type":"compaction_trigger"}]}`
-		_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(compactPayload),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString("openai-response"),
 			Alt:          "responses/compact",
 		})
@@ -311,7 +311,7 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 
 	t.Run("prepareCodexWebsocketStream injects web_search when input replays web_search_call", func(t *testing.T) {
 		wsExecutor := NewCodexWebsocketsExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url":  "http://127.0.0.1:1",
@@ -319,10 +319,10 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 				"plan_type": "plus",
 			},
 		}
-		prepared, err := wsExecutor.prepareCodexWebsocketStream(context.Background(), auth, tosunexecutor.Request{
+		prepared, err := wsExecutor.prepareCodexWebsocketStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(compactionPayloadWithEmptyTools),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString("openai-response"),
 			Stream:       true,
 		})
@@ -337,17 +337,17 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 	t.Run("existing web_search tool declaration is preserved without duplication", func(t *testing.T) {
 		payloadWithWebSearch := `{"model":"gpt-6.1-sol","input":[{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"q"}}],"tools":[{"type":"web_search","external_web_access":true}]}`
 		wsExecutor := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url": "http://127.0.0.1:1",
 				"api_key":  "test",
 			},
 		}
-		prepared, err := wsExecutor.prepareCodexWebsocketStream(context.Background(), auth, tosunexecutor.Request{
+		prepared, err := wsExecutor.prepareCodexWebsocketStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(payloadWithWebSearch),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString("openai-response"),
 			Stream:       true,
 		})
@@ -365,7 +365,7 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 	t.Run("Responses Lite request strips replayed web_search_call items without injecting top-level tools", func(t *testing.T) {
 		litePayload := `{"model":"gpt-6.1-sol","input":[{"type":"additional_tools","role":"developer","tools":[{"type":"namespace","name":"functions","description":"","tools":[{"type":"custom","name":"exec"}]}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"search"}]},{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"q"}},{"id":"rs_1","type":"reasoning","summary":[]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]},{"type":"compaction_trigger"}],"client_metadata":{"ws_request_header_x_openai_internal_codex_responses_lite":"true"}}`
 		wsExecutor := NewCodexWebsocketsExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url": "http://127.0.0.1:1",
@@ -375,10 +375,10 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 		headers := make(http.Header)
 		headers.Set(codexResponsesLiteHeader, "true")
 
-		prepared, err := wsExecutor.prepareCodexWebsocketStream(context.Background(), auth, tosunexecutor.Request{
+		prepared, err := wsExecutor.prepareCodexWebsocketStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(litePayload),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString("openai-response"),
 			Headers:      headers,
 			Stream:       true,
@@ -422,7 +422,7 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 			},
 		}
 		executor := NewCodexExecutor(cfg)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url": server.URL,
@@ -430,10 +430,10 @@ func TestCodexExecutorReplayedWebSearchCallHistoryEnsuresWebSearchTool_Issue6770
 			},
 		}
 
-		_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(compactionPayloadWithEmptyTools),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString("openai-response"),
 		})
 		if err != nil {
@@ -489,7 +489,7 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 		defer server.Close()
 
 		executor := NewCodexExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url": server.URL,
@@ -497,10 +497,10 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 			},
 		}
 
-		streamResult, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+		streamResult, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(mixedPayload),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatOpenAIResponse,
 			OriginalRequest: []byte(mixedPayload),
 			Stream:          true,
@@ -534,7 +534,7 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 		defer server.Close()
 
 		executor := NewCodexExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url": server.URL,
@@ -542,10 +542,10 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 			},
 		}
 
-		_, errExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(mixedPayload),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatOpenAIResponse,
 			OriginalRequest: []byte(mixedPayload),
 		})
@@ -554,10 +554,10 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 		}
 		assertExpandedAndNativePreserved(t, gotResponsesBody)
 
-		_, errCompact := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errCompact := executor.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(mixedPayload),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatOpenAIResponse,
 			OriginalRequest: []byte(mixedPayload),
 			Alt:             "responses/compact",
@@ -570,17 +570,17 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 
 	t.Run("prepareCodexWebsocketStream and CountTokens expand CPA capsule", func(t *testing.T) {
 		wsExecutor := NewCodexWebsocketsExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url": "http://127.0.0.1:1",
 				"api_key":  "test",
 			},
 		}
-		prepared, errPrep := wsExecutor.prepareCodexWebsocketStream(context.Background(), auth, tosunexecutor.Request{
+		prepared, errPrep := wsExecutor.prepareCodexWebsocketStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(mixedPayload),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatOpenAIResponse,
 			OriginalRequest: []byte(mixedPayload),
 			Stream:          true,
@@ -592,19 +592,19 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 
 		executor := NewCodexExecutor(&config.Config{})
 		withoutCapsulePayload := `{"model":"gpt-6.1-sol","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"continue on GPT"}]}]}`
-		baseCountResp, errBaseCount := executor.CountTokens(context.Background(), auth, tosunexecutor.Request{
+		baseCountResp, errBaseCount := executor.CountTokens(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(withoutCapsulePayload),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FormatOpenAIResponse,
 		})
 		if errBaseCount != nil {
 			t.Fatalf("CountTokens(base) error = %v", errBaseCount)
 		}
-		expandedCountResp, errExpandedCount := executor.CountTokens(context.Background(), auth, tosunexecutor.Request{
+		expandedCountResp, errExpandedCount := executor.CountTokens(context.Background(), auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(mixedPayload),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FormatOpenAIResponse,
 		})
 		if errExpandedCount != nil {
@@ -625,7 +625,7 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 
 		executor := NewCodexExecutor(&config.Config{})
 		wsExecutor := NewCodexWebsocketsExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"base_url": server.URL,
@@ -650,8 +650,8 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 		}
 
 		for _, badPayload := range corruptedPayloads {
-			req := tosunexecutor.Request{Model: "gpt-6.1-sol", Payload: []byte(badPayload)}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: []byte(badPayload)}
+			req := ayexecutor.Request{Model: "gpt-6.1-sol", Payload: []byte(badPayload)}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: []byte(badPayload)}
 
 			_, errExec := executor.Execute(context.Background(), auth, req, opts)
 			assertBadRequest(t, "Execute()", errExec)
@@ -731,7 +731,7 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 		}
 		wsExec := NewCodexWebsocketsExecutor(cfg)
 		wsExec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "ws-compact-auth",
 			Provider: "codex",
 			Attributes: map[string]string{
@@ -743,17 +743,17 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		inputCh := make(chan tosunexecutor.WebsocketInput, 4)
-		ctx = tosunexecutor.WithWebsocketInput(tosunexecutor.WithDownstreamWebsocket(ctx), inputCh)
+		inputCh := make(chan ayexecutor.WebsocketInput, 4)
+		ctx = ayexecutor.WithWebsocketInput(ayexecutor.WithDownstreamWebsocket(ctx), inputCh)
 
-		streamRes, errStream := wsExec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+		streamRes, errStream := wsExec.ExecuteStream(ctx, auth, ayexecutor.Request{
 			Model:   "gpt-6.1-sol",
 			Payload: []byte(mixedPayload),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatOpenAIResponse,
 			OriginalRequest: []byte(mixedPayload),
 			Stream:          true,
-			Metadata:        map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "duplex-compact-session"},
+			Metadata:        map[string]any{ayexecutor.ExecutionSessionMetadataKey: "duplex-compact-session"},
 		})
 		if errStream != nil {
 			t.Fatalf("wsExec.ExecuteStream() error = %v", errStream)
@@ -777,9 +777,9 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 			evType := ojson.GetBytes(chunk.Payload, "type").String()
 			switch evType {
 			case "response.created":
-				inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(steerPayload)}
+				inputCh <- ayexecutor.WebsocketInput{Payload: []byte(steerPayload)}
 			case "response.completed":
-				inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(badSteerPayload)}
+				inputCh <- ayexecutor.WebsocketInput{Payload: []byte(badSteerPayload)}
 			}
 		}
 		if !sawStreamErr {
@@ -876,7 +876,7 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 
 	executor := NewCodexExecutor(cfg)
 	wsExecutor := NewCodexWebsocketsExecutor(cfg)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"base_url": server.URL + "/v1",
@@ -931,10 +931,10 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 	}
 
 	// 1. Streaming ExecuteStream(compaction_trigger) on is-compat codex endpoint.
-	streamResult, errStream := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, errStream := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -968,10 +968,10 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 	assertSummaryRequest(t, seenPaths[0], seenBodies[0], "ExecuteStream")
 
 	// 2. Non-streaming Execute(compaction_trigger) on is-compat codex endpoint.
-	nonStreamResp, errExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	nonStreamResp, errExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
@@ -989,10 +989,10 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 	assertSummaryRequest(t, seenPaths[1], seenBodies[1], "Execute")
 
 	// 3. WebSocket executor delegation for compaction_trigger on is-compat codex endpoint.
-	wsResp, errWSExec := wsExecutor.Execute(context.Background(), auth, tosunexecutor.Request{
+	wsResp, errWSExec := wsExecutor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
@@ -1003,10 +1003,10 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 	if gotObj := ojson.GetBytes(wsResp.Payload, "object").String(); gotObj != "response.compaction" {
 		t.Fatalf("wsExecutor.Execute object = %q, want response.compaction", gotObj)
 	}
-	wsStreamRes, errWSStream := wsExecutor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	wsStreamRes, errWSStream := wsExecutor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -1038,10 +1038,10 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 		]
 	}`, outputItems[0].Get("id").String(), capsule))
 
-	contStream, errCont := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	contStream, errCont := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: replayPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -1064,10 +1064,10 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 	}
 
 	// CountTokens on is-compat also drops foreign compaction items and expands CPA capsule cleanly.
-	if _, errTokens := executor.CountTokens(context.Background(), auth, tosunexecutor.Request{
+	if _, errTokens := executor.CountTokens(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: replayPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: replayPayload,
 	}); errTokens != nil {
@@ -1084,10 +1084,10 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 		]
 	}`, outputItems[0].Get("id").String(), capsule))
 
-	secondResp, errSecond := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	secondResp, errSecond := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: secondTriggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: secondTriggerPayload,
@@ -1108,20 +1108,20 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 
 	// 6. Incomplete summary must fail closed rather than sealing a truncated capsule.
 	returnIncomplete = true
-	if _, errIncExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	if _, errIncExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
 	}); errIncExec == nil {
 		t.Fatal("expected Execute(compaction_trigger) to fail on incomplete summary, got nil")
 	}
-	if _, errIncStream := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	if _, errIncStream := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -1133,10 +1133,10 @@ func TestCodexExecutor_IsCompatResponsesCompactionTriggerAndReplay_Issue7406(t *
 
 	// 7. Native (is-compat: false) Codex model forwards compaction_trigger untouched without local summary interception.
 	nativePayload := []byte(`{"model":"gpt-5.4","input":[{"type":"message","role":"user","content":"history"},{"type":"compaction_trigger"}]}`)
-	nativeResp, errNative := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	nativeResp, errNative := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: nativePayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: nativePayload,
@@ -1205,35 +1205,35 @@ func TestCodexExecutor_IsCompatCompactionValidationAndUsage_Issue7406(t *testing
 	}
 	executor := NewCodexExecutor(cfg)
 	wsExecutor := NewCodexWebsocketsExecutor(cfg)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "codex",
 		Attributes: map[string]string{"base_url": server.URL, "api_key": "test-compat-key"},
 	}
 
 	// 1. Incremental previous_response_id + compaction_trigger must fail closed without hitting upstream.
 	incTrigger := []byte(`{"model":"deepseek-v4.1-flash","event_id":"ev_inc","previous_response_id":"resp_real_1","input":[{"type":"compaction_trigger"}]}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: incTrigger}
-	if _, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{Model: "deepseek-v4.1-flash", Payload: incTrigger}, opts); err == nil {
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: incTrigger}
+	if _, err := executor.Execute(context.Background(), auth, ayexecutor.Request{Model: "deepseek-v4.1-flash", Payload: incTrigger}, opts); err == nil {
 		t.Fatal("expected HTTP Execute with previous_response_id + compaction_trigger to fail")
 	}
-	wsCtx := tosunexecutor.WithDownstreamWebsocket(context.Background())
-	_, errWSInc := wsExecutor.ExecuteStream(wsCtx, auth, tosunexecutor.Request{Model: "deepseek-v4.1-flash", Payload: incTrigger}, opts)
-	if !tosunexecutor.IsUpstreamWebsocketTurnError(errWSInc) {
+	wsCtx := ayexecutor.WithDownstreamWebsocket(context.Background())
+	_, errWSInc := wsExecutor.ExecuteStream(wsCtx, auth, ayexecutor.Request{Model: "deepseek-v4.1-flash", Payload: incTrigger}, opts)
+	if !ayexecutor.IsUpstreamWebsocketTurnError(errWSInc) {
 		t.Fatalf("expected UpstreamWebsocketTurnError on websocket incremental trigger, got %v", errWSInc)
 	}
 
 	// 2. Empty conversation input (only compaction_trigger + additional_tools) must fail closed.
 	emptyTrigger := []byte(`{"model":"deepseek-v4.1-flash","input":[{"type":"additional_tools","tools":[]},{"type":"compaction_trigger"}]}`)
-	if _, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{Model: "deepseek-v4.1-flash", Payload: emptyTrigger}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: emptyTrigger}); err == nil {
+	if _, err := executor.Execute(context.Background(), auth, ayexecutor.Request{Model: "deepseek-v4.1-flash", Payload: emptyTrigger}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: emptyTrigger}); err == nil {
 		t.Fatal("expected empty-history compaction_trigger to fail")
 	}
 
 	// 3. Synthetic resp_ag_compact_* previous_response_id on normal turn must never reach upstream.
 	synthCont := []byte(`{"model":"deepseek-v4.1-flash","previous_response_id":"resp_ag_compact_12345","input":[{"type":"message","role":"user","content":"hi"}]}`)
-	if _, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{Model: "deepseek-v4.1-flash", Payload: synthCont}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: synthCont}); err == nil {
+	if _, err := executor.Execute(context.Background(), auth, ayexecutor.Request{Model: "deepseek-v4.1-flash", Payload: synthCont}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: synthCont}); err == nil {
 		t.Fatal("expected synthetic previous_response_id on HTTP Execute to fail")
 	}
-	if _, err := wsExecutor.ExecuteStream(wsCtx, auth, tosunexecutor.Request{Model: "deepseek-v4.1-flash", Payload: synthCont}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: synthCont}); !tosunexecutor.IsUpstreamWebsocketTurnError(err) {
+	if _, err := wsExecutor.ExecuteStream(wsCtx, auth, ayexecutor.Request{Model: "deepseek-v4.1-flash", Payload: synthCont}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: synthCont}); !ayexecutor.IsUpstreamWebsocketTurnError(err) {
 		t.Fatalf("expected UpstreamWebsocketTurnError for synthetic previous_response_id on WS, got %v", err)
 	}
 	if upstreamHits != 0 {
@@ -1247,11 +1247,11 @@ func TestCodexExecutor_IsCompatCompactionValidationAndUsage_Issue7406(t *testing
 	}
 	mixedTokensPayload := []byte(fmt.Sprintf(`{"model":"deepseek-v4.1-flash","input":[{"id":"cmp_foreign","type":"compaction","encrypted_content":"gAAAAABforeign"},{"id":"cmp_ag_compact_1","type":"compaction","encrypted_content":%q},{"type":"message","role":"user","content":[{"type":"input_text","text":"next"}]}]}`, capsule))
 	expectedExpandedPayload := []byte(`{"model":"deepseek-v4.1-flash","input":[{"type":"message","role":"developer","content":[{"type":"input_text","text":"Context summary from previous turns:\nToken count summary"}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"next"}]}]}`)
-	gotCountResp, errGotCount := executor.CountTokens(context.Background(), auth, tosunexecutor.Request{Model: "deepseek-v4.1-flash", Payload: mixedTokensPayload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	gotCountResp, errGotCount := executor.CountTokens(context.Background(), auth, ayexecutor.Request{Model: "deepseek-v4.1-flash", Payload: mixedTokensPayload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errGotCount != nil {
 		t.Fatalf("CountTokens(mixed): %v", errGotCount)
 	}
-	wantCountResp, errWantCount := executor.CountTokens(context.Background(), auth, tosunexecutor.Request{Model: "deepseek-v4.1-flash", Payload: expectedExpandedPayload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	wantCountResp, errWantCount := executor.CountTokens(context.Background(), auth, ayexecutor.Request{Model: "deepseek-v4.1-flash", Payload: expectedExpandedPayload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errWantCount != nil {
 		t.Fatalf("CountTokens(expected): %v", errWantCount)
 	}
@@ -1290,10 +1290,10 @@ func TestCodexExecutor_IsCompatCompactionValidationAndUsage_Issue7406(t *testing
 				callCtx, cancel = context.WithCancel(callCtx)
 				cancel()
 			}
-			_, errExec := executor.Execute(callCtx, auth, tosunexecutor.Request{
+			_, errExec := executor.Execute(callCtx, auth, ayexecutor.Request{
 				Model:   "deepseek-v4.1-flash",
 				Payload: validTrigger,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatOpenAIResponse,
 				ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 				OriginalRequest: validTrigger,
@@ -1356,17 +1356,17 @@ func TestCodexExecutor_IsCompatCompactionMatrix_Issue7406(t *testing.T) {
 		},
 	}
 	executor := NewCodexExecutor(cfg)
-	siwcAuth := &tosunauth.Auth{
+	siwcAuth := &ayauth.Auth{
 		Provider:   "codex",
 		Attributes: map[string]string{"base_url": server.URL, "api_key": "outer-key", "use_siwc": "true"},
 		Metadata:   map[string]any{"siwc": map[string]any{"access_token": "siwc-secret-token"}},
 	}
 
 	trigger := []byte(`{"model":"deepseek-v4.1-flash(high)","service_tier":"priority","input":[{"type":"message","role":"user","content":"summarize me"},{"type":"compaction_trigger"}]}`)
-	resp, err := executor.Execute(context.Background(), siwcAuth, tosunexecutor.Request{
+	resp, err := executor.Execute(context.Background(), siwcAuth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash(high)",
 		Payload: trigger,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: trigger,
@@ -1391,13 +1391,13 @@ func TestCodexExecutor_IsCompatCompactionMatrix_Issue7406(t *testing.T) {
 	}
 
 	// Authoritative ResolvedModelInfo{IsCompat: false} overrides local config IsCompat: true.
-	overrideResp, errOverride := executor.Execute(context.Background(), siwcAuth, tosunexecutor.Request{
+	overrideResp, errOverride := executor.Execute(context.Background(), siwcAuth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: trigger,
 		Metadata: map[string]any{
-			"tosun.resolved_api_key_model_info": &registry.ModelInfo{ID: "deepseek-v4.1-flash", IsCompat: false},
+			"ay.resolved_api_key_model_info": &registry.ModelInfo{ID: "deepseek-v4.1-flash", IsCompat: false},
 		},
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: trigger,
@@ -1487,26 +1487,26 @@ func TestCodexExecutor_IsCompatCompactionDuplexSession_Issue7406(t *testing.T) {
 	const sessID = "duplex-compat-compaction-7406"
 	t.Cleanup(func() { wsExec.CloseExecutionSession(sessID) })
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "auth-duplex-compat-7406",
 		Provider:   "codex",
 		Attributes: map[string]string{"base_url": server.URL, "api_key": "test-compat-key", "websockets": "true"},
 	}
 
-	inputCh := make(chan tosunexecutor.WebsocketInput, 8)
+	inputCh := make(chan ayexecutor.WebsocketInput, 8)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx = tosunexecutor.WithWebsocketInput(tosunexecutor.WithDownstreamWebsocket(ctx), inputCh)
+	ctx = ayexecutor.WithWebsocketInput(ayexecutor.WithDownstreamWebsocket(ctx), inputCh)
 
 	turn1 := []byte(`{"type":"response.create","model":"client-alias","instructions":"Keep concise.","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Remember ` + marker + `"}]}]}`)
-	streamRes, errStream := wsExec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	streamRes, errStream := wsExec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: turn1,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
-		Metadata:       map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessID},
+		Metadata:       map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessID},
 	})
 	if errStream != nil {
 		t.Fatalf("ExecuteStream(turn1) error = %v", errStream)
@@ -1558,21 +1558,21 @@ func TestCodexExecutor_IsCompatCompactionDuplexSession_Issue7406(t *testing.T) {
 	_ = readNextEvent("response.completed")
 
 	// 2a. response.steer carrying compaction_trigger is rejected locally without hitting upstream WS.
-	inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(`{"type":"response.steer","event_id":"ev_steer_bad","previous_response_id":"resp_ws_1","input":[{"type":"compaction_trigger"}]}`)}
+	inputCh <- ayexecutor.WebsocketInput{Payload: []byte(`{"type":"response.steer","event_id":"ev_steer_bad","previous_response_id":"resp_ws_1","input":[{"type":"compaction_trigger"}]}`)}
 	steerErrEv := readNextEvent("error")
 	if steerErrEv.Get("status").Int() != http.StatusBadRequest || steerErrEv.Get("error.event_id").String() != "ev_steer_bad" {
 		t.Fatalf("unexpected steer error event: %s", steerErrEv.Raw)
 	}
 
 	// 2b. Incremental response.create with previous_response_id + compaction_trigger returns 409 previous_response_not_found.
-	inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","event_id":"ev_inc_compact","previous_response_id":"resp_ws_1","input":[{"type":"compaction_trigger"}]}`)}
+	inputCh <- ayexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","event_id":"ev_inc_compact","previous_response_id":"resp_ws_1","input":[{"type":"compaction_trigger"}]}`)}
 	incErrEv := readNextEvent("error")
 	if incErrEv.Get("status").Int() != http.StatusConflict || incErrEv.Get("error.code").String() != "previous_response_not_found" || incErrEv.Get("error.event_id").String() != "ev_inc_compact" {
 		t.Fatalf("unexpected incremental compaction error event: %s", incErrEv.Raw)
 	}
 
 	// 2c. Full response.create with updated instructions="INSTRUCTIONS_B" + compaction_trigger executes local HTTP summary.
-	inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","model":"client-alias","instructions":"INSTRUCTIONS_B","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Remember ` + marker + `"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ack-1"}]},{"type":"compaction_trigger"}]}`)}
+	inputCh <- ayexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","model":"client-alias","instructions":"INSTRUCTIONS_B","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Remember ` + marker + `"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ack-1"}]},{"type":"compaction_trigger"}]}`)}
 	compactCompleted := readNextEvent("response.completed")
 	synthRespID := compactCompleted.Get("response.id").String()
 	if !strings.HasPrefix(synthRespID, "resp_ag_compact_") {
@@ -1592,7 +1592,7 @@ func TestCodexExecutor_IsCompatCompactionDuplexSession_Issue7406(t *testing.T) {
 	// Invalid synthetic-parent inputs must be rejected without consuming the parent.
 	for _, invalid := range []string{`{}`, `42`, `true`, `null`} {
 		payload := fmt.Sprintf(`{"type":"response.create","event_id":"invalid-input","previous_response_id":%q,"input":%s}`, synthRespID, invalid)
-		inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(payload)}
+		inputCh <- ayexecutor.WebsocketInput{Payload: []byte(payload)}
 		ev := readNextEvent("error")
 		if ev.Get("status").Int() != http.StatusBadRequest || ev.Get("error.event_id").String() != "invalid-input" {
 			t.Fatalf("input %s: expected correlated 400, got %s", invalid, ev.Raw)
@@ -1600,7 +1600,7 @@ func TestCodexExecutor_IsCompatCompactionDuplexSession_Issue7406(t *testing.T) {
 	}
 
 	// 3. response.append without instructions or previous_response_id inherits INSTRUCTIONS_B (not initial Keep concise.) and rewrites to expanded root response.create.
-	inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(`{"type":"response.append","input":"What was the marker?"}`)}
+	inputCh <- ayexecutor.WebsocketInput{Payload: []byte(`{"type":"response.append","input":"What was the marker?"}`)}
 	turn3Completed := readNextEvent("response.completed")
 	if turn3Completed.Get("response.id").String() != "resp_ws_3" {
 		t.Fatalf("turn 3 response.id = %q, want resp_ws_3", turn3Completed.Get("response.id").String())
@@ -1629,7 +1629,7 @@ func TestCodexExecutor_IsCompatCompactionDuplexSession_Issue7406(t *testing.T) {
 	}
 
 	// 4. Subsequent incremental continuation referencing resp_ws_3 forwards previous_response_id on upstream WS.
-	inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","model":"client-alias","previous_response_id":"resp_ws_3","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Follow up 4"}]}]}`)}
+	inputCh <- ayexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","model":"client-alias","previous_response_id":"resp_ws_3","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Follow up 4"}]}]}`)}
 	turn4Completed := readNextEvent("response.completed")
 	if turn4Completed.Get("response.id").String() != "resp_ws_4" {
 		t.Fatalf("turn 4 response.id = %q, want resp_ws_4", turn4Completed.Get("response.id").String())
@@ -1643,7 +1643,7 @@ func TestCodexExecutor_IsCompatCompactionDuplexSession_Issue7406(t *testing.T) {
 	}
 
 	// 5. Unknown synthetic resp_ag_compact_* is rejected locally with 409 previous_response_not_found.
-	inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","event_id":"ev_stale_synth","previous_response_id":"resp_ag_compact_unknown","input":[{"type":"message","role":"user","content":"stale"}]}`)}
+	inputCh <- ayexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","event_id":"ev_stale_synth","previous_response_id":"resp_ag_compact_unknown","input":[{"type":"message","role":"user","content":"stale"}]}`)}
 	staleErrEv := readNextEvent("error")
 	if staleErrEv.Get("status").Int() != http.StatusConflict || staleErrEv.Get("error.code").String() != "previous_response_not_found" {
 		t.Fatalf("unexpected stale synthetic ID error: %s", staleErrEv.Raw)
@@ -1693,22 +1693,22 @@ func TestCodexExecutor_IsCompatCompactionDuplexEOFCancelsHTTP_Issue7406(t *testi
 	wsExec := NewCodexWebsocketsExecutor(cfg)
 	const sessID = "duplex-compat-eof-7406"
 	t.Cleanup(func() { wsExec.CloseExecutionSession(sessID) })
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "auth-duplex-eof-7406",
 		Provider:   "codex",
 		Attributes: map[string]string{"base_url": server.URL, "api_key": "test-compat-key", "websockets": "true"},
 	}
 
-	inputCh := make(chan tosunexecutor.WebsocketInput, 4)
-	ctx := tosunexecutor.WithWebsocketInput(tosunexecutor.WithDownstreamWebsocket(context.Background()), inputCh)
-	streamRes, errStream := wsExec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	inputCh := make(chan ayexecutor.WebsocketInput, 4)
+	ctx := ayexecutor.WithWebsocketInput(ayexecutor.WithDownstreamWebsocket(context.Background()), inputCh)
+	streamRes, errStream := wsExec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: []byte(`{"type":"response.create","model":"deepseek-v4.1-flash","input":[{"type":"message","role":"user","content":"turn1"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
-		Metadata:       map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessID},
+		Metadata:       map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessID},
 	})
 	if errStream != nil {
 		t.Fatalf("ExecuteStream error = %v", errStream)
@@ -1722,7 +1722,7 @@ func TestCodexExecutor_IsCompatCompactionDuplexEOFCancelsHTTP_Issue7406(t *testi
 	}
 
 	// Trigger in-flight HTTP compaction, wait at synchronization barrier, then drop upstream WS.
-	inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","event_id":"ev_compact_eof","model":"deepseek-v4.1-flash","input":[{"type":"message","role":"user","content":"turn1"},{"type":"compaction_trigger"}]}`)}
+	inputCh <- ayexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","event_id":"ev_compact_eof","model":"deepseek-v4.1-flash","input":[{"type":"message","role":"user","content":"turn1"},{"type":"compaction_trigger"}]}`)}
 	select {
 	case <-httpStarted:
 	case <-time.After(5 * time.Second):
@@ -1736,10 +1736,10 @@ func TestCodexExecutor_IsCompatCompactionDuplexEOFCancelsHTTP_Issue7406(t *testi
 		t.Fatal("upstream WS EOF did not cancel in-flight duplex HTTP compaction")
 	}
 
-	var gotTurnErr *tosunexecutor.UpstreamWebsocketTurnError
+	var gotTurnErr *ayexecutor.UpstreamWebsocketTurnError
 	for chunk := range streamRes.Chunks {
 		if chunk.Err != nil {
-			if uErr, ok := chunk.Err.(*tosunexecutor.UpstreamWebsocketTurnError); ok {
+			if uErr, ok := chunk.Err.(*ayexecutor.UpstreamWebsocketTurnError); ok {
 				gotTurnErr = uErr
 			}
 		}
@@ -1812,25 +1812,25 @@ func TestCodexExecutor_IsCompatCompactionDuplexDeliveryOrder_Issue7406(t *testin
 	}
 	const sessID = "duplex-compat-order-7406"
 	t.Cleanup(func() { wsExec.CloseExecutionSession(sessID) })
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "auth-duplex-order-7406",
 		Provider:   "codex",
 		Attributes: map[string]string{"base_url": server.URL, "api_key": "test-compat-key", "websockets": "true"},
 	}
 
-	inputCh := make(chan tosunexecutor.WebsocketInput, 4)
+	inputCh := make(chan ayexecutor.WebsocketInput, 4)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx = tosunexecutor.WithWebsocketInput(tosunexecutor.WithDownstreamWebsocket(ctx), inputCh)
+	ctx = ayexecutor.WithWebsocketInput(ayexecutor.WithDownstreamWebsocket(ctx), inputCh)
 
-	streamRes, errStream := wsExec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	streamRes, errStream := wsExec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "deepseek-v4.1-flash",
 		Payload: []byte(`{"type":"response.create","model":"deepseek-v4.1-flash","input":[{"type":"message","role":"user","content":"turn1"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
-		Metadata:       map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessID},
+		Metadata:       map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessID},
 	})
 	if errStream != nil {
 		t.Fatalf("ExecuteStream error = %v", errStream)
@@ -1851,7 +1851,7 @@ func TestCodexExecutor_IsCompatCompactionDuplexDeliveryOrder_Issue7406(t *testin
 	case <-time.After(5 * time.Second):
 		t.Fatal("reader did not reach terminal delivery")
 	}
-	inputCh <- tosunexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","model":"deepseek-v4.1-flash","input":[{"type":"message","role":"user","content":"turn1"},{"type":"compaction_trigger"}]}`)}
+	inputCh <- ayexecutor.WebsocketInput{Payload: []byte(`{"type":"response.create","model":"deepseek-v4.1-flash","input":[{"type":"message","role":"user","content":"turn1"},{"type":"compaction_trigger"}]}`)}
 	select {
 	case ready := <-compactionReady:
 		if ready {

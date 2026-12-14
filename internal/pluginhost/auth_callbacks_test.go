@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	sdkauth "github.com/tanguc/ay-gateway/sdk/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 type memoryAuthStorage struct {
@@ -1070,7 +1070,7 @@ func TestHostAuthModelsCallbackReturnsAllCredentialsIncludingConfigBacked(t *tes
 				Name:             "catalog-filter",
 				Version:          "1.0.0",
 				Author:           "test",
-				GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+				GitHubRepository: "https://github.com/tanguc/ay-gateway",
 			},
 			Capabilities: pluginapi.Capabilities{
 				ResponseInterceptor: responseInterceptorFunc{

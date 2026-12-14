@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestClaudeExecutor_OpenAIStructuredOutputReachesOutputConfigFormat(t *testing.T) {
@@ -18,10 +18,10 @@ func TestClaudeExecutor_OpenAIStructuredOutputReachesOutputConfigFormat(t *testi
 	responsesPayload := []byte(`{"model":"claude-sonnet-5-5","instructions":"You are a coding agent.","input":[{"role":"user","content":[{"type":"input_text","text":"Suggest a recipe."}]}],"reasoning":{"effort":"high"},"tools":[{"type":"function","name":"shell","parameters":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}}],"tool_choice":"auto","parallel_tool_calls":false,"text":{"format":{"type":"json_schema","name":"recipe","description":"A dish for two.","strict":true,"schema":` + schema + `}}}`)
 	chatPayload := []byte(`{"model":"claude-sonnet-5-5","reasoning_effort":"high","messages":[{"role":"system","content":"You are a coding agent."},{"role":"user","content":"Suggest a recipe."}],"tools":[{"type":"function","function":{"name":"shell","parameters":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}}}],"tool_choice":"auto","parallel_tool_calls":false,"response_format":{"type":"json_schema","json_schema":{"name":"recipe","description":"A dish for two.","strict":true,"schema":` + schema + `}}}`)
 
-	oauth := func() *tosunauth.Auth {
+	oauth := func() *ayauth.Auth {
 		metadata := claudeOAuthTestMetadata()
 		metadata["access_token"] = "sk-ant-oat01-structured"
-		return &tosunauth.Auth{Provider: "claude", Metadata: metadata}
+		return &ayauth.Auth{Provider: "claude", Metadata: metadata}
 	}
 	cloakOff := &config.Config{}
 	cloakOff.DisableClaudeCloakMode = true
@@ -37,10 +37,10 @@ func TestClaudeExecutor_OpenAIStructuredOutputReachesOutputConfigFormat(t *testi
 		for _, tc := range []struct {
 			name        string
 			cfg         *config.Config
-			auth        *tosunauth.Auth
+			auth        *ayauth.Auth
 			countTokens bool
 		}{
-			{name: "api key", cfg: &config.Config{}, auth: &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-structured"}}, countTokens: true},
+			{name: "api key", cfg: &config.Config{}, auth: &ayauth.Auth{Attributes: map[string]string{"api_key": "key-structured"}}, countTokens: true},
 			{name: "oauth, cloaking off", cfg: cloakOff, auth: oauth()},
 			{name: "oauth, cloaking auto", cfg: &config.Config{}, auth: oauth()},
 		} {
@@ -50,7 +50,7 @@ func TestClaudeExecutor_OpenAIStructuredOutputReachesOutputConfigFormat(t *testi
 			}
 			for _, method := range methods {
 				t.Run(source.name+"/"+tc.name+"/"+method, func(t *testing.T) {
-					body, _ := captureClaudeIssue7000(t, NewClaudeExecutor(tc.cfg), tc.auth, tosunexecutor.Request{Model: "claude-sonnet-5-5", Payload: source.payload}, tosunexecutor.Options{SourceFormat: source.format}, method)
+					body, _ := captureClaudeIssue7000(t, NewClaudeExecutor(tc.cfg), tc.auth, ayexecutor.Request{Model: "claude-sonnet-5-5", Payload: source.payload}, ayexecutor.Options{SourceFormat: source.format}, method)
 					if got := ojson.GetBytes(body, "output_config.format").Value(); !reflect.DeepEqual(got, ojson.Parse(`{"type":"json_schema","schema":`+schema+`}`).Value()) {
 						t.Fatalf("output_config.format = %#v; body=%s", got, body)
 					}
@@ -71,7 +71,7 @@ func TestClaudeExecutor_OpenAIStructuredOutputReachesOutputConfigFormat(t *testi
 
 func TestClaudeExecutor_OpenAIStructuredOutputLegacyModelKeepsInstruction(t *testing.T) {
 	const schema = `{"type":"object","properties":{"title":{"type":"string"}},"required":["title"],"additionalProperties":false}`
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-structured"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-structured"}}
 	for _, model := range []string{"claude-sonnet-4-20250514", "anthropic/claude-opus-4-1", "claude-3-7-sonnet-20250219"} {
 		for _, source := range []struct {
 			name    string
@@ -91,7 +91,7 @@ func TestClaudeExecutor_OpenAIStructuredOutputLegacyModelKeepsInstruction(t *tes
 		} {
 			for _, method := range []string{"Execute", "ExecuteStream", "CountTokens"} {
 				t.Run(model+"/"+source.name+"/"+method, func(t *testing.T) {
-					body, _ := captureClaudeIssue7000(t, NewClaudeExecutor(&config.Config{}), auth, tosunexecutor.Request{Model: model, Payload: source.payload}, tosunexecutor.Options{SourceFormat: source.format}, method)
+					body, _ := captureClaudeIssue7000(t, NewClaudeExecutor(&config.Config{}), auth, ayexecutor.Request{Model: model, Payload: source.payload}, ayexecutor.Options{SourceFormat: source.format}, method)
 					if ojson.GetBytes(body, "output_config.format").Exists() {
 						t.Fatalf("output_config.format sent to legacy model %q: %s", model, body)
 					}
@@ -108,7 +108,7 @@ func TestClaudeExecutor_OpenAIStructuredOutputLocalCountAndPayloadFinal(t *testi
 	const model = "claude-sonnet-5-5"
 	const schema = `{"type":"object","properties":{"title":{"type":"string"}},"required":["title"],"additionalProperties":false}`
 	payload := []byte(`{"model":"` + model + `","input":[{"role":"user","content":[{"type":"input_text","text":"Suggest a recipe."}]}],"text":{"format":{"type":"json_schema","name":"recipe","strict":true,"schema":` + schema + `}}}`)
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-structured"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-structured"}}
 
 	// Payload rules must see the built-in output_config.format and stay final.
 	for _, filter := range []bool{false, true} {
@@ -122,7 +122,7 @@ func TestClaudeExecutor_OpenAIStructuredOutputLocalCountAndPayloadFinal(t *testi
 			if filter {
 				cfg.Payload = config.PayloadConfig{Filter: []config.PayloadFilterRule{{Models: models, Params: []string{"output_config.format"}}}}
 			}
-			body, _ := captureClaudeIssue7000(t, NewClaudeExecutor(cfg), auth, tosunexecutor.Request{Model: model, Payload: payload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, "Execute")
+			body, _ := captureClaudeIssue7000(t, NewClaudeExecutor(cfg), auth, ayexecutor.Request{Model: model, Payload: payload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, "Execute")
 			if filter {
 				if ojson.GetBytes(body, "output_config.format").Exists() {
 					t.Fatalf("filtered output_config.format survived: %s", body)
@@ -134,14 +134,14 @@ func TestClaudeExecutor_OpenAIStructuredOutputLocalCountAndPayloadFinal(t *testi
 	}
 
 	// Local CountTokens (custom gateway) counts output_config.format.schema without a description.
-	localAuth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-structured", "base_url": "https://gateway.invalid"}}
+	localAuth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-structured", "base_url": "https://gateway.invalid"}}
 	exec := NewClaudeExecutor(&config.Config{})
 	plainPayload := []byte(`{"model":"` + model + `","input":[{"role":"user","content":[{"type":"input_text","text":"Suggest a recipe."}]}]}`)
-	plainResp, errPlain := exec.CountTokens(context.Background(), localAuth, tosunexecutor.Request{Model: model, Payload: plainPayload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	plainResp, errPlain := exec.CountTokens(context.Background(), localAuth, ayexecutor.Request{Model: model, Payload: plainPayload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errPlain != nil {
 		t.Fatalf("local CountTokens plain: %v", errPlain)
 	}
-	schemaResp, errCount := exec.CountTokens(context.Background(), localAuth, tosunexecutor.Request{Model: model, Payload: payload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	schemaResp, errCount := exec.CountTokens(context.Background(), localAuth, ayexecutor.Request{Model: model, Payload: payload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errCount != nil {
 		t.Fatalf("local CountTokens schema: %v", errCount)
 	}

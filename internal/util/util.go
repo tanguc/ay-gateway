@@ -1,4 +1,4 @@
-// Package util provides utility functions for the tosun-gateway server.
+// Package util provides utility functions for the ay-gateway server.
 // It includes helper functions for logging configuration, file system operations,
 // and other common utilities used throughout the application.
 package util
@@ -12,7 +12,7 @@ import (
 
 	"github.com/MoeForge/moego/regexp"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 var functionNameSanitizer = regexp.MustCompile(`[^a-zA-Z0-9_.:-]`)
@@ -73,7 +73,7 @@ func SetLogLevel(cfg *config.Config) {
 
 // ResolveAuthDir normalizes the auth directory path for consistent reuse throughout the app.
 // It expands a leading tilde (~) to the user's home directory and returns a cleaned path.
-// If authDir is empty, it defaults to ~/.tosun-gateway.
+// If authDir is empty, it defaults to ~/.ay-gateway.
 func ResolveAuthDir(authDir string) (string, error) {
 	if authDir == "" {
 		authDir = config.DefaultAuthDir

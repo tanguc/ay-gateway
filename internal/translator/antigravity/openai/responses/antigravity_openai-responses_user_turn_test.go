@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (

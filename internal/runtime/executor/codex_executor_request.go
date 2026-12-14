@@ -17,15 +17,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/klauspost/compress/zstd"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -76,7 +76,7 @@ const codexMinOutputTokens = 16
 // is a non-ChatGPT OpenAI Responses API endpoint (SIWC or custom codex-api-key)
 // that should preserve the full official OpenAI ResponseIncludable set in
 // addition to Codex's opt-in output.encrypted_content.
-func shouldPreserveFullCodexOpenAIInclude(ctx context.Context, auth *tosunauth.Auth, baseURL string, headers http.Header) bool {
+func shouldPreserveFullCodexOpenAIInclude(ctx context.Context, auth *ayauth.Auth, baseURL string, headers http.Header) bool {
 	if !codexUseSIWCForRequest(ctx, auth, headers) && !codexAuthUsesAPIKey(auth) {
 		return false
 	}
@@ -105,7 +105,7 @@ func normalizeCodexOutputBudgetDoc(doc *ojson.Doc) {
 }
 
 // PrepareRequest injects Codex credentials into the outgoing HTTP request.
-func (e *CodexExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *CodexExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	if req == nil {
 		return nil
 	}
@@ -135,7 +135,7 @@ func (e *CodexExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) 
 }
 
 // HttpRequest injects Codex credentials into the request and executes it.
-func (e *CodexExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *CodexExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("codex executor: request is nil")
 	}
@@ -150,12 +150,12 @@ func (e *CodexExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, r
 	return httpClient.Do(httpReq)
 }
 
-func (e *CodexExecutor) cacheHelper(ctx context.Context, from sdktranslator.Format, url string, req tosunexecutor.Request, rawJSON []byte, auth *tosunauth.Auth, headerSets ...http.Header) (*http.Request, []byte, error) {
+func (e *CodexExecutor) cacheHelper(ctx context.Context, from sdktranslator.Format, url string, req ayexecutor.Request, rawJSON []byte, auth *ayauth.Auth, headerSets ...http.Header) (*http.Request, []byte, error) {
 	doc := ojson.NewDoc(rawJSON)
 	return e.cacheHelperDoc(ctx, from, url, req, doc, auth, headerSets...)
 }
 
-func (e *CodexExecutor) cacheHelperDoc(ctx context.Context, from sdktranslator.Format, url string, req tosunexecutor.Request, doc *ojson.Doc, auth *tosunauth.Auth, headerSets ...http.Header) (*http.Request, []byte, error) {
+func (e *CodexExecutor) cacheHelperDoc(ctx context.Context, from sdktranslator.Format, url string, req ayexecutor.Request, doc *ojson.Doc, auth *ayauth.Auth, headerSets ...http.Header) (*http.Request, []byte, error) {
 	var headers http.Header
 	if len(headerSets) > 0 {
 		headers = headerSets[0]
@@ -190,7 +190,7 @@ func (e *CodexExecutor) cacheHelperDoc(ctx context.Context, from sdktranslator.F
 		}
 		if cache.ID == "" {
 			if apiKey := strings.TrimSpace(helps.APIKeyFromContext(ctx)); apiKey != "" {
-				cache.ID = uuid.NewSHA1(uuid.NameSpaceOID, []byte("tosun-gateway:codex:prompt-cache:"+apiKey)).String()
+				cache.ID = uuid.NewSHA1(uuid.NameSpaceOID, []byte("ay-gateway:codex:prompt-cache:"+apiKey)).String()
 			}
 		}
 	}
@@ -369,7 +369,7 @@ func doCodexRequest(client *http.Client, req *http.Request, upstreamBody []byte,
 	return resp, nil
 }
 
-func applyCodexHeaders(r *http.Request, auth *tosunauth.Auth, token string, stream bool, cfg *config.Config, clientHeaders ...http.Header) {
+func applyCodexHeaders(r *http.Request, auth *ayauth.Auth, token string, stream bool, cfg *config.Config, clientHeaders ...http.Header) {
 	var ginHeaders http.Header
 	if len(clientHeaders) > 0 && clientHeaders[0] != nil {
 		ginHeaders = clientHeaders[0]
@@ -398,7 +398,7 @@ func applyModelHeaderOverrides(headers http.Header, modelName string) {
 
 // applyCodexDirectImageHeaders sets Codex upstream headers for direct /images/* calls.
 // Downstream client User-Agent values are not forwarded to reduce Cloudflare 1010 blocks.
-func applyCodexDirectImageHeaders(r *http.Request, auth *tosunauth.Auth, token string, stream bool, cfg *config.Config, clientHeaders ...http.Header) {
+func applyCodexDirectImageHeaders(r *http.Request, auth *ayauth.Auth, token string, stream bool, cfg *config.Config, clientHeaders ...http.Header) {
 	var ginHeaders http.Header
 	if len(clientHeaders) > 0 && clientHeaders[0] != nil {
 		ginHeaders = clientHeaders[0].Clone()
@@ -418,7 +418,7 @@ func codexSIWCUserAgent(cfg *config.Config) string {
 	return fmt.Sprintf("%s (%s; %s)", agentName, runtime.GOOS, runtime.GOARCH)
 }
 
-func applyCodexSIWCRequestBodyRules(body []byte, hasExplicitInstructions bool, opts ...tosunexecutor.Options) []byte {
+func applyCodexSIWCRequestBodyRules(body []byte, hasExplicitInstructions bool, opts ...ayexecutor.Options) []byte {
 	doc := ojson.NewDoc(body)
 	if !applyCodexSIWCRequestBodyRulesDoc(doc, hasExplicitInstructions, opts...) {
 		return body
@@ -426,7 +426,7 @@ func applyCodexSIWCRequestBodyRules(body []byte, hasExplicitInstructions bool, o
 	return doc.Bytes()
 }
 
-func applyCodexSIWCRequestBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...tosunexecutor.Options) bool {
+func applyCodexSIWCRequestBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...ayexecutor.Options) bool {
 	if doc == nil {
 		return false
 	}
@@ -440,7 +440,7 @@ func applyCodexSIWCRequestBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions b
 	return changed
 }
 
-func applyCodexSIWCWebsocketBodyRules(body []byte, hasExplicitInstructions bool, opts ...tosunexecutor.Options) []byte {
+func applyCodexSIWCWebsocketBodyRules(body []byte, hasExplicitInstructions bool, opts ...ayexecutor.Options) []byte {
 	doc := ojson.NewDoc(body)
 	if !applyCodexSIWCWebsocketBodyRulesDoc(doc, hasExplicitInstructions, opts...) {
 		return body
@@ -448,7 +448,7 @@ func applyCodexSIWCWebsocketBodyRules(body []byte, hasExplicitInstructions bool,
 	return doc.Bytes()
 }
 
-func applyCodexSIWCWebsocketBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...tosunexecutor.Options) bool {
+func applyCodexSIWCWebsocketBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...ayexecutor.Options) bool {
 	if doc == nil {
 		return false
 	}
@@ -465,7 +465,7 @@ func applyCodexSIWCWebsocketBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions
 	return changed
 }
 
-func applyCodexSIWCCompactBodyRules(body []byte, hasExplicitInstructions bool, opts ...tosunexecutor.Options) []byte {
+func applyCodexSIWCCompactBodyRules(body []byte, hasExplicitInstructions bool, opts ...ayexecutor.Options) []byte {
 	doc := ojson.NewDoc(body)
 	if !applyCodexSIWCCompactBodyRulesDoc(doc, hasExplicitInstructions, opts...) {
 		return body
@@ -473,7 +473,7 @@ func applyCodexSIWCCompactBodyRules(body []byte, hasExplicitInstructions bool, o
 	return doc.Bytes()
 }
 
-func applyCodexSIWCCompactBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...tosunexecutor.Options) bool {
+func applyCodexSIWCCompactBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...ayexecutor.Options) bool {
 	if doc == nil {
 		return false
 	}
@@ -490,7 +490,7 @@ func applyCodexSIWCCompactBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions b
 	return changed
 }
 
-func stripCodexSIWCUnsupportedFields(body []byte, hasExplicitInstructions bool, opts ...tosunexecutor.Options) []byte {
+func stripCodexSIWCUnsupportedFields(body []byte, hasExplicitInstructions bool, opts ...ayexecutor.Options) []byte {
 	doc := ojson.NewDoc(body)
 	if !stripCodexSIWCUnsupportedFieldsDoc(doc, hasExplicitInstructions, opts...) {
 		return body
@@ -498,7 +498,7 @@ func stripCodexSIWCUnsupportedFields(body []byte, hasExplicitInstructions bool, 
 	return doc.Bytes()
 }
 
-func stripCodexSIWCUnsupportedFieldsDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...tosunexecutor.Options) bool {
+func stripCodexSIWCUnsupportedFieldsDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...ayexecutor.Options) bool {
 	if doc == nil {
 		return false
 	}
@@ -520,11 +520,11 @@ func stripCodexSIWCUnsupportedFieldsDoc(doc *ojson.Doc, hasExplicitInstructions 
 	return true
 }
 
-func applyCodexHeadersFromSources(r *http.Request, auth *tosunauth.Auth, token string, stream bool, cfg *config.Config, ginHeaders http.Header) {
+func applyCodexHeadersFromSources(r *http.Request, auth *ayauth.Auth, token string, stream bool, cfg *config.Config, ginHeaders http.Header) {
 	applyCodexHeadersWithSIWC(r, auth, codexUseSIWCForRequest(r.Context(), auth, ginHeaders), token, stream, cfg, ginHeaders)
 }
 
-func applyCodexHeadersWithSIWC(r *http.Request, auth *tosunauth.Auth, useSIWC bool, token string, stream bool, cfg *config.Config, ginHeaders http.Header) {
+func applyCodexHeadersWithSIWC(r *http.Request, auth *ayauth.Auth, useSIWC bool, token string, stream bool, cfg *config.Config, ginHeaders http.Header) {
 	r.Header.Set("Content-Type", "application/json")
 	if strings.TrimSpace(token) != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -614,7 +614,7 @@ const codexRoutingHintHeader = "X-Codex-Routing-Hint"
 // afterwards. A rule that resolves to nothing falls back to the derived hint.
 // API-key requests are not touched, matching native Codex, which sends no hint
 // to API-key providers.
-func applyCodexRoutingHint(ctx context.Context, headers http.Header, auth *tosunauth.Auth, baseModel string, upstreamBody []byte, clientHeaders http.Header) {
+func applyCodexRoutingHint(ctx context.Context, headers http.Header, auth *ayauth.Auth, baseModel string, upstreamBody []byte, clientHeaders http.Header) {
 	if codexAuthUsesAPIKey(auth) || codexUseSIWCForRequest(ctx, auth, clientHeaders) {
 		return
 	}
@@ -639,7 +639,7 @@ func applyCodexRoutingHint(ctx context.Context, headers http.Header, auth *tosun
 // codexOperatorHeaderValue returns the value the auth's "header:" rules
 // resolve to for name, using the same resolver that applied them to the
 // request, so dynamic references that resolve to nothing report "".
-func codexOperatorHeaderValue(ctx context.Context, auth *tosunauth.Auth, clientHeaders http.Header, name string) string {
+func codexOperatorHeaderValue(ctx context.Context, auth *ayauth.Auth, clientHeaders http.Header, name string) string {
 	if auth == nil || len(auth.Attributes) == 0 {
 		return ""
 	}
@@ -648,12 +648,12 @@ func codexOperatorHeaderValue(ctx context.Context, auth *tosunauth.Auth, clientH
 	return strings.TrimSpace(resolved.Header.Get(name))
 }
 
-func isCodexCloakingDisabled(cfg *config.Config, auth *tosunauth.Auth) bool {
-	if auth != nil && auth.AuthKind() == tosunauth.AuthKindAPIKey {
+func isCodexCloakingDisabled(cfg *config.Config, auth *ayauth.Auth) bool {
+	if auth != nil && auth.AuthKind() == ayauth.AuthKindAPIKey {
 		cfg = cfg.ForAPIKey()
 	}
 	if auth != nil && len(auth.Attributes) > 0 {
-		if val, ok := auth.Attributes[tosunauth.AttributeCodexDisableCloaking]; ok {
+		if val, ok := auth.Attributes[ayauth.AttributeCodexDisableCloaking]; ok {
 			if parsed, errParse := strconv.ParseBool(strings.TrimSpace(val)); errParse == nil {
 				return parsed
 			}
@@ -668,7 +668,7 @@ func isCodexCloakingDisabled(cfg *config.Config, auth *tosunauth.Auth) bool {
 	return false
 }
 
-func applyCodexCloakingHeaders(headers http.Header, cfg *config.Config, auth *tosunauth.Auth) {
+func applyCodexCloakingHeaders(headers http.Header, cfg *config.Config, auth *ayauth.Auth) {
 	if headers == nil || cfg == nil || isCodexCloakingDisabled(cfg, auth) {
 		return
 	}
@@ -783,7 +783,7 @@ func ensureWebSearchToolForHistoryDoc(doc *ojson.Doc, headers http.Header) bool 
 	return doc.SetRawBytes("tools.-1", webSearchToolJSON) == nil
 }
 
-func isCodexFreePlanAuth(auth *tosunauth.Auth) bool {
+func isCodexFreePlanAuth(auth *ayauth.Auth) bool {
 	if auth == nil || auth.Attributes == nil {
 		return false
 	}
@@ -814,7 +814,7 @@ func isImageGenerationFunctionTool(tool ojson.Result) bool {
 	return false
 }
 
-func ensureImageGenerationTool(body []byte, baseModel string, auth *tosunauth.Auth, headers http.Header) []byte {
+func ensureImageGenerationTool(body []byte, baseModel string, auth *ayauth.Auth, headers http.Header) []byte {
 	doc := ojson.NewDoc(body)
 	if !ensureImageGenerationToolDoc(doc, baseModel, auth, headers) {
 		return body
@@ -826,7 +826,7 @@ func codexRequestHasReasoningForHostedImageDoc(doc *ojson.Doc, model string) boo
 	return helps.CodexRequestHasReasoningForHostedImageDoc(doc, model)
 }
 
-func isCodexResponsesLiteRequestForAuthDoc(doc *ojson.Doc, modelName string, auth *tosunauth.Auth, headers http.Header) bool {
+func isCodexResponsesLiteRequestForAuthDoc(doc *ojson.Doc, modelName string, auth *ayauth.Auth, headers http.Header) bool {
 	return helps.CodexResponsesLiteRequestForAuthDoc(doc, modelName, auth, headers)
 }
 
@@ -857,7 +857,7 @@ func appendImageGenerationToolDoc(doc *ojson.Doc) bool {
 	return doc.SetRawBytes("tools.-1", imageGenToolJSON) == nil
 }
 
-func ensureImageGenerationToolDoc(doc *ojson.Doc, baseModel string, auth *tosunauth.Auth, headers http.Header) bool {
+func ensureImageGenerationToolDoc(doc *ojson.Doc, baseModel string, auth *ayauth.Auth, headers http.Header) bool {
 	if doc == nil || isCodexFreePlanAuth(auth) || codexToolsAlreadyContainImageGenDoc(doc) {
 		return false
 	}

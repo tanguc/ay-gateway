@@ -1,59 +1,59 @@
 package executor
 
-import tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+import ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 
 // ForAPIKey binds configuration once after credential selection. Value receivers
 // copy executor configuration while preserving shared transport/session stores.
-func (e CodexExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e CodexExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	e.cfg = e.cfg.ForAPIKey()
 	return &e
 }
 
-func (e ClaudeExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e ClaudeExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	e.cfg = e.cfg.ForAPIKey()
 	return &e
 }
 
-func (e GeminiExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e GeminiExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	e.cfg = e.cfg.ForAPIKey()
 	return &e
 }
 
-func (e GeminiVertexExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e GeminiVertexExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	e.cfg = e.cfg.ForAPIKey()
 	return &e
 }
 
-func (e OpenAICompatExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e OpenAICompatExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	e.cfg = e.cfg.ForAPIKey()
 	return &e
 }
 
-func (e MetaExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e MetaExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	e.cfg = e.cfg.ForAPIKey()
 	return &e
 }
 
-func (e XAIExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e XAIExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	e.cfg = e.cfg.ForAPIKey()
 	return &e
 }
 
-func (e CodexWebsocketsExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e CodexWebsocketsExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	if e.CodexExecutor != nil {
 		e.CodexExecutor = e.CodexExecutor.ForAPIKey().(*CodexExecutor)
 	}
 	return &e
 }
 
-func (e XAIWebsocketsExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e XAIWebsocketsExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	if e.XAIExecutor != nil {
 		e.XAIExecutor = e.XAIExecutor.ForAPIKey().(*XAIExecutor)
 	}
 	return &e
 }
 
-func (e CodexAutoExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e CodexAutoExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	if e.httpExec != nil {
 		e.httpExec = e.httpExec.ForAPIKey().(*CodexExecutor)
 	}
@@ -63,7 +63,7 @@ func (e CodexAutoExecutor) ForAPIKey() tosunauth.ProviderExecutor {
 	return &e
 }
 
-func (e XAIAutoExecutor) ForAPIKey() tosunauth.ProviderExecutor {
+func (e XAIAutoExecutor) ForAPIKey() ayauth.ProviderExecutor {
 	if e.httpExec != nil {
 		e.httpExec = e.httpExec.ForAPIKey().(*XAIExecutor)
 	}

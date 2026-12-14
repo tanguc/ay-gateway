@@ -18,15 +18,15 @@ import (
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // resetAntigravityCreditsRetryState clears the package-level credits state
@@ -312,7 +312,7 @@ func TestAntigravityExecute_DoesNotUseRequestRetryForInternalRetries(t *testing.
 	defer server.Close()
 
 	exec := NewAntigravityExecutor(&config.Config{RequestRetry: 3})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID: "auth-transient-429",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -324,10 +324,10 @@ func TestAntigravityExecute_DoesNotUseRequestRetryForInternalRetries(t *testing.
 		},
 	}
 
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-sonnet-4-6",
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatAntigravity,
 	})
 	if err == nil {
@@ -367,7 +367,7 @@ func TestAntigravityExecute_CreditsInjectedWhenConductorRequests(t *testing.T) {
 	exec := NewAntigravityExecutor(&config.Config{
 		QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID: fmt.Sprintf("auth-credits-conductor-%d", time.Now().UnixNano()),
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -380,12 +380,12 @@ func TestAntigravityExecute_CreditsInjectedWhenConductorRequests(t *testing.T) {
 	}
 
 	// Simulate conductor setting credits requested flag in context
-	ctx := tosunauth.WithAntigravityCredits(context.Background())
+	ctx := ayauth.WithAntigravityCredits(context.Background())
 
-	resp, err := exec.Execute(ctx, auth, tosunexecutor.Request{
+	resp, err := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "claude-sonnet-4-6",
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatAntigravity,
 	})
 	if err != nil {
@@ -430,7 +430,7 @@ func TestAntigravityExecute_NoCreditsWithoutConductorFlag(t *testing.T) {
 	exec := NewAntigravityExecutor(&config.Config{
 		QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID: "auth-no-conductor-flag",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -443,10 +443,10 @@ func TestAntigravityExecute_NoCreditsWithoutConductorFlag(t *testing.T) {
 	}
 
 	// No conductor credits flag set in context
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-sonnet-4-6",
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatAntigravity,
 	})
 	if err == nil {
@@ -464,7 +464,7 @@ func TestAntigravityExecute_NoCreditsWithoutConductorFlag(t *testing.T) {
 func TestAntigravityAuthHasCredits(t *testing.T) {
 	t.Run("sufficient balance", func(t *testing.T) {
 		resetAntigravityCreditsRetryState()
-		auth := &tosunauth.Auth{ID: "test-sufficient"}
+		auth := &ayauth.Auth{ID: "test-sufficient"}
 		antigravityCreditsBalanceByAuth.Store("test-sufficient", antigravityCreditsBalance{
 			CreditAmount:    25000,
 			MinCreditAmount: 50,
@@ -477,7 +477,7 @@ func TestAntigravityAuthHasCredits(t *testing.T) {
 
 	t.Run("insufficient balance", func(t *testing.T) {
 		resetAntigravityCreditsRetryState()
-		auth := &tosunauth.Auth{ID: "test-insufficient"}
+		auth := &ayauth.Auth{ID: "test-insufficient"}
 		antigravityCreditsBalanceByAuth.Store("test-insufficient", antigravityCreditsBalance{
 			CreditAmount:    30,
 			MinCreditAmount: 50,
@@ -490,7 +490,7 @@ func TestAntigravityAuthHasCredits(t *testing.T) {
 
 	t.Run("no balance stored returns true (optimistic)", func(t *testing.T) {
 		resetAntigravityCreditsRetryState()
-		auth := &tosunauth.Auth{ID: "test-no-balance"}
+		auth := &ayauth.Auth{ID: "test-no-balance"}
 		if !antigravityAuthHasCredits(auth) {
 			t.Fatal("antigravityAuthHasCredits() = false with no balance stored, want true (optimistic default)")
 		}
@@ -503,7 +503,7 @@ func TestAntigravityAuthHasCredits(t *testing.T) {
 	})
 
 	t.Run("empty ID returns false", func(t *testing.T) {
-		auth := &tosunauth.Auth{}
+		auth := &ayauth.Auth{}
 		if antigravityAuthHasCredits(auth) {
 			t.Fatal("antigravityAuthHasCredits(empty ID) = true, want false")
 		}
@@ -511,7 +511,7 @@ func TestAntigravityAuthHasCredits(t *testing.T) {
 
 	t.Run("unknown balance returns false", func(t *testing.T) {
 		resetAntigravityCreditsRetryState()
-		auth := &tosunauth.Auth{ID: "test-unknown"}
+		auth := &ayauth.Auth{ID: "test-unknown"}
 		antigravityCreditsBalanceByAuth.Store("test-unknown", antigravityCreditsBalance{
 			Known: false,
 		})
@@ -538,7 +538,7 @@ func TestAntigravityAuthHasCreditsRequiredHomeBalanceUsesKV(t *testing.T) {
 		Known:           true,
 	})
 
-	ok, errCredits := antigravityAuthHasCreditsRequired(context.Background(), &tosunauth.Auth{ID: authID})
+	ok, errCredits := antigravityAuthHasCreditsRequired(context.Background(), &ayauth.Auth{ID: authID})
 	if errCredits != nil {
 		t.Fatalf("antigravityAuthHasCreditsRequired() error = %v", errCredits)
 	}
@@ -557,7 +557,7 @@ func TestStoreAntigravityCreditsBalanceBestEffortHomeKV(t *testing.T) {
 	client := newFakeAntigravityKVClient()
 	useFakeAntigravityKVClient(t, client, true, nil)
 
-	storeAntigravityCreditsBalanceBestEffort(&tosunauth.Auth{ID: authID}, antigravityCreditsBalance{
+	storeAntigravityCreditsBalanceBestEffort(&ayauth.Auth{ID: authID}, antigravityCreditsBalance{
 		CreditAmount:    25000,
 		MinCreditAmount: 50,
 		Known:           true,
@@ -576,7 +576,7 @@ func TestAntigravityShortCooldownRequiredHomeKV(t *testing.T) {
 	t.Cleanup(resetAntigravityCreditsRetryState)
 	client := newFakeAntigravityKVClient()
 	useFakeAntigravityKVClient(t, client, true, nil)
-	auth := &tosunauth.Auth{ID: "home-cooldown-auth"}
+	auth := &ayauth.Auth{ID: "home-cooldown-auth"}
 	now := time.Now()
 	duration := 30 * time.Second
 
@@ -597,7 +597,7 @@ func TestAntigravityShortCooldownRequiredHomeKV(t *testing.T) {
 }
 
 func TestAntigravityShortCooldownRequiredHomeKVFailures(t *testing.T) {
-	auth := &tosunauth.Auth{ID: "home-cooldown-failure-auth"}
+	auth := &ayauth.Auth{ID: "home-cooldown-failure-auth"}
 	for _, tc := range []struct {
 		name   string
 		client *fakeAntigravityKVClient
@@ -636,8 +636,8 @@ func TestMaybeRefreshAntigravityCreditsHintHomeRefreshThrottleUsesSetNX(t *testi
 	exec := NewAntigravityExecutor(&config.Config{
 		QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 	})
-	auth := &tosunauth.Auth{ID: "home-refresh-throttle-auth"}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	auth := &ayauth.Auth{ID: "home-refresh-throttle-auth"}
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		t.Fatalf("refresh request should not run when Home KV throttle lock is not acquired")
 		return nil, nil
 	}))
@@ -662,7 +662,7 @@ func TestEnsureAccessToken_WarmTokenLoadsCreditsHint(t *testing.T) {
 	exec := NewAntigravityExecutor(&config.Config{
 		QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID: fmt.Sprintf("auth-warm-token-credits-%d", time.Now().UnixNano()),
 		Metadata: map[string]any{
 			"access_token": "token",
@@ -670,7 +670,7 @@ func TestEnsureAccessToken_WarmTokenLoadsCreditsHint(t *testing.T) {
 		},
 	}
 	refreshDone := make(chan struct{})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.String() != "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" {
 			t.Fatalf("unexpected request url %s", req.URL.String())
 		}
@@ -699,10 +699,10 @@ func TestEnsureAccessToken_WarmTokenLoadsCreditsHint(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for background credits refresh")
 	}
-	if !tosunauth.HasKnownAntigravityCreditsHint(auth.ID) {
+	if !ayauth.HasKnownAntigravityCreditsHint(auth.ID) {
 		t.Fatal("expected credits hint to be populated for warm token auth")
 	}
-	hint, ok := tosunauth.GetAntigravityCreditsHint(auth.ID)
+	hint, ok := ayauth.GetAntigravityCreditsHint(auth.ID)
 	if !ok {
 		t.Fatal("expected credits hint lookup to succeed")
 	}
@@ -721,7 +721,7 @@ func TestMaybeRefreshAntigravityCreditsHint_RefreshesExpiredHintAndRecoversCredi
 	exec := NewAntigravityExecutor(&config.Config{
 		QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID: fmt.Sprintf("auth-expired-credits-hint-%d", time.Now().UnixNano()),
 		Metadata: map[string]any{
 			"access_token": "token",
@@ -729,7 +729,7 @@ func TestMaybeRefreshAntigravityCreditsHint_RefreshesExpiredHintAndRecoversCredi
 		},
 	}
 	t.Cleanup(func() {
-		tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+		ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 	})
 
 	markAntigravityCreditsPermanentlyDisabled(auth)
@@ -738,7 +738,7 @@ func TestMaybeRefreshAntigravityCreditsHint_RefreshesExpiredHintAndRecoversCredi
 	}
 
 	var loadCodeAssistCalls int
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.String() != "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" {
 			t.Fatalf("unexpected request url %s", req.URL.String())
 		}
@@ -758,7 +758,7 @@ func TestMaybeRefreshAntigravityCreditsHint_RefreshesExpiredHintAndRecoversCredi
 
 	// Once hint.UpdatedAt is older than antigravityCreditsHintRefreshInterval,
 	// maybeRefreshAntigravityCreditsHint must re-query loadCodeAssist and recover credits.
-	tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{
+	ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{
 		Known:           true,
 		Available:       false,
 		CreditAmount:    0,
@@ -776,7 +776,7 @@ func TestMaybeRefreshAntigravityCreditsHint_RefreshesExpiredHintAndRecoversCredi
 	if loadCodeAssistCalls != 1 {
 		t.Fatalf("loadCodeAssist calls for expired hint = %d, want 1", loadCodeAssistCalls)
 	}
-	hint, ok := tosunauth.GetAntigravityCreditsHint(auth.ID)
+	hint, ok := ayauth.GetAntigravityCreditsHint(auth.ID)
 	if !ok || !hint.Known || !hint.Available {
 		t.Fatalf("credits hint after refresh = %#v (ok=%v), want Known=true Available=true", hint, ok)
 	}
@@ -862,7 +862,7 @@ func TestAntigravityManagerExecuteAndStream_ToppedUpCreditsRecoverDuringQuotaCoo
 				QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 			}
 			exec := NewAntigravityExecutor(cfg)
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.SetConfig(cfg)
 			manager.RegisterExecutor(exec)
 
@@ -872,7 +872,7 @@ func TestAntigravityManagerExecuteAndStream_ToppedUpCreditsRecoverDuringQuotaCoo
 				registry.GetGlobalRegistry().UnregisterClient(authID)
 			})
 
-			registered, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
+			registered, errRegister := manager.Register(context.Background(), &ayauth.Auth{
 				ID:       authID,
 				Provider: "antigravity",
 				Attributes: map[string]string{
@@ -888,21 +888,21 @@ func TestAntigravityManagerExecuteAndStream_ToppedUpCreditsRecoverDuringQuotaCoo
 				t.Fatalf("register auth: %v", errRegister)
 			}
 			t.Cleanup(func() {
-				tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{}, registered.RegistrationEpoch)
+				ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{}, registered.RegistrationEpoch)
 			})
 			refreshKey := antigravityCreditsRefreshKey(registered)
 
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatAntigravity,
 				ResponseFormat: sdktranslator.FormatAntigravity,
 			}
 
 			// Step 1: Exhaust weekly quota (QUOTA_EXHAUSTED) and credits (INSUFFICIENT_G1_CREDITS_BALANCE).
-			tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{
+			ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{
 				Known:           true,
 				Available:       true,
 				CreditAmount:    100,
@@ -923,10 +923,10 @@ func TestAntigravityManagerExecuteAndStream_ToppedUpCreditsRecoverDuringQuotaCoo
 					waitForAntigravityCreditsRefresh(t, state)
 				}
 			}
-			if _, failed := antigravityCreditsFailureByAuth.Load(newAntigravityCreditsCacheKey(authID, tosunauth.AntigravityCreditsScope(registered))); !failed {
+			if _, failed := antigravityCreditsFailureByAuth.Load(newAntigravityCreditsCacheKey(authID, ayauth.AntigravityCreditsScope(registered))); !failed {
 				t.Fatal("expected auth to be marked permanently disabled after INSUFFICIENT_G1_CREDITS_BALANCE")
 			}
-			hint, ok := tosunauth.GetAntigravityCreditsHint(authID, registered.RegistrationEpoch)
+			hint, ok := ayauth.GetAntigravityCreditsHint(authID, registered.RegistrationEpoch)
 			if !ok || !hint.Known || hint.Available {
 				t.Fatalf("hint after exhaustion = %#v (ok=%v), want Known=true Available=false", hint, ok)
 			}
@@ -941,7 +941,7 @@ func TestAntigravityManagerExecuteAndStream_ToppedUpCreditsRecoverDuringQuotaCoo
 					state.mu.Unlock()
 				}
 			}
-			tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{
+			ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{
 				Known:           true,
 				Available:       false,
 				CreditAmount:    0,
@@ -987,11 +987,11 @@ func TestAntigravityManagerExecuteAndStream_ToppedUpCreditsRecoverDuringQuotaCoo
 			if loadCodeAssistCalls.Load() <= callsBeforeTopUp {
 				t.Fatalf("loadCodeAssist calls after top-up = %d, want > %d", loadCodeAssistCalls.Load(), callsBeforeTopUp)
 			}
-			hint, ok = tosunauth.GetAntigravityCreditsHint(authID, registered.RegistrationEpoch)
+			hint, ok = ayauth.GetAntigravityCreditsHint(authID, registered.RegistrationEpoch)
 			if !ok || !hint.Known || !hint.Available || hint.CreditAmount != 2516 {
 				t.Fatalf("hint after recovery = %#v (ok=%v), want Known=true Available=true CreditAmount=2516", hint, ok)
 			}
-			if _, failed := antigravityCreditsFailureByAuth.Load(newAntigravityCreditsCacheKey(authID, tosunauth.AntigravityCreditsScope(registered))); failed {
+			if _, failed := antigravityCreditsFailureByAuth.Load(newAntigravityCreditsCacheKey(authID, ayauth.AntigravityCreditsScope(registered))); failed {
 				t.Fatal("expected permanently disabled credits state to be cleared after recovery")
 			}
 		})
@@ -1007,11 +1007,11 @@ func TestUpdateAntigravityCreditsBalance_LoadCodeAssistUserAgent(t *testing.T) {
 	})
 	const configuredUserAgent = "antigravity/hub/1.23.2 windows/amd64 google-api-nodejs-client/10.3.0"
 	const loadCodeAssistUserAgent = "antigravity/hub/1.23.2 windows/amd64"
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "auth-load-code-assist-ua",
 		Attributes: map[string]string{"user_agent": configuredUserAgent},
 	}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.String() != "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" {
 			t.Fatalf("unexpected request url %s", req.URL.String())
 		}
@@ -1091,11 +1091,11 @@ func TestUpdateAntigravityCreditsBalanceForTask_EmptyAndNonMatchingAvailableCred
 
 			authID := fmt.Sprintf("auth-issue7750-%s-%d", strings.ReplaceAll(tc.name, " ", "-"), time.Now().UnixNano())
 			t.Cleanup(func() {
-				tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{})
+				ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{})
 			})
 
 			if tc.seedPriorHint {
-				tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{
+				ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{
 					Known:           true,
 					Available:       true,
 					CreditAmount:    25000,
@@ -1108,8 +1108,8 @@ func TestUpdateAntigravityCreditsBalanceForTask_EmptyAndNonMatchingAvailableCred
 			exec := NewAntigravityExecutor(&config.Config{
 				QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 			})
-			auth := &tosunauth.Auth{ID: authID}
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			auth := &ayauth.Auth{ID: authID}
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				if req.URL.String() != "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" {
 					t.Fatalf("unexpected request url %s", req.URL.String())
 				}
@@ -1122,7 +1122,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_EmptyAndNonMatchingAvailableCred
 
 			exec.updateAntigravityCreditsBalanceForTask(ctx, auth, "token", nil)
 
-			hint, ok := tosunauth.GetAntigravityCreditsHint(auth.ID)
+			hint, ok := ayauth.GetAntigravityCreditsHint(auth.ID)
 			if !ok || !hint.Known {
 				t.Fatalf("GetAntigravityCreditsHint() = (%#v, %v), want Known=true", hint, ok)
 			}
@@ -1259,10 +1259,10 @@ func TestUpdateAntigravityCreditsBalanceForTask_MissingAndZeroMinimumCreditAmoun
 
 			authID := fmt.Sprintf("auth-issue7798-%s-%d", strings.ReplaceAll(tc.name, " ", "-"), time.Now().UnixNano())
 			t.Cleanup(func() {
-				tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{})
+				ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{})
 			})
 
-			auth := &tosunauth.Auth{ID: authID}
+			auth := &ayauth.Auth{ID: authID}
 			if tc.seedDisabled {
 				markAntigravityCreditsPermanentlyDisabled(auth)
 			}
@@ -1270,7 +1270,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_MissingAndZeroMinimumCreditAmoun
 			exec := NewAntigravityExecutor(&config.Config{
 				QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Header:     make(http.Header),
@@ -1280,7 +1280,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_MissingAndZeroMinimumCreditAmoun
 
 			exec.updateAntigravityCreditsBalanceForTask(ctx, auth, "token", nil)
 
-			hint, ok := tosunauth.GetAntigravityCreditsHint(auth.ID)
+			hint, ok := ayauth.GetAntigravityCreditsHint(auth.ID)
 			if !ok || !hint.Known {
 				t.Fatalf("GetAntigravityCreditsHint() = (%#v, %v), want Known=true", hint, ok)
 			}
@@ -1370,11 +1370,11 @@ func TestAntigravityAuthHasCredits_ZeroAndNonFiniteBalances(t *testing.T) {
 
 			authID := fmt.Sprintf("auth-issue7798-bal-%s-%d", strings.ReplaceAll(tc.name, " ", "-"), time.Now().UnixNano())
 			t.Cleanup(func() {
-				tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{})
+				ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{})
 			})
 
 			antigravityCreditsBalanceByAuth.Store(authID, tc.bal)
-			if got := antigravityAuthHasCredits(&tosunauth.Auth{ID: authID}); got != tc.want {
+			if got := antigravityAuthHasCredits(&ayauth.Auth{ID: authID}); got != tc.want {
 				t.Fatalf("antigravityAuthHasCredits() = %v, want %v", got, tc.want)
 			}
 		})
@@ -1388,7 +1388,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_BoundsResponseBodyRead(t *testin
 
 		authID := fmt.Sprintf("auth-issue7750-oversized-%d", time.Now().UnixNano())
 		t.Cleanup(func() {
-			tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{})
 		})
 
 		const maxExpectedRead = antigravityLoadCodeAssistMaxResponseBytes + 1
@@ -1398,8 +1398,8 @@ func TestUpdateAntigravityCreditsBalanceForTask_BoundsResponseBodyRead(t *testin
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 		})
-		auth := &tosunauth.Auth{ID: authID}
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		auth := &ayauth.Auth{ID: authID}
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     make(http.Header),
@@ -1412,7 +1412,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_BoundsResponseBodyRead(t *testin
 		if body.readN > maxExpectedRead {
 			t.Fatalf("loadCodeAssist read %d bytes, want <= %d bytes", body.readN, maxExpectedRead)
 		}
-		if tosunauth.HasKnownAntigravityCreditsHint(auth.ID) {
+		if ayauth.HasKnownAntigravityCreditsHint(auth.ID) {
 			t.Fatal("oversized loadCodeAssist response should not publish credits hint")
 		}
 	})
@@ -1423,14 +1423,14 @@ func TestUpdateAntigravityCreditsBalanceForTask_BoundsResponseBodyRead(t *testin
 
 		authID := fmt.Sprintf("auth-issue7750-invalid-json-%d", time.Now().UnixNano())
 		t.Cleanup(func() {
-			tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{})
 		})
 
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 		})
-		auth := &tosunauth.Auth{ID: authID}
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		auth := &ayauth.Auth{ID: authID}
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     make(http.Header),
@@ -1440,7 +1440,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_BoundsResponseBodyRead(t *testin
 
 		exec.updateAntigravityCreditsBalanceForTask(ctx, auth, "token", nil)
 
-		if tosunauth.HasKnownAntigravityCreditsHint(auth.ID) {
+		if ayauth.HasKnownAntigravityCreditsHint(auth.ID) {
 			t.Fatal("invalid JSON response should not publish credits hint")
 		}
 	})
@@ -1505,7 +1505,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_HostAndCustomHeaders(t *testing.
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 		})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID: "auth-issue7820-custom-headers",
 			Attributes: map[string]string{
 				"base_url":               "https://proxy.example.com:8443",
@@ -1513,9 +1513,9 @@ func TestUpdateAntigravityCreditsBalanceForTask_HostAndCustomHeaders(t *testing.
 			},
 		}
 		t.Cleanup(func() {
-			tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			gotURL = req.URL.String()
 			gotHost = req.Host
 			gotCustom = req.Header.Get("X-Custom-Header")
@@ -1549,7 +1549,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_HostAndCustomHeaders(t *testing.
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 		})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID: "auth-issue7820-host-override",
 			Attributes: map[string]string{
 				"base_url":               "https://proxy.example.com:8443",
@@ -1558,9 +1558,9 @@ func TestUpdateAntigravityCreditsBalanceForTask_HostAndCustomHeaders(t *testing.
 			},
 		}
 		t.Cleanup(func() {
-			tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			gotHost = req.Host
 			gotCustom = req.Header.Get("X-Custom-Header")
 			return &http.Response{
@@ -1619,7 +1619,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_HostAndCustomHeaders(t *testing.
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 		})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID: "auth-issue7820-detached-gin",
 			Attributes: map[string]string{
 				"header:X-Static-Header":   "static-ok",
@@ -1628,11 +1628,11 @@ func TestUpdateAntigravityCreditsBalanceForTask_HostAndCustomHeaders(t *testing.
 			},
 		}
 		t.Cleanup(func() {
-			tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 		})
 		ctx := context.WithValue(context.Background(), "gin", ginCtx)
 		ctx = util.WithSessionID(ctx, "ctx-session-id")
-		ctx = context.WithValue(ctx, "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx = context.WithValue(ctx, "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			gotStatic = req.Header.Get("X-Static-Header")
 			gotDynamicClient = req.Header.Get("X-Dynamic-Client")
 			gotDynamicSession = req.Header.Get("X-Dynamic-Session")
@@ -1680,11 +1680,11 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		}
 		cfg.Antigravity.TOSPauseWindow = "1h"
 		exec := NewAntigravityExecutor(cfg)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "auth-issue7820-tos-403",
 			Provider: "antigravity",
 		}
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusForbidden,
 				Header:     make(http.Header),
@@ -1718,11 +1718,11 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		}
 		cfg.Antigravity.TOSPauseWindow = "1h"
 		exec := NewAntigravityExecutor(cfg)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "auth-issue7820-plain-403",
 			Provider: "antigravity",
 		}
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusForbidden,
 				Header:     make(http.Header),
@@ -1750,11 +1750,11 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		}
 		cfg.Antigravity.TOSPauseWindow = "1h"
 		exec := NewAntigravityExecutor(cfg)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "auth-issue7820-oversized-403",
 			Provider: "antigravity",
 		}
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusForbidden,
 				Header:     make(http.Header),
@@ -1781,11 +1781,11 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		}
 		cfg.Antigravity.TOSPauseWindow = "1h"
 		exec := NewAntigravityExecutor(cfg)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "auth-issue7820-read-err-403",
 			Provider: "antigravity",
 		}
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusForbidden,
 				Header:     make(http.Header),
@@ -1825,7 +1825,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 
 		authID := "auth-issue7820-superseded-tos-403"
 		t.Cleanup(func() {
-			tosunauth.SetAntigravityCreditsHint(authID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(authID, ayauth.AntigravityCreditsHint{})
 		})
 
 		oldStarted := make(chan struct{})
@@ -1833,12 +1833,12 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		var releaseOnce sync.Once
 		t.Cleanup(func() { releaseOnce.Do(func() { close(releaseOld) }) })
 
-		oldAuth := &tosunauth.Auth{
+		oldAuth := &ayauth.Auth{
 			ID:                authID,
 			Provider:          "antigravity",
 			RegistrationEpoch: 1,
 		}
-		oldCtx, cancelOld := context.WithCancel(context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		oldCtx, cancelOld := context.WithCancel(context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			close(oldStarted)
 			<-releaseOld
 			return &http.Response{
@@ -1852,7 +1852,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		exec.queueAntigravityCreditsRefresh(oldCtx, oldAuth, "old-token", 0)
 		<-oldStarted
 
-		rawState, ok := antigravityCreditsHintRefreshByID.Load(authID + "|" + tosunauth.AntigravityCreditsScope(oldAuth))
+		rawState, ok := antigravityCreditsHintRefreshByID.Load(authID + "|" + ayauth.AntigravityCreditsScope(oldAuth))
 		if !ok {
 			t.Fatal("expected queued credits refresh state to exist")
 		}
@@ -1865,12 +1865,12 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		}
 
 		// Supersede the credential with a newer registration epoch whose refresh succeeds.
-		newAuth := &tosunauth.Auth{
+		newAuth := &ayauth.Auth{
 			ID:                authID,
 			Provider:          "antigravity",
 			RegistrationEpoch: 2,
 		}
-		newCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		newCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     make(http.Header),
@@ -1878,7 +1878,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 			}, nil
 		}))
 		exec.queueAntigravityCreditsRefresh(newCtx, newAuth, "new-token", 0)
-		newStateValue, okNewState := antigravityCreditsHintRefreshByID.Load(authID + "|" + tosunauth.AntigravityCreditsScope(newAuth))
+		newStateValue, okNewState := antigravityCreditsHintRefreshByID.Load(authID + "|" + ayauth.AntigravityCreditsScope(newAuth))
 		if !okNewState {
 			t.Fatal("expected replacement queued refresh state to exist")
 		}
@@ -1920,12 +1920,12 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		var releaseOnce sync.Once
 		t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
 
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:                authID,
 			Provider:          "antigravity",
 			RegistrationEpoch: 1,
 		}
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			close(started)
 			<-release
 			return &http.Response{
@@ -1938,7 +1938,7 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		exec.queueAntigravityCreditsRefresh(ctx, auth, "token", 0)
 		<-started
 
-		rawState, ok := antigravityCreditsHintRefreshByID.Load(authID + "|" + tosunauth.AntigravityCreditsScope(auth))
+		rawState, ok := antigravityCreditsHintRefreshByID.Load(authID + "|" + ayauth.AntigravityCreditsScope(auth))
 		if !ok {
 			t.Fatal("expected queued credits refresh state to exist")
 		}
@@ -1967,11 +1967,11 @@ func TestUpdateAntigravityCreditsBalanceForTask_ForbiddenTOSViolation(t *testing
 		}
 		cfg.Antigravity.TOSPauseWindow = "1h"
 		exec := NewAntigravityExecutor(cfg)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "auth-issue7820-canceled-direct-403",
 			Provider: "antigravity",
 		}
-		ctx, cancel := context.WithCancel(context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx, cancel := context.WithCancel(context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusForbidden,
 				Header:     make(http.Header),
@@ -1992,13 +1992,13 @@ func TestClearAntigravityCreditsFailureState_DoesNotClobberConcurrentAvailableHi
 	resetAntigravityCreditsRetryState()
 	t.Cleanup(resetAntigravityCreditsRetryState)
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:                fmt.Sprintf("ag-clear-race-%d", time.Now().UnixNano()),
 		Provider:          "antigravity",
 		RegistrationEpoch: 1,
 	}
 	t.Cleanup(func() {
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{})
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{})
 	})
 
 	for i := 0; i < 1000; i++ {
@@ -2014,7 +2014,7 @@ func TestClearAntigravityCreditsFailureState_DoesNotClobberConcurrentAvailableHi
 		go func() {
 			defer wg.Done()
 			<-start
-			tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+			ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 				Known:           true,
 				Available:       true,
 				CreditAmount:    2516,
@@ -2026,7 +2026,7 @@ func TestClearAntigravityCreditsFailureState_DoesNotClobberConcurrentAvailableHi
 		close(start)
 		wg.Wait()
 
-		hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if !ok || !hint.Known || !hint.Available || hint.CreditAmount != 2516 {
 			t.Fatalf("iteration %d: hint = %#v (ok=%v), want Known=true Available=true CreditAmount=2516", i, hint, ok)
 		}
@@ -2081,7 +2081,7 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 		var releaseOnce sync.Once
 		t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
 
-		ctxA := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxA := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedA <- struct{}{}
 			select {
 			case <-req.Context().Done():
@@ -2091,21 +2091,21 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 				return nil, context.Canceled
 			}
 		}))
-		ctxB := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxB := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedB <- struct{}{}
 			<-release
 			return nil, context.Canceled
 		}))
 
 		createdAt := time.Now().Add(-time.Hour)
-		authA := &tosunauth.Auth{
+		authA := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt,
 			UpdatedAt: createdAt,
 			Metadata:  map[string]any{"refresh_token": "rt-A", "email": "a@example.com", "access_token": "at-A"},
 		}
-		authB := &tosunauth.Auth{
+		authB := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt.Add(time.Minute),
@@ -2173,7 +2173,7 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 		var releaseOnce sync.Once
 		t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
 
-		ctxNew := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxNew := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedNew <- struct{}{}
 			select {
 			case <-req.Context().Done():
@@ -2182,27 +2182,27 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 				return nil, context.Canceled
 			}
 		}))
-		ctxStale := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxStale := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedStale <- struct{}{}
 			return nil, context.Canceled
 		}))
 
 		createdAt := time.Now().Add(-time.Hour)
-		newerAuth := &tosunauth.Auth{
+		newerAuth := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt.Add(time.Minute),
 			UpdatedAt: createdAt.Add(2 * time.Minute),
 			Metadata:  map[string]any{"refresh_token": "rt-new", "email": "new@example.com", "access_token": "at-new"},
 		}
-		olderCreatedAuth := &tosunauth.Auth{
+		olderCreatedAuth := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt,
 			UpdatedAt: createdAt.Add(3 * time.Minute),
 			Metadata:  map[string]any{"refresh_token": "rt-old-created", "email": "old1@example.com", "access_token": "at-old1"},
 		}
-		olderUpdatedAuth := &tosunauth.Auth{
+		olderUpdatedAuth := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt.Add(time.Minute),
@@ -2263,7 +2263,7 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 		var releaseOnce sync.Once
 		t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
 
-		ctxA := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxA := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedA <- struct{}{}
 			select {
 			case <-req.Context().Done():
@@ -2273,21 +2273,21 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 				return nil, context.Canceled
 			}
 		}))
-		ctxB := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxB := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedB <- struct{}{}
 			<-release
 			return nil, context.Canceled
 		}))
 
 		ts := time.Now().Add(-time.Hour)
-		authA := &tosunauth.Auth{
+		authA := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: ts,
 			UpdatedAt: ts,
 			Metadata:  map[string]any{"refresh_token": "rt-eq-A", "email": "eq-a@example.com", "access_token": "at-eq-A"},
 		}
-		authB := &tosunauth.Auth{
+		authB := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: ts,
@@ -2357,14 +2357,14 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 		t.Cleanup(func() { releaseOnce.Do(func() { close(releaseOld) }) })
 
 		createdAt := time.Now().Add(-time.Hour)
-		oldAuth := &tosunauth.Auth{
+		oldAuth := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt,
 			UpdatedAt: createdAt,
 			Metadata:  map[string]any{"refresh_token": "rt-tos-old", "email": "tos-old@example.com", "access_token": "at-tos-old"},
 		}
-		newAuth := &tosunauth.Auth{
+		newAuth := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt.Add(time.Minute),
@@ -2372,7 +2372,7 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 			Metadata:  map[string]any{"refresh_token": "rt-tos-new", "email": "tos-new@example.com", "access_token": "at-tos-new"},
 		}
 
-		oldCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		oldCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			close(oldStarted)
 			<-releaseOld
 			return &http.Response{
@@ -2381,7 +2381,7 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 				Body:       io.NopCloser(strings.NewReader(antigravityTOSBody)),
 			}, nil
 		}))
-		newCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		newCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     make(http.Header),
@@ -2431,7 +2431,7 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 		var releaseOnce sync.Once
 		t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
 
-		ctxA := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxA := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedA <- struct{}{}
 			select {
 			case <-req.Context().Done():
@@ -2441,20 +2441,20 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 				return nil, context.Canceled
 			}
 		}))
-		ctxB := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxB := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedB <- struct{}{}
 			return nil, context.Canceled
 		}))
 
 		createdAt := time.Now().Add(-time.Hour)
-		authA := &tosunauth.Auth{
+		authA := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt,
 			UpdatedAt: createdAt,
 			Metadata:  map[string]any{"refresh_token": "rt-fresh-A", "email": "fresh-a@example.com", "access_token": "at-fresh-A"},
 		}
-		authB := &tosunauth.Auth{
+		authB := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt.Add(time.Minute),
@@ -2482,7 +2482,7 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 		})
 
 		// Simulate another Home node publishing a fresh credits hint for replacement authB.
-		tosunauth.SetAntigravityCreditsHintForAuth(authB, tosunauth.AntigravityCreditsHint{
+		ayauth.SetAntigravityCreditsHintForAuth(authB, ayauth.AntigravityCreditsHint{
 			Known:     true,
 			Available: true,
 			UpdatedAt: time.Now(),
@@ -2516,7 +2516,7 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 		var releaseOnce sync.Once
 		t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
 
-		ctxA := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxA := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedA <- struct{}{}
 			select {
 			case <-req.Context().Done():
@@ -2526,20 +2526,20 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 				return nil, context.Canceled
 			}
 		}))
-		ctxB := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxB := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedB <- struct{}{}
 			return nil, context.Canceled
 		}))
 
 		createdAt := time.Now().Add(-time.Hour)
-		authA := &tosunauth.Auth{
+		authA := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt,
 			UpdatedAt: createdAt,
 			Metadata:  map[string]any{"refresh_token": "rt-lock-A", "email": "lock-a@example.com", "access_token": "at-lock-A"},
 		}
-		authB := &tosunauth.Auth{
+		authB := &ayauth.Auth{
 			ID:        authID,
 			Provider:  "antigravity",
 			CreatedAt: createdAt.Add(time.Minute),
@@ -2595,7 +2595,7 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 		var releaseOnce sync.Once
 		t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
 
-		ctxPipe := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxPipe := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedPipe <- struct{}{}
 			select {
 			case <-req.Context().Done():
@@ -2604,21 +2604,21 @@ func TestQueueAntigravityCreditsRefresh_HomeModeScopeOrdering(t *testing.T) {
 				return nil, context.Canceled
 			}
 		}))
-		ctxPrefix := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctxPrefix := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			startedPrefix <- struct{}{}
 			<-release
 			return nil, context.Canceled
 		}))
 
 		ts := time.Now().Add(-time.Hour)
-		authPipe := &tosunauth.Auth{
+		authPipe := &ayauth.Auth{
 			ID:        "team|backup",
 			Provider:  "antigravity",
 			CreatedAt: ts,
 			UpdatedAt: ts,
 			Metadata:  map[string]any{"refresh_token": "rt-pipe", "email": "pipe@example.com", "access_token": "at-pipe"},
 		}
-		authPrefix := &tosunauth.Auth{
+		authPrefix := &ayauth.Auth{
 			ID:        "team",
 			Provider:  "antigravity",
 			CreatedAt: ts,

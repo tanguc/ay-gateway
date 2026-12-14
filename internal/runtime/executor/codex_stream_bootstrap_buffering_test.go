@@ -14,11 +14,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -41,15 +41,15 @@ func codexBufferingConfigWithTimeout(enabled bool, timeout string) *config.Confi
 	return &config.Config{Codex: config.CodexConfig{StreamBootstrapBuffering: enabled, StreamBootstrapTimeout: timeout}}
 }
 
-func codexTestAuth(baseURL string) *tosunauth.Auth {
-	return &tosunauth.Auth{Attributes: map[string]string{"base_url": baseURL, "api_key": "test"}}
+func codexTestAuth(baseURL string) *ayauth.Auth {
+	return &ayauth.Auth{Attributes: map[string]string{"base_url": baseURL, "api_key": "test"}}
 }
 
-func codexTestRequest() (tosunexecutor.Request, tosunexecutor.Options) {
-	return tosunexecutor.Request{
+func codexTestRequest() (ayexecutor.Request, ayexecutor.Options) {
+	return ayexecutor.Request{
 		Model:   "gpt-5.6-terra",
 		Payload: []byte(`{"model":"gpt-5.6-terra","input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Stream:       true,
 	}
@@ -91,17 +91,17 @@ func codexWebsocketServer(t *testing.T, frames ...string) *httptest.Server {
 	}))
 }
 
-func codexWebsocketRequest() (tosunexecutor.Request, tosunexecutor.Options) {
-	return tosunexecutor.Request{
+func codexWebsocketRequest() (ayexecutor.Request, ayexecutor.Options) {
+	return ayexecutor.Request{
 		Model:   "gpt-5.6-terra",
 		Payload: []byte(`{"model":"gpt-5.6-terra","input":[{"type":"message","role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 	}
 }
 
 // drainChunks collects every payload and the first error from a stream result.
-func drainChunks(result *tosunexecutor.StreamResult) (string, error) {
+func drainChunks(result *ayexecutor.StreamResult) (string, error) {
 	var payloads [][]byte
 	var streamErr error
 	for chunk := range result.Chunks {
@@ -314,7 +314,7 @@ func TestCodexWebsocketsExecutor_BootstrapBuffering_ByteCapOrderingAndSeed(t *te
 		defer server.Close()
 
 		req, _ := codexWebsocketRequest()
-		opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai")}
+		opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai")}
 		result, err := NewCodexWebsocketsExecutor(codexBufferingConfig(true)).ExecuteStream(context.Background(), codexTestAuth(server.URL), req, opts)
 		if err != nil {
 			t.Fatalf("ten messages of cap/8 must exhaust the byte budget: %v", err)
@@ -410,7 +410,7 @@ func TestCodexExecutor_BootstrapBuffering_InStreamDeliveryNeedsRenderedFrames(t 
 	defer server.Close()
 
 	req, _ := codexTestRequest()
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai"), Stream: true}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai"), Stream: true}
 	result, err := NewCodexExecutor(codexBufferingConfig(true)).ExecuteStream(context.Background(), codexTestAuth(server.URL), req, opts)
 	if err != nil {
 		t.Fatalf("the executor still returns a stream; it is the conductor that cannot commit it: %v", err)
@@ -491,7 +491,7 @@ func TestCodexExecutor_BootstrapBuffering_ByteCapCountsUpstreamFrames(t *testing
 	defer server.Close()
 
 	req, _ := codexTestRequest()
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai"), Stream: true}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai"), Stream: true}
 	result, err := NewCodexExecutor(codexBufferingConfig(true)).ExecuteStream(context.Background(), codexTestAuth(server.URL), req, opts)
 	if err != nil {
 		t.Fatalf("ten frames of cap/8 must exhaust the byte budget: %v", err)
@@ -642,7 +642,7 @@ func TestCodexExecutor_BootstrapBuffering_BoundHoldsForEverySSEFraming(t *testin
 			req, _ := codexTestRequest()
 			// Chat Completions renders an unrecognised frame as zero chunks, so a bound derived from
 			// the downstream chunk count would never advance here.
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai"), Stream: true}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai"), Stream: true}
 			result, err := NewCodexExecutor(codexBufferingConfig(true)).ExecuteStream(context.Background(), codexTestAuth(server.URL), req, opts)
 
 			if err != nil {
@@ -1328,7 +1328,7 @@ func executeWebsocketStreamInSession(t *testing.T, frames ...string) (notified b
 	}
 
 	req, opts := codexWebsocketRequest()
-	opts.Metadata = map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessionID}
+	opts.Metadata = map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessionID}
 	_, err = exec.ExecuteStream(context.Background(), codexTestAuth(server.URL), req, opts)
 
 	select {
@@ -1822,7 +1822,7 @@ func TestCodexWebsocketsExecutor_UnbufferedUpstreamErrorIsDeliveredBeforeDisconn
 			}()
 
 			req, opts := codexWebsocketRequest()
-			opts.Metadata = map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessionID}
+			opts.Metadata = map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessionID}
 			result, err := exec.ExecuteStream(ctx, codexTestAuth(server.URL), req, opts)
 			if err != nil {
 				t.Fatalf("ExecuteStream() error = %v", err)
@@ -1890,7 +1890,7 @@ func TestCodexWebsocketsExecutor_PreOutputUpstreamErrorDoesNotNotifyDisconnect(t
 				}
 
 				req, opts := codexWebsocketRequest()
-				opts.Metadata = map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessionID}
+				opts.Metadata = map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessionID}
 				result, err := exec.ExecuteStream(context.Background(), codexTestAuth(server.URL), req, opts)
 
 				streamErr := err
@@ -2040,7 +2040,7 @@ func TestCodexBillingQuotaBootstrapFailoverAndTimeout(t *testing.T) {
 			const sessionID = "issue-8527-ws-session"
 			disconnectCh := exec.UpstreamDisconnectChan(sessionID)
 			req, opts := codexWebsocketRequest()
-			opts.Metadata = map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessionID}
+			opts.Metadata = map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessionID}
 			result, err := exec.ExecuteStream(context.Background(), codexTestAuth(server.URL), req, opts)
 			if err == nil {
 				t.Fatalf("expected direct failover error from ExecuteStream, got result=%v", result)

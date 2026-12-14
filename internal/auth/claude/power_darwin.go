@@ -5,7 +5,7 @@ package claude
 import (
 	"context"
 
-	baseauth "github.com/tanguc/tosun-gateway/internal/auth"
+	baseauth "github.com/tanguc/ay-gateway/internal/auth"
 )
 
 // ReadClaudeSystemState reads the macOS power capabilities used by Claude OAuth renewal.

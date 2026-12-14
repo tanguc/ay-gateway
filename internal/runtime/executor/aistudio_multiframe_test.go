@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/wsrelay"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/wsrelay"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 var multiFrameCalls atomic.Int64
@@ -117,15 +117,15 @@ func streamThroughRelay(t *testing.T, source sdktranslator.Format, chunks []stri
 		usage.RegisterNamedPlugin(pluginName, malformedFunctionCallUsageNoop{})
 	})
 	exec := NewAIStudioExecutor(&config.Config{}, "aistudio", relay)
-	req := tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(`{"model":"gemini-3.1-pro-preview","messages":[{"role":"user","content":"hi"}],"stream":true}`)}
+	req := ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(`{"model":"gemini-3.1-pro-preview","messages":[{"role":"user","content":"hi"}],"stream":true}`)}
 	if source == sdktranslator.FormatOpenAIResponse {
 		req.Payload = []byte(`{"model":"gemini-3.1-pro-preview","input":"hi","stream":true}`)
 	}
 	if source == sdktranslator.FormatClaude {
 		req.Payload = []byte(`{"model":"gemini-3.1-pro-preview","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`)
 	}
-	opts := tosunexecutor.Options{SourceFormat: source, OriginalRequest: req.Payload}
-	stream, errExecuteStream := exec.ExecuteStream(context.Background(), &tosunauth.Auth{ID: authID, Provider: "aistudio"}, req, opts)
+	opts := ayexecutor.Options{SourceFormat: source, OriginalRequest: req.Payload}
+	stream, errExecuteStream := exec.ExecuteStream(context.Background(), &ayauth.Auth{ID: authID, Provider: "aistudio"}, req, opts)
 	if errExecuteStream != nil {
 		t.Fatal(errExecuteStream)
 	}

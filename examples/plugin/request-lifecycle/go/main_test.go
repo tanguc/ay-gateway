@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestConfigureRejectsLegacyHostSchema(t *testing.T) {

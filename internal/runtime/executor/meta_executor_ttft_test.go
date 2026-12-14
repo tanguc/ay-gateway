@@ -9,11 +9,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type metaTTFTRoundTripFunc func(*http.Request) (*http.Response, error)
@@ -138,10 +138,10 @@ func TestMetaExecutorTTFT(t *testing.T) {
 						Request:    req,
 					}, nil
 				})
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 				ctx = coreusage.WithRequestedModelAlias(ctx, alias)
 				executor := NewMetaExecutor(&config.Config{})
-				auth := &tosunauth.Auth{Provider: "meta", Attributes: map[string]string{
+				auth := &ayauth.Auth{Provider: "meta", Attributes: map[string]string{
 					"api_key": "test-token", "base_url": "http://example.invalid/v1",
 				}}
 				format := tt.format
@@ -155,8 +155,8 @@ func TestMetaExecutorTTFT(t *testing.T) {
 				if format == sdktranslator.FormatClaude {
 					payload = []byte(`{"model":"muse-spark-1.3","max_tokens":64,"messages":[{"role":"user","content":"hello"}]}`)
 				}
-				req := tosunexecutor.Request{Model: "muse-spark-1.3", Payload: payload}
-				opts := tosunexecutor.Options{SourceFormat: format, Stream: !tt.nonstream}
+				req := ayexecutor.Request{Model: "muse-spark-1.3", Payload: payload}
+				opts := ayexecutor.Options{SourceFormat: format, Stream: !tt.nonstream}
 				if tt.nonstream {
 					resp, errExecute := executor.Execute(ctx, auth, req, opts)
 					if errExecute != nil {

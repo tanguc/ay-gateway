@@ -12,10 +12,10 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/signature"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/translator/gemini/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/signature"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/translator/gemini/common"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 // ConvertGeminiRequestToAntigravity parses and transforms a Antigravity API request into Gemini API format.

@@ -16,12 +16,12 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestOpenAICompatExecutorCompactPassthrough(t *testing.T) {
@@ -42,7 +42,7 @@ func TestOpenAICompatExecutorCompactPassthrough(t *testing.T) {
 			SupportPromptCacheKey: true,
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url":     server.URL + "/v1",
@@ -52,10 +52,10 @@ func TestOpenAICompatExecutorCompactPassthrough(t *testing.T) {
 		},
 	}
 	payload := []byte(`{"model":"gpt-5.1-codex-max","input":[{"role":"user","content":"hi"}]}`)
-	resp, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.1-codex-max",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Alt:          "responses/compact",
 		Stream:       false,
@@ -104,15 +104,15 @@ func TestOpenAICompatExecutorPayloadOverrideWinsOverThinkingSuffix(t *testing.T)
 			},
 		},
 	})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL + "/v1",
 		"api_key":  "test",
 	}}
 	payload := []byte(`{"model":"custom-openai(high)","messages":[{"role":"user","content":"hi"}]}`)
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "custom-openai(high)",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       false,
 	})
@@ -167,7 +167,7 @@ func TestOpenAICompatExecutorApplyPromptCacheKey(t *testing.T) {
 			support:     true,
 			from:        "openai",
 			payload:     `{"model":"gpt-5.6","messages":[{"role":"user","content":"hello"}]}`,
-			metadata:    map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:openai"},
+			metadata:    map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:openai"},
 			wantPresent: true,
 		},
 		{
@@ -175,7 +175,7 @@ func TestOpenAICompatExecutorApplyPromptCacheKey(t *testing.T) {
 			support:     true,
 			from:        "openai-response",
 			payload:     `{"model":"gpt-5.6","input":"hello"}`,
-			metadata:    map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:responses"},
+			metadata:    map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:responses"},
 			wantPresent: true,
 		},
 		{
@@ -183,7 +183,7 @@ func TestOpenAICompatExecutorApplyPromptCacheKey(t *testing.T) {
 			support:     true,
 			from:        "gemini",
 			payload:     `{"model":"gemini-3","contents":[{"role":"user","parts":[{"text":"hello"}]}]}`,
-			metadata:    map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:gemini"},
+			metadata:    map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:gemini"},
 			wantPresent: true,
 		},
 		{
@@ -191,7 +191,7 @@ func TestOpenAICompatExecutorApplyPromptCacheKey(t *testing.T) {
 			support:     true,
 			from:        "interactions",
 			payload:     `{"model":"gpt-5.6","input":"hello"}`,
-			metadata:    map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:interactions"},
+			metadata:    map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:interactions"},
 			wantPresent: true,
 		},
 		{
@@ -199,7 +199,7 @@ func TestOpenAICompatExecutorApplyPromptCacheKey(t *testing.T) {
 			support:     true,
 			from:        "codex",
 			payload:     `{"model":"gpt-5.6","input":"hello"}`,
-			metadata:    map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:codex"},
+			metadata:    map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:codex"},
 			wantPresent: true,
 		},
 		{
@@ -207,7 +207,7 @@ func TestOpenAICompatExecutorApplyPromptCacheKey(t *testing.T) {
 			support:     true,
 			from:        "antigravity",
 			payload:     `{"model":"gpt-5.6","input":"hello"}`,
-			metadata:    map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:antigravity"},
+			metadata:    map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:antigravity"},
 			wantPresent: true,
 		},
 	}
@@ -220,7 +220,7 @@ func TestOpenAICompatExecutorApplyPromptCacheKey(t *testing.T) {
 					SupportPromptCacheKey: test.support,
 				}},
 			})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider: "openai-compatibility",
 				Attributes: map[string]string{
 					"compat_name":  "compat",
@@ -232,8 +232,8 @@ func TestOpenAICompatExecutorApplyPromptCacheKey(t *testing.T) {
 				auth,
 				sdktranslator.FromString(test.from),
 				"gpt-5.6",
-				tosunexecutor.Request{Model: "gpt-5.6", Payload: []byte(test.payload)},
-				tosunexecutor.Options{Metadata: test.metadata},
+				ayexecutor.Request{Model: "gpt-5.6", Payload: []byte(test.payload)},
+				ayexecutor.Options{Metadata: test.metadata},
 				[]byte(`{"model":"gpt-5.6","messages":[]}`),
 			)
 			if errApply != nil {
@@ -260,7 +260,7 @@ func TestOpenAICompatExecutorPromptCacheKeyCallerValueWinsPayloadOverride(t *tes
 			SupportPromptCacheKey: true,
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"compat_name":  "compat",
@@ -290,8 +290,8 @@ func TestOpenAICompatExecutorPromptCacheKeyCallerValueWinsPayloadOverride(t *tes
 				auth,
 				sdktranslator.FromString("openai"),
 				"gpt-5.6",
-				tosunexecutor.Request{Model: "gpt-5.6", Payload: test.payload},
-				tosunexecutor.Options{OriginalRequest: test.originalRequest},
+				ayexecutor.Request{Model: "gpt-5.6", Payload: test.payload},
+				ayexecutor.Options{OriginalRequest: test.originalRequest},
 				[]byte(`{"model":"gpt-5.6","prompt_cache_key":"payload-override"}`),
 			)
 			if errApply != nil {
@@ -311,14 +311,14 @@ func TestOpenAICompatExecutorPromptCacheKeyIsModelAndProtocolScoped(t *testing.T
 			SupportPromptCacheKey: true,
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"compat_name":  "compat",
 			"provider_key": "compat",
 		},
 	}
-	metadata := map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "execution-session"}
+	metadata := map[string]any{ayexecutor.ExecutionSessionMetadataKey: "execution-session"}
 	derive := func(t *testing.T, model string, from string) string {
 		t.Helper()
 		translated, errApply := executor.applyPromptCacheKey(
@@ -326,8 +326,8 @@ func TestOpenAICompatExecutorPromptCacheKeyIsModelAndProtocolScoped(t *testing.T
 			auth,
 			sdktranslator.FromString(from),
 			model,
-			tosunexecutor.Request{Model: model, Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)},
-			tosunexecutor.Options{Metadata: metadata},
+			ayexecutor.Request{Model: model, Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)},
+			ayexecutor.Options{Metadata: metadata},
 			[]byte(`{"model":"`+model+`","messages":[]}`),
 		)
 		if errApply != nil {
@@ -365,7 +365,7 @@ func TestOpenAICompatExecutorPromptCacheKeyUsesConfigIndex(t *testing.T) {
 		{name: "second config", configIndex: "1", wantPresent: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider: "openai-compatibility",
 				Attributes: map[string]string{
 					"compat_name":  "duplicate",
@@ -379,8 +379,8 @@ func TestOpenAICompatExecutorPromptCacheKeyUsesConfigIndex(t *testing.T) {
 				auth,
 				sdktranslator.FromString("claude"),
 				"gpt-5.6",
-				tosunexecutor.Request{Model: "gpt-5.6", Payload: payload},
-				tosunexecutor.Options{},
+				ayexecutor.Request{Model: "gpt-5.6", Payload: payload},
+				ayexecutor.Options{},
 				[]byte(`{"model":"gpt-5.6","messages":[]}`),
 			)
 			if errApply != nil {
@@ -401,7 +401,7 @@ func TestOpenAICompatExecutorPromptCacheKeyIgnoresConfigIndexForNonConfigAuth(t 
 			{Name: "duplicate", SupportPromptCacheKey: true},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"compat_name":  "duplicate",
@@ -414,8 +414,8 @@ func TestOpenAICompatExecutorPromptCacheKeyIgnoresConfigIndexForNonConfigAuth(t 
 		auth,
 		sdktranslator.FromString("openai"),
 		"gpt-5.6",
-		tosunexecutor.Request{Model: "gpt-5.6", Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)},
-		tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:non-config"}},
+		ayexecutor.Request{Model: "gpt-5.6", Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)},
+		ayexecutor.Options{Metadata: map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:non-config"}},
 		[]byte(`{"model":"gpt-5.6","messages":[]}`),
 	)
 	if errApply != nil {
@@ -441,7 +441,7 @@ func TestOpenAICompatExecutorPromptCacheKeyExecute(t *testing.T) {
 			SupportPromptCacheKey: true,
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url":     server.URL + "/v1",
@@ -450,12 +450,12 @@ func TestOpenAICompatExecutorPromptCacheKeyExecute(t *testing.T) {
 			"provider_key": "compat",
 		},
 	}
-	_, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.6",
 		Payload: []byte(`{"model":"gpt-5.6","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
-		Metadata:     map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:openai"},
+		Metadata:     map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:openai"},
 	})
 	if errExecute != nil {
 		t.Fatalf("Execute error: %v", errExecute)
@@ -481,7 +481,7 @@ func TestOpenAICompatExecutorPromptCacheKeyExecuteStream(t *testing.T) {
 			SupportPromptCacheKey: true,
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url":     server.URL + "/v1",
@@ -490,13 +490,13 @@ func TestOpenAICompatExecutorPromptCacheKeyExecuteStream(t *testing.T) {
 			"provider_key": "compat",
 		},
 	}
-	result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.6",
 		Payload: []byte(`{"model":"gpt-5.6","messages":[{"role":"user","content":"hello"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       true,
-		Metadata:     map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:openai-stream"},
+		Metadata:     map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:openai-stream"},
 	})
 	if errExecute != nil {
 		t.Fatalf("ExecuteStream error: %v", errExecute)
@@ -527,7 +527,7 @@ func TestOpenAICompatExecutorPromptCacheKeyStreamCompactSkipped(t *testing.T) {
 			SupportPromptCacheKey: true,
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url":     server.URL + "/v1",
@@ -536,14 +536,14 @@ func TestOpenAICompatExecutorPromptCacheKeyStreamCompactSkipped(t *testing.T) {
 			"provider_key": "compat",
 		},
 	}
-	result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.6",
 		Payload: []byte(`{"model":"gpt-5.6","messages":[{"role":"user","content":"hello"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Alt:          "responses/compact",
 		Stream:       true,
-		Metadata:     map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:compact-stream"},
+		Metadata:     map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:compact-stream"},
 	})
 	if errExecute != nil {
 		t.Fatalf("ExecuteStream error: %v", errExecute)
@@ -578,7 +578,7 @@ func TestOpenAICompatExecutorImagesGenerationsPassthrough(t *testing.T) {
 			SupportPromptCacheKey: true,
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url":     server.URL + "/v1",
@@ -587,17 +587,17 @@ func TestOpenAICompatExecutorImagesGenerationsPassthrough(t *testing.T) {
 			"provider_key": "compat",
 		},
 	}
-	resp, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "upstream-image",
 		Payload: []byte(`{"model":"compat-image","prompt":"draw"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Stream:       false,
 		Headers: http.Header{
 			"Content-Type": []string{"application/json"},
 		},
 		Metadata: map[string]any{
-			tosunexecutor.RequestPathMetadataKey: "/v1/images/generations",
+			ayexecutor.RequestPathMetadataKey: "/v1/images/generations",
 		},
 	})
 	if err != nil {
@@ -639,21 +639,21 @@ func TestOpenAICompatExecutorImagesGenerationsStreamsUpstream(t *testing.T) {
 	defer server.Close()
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL + "/v1",
 		"api_key":  "test",
 	}}
-	streamResult, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "upstream-image",
 		Payload: []byte(`{"model":"compat-image","prompt":"draw","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Stream:       true,
 		Headers: http.Header{
 			"Content-Type": []string{"application/json"},
 		},
 		Metadata: map[string]any{
-			tosunexecutor.RequestPathMetadataKey: "/v1/images/generations",
+			ayexecutor.RequestPathMetadataKey: "/v1/images/generations",
 		},
 	})
 	if err != nil {
@@ -738,21 +738,21 @@ func TestOpenAICompatExecutorImagesEditsMultipartRewritesModel(t *testing.T) {
 	defer server.Close()
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL + "/v1",
 		"api_key":  "test",
 	}}
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "upstream-image",
 		Payload: body.Bytes(),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Stream:       false,
 		Headers: http.Header{
 			"Content-Type": []string{contentType},
 		},
 		Metadata: map[string]any{
-			tosunexecutor.RequestPathMetadataKey: "/v1/images/edits",
+			ayexecutor.RequestPathMetadataKey: "/v1/images/edits",
 		},
 	})
 	if err != nil {
@@ -839,14 +839,14 @@ func TestOpenAICompatExecutorStreamRejectsPlainJSONAfterBlankLines(t *testing.T)
 	defer server.Close()
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL + "/v1",
 		"api_key":  "test",
 	}}
-	result, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "openrouter-model",
 		Payload: []byte(`{"model":"openrouter-model","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       true,
 	})
@@ -881,14 +881,14 @@ func TestOpenAICompatExecutorStreamSkipsKeepAliveUntilDataLine(t *testing.T) {
 	defer server.Close()
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL + "/v1",
 		"api_key":  "test",
 	}}
-	result, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "openrouter-model",
 		Payload: []byte(`{"model":"openrouter-model","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       true,
 	})
@@ -916,15 +916,15 @@ func TestOpenAICompatExecutorResponsesStreamFailsOnEOFWithoutDone(t *testing.T) 
 	defer server.Close()
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL + "/v1",
 		"api_key":  "test",
 	}}
 	request := []byte(`{"model":"deepseek-v4-flash","input":"hi","stream":true}`)
-	result, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4-flash",
 		Payload: request,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: request,
@@ -958,7 +958,7 @@ func TestOpenAICompatExecutorResponsesStreamFailsOnEOFWithoutDone(t *testing.T) 
 	if !strings.Contains(streamErr.Error(), "closed before [DONE]") {
 		t.Fatalf("stream error does not explain the missing terminal marker: %v", streamErr)
 	}
-	truncatedErr, okTruncated := streamErr.(tosunexecutor.StreamTruncatedError)
+	truncatedErr, okTruncated := streamErr.(ayexecutor.StreamTruncatedError)
 	if !okTruncated || !truncatedErr.IsStreamTruncated() {
 		t.Fatalf("stream error = %T (%v), want IsStreamTruncated() = true", streamErr, streamErr)
 	}
@@ -1022,7 +1022,7 @@ func TestOpenAICompatMissingDoneDoesNotCooldownPool(t *testing.T) {
 			defer server.Close()
 
 			cfg := &config.Config{}
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.SetConfig(cfg)
 			manager.SetRetryConfig(0, 0, 0)
 			manager.RegisterExecutor(NewOpenAICompatExecutor(provider, cfg))
@@ -1031,10 +1031,10 @@ func TestOpenAICompatMissingDoneDoesNotCooldownPool(t *testing.T) {
 				id := fmt.Sprintf("minimax-compat-%s-%d", tc.name, i)
 				registry.GetGlobalRegistry().RegisterClient(id, provider, []*registry.ModelInfo{{ID: model}})
 				t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(id) })
-				_, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
+				_, errRegister := manager.Register(context.Background(), &ayauth.Auth{
 					ID:       id,
 					Provider: provider,
-					Status:   tosunauth.StatusActive,
+					Status:   ayauth.StatusActive,
 					Attributes: map[string]string{
 						"api_key":      fmt.Sprintf("minimax-key-%d", i),
 						"base_url":     server.URL + "/v1",
@@ -1051,10 +1051,10 @@ func TestOpenAICompatMissingDoneDoesNotCooldownPool(t *testing.T) {
 			var lastObservedErr error
 			for reqIdx := 0; reqIdx < tc.requests; reqIdx++ {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				result, errStream := manager.ExecuteStream(ctx, []string{provider}, tosunexecutor.Request{
+				result, errStream := manager.ExecuteStream(ctx, []string{provider}, ayexecutor.Request{
 					Model:   model,
 					Payload: requestPayload,
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:    sdktranslator.FormatOpenAIResponse,
 					ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 					OriginalRequest: requestPayload,
@@ -1112,15 +1112,15 @@ func TestOpenAICompatExecutorResponsesStreamPreservesUpstreamDataError(t *testin
 			defer server.Close()
 
 			executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-			auth := &tosunauth.Auth{Attributes: map[string]string{
+			auth := &ayauth.Auth{Attributes: map[string]string{
 				"base_url": server.URL + "/v1",
 				"api_key":  "test",
 			}}
 			request := []byte(`{"model":"deepseek-v4-flash","input":"hi","stream":true}`)
-			result, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			result, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "deepseek-v4-flash",
 				Payload: request,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatOpenAIResponse,
 				ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 				OriginalRequest: request,
@@ -1160,15 +1160,15 @@ func TestOpenAICompatExecutorResponsesStreamPreservesNamedErrorEvent(t *testing.
 	defer server.Close()
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL + "/v1",
 		"api_key":  "test",
 	}}
 	request := []byte(`{"model":"deepseek-v4-flash","input":"hi","stream":true}`)
-	result, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4-flash",
 		Payload: request,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: request,
@@ -1257,9 +1257,9 @@ func TestOpenAICompatExecutorResponsesStreamHandlesAdditionalErrorShapes(t *test
 			defer server.Close()
 
 			executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-			auth := &tosunauth.Auth{Attributes: map[string]string{"base_url": server.URL + "/v1", "api_key": "test"}}
+			auth := &ayauth.Auth{Attributes: map[string]string{"base_url": server.URL + "/v1", "api_key": "test"}}
 			request := []byte(`{"model":"deepseek-v4-flash","input":"hi","stream":true}`)
-			result, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{Model: "deepseek-v4-flash", Payload: request}, tosunexecutor.Options{
+			result, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{Model: "deepseek-v4-flash", Payload: request}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: request, Stream: true,
 			})
 			if err != nil {
@@ -1303,14 +1303,14 @@ func TestOpenAICompatExecutorStreamDropsChunksAfterDone(t *testing.T) {
 	defer server.Close()
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL + "/v1",
 		"api_key":  "test",
 	}}
-	result, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-v4-flash-free",
 		Payload: []byte(`{"model":"deepseek-v4-flash-free","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       true,
 	})
@@ -1398,7 +1398,7 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 			}},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url": server.URL + "/v1",
@@ -1430,10 +1430,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 		]
 	}`)
 
-	streamResult, errStream := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, errStream := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -1474,10 +1474,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 		t.Fatalf("expected tools (including additional_tools) to be stripped from summary request, got: %s", firstSeen)
 	}
 
-	nonStreamResp, errExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	nonStreamResp, errExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
@@ -1500,10 +1500,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 		]
 	}`, outputItems[0].Get("id").String(), capsule))
 
-	contStream, errCont := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	contStream, errCont := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: replayPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -1526,10 +1526,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 		t.Fatalf("expected foreign compaction item to be dropped, got: %s", lastSeen)
 	}
 
-	if _, errNonStreamReplay := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	if _, errNonStreamReplay := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: replayPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: replayPayload,
@@ -1541,10 +1541,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 		t.Fatalf("unexpected non-stream replay upstream body: %s", nonStreamReplaySeen)
 	}
 
-	if _, errCountTokens := executor.CountTokens(context.Background(), auth, tosunexecutor.Request{
+	if _, errCountTokens := executor.CountTokens(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-4o",
 		Payload: replayPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: replayPayload,
@@ -1553,10 +1553,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 	}
 
 	strippedTriggerPayload := []byte(`{"model":"cline-pass/deepseek-v4.1-flash","stream":false,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Remember our synthetic project marker COBALT-731 and reply with ACK."}]}]}`)
-	origOnlyResp, errOrigOnly := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	origOnlyResp, errOrigOnly := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: strippedTriggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
@@ -1576,10 +1576,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 			{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "continue"}]}
 		]
 	}`)
-	_, errCorrupt := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errCorrupt := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: corruptedPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: corruptedPayload,
@@ -1598,10 +1598,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 			{"type": "compaction_trigger"}
 		]
 	}`, outputItems[0].Get("id").String(), capsule))
-	secondResp, errSecond := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	secondResp, errSecond := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: secondTriggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: secondTriggerPayload,
@@ -1628,10 +1628,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 			{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Compact again."}]}
 		]
 	}`, outputItems[0].Get("id").String(), capsule))
-	if _, errCompactEndpoint := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	if _, errCompactEndpoint := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: compactPassthroughPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Alt:          "responses/compact",
 	}); errCompactEndpoint != nil {
@@ -1649,10 +1649,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 	}
 
 	returnIncomplete = true
-	_, errIncExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errIncExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
@@ -1662,10 +1662,10 @@ func TestOpenAICompatExecutor_ResponsesCompactionTriggerAndReplay_Issue7248(t *t
 	}
 	assertStatusErr(t, errIncExec, http.StatusBadGateway)
 
-	_, errIncStream := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	_, errIncStream := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "cline-pass/deepseek-v4.1-flash",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,

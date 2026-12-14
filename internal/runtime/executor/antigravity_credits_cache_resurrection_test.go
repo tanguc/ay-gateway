@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestAntigravityCreditsRemovedBalanceDoesNotResurrect(t *testing.T) {
@@ -24,16 +24,16 @@ func TestAntigravityCreditsRemovedBalanceDoesNotResurrect(t *testing.T) {
 	t.Cleanup(resetAntigravityCreditsRetryState)
 
 	authID := fmt.Sprintf("auth-issue8158-local-%d", time.Now().UnixNano())
-	auth := &tosunauth.Auth{ID: authID}
+	auth := &ayauth.Auth{ID: authID}
 	t.Cleanup(func() {
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{})
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{})
 	})
 
 	var step atomic.Int32
 	exec := NewAntigravityExecutor(&config.Config{
 		QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		body := `{"paidTier":{"id":"g1-pro-tier","availableCredits":[{"creditType":"GOOGLE_ONE_AI","creditAmount":"1000","minimumCreditAmountForUsage":"10"}]}}`
 		if step.Load() > 0 {
 			body = `{"paidTier":{"id":"g1-pro-tier","availableCredits":[]}}`
@@ -47,7 +47,7 @@ func TestAntigravityCreditsRemovedBalanceDoesNotResurrect(t *testing.T) {
 
 	// Step 1: Cache a positive GOOGLE_ONE_AI balance.
 	exec.updateAntigravityCreditsBalanceForTask(ctx, auth, "token", nil)
-	cacheKey := newAntigravityCreditsCacheKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+	cacheKey := newAntigravityCreditsCacheKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 	if _, found := antigravityCreditsBalanceByAuth.Load(cacheKey); !found {
 		t.Fatal("expected positive credits balance to be cached in antigravityCreditsBalanceByAuth")
 	}
@@ -59,17 +59,17 @@ func TestAntigravityCreditsRemovedBalanceDoesNotResurrect(t *testing.T) {
 	if _, found := antigravityCreditsBalanceByAuth.Load(cacheKey); found {
 		t.Fatal("stale positive credits balance remained in antigravityCreditsBalanceByAuth after credits removal")
 	}
-	hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+	hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 	if !ok || !hint.Known || hint.Available {
 		t.Fatalf("hint after removal = (%#v, %v), want Known=true Available=false", hint, ok)
 	}
 
 	// Step 3: After the unavailable hint is cleared, checking credits must not resurrect the stale positive balance.
-	tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{})
+	ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{})
 	if _, errCredits := antigravityAuthHasCreditsRequired(ctx, auth); errCredits != nil {
 		t.Fatalf("antigravityAuthHasCreditsRequired() error = %v", errCredits)
 	}
-	resurrected, okAfter := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+	resurrected, okAfter := ayauth.GetAntigravityCreditsHintForAuth(auth)
 	if okAfter && resurrected.Known && resurrected.Available {
 		t.Fatalf("stale positive balance resurrected into fresh hint: %#v", resurrected)
 	}
@@ -83,13 +83,13 @@ func TestAntigravityCreditsRemovedBalanceDoesNotResurrectHomeKV(t *testing.T) {
 	useFakeAntigravityKVClient(t, client, true, nil)
 
 	authID := fmt.Sprintf("auth-issue8158-home-%d", time.Now().UnixNano())
-	auth := &tosunauth.Auth{ID: authID}
+	auth := &ayauth.Auth{ID: authID}
 
 	var step atomic.Int32
 	exec := NewAntigravityExecutor(&config.Config{
 		QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		body := `{"paidTier":{"id":"g1-pro-tier","availableCredits":[{"creditType":"GOOGLE_ONE_AI","creditAmount":"1000","minimumCreditAmountForUsage":"10"}]}}`
 		if step.Load() > 0 {
 			body = `{"paidTier":{"id":"g1-pro-tier","availableCredits":[]}}`
@@ -101,7 +101,7 @@ func TestAntigravityCreditsRemovedBalanceDoesNotResurrectHomeKV(t *testing.T) {
 		}, nil
 	}))
 
-	balanceKey := antigravityCreditsBalanceKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+	balanceKey := antigravityCreditsBalanceKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 
 	// Step 1: Cache a positive GOOGLE_ONE_AI balance in Home KV.
 	exec.updateAntigravityCreditsBalanceForTask(ctx, auth, "token", nil)
@@ -119,17 +119,17 @@ func TestAntigravityCreditsRemovedBalanceDoesNotResurrectHomeKV(t *testing.T) {
 	if _, found := client.values[balanceKey]; found {
 		t.Fatalf("stale positive credits balance remained in Home KV key %s after credits removal", balanceKey)
 	}
-	hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+	hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 	if !ok || !hint.Known || hint.Available {
 		t.Fatalf("hint after removal = (%#v, %v), want Known=true Available=false", hint, ok)
 	}
 
 	// Step 3: After the unavailable hint is cleared, checking credits must not resurrect the stale Home KV balance.
-	tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{})
+	ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{})
 	if _, errCredits := antigravityAuthHasCreditsRequired(ctx, auth); errCredits != nil {
 		t.Fatalf("antigravityAuthHasCreditsRequired() error = %v", errCredits)
 	}
-	resurrected, okAfter := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+	resurrected, okAfter := ayauth.GetAntigravityCreditsHintForAuth(auth)
 	if okAfter && resurrected.Known && resurrected.Available {
 		t.Fatalf("stale Home KV positive balance resurrected into fresh hint: %#v", resurrected)
 	}
@@ -141,9 +141,9 @@ func TestAntigravityCreditsClearFailureStateDeletesCachedBalance(t *testing.T) {
 		t.Cleanup(resetAntigravityCreditsRetryState)
 
 		authID := fmt.Sprintf("auth-issue8158-clear-local-%d", time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
+		auth := &ayauth.Auth{ID: authID}
 		t.Cleanup(func() {
-			tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{})
 		})
 
 		storeAntigravityCreditsBalanceBestEffort(auth, antigravityCreditsBalance{
@@ -152,22 +152,22 @@ func TestAntigravityCreditsClearFailureStateDeletesCachedBalance(t *testing.T) {
 			PaidTierID:      "g1-pro-tier",
 			Known:           true,
 		})
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 			Known:     true,
 			Available: false,
-			UpdatedAt: time.Now().Add(-tosunauth.AntigravityCreditsHintRefreshInterval - time.Minute),
+			UpdatedAt: time.Now().Add(-ayauth.AntigravityCreditsHintRefreshInterval - time.Minute),
 		})
 
 		clearAntigravityCreditsFailureState(auth)
 
-		cacheKey := newAntigravityCreditsCacheKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		cacheKey := newAntigravityCreditsCacheKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 		if _, found := antigravityCreditsBalanceByAuth.Load(cacheKey); found {
 			t.Fatal("cached balance remained in antigravityCreditsBalanceByAuth after clearAntigravityCreditsFailureState reset hint")
 		}
 		if _, errCredits := antigravityAuthHasCreditsRequired(context.Background(), auth); errCredits != nil {
 			t.Fatalf("antigravityAuthHasCreditsRequired() error = %v", errCredits)
 		}
-		hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if ok && hint.Known {
 			t.Fatalf("stale cached balance resurrected into hint after clearAntigravityCreditsFailureState: %#v", hint)
 		}
@@ -181,7 +181,7 @@ func TestAntigravityCreditsClearFailureStateDeletesCachedBalance(t *testing.T) {
 		useFakeAntigravityKVClient(t, client, true, nil)
 
 		authID := fmt.Sprintf("auth-issue8158-clear-home-%d", time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
+		auth := &ayauth.Auth{ID: authID}
 
 		storeAntigravityCreditsBalanceBestEffort(auth, antigravityCreditsBalance{
 			CreditAmount:    1000,
@@ -189,22 +189,22 @@ func TestAntigravityCreditsClearFailureStateDeletesCachedBalance(t *testing.T) {
 			PaidTierID:      "g1-pro-tier",
 			Known:           true,
 		})
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 			Known:     true,
 			Available: false,
-			UpdatedAt: time.Now().Add(-tosunauth.AntigravityCreditsHintRefreshInterval - time.Minute),
+			UpdatedAt: time.Now().Add(-ayauth.AntigravityCreditsHintRefreshInterval - time.Minute),
 		})
 
 		clearAntigravityCreditsFailureState(auth)
 
-		balanceKey := antigravityCreditsBalanceKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		balanceKey := antigravityCreditsBalanceKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 		if raw, found := client.values[balanceKey]; found && !isClearedAntigravityCreditsBalancePayload(raw) {
 			t.Fatalf("cached balance remained active in Home KV key %s after clearAntigravityCreditsFailureState reset hint: %s", balanceKey, string(raw))
 		}
 		if _, errCredits := antigravityAuthHasCreditsRequired(context.Background(), auth); errCredits != nil {
 			t.Fatalf("antigravityAuthHasCreditsRequired() error = %v", errCredits)
 		}
-		hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if ok && hint.Known {
 			t.Fatalf("stale Home KV balance resurrected into hint after clearAntigravityCreditsFailureState: %#v", hint)
 		}
@@ -215,15 +215,15 @@ func TestAntigravityCreditsClearFailureStateDeletesCachedBalance(t *testing.T) {
 		t.Cleanup(resetAntigravityCreditsRetryState)
 
 		authID := fmt.Sprintf("auth-issue8158-clear-perm-%d", time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
+		auth := &ayauth.Auth{ID: authID}
 		t.Cleanup(func() {
-			tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{})
 		})
 
 		markAntigravityCreditsPermanentlyDisabled(auth)
 		clearAntigravityCreditsFailureState(auth)
 
-		cacheKey := newAntigravityCreditsCacheKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		cacheKey := newAntigravityCreditsCacheKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 		if _, found := antigravityCreditsBalanceByAuth.Load(cacheKey); found {
 			t.Fatal("exhausted balance remained in antigravityCreditsBalanceByAuth after permanent failure clear")
 		}
@@ -234,7 +234,7 @@ func TestAntigravityCreditsClearFailureStateDeletesCachedBalance(t *testing.T) {
 		if !hasCredits {
 			t.Fatal("antigravityAuthHasCreditsRequired() = false after failure clear, want optimistic true")
 		}
-		if hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth); ok && hint.Known {
+		if hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth); ok && hint.Known {
 			t.Fatalf("exhausted balance resurrected into fresh hint after permanent failure clear: %#v", hint)
 		}
 	})
@@ -374,8 +374,8 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		useSyncHookAntigravityKVClient(t, client)
 
 		authID := fmt.Sprintf("auth-issue8158-delerr-expired-%d", time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
-		balanceKey := antigravityCreditsBalanceKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		auth := &ayauth.Auth{ID: authID}
+		balanceKey := antigravityCreditsBalanceKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 
 		storeAntigravityCreditsBalanceBestEffort(auth, antigravityCreditsBalance{
 			CreditAmount:    1000,
@@ -383,10 +383,10 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 			PaidTierID:      "g1-pro-tier",
 			Known:           true,
 		})
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 			Known:     true,
 			Available: false,
-			UpdatedAt: time.Now().Add(-tosunauth.AntigravityCreditsHintRefreshInterval - time.Minute),
+			UpdatedAt: time.Now().Add(-ayauth.AntigravityCreditsHintRefreshInterval - time.Minute),
 		})
 
 		client.mu.Lock()
@@ -399,7 +399,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		client.mu.Unlock()
 		clearAntigravityCreditsFailureState(auth)
 
-		hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if !ok || !hint.Known || hint.Available {
 			t.Fatalf("hint after failed Home KV balance invalidation = (%#v, %v), want Known=true Available=false preserved", hint, ok)
 		}
@@ -423,7 +423,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		if foundAfterRetry && !isClearedAntigravityCreditsBalancePayload(rawAfterRetry) {
 			t.Fatalf("cached balance remained active in Home KV key %s after retry: %s", balanceKey, string(rawAfterRetry))
 		}
-		hintAfterRetry, okAfterRetry := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hintAfterRetry, okAfterRetry := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if okAfterRetry && hintAfterRetry.Known {
 			t.Fatalf("hint after successful retry = %#v, want Known=false", hintAfterRetry)
 		}
@@ -437,8 +437,8 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		useSyncHookAntigravityKVClient(t, client)
 
 		authID := fmt.Sprintf("auth-issue8158-delerr-perm-%d", time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
-		balanceKey := antigravityCreditsBalanceKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		auth := &ayauth.Auth{ID: authID}
+		balanceKey := antigravityCreditsBalanceKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 
 		markAntigravityCreditsPermanentlyDisabled(auth)
 		// Overwrite Home KV balance with a stale positive entry to prove it cannot resurrect.
@@ -459,11 +459,11 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		client.mu.Unlock()
 		clearAntigravityCreditsFailureState(auth)
 
-		hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if !ok || !hint.Known || hint.Available {
 			t.Fatalf("hint after failed Home KV balance invalidation = (%#v, %v), want Known=true Available=false preserved", hint, ok)
 		}
-		cacheKey := newAntigravityCreditsCacheKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		cacheKey := newAntigravityCreditsCacheKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 		if _, stillFailed := antigravityCreditsFailureByAuth.Load(cacheKey); !stillFailed {
 			t.Fatal("failure state was cleared despite Home KV balance invalidation error; retry opportunity lost")
 		}
@@ -483,7 +483,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		if _, stillFailed := antigravityCreditsFailureByAuth.Load(cacheKey); stillFailed {
 			t.Fatal("failure state remained after successful retry")
 		}
-		hintAfterRetry, okAfterRetry := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hintAfterRetry, okAfterRetry := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if okAfterRetry && hintAfterRetry.Known {
 			t.Fatalf("hint after successful retry = %#v, want Known=false", hintAfterRetry)
 		}
@@ -497,8 +497,8 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		useSyncHookAntigravityKVClient(t, client)
 
 		authID := fmt.Sprintf("auth-issue8158-cas-unsupported-%d", time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
-		balanceKey := antigravityCreditsBalanceKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		auth := &ayauth.Auth{ID: authID}
+		balanceKey := antigravityCreditsBalanceKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 
 		storeAntigravityCreditsBalanceBestEffort(auth, antigravityCreditsBalance{
 			CreditAmount:    1000,
@@ -506,10 +506,10 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 			PaidTierID:      "g1-pro-tier",
 			Known:           true,
 		})
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 			Known:     true,
 			Available: false,
-			UpdatedAt: time.Now().Add(-tosunauth.AntigravityCreditsHintRefreshInterval - time.Minute),
+			UpdatedAt: time.Now().Add(-ayauth.AntigravityCreditsHintRefreshInterval - time.Minute),
 		})
 
 		client.mu.Lock()
@@ -523,7 +523,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		if !foundBal || isClearedAntigravityCreditsBalancePayload(rawBal) {
 			t.Fatalf("balance in Home KV key %s was blindly modified when CAS is unsupported", balanceKey)
 		}
-		hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if !ok || !hint.Known || hint.Available {
 			t.Fatalf("hint when CAS is unsupported = (%#v, %v), want Known=true Available=false preserved", hint, ok)
 		}
@@ -537,9 +537,9 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		useSyncHookAntigravityKVClient(t, client)
 
 		authID := fmt.Sprintf("auth-issue8158-recheck-err-%d", time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
-		balanceKey := antigravityCreditsBalanceKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
-		hintKey := tosunauth.AntigravityCreditsHintKVKey(auth)
+		auth := &ayauth.Auth{ID: authID}
+		balanceKey := antigravityCreditsBalanceKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
+		hintKey := ayauth.AntigravityCreditsHintKVKey(auth)
 
 		markAntigravityCreditsPermanentlyDisabled(auth)
 		storeAntigravityCreditsBalanceBestEffort(auth, antigravityCreditsBalance{
@@ -576,7 +576,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 
 		clearAntigravityCreditsFailureState(auth)
 
-		cacheKey := newAntigravityCreditsCacheKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		cacheKey := newAntigravityCreditsCacheKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 		if _, stillFailed := antigravityCreditsFailureByAuth.Load(cacheKey); !stillFailed {
 			t.Fatal("failure state was cleared despite transient hint recheck read error")
 		}
@@ -598,7 +598,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVDeleteErrorPreservesUnavailabl
 		if _, stillFailed := antigravityCreditsFailureByAuth.Load(cacheKey); stillFailed {
 			t.Fatal("failure state remained after successful retry")
 		}
-		hintAfterRetry, okAfterRetry := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hintAfterRetry, okAfterRetry := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if okAfterRetry && hintAfterRetry.Known {
 			t.Fatalf("hint after successful retry = %#v, want Known=false", hintAfterRetry)
 		}
@@ -614,7 +614,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 		useSyncHookAntigravityKVClient(t, client)
 
 		authID := fmt.Sprintf("auth-issue8158-concurrent-refresh-%v-%.0f-%d", pauseAfterGuardCAS, refreshedAmount, time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
+		auth := &ayauth.Auth{ID: authID}
 
 		storeAntigravityCreditsBalanceBestEffort(auth, antigravityCreditsBalance{
 			CreditAmount:    1000,
@@ -622,10 +622,10 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 			PaidTierID:      "g1-pro-tier",
 			Known:           true,
 		})
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 			Known:     true,
 			Available: false,
-			UpdatedAt: time.Now().Add(-tosunauth.AntigravityCreditsHintRefreshInterval - time.Minute),
+			UpdatedAt: time.Now().Add(-ayauth.AntigravityCreditsHintRefreshInterval - time.Minute),
 		})
 
 		cleanerPaused := make(chan struct{})
@@ -669,7 +669,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			body := fmt.Sprintf(`{"paidTier":{"id":"g1-pro-tier","availableCredits":[{"creditType":"GOOGLE_ONE_AI","creditAmount":"%.0f","minimumCreditAmountForUsage":"10"}]}}`, refreshedAmount)
 			return &http.Response{
 				StatusCode: http.StatusOK,
@@ -685,7 +685,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 		if balanceCASWrote.Load() {
 			t.Fatal("balance CAS unexpectedly overwrote freshly published balance payload")
 		}
-		balanceKey := antigravityCreditsBalanceKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		balanceKey := antigravityCreditsBalanceKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 		client.mu.Lock()
 		rawBal, foundBal := client.values[balanceKey]
 		client.mu.Unlock()
@@ -700,7 +700,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 			t.Fatalf("Home KV balance = %#v, want CreditAmount=%.0f MinCreditAmount=10 PaidTierID=g1-pro-tier Known=true", storedBal, refreshedAmount)
 		}
 
-		hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if !ok || !hint.Known || !hint.Available || hint.CreditAmount != refreshedAmount {
 			t.Fatalf("fresh available hint was overwritten by stale clearAntigravityCreditsFailureState: (%#v, %v)", hint, ok)
 		}
@@ -724,8 +724,8 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 		useSyncHookAntigravityKVClient(t, client)
 
 		authID := fmt.Sprintf("auth-issue8158-concurrent-legacy-%d", time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
-		balanceKey := antigravityCreditsBalanceKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+		auth := &ayauth.Auth{ID: authID}
+		balanceKey := antigravityCreditsBalanceKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
 		legacyRaw := mustAntigravityJSON(t, antigravityCreditsBalance{
 			CreditAmount:    1000,
 			MinCreditAmount: 10,
@@ -736,10 +736,10 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 		client.mu.Lock()
 		client.values[balanceKey] = append([]byte(nil), legacyRaw...)
 		client.mu.Unlock()
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 			Known:     true,
 			Available: false,
-			UpdatedAt: time.Now().Add(-tosunauth.AntigravityCreditsHintRefreshInterval - time.Minute),
+			UpdatedAt: time.Now().Add(-ayauth.AntigravityCreditsHintRefreshInterval - time.Minute),
 		})
 
 		cleanerPaused := make(chan struct{})
@@ -775,7 +775,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 		client.mu.Lock()
 		client.values[balanceKey] = append([]byte(nil), legacyRaw...)
 		client.mu.Unlock()
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 			Known:           true,
 			Available:       true,
 			CreditAmount:    1000,
@@ -803,7 +803,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 		if !storedBal.Known || storedBal.CreditAmount != 1000 || storedBal.MinCreditAmount != 10 || storedBal.PaidTierID != "g1-pro-tier" {
 			t.Fatalf("Home KV balance = %#v, want CreditAmount=1000 MinCreditAmount=10 PaidTierID=g1-pro-tier Known=true", storedBal)
 		}
-		hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth)
+		hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth)
 		if !ok || !hint.Known || !hint.Available || hint.CreditAmount != 1000 {
 			t.Fatalf("fresh available hint from legacy writer was overwritten: (%#v, %v)", hint, ok)
 		}
@@ -817,14 +817,14 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 		useSyncHookAntigravityKVClient(t, client)
 
 		authID := fmt.Sprintf("auth-issue8158-hint-write-fail-%d", time.Now().UnixNano())
-		auth := &tosunauth.Auth{ID: authID}
-		balanceKey := antigravityCreditsBalanceKey(auth.ID, tosunauth.AntigravityCreditsScope(auth))
-		hintKey := tosunauth.AntigravityCreditsHintKVKey(auth)
+		auth := &ayauth.Auth{ID: authID}
+		balanceKey := antigravityCreditsBalanceKey(auth.ID, ayauth.AntigravityCreditsScope(auth))
+		hintKey := ayauth.AntigravityCreditsHintKVKey(auth)
 
-		tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+		ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 			Known:     true,
 			Available: false,
-			UpdatedAt: time.Now().Add(-tosunauth.AntigravityCreditsHintRefreshInterval - time.Minute),
+			UpdatedAt: time.Now().Add(-ayauth.AntigravityCreditsHintRefreshInterval - time.Minute),
 		})
 
 		client.mu.Lock()
@@ -839,7 +839,7 @@ func TestAntigravityCreditsClearFailureStateHomeKVConcurrentRefreshDoesNotWipeFr
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			body := `{"paidTier":{"id":"g1-pro-tier","availableCredits":[{"creditType":"GOOGLE_ONE_AI","creditAmount":"500","minimumCreditAmountForUsage":"10"}]}}`
 			return &http.Response{
 				StatusCode: http.StatusOK,

@@ -1,4 +1,4 @@
-// Package util provides utility functions used across the tosun-gateway application.
+// Package util provides utility functions used across the ay-gateway application.
 // These functions handle common tasks such as determining AI service providers
 // from model names and managing HTTP proxies.
 package util
@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
 const openAICompatibleProviderPrefix = "openai-compatible-"

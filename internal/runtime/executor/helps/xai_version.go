@@ -13,7 +13,7 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 const (
@@ -128,7 +128,7 @@ func FetchXAINPMLatestVersion(ctx context.Context, client *http.Client) (string,
 		return "", fmt.Errorf("create npm registry request: %w", errReq)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "tosun-gateway")
+	req.Header.Set("User-Agent", "ay-gateway")
 
 	if client == nil {
 		client = xaiVersionHTTPClient()

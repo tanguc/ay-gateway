@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
 type fakePluginHooks struct {

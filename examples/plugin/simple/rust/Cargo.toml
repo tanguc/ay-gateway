@@ -1,5 +1,5 @@
 [package]
-name = "tosun-simple-rust"
+name = "ay-simple-rust"
 version = "0.1.0"
 edition = "2021"
 

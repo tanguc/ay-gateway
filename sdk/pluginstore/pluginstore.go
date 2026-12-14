@@ -1,5 +1,5 @@
 // Package pluginstore exposes plugin registry and artifact installation helpers
-// for embedders such as tosun-gateway Home.
+// for embedders such as ay-gateway Home.
 package pluginstore
 
 import (
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	internalpluginstore "github.com/tanguc/tosun-gateway/internal/pluginstore"
+	internalpluginstore "github.com/tanguc/ay-gateway/internal/pluginstore"
 )
 
 const (

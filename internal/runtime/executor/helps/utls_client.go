@@ -14,12 +14,12 @@ import (
 
 	tls "github.com/refraction-networking/utls"
 	log "github.com/sirupsen/logrus"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/httpwire"
-	"github.com/tanguc/tosun-gateway/sdk/httptransport"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/httpwire"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/httptransport"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/proxy"
 )
@@ -352,7 +352,7 @@ func claudeCodeDialer(proxyURL string) proxy.Dialer {
 // shared per-proxy transport. Per credential pooling matters here because this
 // transport is otherwise shared by every key that uses the same proxy, which mixes
 // distinct identities on one connection and ignores the key's pool settings.
-func pooledClaudeCodeTransport(proxyURL string, cfg *config.Config, auth *tosunauth.Auth) *http.Transport {
+func pooledClaudeCodeTransport(proxyURL string, cfg *config.Config, auth *ayauth.Auth) *http.Transport {
 	tr, pooled := pooledTransport(proxyPoolKindClaudeCode, proxyURL, cfg, auth, func() (*http.Transport, error) {
 		return newClaudeCodeRoundTripperForDialer(claudeCodeDialer(proxyURL)), nil
 	})
@@ -480,7 +480,7 @@ func (f *fallbackRoundTripper) RoundTrip(req *http.Request) (*http.Response, err
 // fingerprints for protected hosts. It uses Claude Code's Node/OpenSSL profile
 // for Anthropic and a Chrome profile for ChatGPT, with a standard-transport
 // fallback for other hosts.
-func NewUtlsHTTPClient(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth, timeout time.Duration) (clientOut *http.Client) {
+func NewUtlsHTTPClient(ctx context.Context, cfg *config.Config, auth *ayauth.Auth, timeout time.Duration) (clientOut *http.Client) {
 	// Carry the opt-in TLS establishment bound (requests
 	// tls-handshake-timeout-seconds) on a request-scoped wrapper. This
 	// client is shared, so the bound intentionally reaches both the Claude
@@ -502,7 +502,7 @@ func NewUtlsHTTPClient(ctx context.Context, cfg *config.Config, auth *tosunauth.
 
 	var ctxRoundTripper http.RoundTripper
 	if ctx != nil {
-		ctxRoundTripper, _ = ctx.Value("tosun.roundtripper").(http.RoundTripper)
+		ctxRoundTripper, _ = ctx.Value("ay.roundtripper").(http.RoundTripper)
 	}
 
 	var chromeRT http.RoundTripper = newUtlsRoundTripper(proxyURL)

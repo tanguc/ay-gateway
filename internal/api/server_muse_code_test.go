@@ -17,13 +17,13 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	proxyconfig "github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	proxyconfig "github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/auth"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func registeredRouteEngine(t *testing.T, server *Server, method, path string) *gin.Engine {

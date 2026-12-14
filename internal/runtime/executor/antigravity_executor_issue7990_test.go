@@ -7,9 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityIssue7990ExecuteStreamRejectsHTTP200WithoutSSEJSON(t *testing.T) {
@@ -35,11 +35,11 @@ func TestAntigravityIssue7990ExecuteStreamRejectsHTTP200WithoutSSEJSON(t *testin
 			auth := newIssue7882Auth(t.Name(), server.URL)
 			t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 			markAntigravityCreditsPermanentlyDisabled(auth)
-			ctx := tosunauth.WithAntigravityCredits(context.Background())
-			result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+			ctx := ayauth.WithAntigravityCredits(context.Background())
+			result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 				Model:   "gemini-3.7-flash",
 				Payload: []byte(`{"model":"gemini-3.7-flash","stream":true,"messages":[{"role":"user","content":"hello"}]}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAI,
 				ResponseFormat: sdktranslator.FormatOpenAI,
 				Stream:         true,
@@ -64,8 +64,8 @@ func TestAntigravityIssue7990ExecuteStreamRejectsHTTP200WithoutSSEJSON(t *testin
 			if !ok || statusError.StatusCode() != http.StatusBadGateway {
 				t.Fatalf("ExecuteStream() stream error = %v (%T), want 502", streamErr, streamErr)
 			}
-			if statusError.ErrorCode() != tosunauth.ErrorCodeTransientTransport {
-				t.Fatalf("ExecuteStream() error code = %q, want %q", statusError.ErrorCode(), tosunauth.ErrorCodeTransientTransport)
+			if statusError.ErrorCode() != ayauth.ErrorCodeTransientTransport {
+				t.Fatalf("ExecuteStream() error code = %q, want %q", statusError.ErrorCode(), ayauth.ErrorCodeTransientTransport)
 			}
 			if _, loaded := antigravityCreditsFailureByAuth.Load(auth.ID); !loaded {
 				t.Fatal("invalid upstream response cleared prior credits failure state")

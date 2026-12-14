@@ -10,10 +10,10 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
-	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	sigcompat "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 // ConvertClaudeRequestToOpenAI parses and transforms an Anthropic API request into OpenAI Chat Completions API format.

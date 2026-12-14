@@ -9,15 +9,15 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type terminalCodexHomeDispatcher struct {
-	auth  tosunauth.Auth
+	auth  ayauth.Auth
 	calls atomic.Int32
 }
 
@@ -55,30 +55,30 @@ func TestHomeCodexTerminalStreamFailureUsesFreshDispatchOnNextRequest(t *testing
 	}))
 	defer server.Close()
 
-	dispatcher := &terminalCodexHomeDispatcher{auth: tosunauth.Auth{
+	dispatcher := &terminalCodexHomeDispatcher{auth: ayauth.Auth{
 		ID:       "home-codex",
 		Provider: "codex",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Attributes: map[string]string{
 			"api_key":  "test-key",
 			"base_url": server.URL,
 		},
 	}}
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(&config.Config{Home: config.HomeConfig{Enabled: true}})
 	manager.PublishHomeDispatch(dispatcher, executionregistry.New(), 1)
 	manager.RegisterExecutor(NewCodexWebsocketsExecutor(&config.Config{}))
 
-	ctx := tosunexecutor.WithDownstreamWebsocket(context.Background())
-	opts := tosunexecutor.Options{
+	ctx := ayexecutor.WithDownstreamWebsocket(context.Background())
+	opts := ayexecutor.Options{
 		Stream:         true,
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "terminal-home-session",
+			ayexecutor.ExecutionSessionMetadataKey: "terminal-home-session",
 		},
 	}
-	request := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[]}`)}
+	request := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[]}`)}
 
 	first, errFirst := manager.ExecuteStream(ctx, []string{"codex"}, request, opts)
 	if errFirst != nil {

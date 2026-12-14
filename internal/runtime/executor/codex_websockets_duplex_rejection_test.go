@@ -13,11 +13,11 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	auth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	core "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	translator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	auth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	core "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	translator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // The server waits for all explicit creates before rejecting one. This makes

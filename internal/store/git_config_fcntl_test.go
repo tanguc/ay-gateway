@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/go-git/go-git/v6"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 
 	"golang.org/x/sys/unix"
 )

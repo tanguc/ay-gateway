@@ -3,7 +3,7 @@ package config
 import (
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
 // VertexCompatKey represents the configuration for Vertex AI-compatible API keys.

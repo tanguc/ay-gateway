@@ -2,7 +2,7 @@
 
 This is the full mixed-capability skeleton. For single-capability examples, see `../README.md`.
 
-This directory is the reference skeleton for the current standard dynamic library plugin ABI. The ABI is language-neutral: the host loads a native dynamic library, calls `tosun_plugin_init`, and then exchanges JSON envelopes through a stable C function table.
+This directory is the reference skeleton for the current standard dynamic library plugin ABI. The ABI is language-neutral: the host loads a native dynamic library, calls `ay_plugin_init`, and then exchanges JSON envelopes through a stable C function table.
 
 This directory contains complete Go, C, and Rust implementations of the same mixed-capability sample. The Go sample uses `-buildmode=c-shared`; the C sample uses CMake; the Rust sample uses a `cdylib` crate.
 
@@ -11,21 +11,21 @@ This directory contains complete Go, C, and Rust implementations of the same mix
 Every plugin must export:
 
 ```c
-int tosun_plugin_init(const tosun_host_api* host, tosun_plugin_api* plugin);
+int ay_plugin_init(const ay_host_api* host, ay_plugin_api* plugin);
 ```
 
-The plugin fills `tosun_plugin_api` with:
+The plugin fills `ay_plugin_api` with:
 
 ```c
-int call(char* method, uint8_t* request, size_t request_len, tosun_buffer* response);
+int call(char* method, uint8_t* request, size_t request_len, ay_buffer* response);
 void free_buffer(void* ptr, size_t len);
 void shutdown(void);
 ```
 
-The host provides `tosun_host_api` with:
+The host provides `ay_host_api` with:
 
 ```c
-int call(void* host_ctx, char* method, uint8_t* request, size_t request_len, tosun_buffer* response);
+int call(void* host_ctx, char* method, uint8_t* request, size_t request_len, ay_buffer* response);
 void free_buffer(void* ptr, size_t len);
 ```
 
@@ -107,8 +107,8 @@ Manual C build on macOS:
 
 ```bash
 mkdir -p plugins/darwin/$(go env GOARCH)
-cmake -S examples/plugin/simple/c -B /tmp/tosun-simple-c-build -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=$PWD/plugins/darwin/$(go env GOARCH)
-cmake --build /tmp/tosun-simple-c-build
+cmake -S examples/plugin/simple/c -B /tmp/ay-simple-c-build -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=$PWD/plugins/darwin/$(go env GOARCH)
+cmake --build /tmp/ay-simple-c-build
 ```
 
 Manual Rust build on macOS:
@@ -116,8 +116,8 @@ Manual Rust build on macOS:
 ```bash
 mkdir -p plugins/darwin/$(go env GOARCH)
 cd examples/plugin/simple/rust
-CARGO_TARGET_DIR=/tmp/tosun-simple-rust-target cargo build --release --locked
-cp /tmp/tosun-simple-rust-target/release/libtosun_simple_rust.dylib ../../../../plugins/darwin/$(go env GOARCH)/simple-rust.dylib
+CARGO_TARGET_DIR=/tmp/ay-simple-rust-target cargo build --release --locked
+cp /tmp/ay-simple-rust-target/release/libay_simple_rust.dylib ../../../../plugins/darwin/$(go env GOARCH)/simple-rust.dylib
 ```
 
 For Linux, FreeBSD, or Windows, keep the same source directory and use the platform extension selected by `examples/plugin/Makefile`.

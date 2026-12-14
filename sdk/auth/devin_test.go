@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	devinauth "github.com/tanguc/tosun-gateway/internal/auth/devin"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	devinauth "github.com/tanguc/ay-gateway/internal/auth/devin"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func TestDevinAuthenticatorProviderAndRefreshLead(t *testing.T) {

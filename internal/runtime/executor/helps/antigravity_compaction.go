@@ -15,15 +15,15 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 const (
 	antigravityCompactionCapsulePrefix    = "cpa-ag-compact-v1:"
 	antigravityCompactionItemIDPrefix     = "cmp_ag_compact_"
 	antigravityCompactionResponseIDPrefix = "resp_ag_compact_"
-	fixedCompactionKeySecret              = "tosun-gateway"
+	fixedCompactionKeySecret              = "ay-gateway"
 )
 
 type antigravityCompactionCapsuleData struct {
@@ -116,12 +116,12 @@ func HasResponsesCompactionItem(payload []byte) bool {
 }
 
 // HasResponsesCompactionTriggerRequest reports whether req.Payload or opts.OriginalRequest contains a compaction_trigger item.
-func HasResponsesCompactionTriggerRequest(req tosunexecutor.Request, opts tosunexecutor.Options) bool {
+func HasResponsesCompactionTriggerRequest(req ayexecutor.Request, opts ayexecutor.Options) bool {
 	return HasResponsesCompactionTrigger(req.Payload) || HasResponsesCompactionTrigger(opts.OriginalRequest)
 }
 
 // ResponsesCompactionSourcePayload selects the source payload containing the compaction trigger or request history.
-func ResponsesCompactionSourcePayload(req tosunexecutor.Request, opts tosunexecutor.Options) []byte {
+func ResponsesCompactionSourcePayload(req ayexecutor.Request, opts ayexecutor.Options) []byte {
 	payload := req.Payload
 	if !HasResponsesCompactionTrigger(payload) && HasResponsesCompactionTrigger(opts.OriginalRequest) {
 		payload = opts.OriginalRequest
@@ -170,7 +170,7 @@ func DropForeignResponsesCompactionItemsDoc(doc *ojson.Doc, provider string) boo
 }
 
 // ExpandResponsesCompactionCapsules drops foreign compaction items and expands recognized CPA compaction capsules in req and opts.
-func ExpandResponsesCompactionCapsules(req *tosunexecutor.Request, opts *tosunexecutor.Options, provider string) error {
+func ExpandResponsesCompactionCapsules(req *ayexecutor.Request, opts *ayexecutor.Options, provider string) error {
 	sameOriginal := req != nil && opts != nil && len(opts.OriginalRequest) > 0 && bytes.Equal(req.Payload, opts.OriginalRequest)
 	if req != nil && len(req.Payload) > 0 {
 		doc := ojson.NewDoc(req.Payload)
@@ -202,7 +202,7 @@ func ExpandResponsesCompactionCapsules(req *tosunexecutor.Request, opts *tosunex
 }
 
 // ExpandRecognizedResponsesCompactionCapsules expands recognized CPA compaction capsules in req and opts while preserving foreign compaction items.
-func ExpandRecognizedResponsesCompactionCapsules(req *tosunexecutor.Request, opts *tosunexecutor.Options) error {
+func ExpandRecognizedResponsesCompactionCapsules(req *ayexecutor.Request, opts *ayexecutor.Options) error {
 	sameOriginal := req != nil && opts != nil && len(opts.OriginalRequest) > 0 && bytes.Equal(req.Payload, opts.OriginalRequest)
 	if req != nil && HasRecognizedResponsesCompactionItem(req.Payload) {
 		expanded, errExpand := ExpandRecognizedAntigravityCompactionCapsules(req.Payload)
@@ -287,7 +287,7 @@ func PrepareAntigravityCompactionSummaryPayloadDoc(doc *ojson.Doc, modelName str
 	_ = doc.Set("stream", false)
 }
 
-// deriveAntigravityCompactionKey derives an AES-256 key from the fixed tosun-gateway secret.
+// deriveAntigravityCompactionKey derives an AES-256 key from the fixed ay-gateway secret.
 func deriveAntigravityCompactionKey() []byte {
 	h := sha256.Sum256([]byte(fixedCompactionKeySecret))
 	return h[:]

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Tests in this file cover issue #6690: Devin daily/weekly usage quota
@@ -66,7 +66,7 @@ func TestDevinQuotaExhaustedError_StreamDailyUsesDailyReset(t *testing.T) {
 }
 
 func TestDevinQuotaExhaustedError_StreamWithoutSignalsStillCredentialScoped(t *testing.T) {
-	auth := &tosunauth.Auth{ID: "devin-quota-no-signals", Provider: "devin"}
+	auth := &ayauth.Auth{ID: "devin-quota-no-signals", Provider: "devin"}
 
 	err := devinStreamTrailerError(t, auth, "failed_precondition", "Your weekly usage quota has been exhausted.")
 
@@ -163,7 +163,7 @@ func TestDevinTransientErrors_StayModelScoped(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			auth := &tosunauth.Auth{ID: "devin-transient", Provider: "devin"}
+			auth := &ayauth.Auth{ID: "devin-transient", Provider: "devin"}
 			err := devinStreamTrailerError(t, auth, tc.code, tc.message)
 			se, ok := err.(statusErr)
 			if !ok {
@@ -213,8 +213,8 @@ func TestDevinStatusError_HTTP429WeeklyQuotaUsesResetWhenAuthKnown(t *testing.T)
 	}
 }
 
-func devinTestAuthWithQuotaResets(daily, weekly time.Time) *tosunauth.Auth {
-	auth := &tosunauth.Auth{ID: "devin-quota-auth", Provider: "devin"}
+func devinTestAuthWithQuotaResets(daily, weekly time.Time) *ayauth.Auth {
+	auth := &ayauth.Auth{ID: "devin-quota-auth", Provider: "devin"}
 	auth.Quota.Signals = map[string]string{
 		"daily_quota_remaining_percent":  "0%",
 		"weekly_quota_remaining_percent": "0%",
@@ -228,15 +228,15 @@ func devinTestAuthWithQuotaResets(daily, weekly time.Time) *tosunauth.Auth {
 	return auth
 }
 
-func devinStreamTrailerError(t *testing.T, auth *tosunauth.Auth, code, message string) error {
+func devinStreamTrailerError(t *testing.T, auth *ayauth.Auth, code, message string) error {
 	t.Helper()
 	trailer := fmt.Sprintf(`{"error":{"code":%q,"message":%q}}`, code, message)
 	var buf bytes.Buffer
 	buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(trailer)))
 
 	e := &DevinExecutor{}
-	out := make(chan tosunexecutor.StreamChunk, 16)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 16)
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAI,
 		OriginalRequest: []byte(`{"model":"devin/claude-opus-5-5","stream":true,"messages":[{"role":"user","content":"hi"}]}`),
 	}
@@ -245,7 +245,7 @@ func devinStreamTrailerError(t *testing.T, auth *tosunauth.Auth, code, message s
 		e.streamDevinFramesForAuth(
 			context.Background(),
 			&buf,
-			tosunexecutor.Request{Model: "devin/claude-opus-5-5", Payload: opts.OriginalRequest},
+			ayexecutor.Request{Model: "devin/claude-opus-5-5", Payload: opts.OriginalRequest},
 			opts,
 			"claude-opus-5-5",
 			sdktranslator.FormatOpenAI,

@@ -7,7 +7,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/buildinfo"
+	"github.com/tanguc/ay-gateway/internal/buildinfo"
 )
 
 func TestGetLatestVersionReportsRunningVersion(t *testing.T) {

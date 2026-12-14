@@ -7,8 +7,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 // callHostRoutingResetCooldown clears quota and cooldown routing state for one credential, the

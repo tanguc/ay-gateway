@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // pluginRefreshCompatExecutor keeps native OpenAI-compat inference while
@@ -81,23 +81,23 @@ func (e pluginRefreshCompatExecutor) ForAPIKey() coreauth.ProviderExecutor {
 	return &e
 }
 
-func (e *pluginRefreshCompatExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *pluginRefreshCompatExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	if e == nil || e.inner == nil {
-		return tosunexecutor.Response{}, fmt.Errorf("plugin refresh compat executor is unavailable")
+		return ayexecutor.Response{}, fmt.Errorf("plugin refresh compat executor is unavailable")
 	}
 	return e.inner.Execute(ctx, auth, req, opts)
 }
 
-func (e *pluginRefreshCompatExecutor) ExecuteStream(ctx context.Context, auth *coreauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *pluginRefreshCompatExecutor) ExecuteStream(ctx context.Context, auth *coreauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	if e == nil || e.inner == nil {
 		return nil, fmt.Errorf("plugin refresh compat executor is unavailable")
 	}
 	return e.inner.ExecuteStream(ctx, auth, req, opts)
 }
 
-func (e *pluginRefreshCompatExecutor) CountTokens(ctx context.Context, auth *coreauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *pluginRefreshCompatExecutor) CountTokens(ctx context.Context, auth *coreauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	if e == nil || e.inner == nil {
-		return tosunexecutor.Response{}, fmt.Errorf("plugin refresh compat executor is unavailable")
+		return ayexecutor.Response{}, fmt.Errorf("plugin refresh compat executor is unavailable")
 	}
 	return e.inner.CountTokens(ctx, auth, req, opts)
 }

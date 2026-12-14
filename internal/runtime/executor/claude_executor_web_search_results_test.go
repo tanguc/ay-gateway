@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const claudeWebSearchExecutorResults = `[{"type":"web_search_result","url":"https://example.com/a","title":"A","encrypted_content":"enc-a","page_age":null},{"type":"web_search_result","url":"https://example.com/b","title":"B","encrypted_content":"enc-b","page_age":null}]`
@@ -74,7 +74,7 @@ func claudeWebSearchUpstream(t *testing.T, bodies *[][]byte, mu *sync.Mutex) htt
 type claudeWebSearchExecutorRun struct {
 	sessionID string
 	input     string
-	auth      *tosunauth.Auth
+	auth      *ayauth.Auth
 }
 
 func runClaudeWebSearchScenario(t *testing.T, cfg *config.Config, stream bool, runs []claudeWebSearchExecutorRun) [][]byte {
@@ -89,7 +89,7 @@ func runClaudeWebSearchScenario(t *testing.T, cfg *config.Config, stream bool, r
 	defer server.Close()
 
 	executor := NewClaudeExecutor(cfg)
-	defaultAuth := &tosunauth.Auth{ID: "claude-cred-default", Attributes: map[string]string{"api_key": "key-web-search", "base_url": server.URL}}
+	defaultAuth := &ayauth.Auth{ID: "claude-cred-default", Attributes: map[string]string{"api_key": "key-web-search", "base_url": server.URL}}
 	streamJSON := "false"
 	if stream {
 		streamJSON = "true"
@@ -110,15 +110,15 @@ func runClaudeWebSearchScenario(t *testing.T, cfg *config.Config, stream bool, r
 			auth = cloned
 		}
 		payload := []byte(`{"model":"claude-opus-5-5","stream":` + streamJSON + `,"input":[` + run.input + `]}`)
-		req := tosunexecutor.Request{Model: "claude-opus-5-5", Payload: payload}
-		opts := tosunexecutor.Options{
+		req := ayexecutor.Request{Model: "claude-opus-5-5", Payload: payload}
+		opts := ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatOpenAIResponse,
 			ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 			Stream:          stream,
 			OriginalRequest: payload,
 		}
 		if run.sessionID != "" {
-			opts.Metadata = map[string]any{tosunexecutor.ExecutionSessionMetadataKey: run.sessionID}
+			opts.Metadata = map[string]any{ayexecutor.ExecutionSessionMetadataKey: run.sessionID}
 		}
 		if !stream {
 			if _, errExecute := executor.Execute(context.Background(), auth, req, opts); errExecute != nil {
@@ -303,29 +303,29 @@ func TestClaudeExecutor_CountTokensRestoresWebSearchResultsWhenEnabled(t *testin
 	server := httptest.NewServer(claudeWebSearchUpstream(t, &bodies, &mu))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-web-search", "base_url": server.URL}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-web-search", "base_url": server.URL}}
 	enabledExec := NewClaudeExecutor(enabledClaudeWebSearchCacheConfig())
 	disabledExec := NewClaudeExecutor(&config.Config{})
 
 	firstPayload := []byte(`{"model":"claude-opus-5-5","stream":false,"input":[` + claudeWebSearchExecutorUser + `]}`)
-	firstReq := tosunexecutor.Request{Model: "claude-opus-5-5", Payload: firstPayload}
-	firstOpts := tosunexecutor.Options{
+	firstReq := ayexecutor.Request{Model: "claude-opus-5-5", Payload: firstPayload}
+	firstOpts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: firstPayload,
-		Metadata:        map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "session-count"},
+		Metadata:        map[string]any{ayexecutor.ExecutionSessionMetadataKey: "session-count"},
 	}
 	if _, errExec := enabledExec.Execute(context.Background(), auth, firstReq, firstOpts); errExec != nil {
 		t.Fatalf("Execute() error = %v", errExec)
 	}
 
 	historyPayload := []byte(`{"model":"claude-opus-5-5","stream":false,"input":[` + claudeWebSearchExecutorHistory + `]}`)
-	historyReq := tosunexecutor.Request{Model: "claude-opus-5-5", Payload: historyPayload}
-	historyOpts := tosunexecutor.Options{
+	historyReq := ayexecutor.Request{Model: "claude-opus-5-5", Payload: historyPayload}
+	historyOpts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatClaude,
 		OriginalRequest: historyPayload,
-		Metadata:        map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "session-count"},
+		Metadata:        map[string]any{ayexecutor.ExecutionSessionMetadataKey: "session-count"},
 	}
 	enabledCountResp, errEnabledCount := enabledExec.CountTokens(context.Background(), auth, historyReq, historyOpts)
 	if errEnabledCount != nil {
@@ -340,7 +340,7 @@ func TestClaudeExecutor_CountTokensRestoresWebSearchResultsWhenEnabled(t *testin
 	if enabledTokens <= disabledTokens {
 		t.Fatalf("enabled input_tokens (%d) <= disabled input_tokens (%d); want restored search results counted", enabledTokens, disabledTokens)
 	}
-	otherAuth := &tosunauth.Auth{ID: "other-cred", Attributes: map[string]string{"api_key": "key-other", "base_url": server.URL}}
+	otherAuth := &ayauth.Auth{ID: "other-cred", Attributes: map[string]string{"api_key": "key-other", "base_url": server.URL}}
 	otherCredCountResp, errOtherCredCount := enabledExec.CountTokens(context.Background(), otherAuth, historyReq, historyOpts)
 	if errOtherCredCount != nil {
 		t.Fatalf("other credential CountTokens() error = %v", errOtherCredCount)
@@ -353,10 +353,10 @@ func TestClaudeExecutor_CountTokensRestoresWebSearchResultsWhenEnabled(t *testin
 
 func TestClaudeExecutor_WebSearchResultCacheScopesByCredential(t *testing.T) {
 	cfg := enabledClaudeWebSearchCacheConfig()
-	credA := &tosunauth.Auth{ID: "claude-cred-a"}
-	credB := &tosunauth.Auth{ID: "claude-cred-b"}
-	keyA := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-a"}}
-	keyB := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-b"}}
+	credA := &ayauth.Auth{ID: "claude-cred-a"}
+	credB := &ayauth.Auth{ID: "claude-cred-b"}
+	keyA := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-a"}}
+	keyB := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-b"}}
 	for _, stream := range []bool{false, true} {
 		t.Run(map[bool]string{false: "non-stream", true: "stream"}[stream], func(t *testing.T) {
 			bodies := runClaudeWebSearchScenario(t, cfg, stream, []claudeWebSearchExecutorRun{

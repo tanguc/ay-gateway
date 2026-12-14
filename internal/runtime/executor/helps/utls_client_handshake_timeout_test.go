@@ -15,9 +15,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // silentTLSListener accepts one TCP connection, drains the TLS ClientHello,
@@ -81,7 +81,7 @@ func TestClaudeCodeTLSHandshakeTimeoutBoundsSilentPeer(t *testing.T) {
 		if !errors.Is(errDial, context.DeadlineExceeded) {
 			t.Fatalf("DialTLSContext error = %v, want context deadline exceeded", errDial)
 		}
-		if !tosunexecutor.IsConfiguredTLSHandshakeTimeoutError(errDial) {
+		if !ayexecutor.IsConfiguredTLSHandshakeTimeoutError(errDial) {
 			t.Fatalf("DialTLSContext error = %q, want typed configured TLS handshake timeout", errDial)
 		}
 	case <-time.After(5 * time.Second):
@@ -187,7 +187,7 @@ func TestUtlsRoundTripperHandshakeTimeoutBoundsSilentPeer(t *testing.T) {
 		if !errors.Is(errConnect, context.DeadlineExceeded) {
 			t.Fatalf("createConnection error = %v, want context deadline exceeded", errConnect)
 		}
-		if !tosunexecutor.IsConfiguredTLSHandshakeTimeoutError(errConnect) {
+		if !ayexecutor.IsConfiguredTLSHandshakeTimeoutError(errConnect) {
 			t.Fatalf("createConnection error = %q, want typed configured TLS handshake timeout", errConnect)
 		}
 	case <-time.After(5 * time.Second):
@@ -436,13 +436,13 @@ func TestNewUtlsHTTPClientStampsConfiguredHandshakeBound(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			seen := time.Duration(-1)
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", capture(&seen))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", capture(&seen))
 			var cfg *config.Config
 			if tt.hasCfg {
 				cfg = &config.Config{}
 				cfg.TLSHandshakeTimeoutSeconds = tt.seconds
 			}
-			client := NewUtlsHTTPClient(ctx, cfg, &tosunauth.Auth{}, 0)
+			client := NewUtlsHTTPClient(ctx, cfg, &ayauth.Auth{}, 0)
 			resp, errGet := client.Get("https://api.anthropic.com/v1/messages")
 			if errGet != nil {
 				t.Fatalf("client.Get error = %v", errGet)

@@ -6,7 +6,7 @@ package thinking
 
 import (
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
 // ThinkingMode represents the type of thinking configuration mode.

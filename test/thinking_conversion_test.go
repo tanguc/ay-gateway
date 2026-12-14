@@ -5,23 +5,23 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
 
 	// Import provider packages to trigger init() registration of ProviderAppliers
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/antigravity"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/claude"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/codex"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/gemini"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/interactions"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/kimi"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/openai"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/xai"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/antigravity"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/claude"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/codex"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/gemini"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/interactions"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/kimi"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/openai"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/xai"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // thinkingTestCase represents a common test case structure for both suffix and body tests.

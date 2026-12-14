@@ -14,15 +14,15 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/internal/buildinfo"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/session"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	"github.com/tanguc/ay-gateway/internal/buildinfo"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/session"
 
 	"github.com/gin-gonic/gin"
 )
@@ -1129,11 +1129,11 @@ func decodeResponseBody(body io.ReadCloser, contentEncoding string) (io.ReadClos
 // claudeCredentialUsesOAuth classifies the selected upstream credential. It is the
 // single authority for every decision that has to agree with the OAuth beta
 // profile, including the extended-cache-ttl beta and the matching body cache ttl.
-func claudeCredentialUsesOAuth(auth *tosunauth.Auth, apiKey string) bool {
+func claudeCredentialUsesOAuth(auth *ayauth.Auth, apiKey string) bool {
 	if isClaudeOAuthToken(apiKey) {
 		return true
 	}
-	if auth != nil && auth.AuthKind() == tosunauth.AuthKindAPIKey {
+	if auth != nil && auth.AuthKind() == ayauth.AuthKindAPIKey {
 		return false
 	}
 	hasAPIKeyAttr := auth != nil && auth.Attributes != nil && strings.TrimSpace(auth.Attributes["api_key"]) != ""
@@ -1181,7 +1181,7 @@ func copyClaudeCallerFingerprintHeaders(dst, src http.Header, confirmedClaudeCod
 	}
 }
 
-func applyClaudeHeaders(r *http.Request, auth *tosunauth.Auth, apiKey string, stream bool, extraBetas []string, body []byte, cfg *config.Config, incomingHeaders http.Header, confirmedClaudeCode bool, sessionIDs ...string) error {
+func applyClaudeHeaders(r *http.Request, auth *ayauth.Auth, apiKey string, stream bool, extraBetas []string, body []byte, cfg *config.Config, incomingHeaders http.Header, confirmedClaudeCode bool, sessionIDs ...string) error {
 	return applyClaudeHeadersWithNativeProfile(
 		r,
 		auth,
@@ -1199,7 +1199,7 @@ func applyClaudeHeaders(r *http.Request, auth *tosunauth.Auth, apiKey string, st
 
 func applyClaudeHeadersWithNativeProfile(
 	r *http.Request,
-	auth *tosunauth.Auth,
+	auth *ayauth.Auth,
 	apiKey string,
 	stream bool,
 	extraBetas []string,
@@ -1481,7 +1481,7 @@ func applyClaudeHeadersWithNativeProfile(
 		if wirePolicy.Uncloak && helps.IsClaudeCodeUserAgent(helps.HeaderValueCaseInsensitive(incomingHeaders, "User-Agent")) {
 			uaSourceHeaders = nil
 		}
-		misc.EnsureHeader(r.Header, uaSourceHeaders, "User-Agent", "tosun-gateway/"+buildinfo.Version)
+		misc.EnsureHeader(r.Header, uaSourceHeaders, "User-Agent", "ay-gateway/"+buildinfo.Version)
 		applyBetaHeader()
 		sessionID := ""
 		for _, candidate := range sessionIDs {
@@ -1687,7 +1687,7 @@ func applyClaudeHeadersWithNativeProfile(
 // exactly how the streaming and non-streaming beta sets diverged before.
 func doClaudeUpstreamRequest(client *http.Client, req *http.Request) (*http.Response, error) {
 	applyClaudeWireHeaderCasing(req)
-	tosunexecutor.MarkUpstreamAttempt(req.Context())
+	ayexecutor.MarkUpstreamAttempt(req.Context())
 	return client.Do(req)
 }
 
@@ -1736,7 +1736,7 @@ func applyClaudeWireHeaderCasing(r *http.Request) {
 	}
 }
 
-func claudeCreds(a *tosunauth.Auth) (apiKey, baseURL string) {
+func claudeCreds(a *ayauth.Auth) (apiKey, baseURL string) {
 	if a == nil {
 		return "", ""
 	}
@@ -1899,7 +1899,7 @@ func resolveClaudeMCPAliasOptions(ctx context.Context, metadataSets ...map[strin
 
 func callerScopeFromMetadataSets(metadataSets ...map[string]any) string {
 	for _, metadata := range metadataSets {
-		if scope := metadataString(metadata, tosunexecutor.CallerScopeMetadataKey); scope != "" {
+		if scope := metadataString(metadata, ayexecutor.CallerScopeMetadataKey); scope != "" {
 			return scope
 		}
 	}

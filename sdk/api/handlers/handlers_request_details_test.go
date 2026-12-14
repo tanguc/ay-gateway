@@ -11,9 +11,9 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
 
 func TestGetRequestDetails_PreservesSuffix(t *testing.T) {

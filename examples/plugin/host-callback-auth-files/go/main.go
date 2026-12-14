@@ -7,40 +7,40 @@ package main
 typedef struct {
 	void* ptr;
 	size_t len;
-} tosun_buffer;
+} ay_buffer;
 
-typedef int (*tosun_host_call_fn)(void*, const char*, const uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_host_free_fn)(void*, size_t);
+typedef int (*ay_host_call_fn)(void*, const char*, const uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_host_free_fn)(void*, size_t);
 
 typedef struct {
 	uint32_t abi_version;
 	void* host_ctx;
-	tosun_host_call_fn call;
-	tosun_host_free_fn free_buffer;
-} tosun_host_api;
+	ay_host_call_fn call;
+	ay_host_free_fn free_buffer;
+} ay_host_api;
 
-typedef int (*tosun_plugin_call_fn)(char*, uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_plugin_free_fn)(void*, size_t);
-typedef void (*tosun_plugin_shutdown_fn)(void);
+typedef int (*ay_plugin_call_fn)(char*, uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_plugin_free_fn)(void*, size_t);
+typedef void (*ay_plugin_shutdown_fn)(void);
 
 typedef struct {
 	uint32_t abi_version;
-	tosun_plugin_call_fn call;
-	tosun_plugin_free_fn free_buffer;
-	tosun_plugin_shutdown_fn shutdown;
-} tosun_plugin_api;
+	ay_plugin_call_fn call;
+	ay_plugin_free_fn free_buffer;
+	ay_plugin_shutdown_fn shutdown;
+} ay_plugin_api;
 
-extern int tosunPluginCall(char*, uint8_t*, size_t, tosun_buffer*);
-extern void tosunPluginFree(void*, size_t);
-extern void tosunPluginShutdown(void);
+extern int ayPluginCall(char*, uint8_t*, size_t, ay_buffer*);
+extern void ayPluginFree(void*, size_t);
+extern void ayPluginShutdown(void);
 
-static const tosun_host_api* stored_host;
+static const ay_host_api* stored_host;
 
-static void store_host_api(const tosun_host_api* host) {
+static void store_host_api(const ay_host_api* host) {
 	stored_host = host;
 }
 
-static int call_host_api(const char* method, const uint8_t* request, size_t request_len, tosun_buffer* response) {
+static int call_host_api(const char* method, const uint8_t* request, size_t request_len, ay_buffer* response) {
 	if (stored_host == NULL || stored_host->call == NULL) {
 		return 1;
 	}
@@ -65,8 +65,8 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 const (
@@ -134,21 +134,21 @@ type authOpOptions struct {
 
 func main() {}
 
-//export tosun_plugin_init
-func tosun_plugin_init(host *C.tosun_host_api, plugin *C.tosun_plugin_api) C.int {
+//export ay_plugin_init
+func ay_plugin_init(host *C.ay_host_api, plugin *C.ay_plugin_api) C.int {
 	if plugin == nil {
 		return 1
 	}
 	C.store_host_api(host)
 	plugin.abi_version = C.uint32_t(pluginabi.ABIVersion)
-	plugin.call = C.tosun_plugin_call_fn(C.tosunPluginCall)
-	plugin.free_buffer = C.tosun_plugin_free_fn(C.tosunPluginFree)
-	plugin.shutdown = C.tosun_plugin_shutdown_fn(C.tosunPluginShutdown)
+	plugin.call = C.ay_plugin_call_fn(C.ayPluginCall)
+	plugin.free_buffer = C.ay_plugin_free_fn(C.ayPluginFree)
+	plugin.shutdown = C.ay_plugin_shutdown_fn(C.ayPluginShutdown)
 	return 0
 }
 
-//export tosunPluginCall
-func tosunPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.tosun_buffer) C.int {
+//export ayPluginCall
+func ayPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.ay_buffer) C.int {
 	if response != nil {
 		response.ptr = nil
 		response.len = 0
@@ -170,16 +170,16 @@ func tosunPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, re
 	return 0
 }
 
-//export tosunPluginFree
-func tosunPluginFree(ptr unsafe.Pointer, len C.size_t) {
+//export ayPluginFree
+func ayPluginFree(ptr unsafe.Pointer, len C.size_t) {
 	if ptr != nil {
 		C.free(ptr)
 	}
 	_ = len
 }
 
-//export tosunPluginShutdown
-func tosunPluginShutdown() {}
+//export ayPluginShutdown
+func ayPluginShutdown() {}
 
 func handleMethod(method string, request []byte) ([]byte, error) {
 	switch method {
@@ -207,8 +207,8 @@ func pluginRegistration() registration {
 			Name:             pluginName,
 			Version:          "0.1.0",
 			Author:           "tanguc",
-			GitHubRepository: "https://github.com/tanguc/tosun-gateway",
-			Logo:             "https://raw.githubusercontent.com/tanguc/tosun-gateway/main/docs/logo.png",
+			GitHubRepository: "https://github.com/tanguc/ay-gateway",
+			Logo:             "https://raw.githubusercontent.com/tanguc/ay-gateway/main/docs/logo.png",
 			ConfigFields:     []pluginapi.ConfigField{},
 		},
 		Capabilities: registrationCapabilities{
@@ -376,7 +376,7 @@ func callHost(method string, payload any) (json.RawMessage, error) {
 	cMethod := C.CString(method)
 	defer C.free(unsafe.Pointer(cMethod))
 
-	var response C.tosun_buffer
+	var response C.ay_buffer
 	var requestPtr *C.uint8_t
 	if len(rawPayload) > 0 {
 		cPayload := C.CBytes(rawPayload)
@@ -496,7 +496,7 @@ func errorEnvelope(code, message string) []byte {
 	return raw
 }
 
-func writeResponse(response *C.tosun_buffer, raw []byte) {
+func writeResponse(response *C.ay_buffer, raw []byte) {
 	if response == nil || len(raw) == 0 {
 		return
 	}

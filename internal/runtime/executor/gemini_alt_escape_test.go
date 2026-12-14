@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestGeminiExecutorAltEscape(t *testing.T) {
@@ -47,18 +47,18 @@ func TestGeminiExecutorAltEscape(t *testing.T) {
 				defer server.Close()
 
 				exec := NewGeminiExecutor(&config.Config{})
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID: "gemini-alt-exec",
 					Attributes: map[string]string{
 						"api_key":  "test-key",
 						"base_url": server.URL,
 					},
 				}
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   "gemini-2.5-flash",
 					Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`),
 				}
-				opts := tosunexecutor.Options{
+				opts := ayexecutor.Options{
 					SourceFormat: sdktranslator.FormatGemini,
 					Alt:          tc.alt,
 				}
@@ -96,18 +96,18 @@ func TestGeminiExecutorAltEscape(t *testing.T) {
 				defer server.Close()
 
 				exec := NewGeminiExecutor(&config.Config{})
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID: "gemini-alt-stream",
 					Attributes: map[string]string{
 						"api_key":  "test-key",
 						"base_url": server.URL,
 					},
 				}
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   "gemini-2.5-flash",
 					Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`),
 				}
-				opts := tosunexecutor.Options{
+				opts := ayexecutor.Options{
 					SourceFormat: sdktranslator.FormatGemini,
 					Stream:       true,
 					Alt:          tc.alt,
@@ -157,7 +157,7 @@ func TestGeminiVertexExecutorAltEscape(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					wantQuery := "$alt=" + url.QueryEscape(tc.alt)
 
-					newServerAndAuth := func(t *testing.T, stream bool) (*httptest.Server, context.Context, *tosunauth.Auth, func() (string, url.Values)) {
+					newServerAndAuth := func(t *testing.T, stream bool) (*httptest.Server, context.Context, *ayauth.Auth, func() (string, url.Values)) {
 						t.Helper()
 						var mu sync.Mutex
 						var gotRawQuery string
@@ -182,7 +182,7 @@ func TestGeminiVertexExecutorAltEscape(t *testing.T) {
 						}))
 
 						ctx := context.Background()
-						auth := &tosunauth.Auth{ID: t.Name(), Provider: "vertex"}
+						auth := &ayauth.Auth{ID: t.Name(), Provider: "vertex"}
 						if authMode == "api_key" {
 							auth.Attributes = map[string]string{
 								"api_key":  "test-key",
@@ -207,7 +207,7 @@ func TestGeminiVertexExecutorAltEscape(t *testing.T) {
 							transport := http.DefaultTransport.(*http.Transport).Clone()
 							transport.Proxy = nil
 							t.Cleanup(transport.CloseIdleConnections)
-							ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+							ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 						}
 
 						getCaptured := func() (string, url.Values) {
@@ -223,11 +223,11 @@ func TestGeminiVertexExecutorAltEscape(t *testing.T) {
 						defer server.Close()
 
 						exec := NewGeminiVertexExecutor(&config.Config{})
-						req := tosunexecutor.Request{
+						req := ayexecutor.Request{
 							Model:   "gemini-2.5-flash",
 							Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`),
 						}
-						opts := tosunexecutor.Options{
+						opts := ayexecutor.Options{
 							SourceFormat: sdktranslator.FormatGemini,
 							Alt:          tc.alt,
 						}
@@ -252,11 +252,11 @@ func TestGeminiVertexExecutorAltEscape(t *testing.T) {
 						defer server.Close()
 
 						exec := NewGeminiVertexExecutor(&config.Config{})
-						req := tosunexecutor.Request{
+						req := ayexecutor.Request{
 							Model:   "gemini-2.5-flash",
 							Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`),
 						}
-						opts := tosunexecutor.Options{
+						opts := ayexecutor.Options{
 							SourceFormat: sdktranslator.FormatGemini,
 							Stream:       true,
 							Alt:          tc.alt,

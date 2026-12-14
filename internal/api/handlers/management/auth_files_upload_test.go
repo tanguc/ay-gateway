@@ -10,8 +10,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestUploadAuthFile_PreservesPriorityAttributes(t *testing.T) {

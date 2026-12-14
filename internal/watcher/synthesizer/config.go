@@ -5,11 +5,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/constant"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	"github.com/tanguc/tosun-gateway/internal/watcher/diff"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/constant"
+	"github.com/tanguc/ay-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/watcher/diff"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // ConfigSynthesizer generates Auth entries from configuration API keys.

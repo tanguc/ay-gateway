@@ -12,13 +12,13 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type codexReasoningReplayScope struct {
@@ -31,12 +31,12 @@ func (s codexReasoningReplayScope) valid() bool {
 	return strings.TrimSpace(s.modelName) != "" && strings.TrimSpace(s.sessionKey) != ""
 }
 
-func applyCodexReasoningReplayCache(ctx context.Context, from sdktranslator.Format, req tosunexecutor.Request, opts tosunexecutor.Options, body []byte) ([]byte, codexReasoningReplayScope) {
+func applyCodexReasoningReplayCache(ctx context.Context, from sdktranslator.Format, req ayexecutor.Request, opts ayexecutor.Options, body []byte) ([]byte, codexReasoningReplayScope) {
 	updated, scope, _ := applyCodexReasoningReplayCacheRequired(ctx, from, req, opts, body)
 	return updated, scope
 }
 
-func applyCodexReasoningReplayCacheRequired(ctx context.Context, from sdktranslator.Format, req tosunexecutor.Request, opts tosunexecutor.Options, body []byte) ([]byte, codexReasoningReplayScope, error) {
+func applyCodexReasoningReplayCacheRequired(ctx context.Context, from sdktranslator.Format, req ayexecutor.Request, opts ayexecutor.Options, body []byte) ([]byte, codexReasoningReplayScope, error) {
 	doc := ojson.NewDoc(body)
 	scope, changed, errReplay := applyCodexReasoningReplayCacheRequiredDoc(ctx, from, req, opts, doc)
 	if errReplay != nil || !changed {
@@ -45,7 +45,7 @@ func applyCodexReasoningReplayCacheRequired(ctx context.Context, from sdktransla
 	return doc.Bytes(), scope, nil
 }
 
-func applyCodexReasoningReplayCacheRequiredDoc(ctx context.Context, from sdktranslator.Format, req tosunexecutor.Request, opts tosunexecutor.Options, doc *ojson.Doc) (codexReasoningReplayScope, bool, error) {
+func applyCodexReasoningReplayCacheRequiredDoc(ctx context.Context, from sdktranslator.Format, req ayexecutor.Request, opts ayexecutor.Options, doc *ojson.Doc) (codexReasoningReplayScope, bool, error) {
 	scope := codexReasoningReplayScopeFromRequestDoc(ctx, from, req, opts, doc)
 	if !scope.valid() {
 		return scope, false, nil
@@ -58,7 +58,7 @@ func applyCodexReasoningReplayCacheRequiredDoc(ctx context.Context, from sdktran
 	return scope, changed, nil
 }
 
-func codexReasoningReplayScopeFromRequest(ctx context.Context, from sdktranslator.Format, req tosunexecutor.Request, opts tosunexecutor.Options, body []byte) codexReasoningReplayScope {
+func codexReasoningReplayScopeFromRequest(ctx context.Context, from sdktranslator.Format, req ayexecutor.Request, opts ayexecutor.Options, body []byte) codexReasoningReplayScope {
 	if !codexReasoningReplayEnabledForSource(from) {
 		return codexReasoningReplayScope{}
 	}
@@ -74,7 +74,7 @@ func codexReasoningReplayScopeFromRequest(ctx context.Context, from sdktranslato
 	}
 }
 
-func codexReasoningReplayScopeFromRequestDoc(ctx context.Context, from sdktranslator.Format, req tosunexecutor.Request, opts tosunexecutor.Options, doc *ojson.Doc) codexReasoningReplayScope {
+func codexReasoningReplayScopeFromRequestDoc(ctx context.Context, from sdktranslator.Format, req ayexecutor.Request, opts ayexecutor.Options, doc *ojson.Doc) codexReasoningReplayScope {
 	if !codexReasoningReplayEnabledForSource(from) || doc == nil {
 		return codexReasoningReplayScope{}
 	}
@@ -103,7 +103,7 @@ func codexClaudeCodeReplaySessionKey(ctx context.Context, payload []byte, header
 	return sessionKey
 }
 
-func codexReasoningReplaySessionKey(ctx context.Context, from sdktranslator.Format, req tosunexecutor.Request, opts tosunexecutor.Options, body []byte) string {
+func codexReasoningReplaySessionKey(ctx context.Context, from sdktranslator.Format, req ayexecutor.Request, opts ayexecutor.Options, body []byte) string {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -112,10 +112,10 @@ func codexReasoningReplaySessionKey(ctx context.Context, from sdktranslator.Form
 			return sessionKey
 		}
 	}
-	if value := metadataString(opts.Metadata, tosunexecutor.ExecutionSessionMetadataKey); value != "" {
+	if value := metadataString(opts.Metadata, ayexecutor.ExecutionSessionMetadataKey); value != "" {
 		return "execution:" + value
 	}
-	if value := metadataString(req.Metadata, tosunexecutor.ExecutionSessionMetadataKey); value != "" {
+	if value := metadataString(req.Metadata, ayexecutor.ExecutionSessionMetadataKey); value != "" {
 		return "execution:" + value
 	}
 	if value := codexReasoningReplaySessionKeyFromPayload(body); value != "" {
@@ -134,13 +134,13 @@ func codexReasoningReplaySessionKey(ctx context.Context, from sdktranslator.Form
 	}
 	if sourceFormatEqual(from, sdktranslator.FormatOpenAI) {
 		if apiKey := strings.TrimSpace(helps.APIKeyFromContext(ctx)); apiKey != "" {
-			return "prompt-cache:" + uuid.NewSHA1(uuid.NameSpaceOID, []byte("tosun-gateway:codex:prompt-cache:"+apiKey)).String()
+			return "prompt-cache:" + uuid.NewSHA1(uuid.NameSpaceOID, []byte("ay-gateway:codex:prompt-cache:"+apiKey)).String()
 		}
 	}
 	return ""
 }
 
-func codexReasoningReplaySessionKeyDoc(ctx context.Context, from sdktranslator.Format, req tosunexecutor.Request, opts tosunexecutor.Options, doc *ojson.Doc) string {
+func codexReasoningReplaySessionKeyDoc(ctx context.Context, from sdktranslator.Format, req ayexecutor.Request, opts ayexecutor.Options, doc *ojson.Doc) string {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -149,10 +149,10 @@ func codexReasoningReplaySessionKeyDoc(ctx context.Context, from sdktranslator.F
 			return sessionKey
 		}
 	}
-	if value := metadataString(opts.Metadata, tosunexecutor.ExecutionSessionMetadataKey); value != "" {
+	if value := metadataString(opts.Metadata, ayexecutor.ExecutionSessionMetadataKey); value != "" {
 		return "execution:" + value
 	}
-	if value := metadataString(req.Metadata, tosunexecutor.ExecutionSessionMetadataKey); value != "" {
+	if value := metadataString(req.Metadata, ayexecutor.ExecutionSessionMetadataKey); value != "" {
 		return "execution:" + value
 	}
 	if value := codexReasoningReplaySessionKeyFromDoc(doc); value != "" {
@@ -171,7 +171,7 @@ func codexReasoningReplaySessionKeyDoc(ctx context.Context, from sdktranslator.F
 	}
 	if sourceFormatEqual(from, sdktranslator.FormatOpenAI) {
 		if apiKey := strings.TrimSpace(helps.APIKeyFromContext(ctx)); apiKey != "" {
-			return "prompt-cache:" + uuid.NewSHA1(uuid.NameSpaceOID, []byte("tosun-gateway:codex:prompt-cache:"+apiKey)).String()
+			return "prompt-cache:" + uuid.NewSHA1(uuid.NameSpaceOID, []byte("ay-gateway:codex:prompt-cache:"+apiKey)).String()
 		}
 	}
 	return ""

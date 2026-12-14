@@ -9,9 +9,9 @@ import (
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 type recordingTokenStore struct {

@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 // This file normalizes plugin executor SSE streams before stream translation.

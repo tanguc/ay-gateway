@@ -1,4 +1,4 @@
-// Package tui provides a terminal-based management interface for tosun-gateway.
+// Package tui provides a terminal-based management interface for ay-gateway.
 package tui
 
 import "github.com/charmbracelet/lipgloss"

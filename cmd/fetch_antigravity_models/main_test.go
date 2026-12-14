@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestDefaultAntigravityFetchBaseURLs(t *testing.T) {

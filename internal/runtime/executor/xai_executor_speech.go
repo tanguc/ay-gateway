@@ -9,9 +9,9 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // xaiSpeechRequestError marks upstream speech failures caused by the request itself,
@@ -78,7 +78,7 @@ func xaiSpeechStatusErr(code int, body []byte) error {
 	return err
 }
 
-func (e *XAIExecutor) executeSpeech(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *XAIExecutor) executeSpeech(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	model := strings.TrimSpace(ojson.GetBytesNoCopy(req.Payload, "model").String())
 	if model == "" {
 		model = strings.TrimSpace(req.Model)
@@ -132,5 +132,5 @@ func (e *XAIExecutor) executeSpeech(ctx context.Context, auth *tosunauth.Auth, r
 	}
 
 	reporter.Publish(ctx, helps.ParseOpenAIUsage(data))
-	return tosunexecutor.Response{Payload: data, Headers: httpResp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: data, Headers: httpResp.Header.Clone()}, nil
 }

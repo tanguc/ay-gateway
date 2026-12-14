@@ -6,14 +6,14 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	aysession "github.com/tanguc/ay-gateway/sdk/ay/session"
 )
 
 // DerivedSessionID returns the first context-derived session identity in metadata order.
 func DerivedSessionID(metadataSets ...map[string]any) string {
 	for _, metadata := range metadataSets {
-		if derivedID := tosunsession.DerivedID(metadata); derivedID != "" {
+		if derivedID := aysession.DerivedID(metadata); derivedID != "" {
 			return derivedID
 		}
 	}
@@ -28,7 +28,7 @@ func DerivedSessionUUID(provider string, metadataSets ...map[string]any) string 
 // ProviderSessionUUID prefers a long-lived execution session and falls back to the derived identity.
 func ProviderSessionUUID(provider string, metadataSets ...map[string]any) string {
 	for _, metadata := range metadataSets {
-		if executionID := metadataString(metadata, tosunexecutor.ExecutionSessionMetadataKey); executionID != "" {
+		if executionID := metadataString(metadata, ayexecutor.ExecutionSessionMetadataKey); executionID != "" {
 			return stableProviderSessionUUID(provider, "execution-session", executionID)
 		}
 	}
@@ -41,7 +41,7 @@ func stableProviderSessionUUID(provider string, kind string, identityValue strin
 	if provider == "" || identityValue == "" {
 		return ""
 	}
-	identity := strings.Join([]string{"tosun-gateway", provider, kind, identityValue}, "\x00")
+	identity := strings.Join([]string{"ay-gateway", provider, kind, identityValue}, "\x00")
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(identity)).String()
 }
 
@@ -63,7 +63,7 @@ func DerivedAntigravitySessionID(metadataSets ...map[string]any) string {
 	}
 	// Place the variable identity before the fixed domain suffix so trailing-byte
 	// variations (e.g. sequential session or subagent IDs) still avalanche into the sign bit of FNV-1a.
-	return HashAntigravitySessionID([]byte(derivedID + "\x00tosun-gateway:antigravity:derived-session"))
+	return HashAntigravitySessionID([]byte(derivedID + "\x00ay-gateway:antigravity:derived-session"))
 }
 
 // AntigravitySessionIDForAuth deterministically maps the request's canonical
@@ -98,18 +98,18 @@ func formatAntigravitySessionIDForAuth(kind, authID, identityValue string) strin
 	authID = strings.TrimSpace(authID)
 	// Place variable identity and authID before the fixed domain suffix so
 	// sequential trailing bytes avalanche cleanly into the high sign bit of FNV-1a.
-	input := strings.Join([]string{identityValue, authID, kind, "antigravity", "tosun-gateway"}, "\x00")
+	input := strings.Join([]string{identityValue, authID, kind, "antigravity", "ay-gateway"}, "\x00")
 	return HashAntigravitySessionID([]byte(input))
 }
 
 func antigravitySessionIdentity(metadataSets ...map[string]any) (string, string) {
 	for _, metadata := range metadataSets {
-		if canonicalID := metadataString(metadata, tosunexecutor.CanonicalSessionIDMetadataKey); canonicalID != "" {
+		if canonicalID := metadataString(metadata, ayexecutor.CanonicalSessionIDMetadataKey); canonicalID != "" {
 			return "canonical-session", canonicalID
 		}
 	}
 	for _, metadata := range metadataSets {
-		if executionID := metadataString(metadata, tosunexecutor.ExecutionSessionMetadataKey); executionID != "" {
+		if executionID := metadataString(metadata, ayexecutor.ExecutionSessionMetadataKey); executionID != "" {
 			return "execution-session", executionID
 		}
 	}

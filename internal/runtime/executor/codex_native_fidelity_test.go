@@ -11,9 +11,9 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexNativeStreamFidelity(t *testing.T) {
@@ -79,7 +79,7 @@ func testCodexNativeStreamFidelity(t *testing.T, source sdktranslator.Format) {
 					if transport == "websocket" {
 						executeStream = NewCodexWebsocketsExecutor(cfg).ExecuteStream
 					}
-					result, err := executeStream(context.Background(), codexTestAuth(server.URL), tosunexecutor.Request{Model: "gpt-5.6-sol", Payload: payload}, tosunexecutor.Options{SourceFormat: source, ResponseFormat: sdktranslator.FormatCodex, Headers: headers, Stream: true})
+					result, err := executeStream(context.Background(), codexTestAuth(server.URL), ayexecutor.Request{Model: "gpt-5.6-sol", Payload: payload}, ayexecutor.Options{SourceFormat: source, ResponseFormat: sdktranslator.FormatCodex, Headers: headers, Stream: true})
 					if err != nil {
 						t.Fatal(err)
 					}

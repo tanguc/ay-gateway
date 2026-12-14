@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 func TestNewProxyAwareHTTPClientRequestProxyOverridesAuthAndGlobal(t *testing.T) {
@@ -25,7 +25,7 @@ func TestNewProxyAwareHTTPClientRequestProxyOverridesAuthAndGlobal(t *testing.T)
 	client := NewProxyAwareHTTPClient(
 		ctx,
 		&config.Config{SDKConfig: sdkconfig.SDKConfig{ProxyURL: "http://global-proxy.example.com:8080"}},
-		&tosunauth.Auth{ProxyURL: "http://auth-proxy.example:8080"},
+		&ayauth.Auth{ProxyURL: "http://auth-proxy.example:8080"},
 		0,
 	)
 	transport, ok := client.Transport.(*http.Transport)
@@ -48,7 +48,7 @@ func TestNewProxyAwareHTTPClientRequestProxyOverridesAuthAndGlobal(t *testing.T)
 	refreshClient := NewProxyAwareHTTPClient(
 		refreshCtx,
 		&config.Config{SDKConfig: sdkconfig.SDKConfig{ProxyURL: "http://global-proxy.example.com:8080"}},
-		&tosunauth.Auth{ProxyURL: "http://auth-proxy.example:8080"},
+		&ayauth.Auth{ProxyURL: "http://auth-proxy.example:8080"},
 		0,
 	)
 	refreshTransport, ok := refreshClient.Transport.(*http.Transport)
@@ -70,7 +70,7 @@ func TestNewProxyAwareHTTPClientDirectBypassesGlobalProxy(t *testing.T) {
 	client := NewProxyAwareHTTPClient(
 		context.Background(),
 		&config.Config{SDKConfig: sdkconfig.SDKConfig{ProxyURL: "http://global-proxy.example.com:8080"}},
-		&tosunauth.Auth{ProxyURL: "direct"},
+		&ayauth.Auth{ProxyURL: "direct"},
 		0,
 	)
 
@@ -85,7 +85,7 @@ func TestNewProxyAwareHTTPClientDirectBypassesGlobalProxy(t *testing.T) {
 
 func TestNewDevinHTTPClient_ReusesTransportFromContext(t *testing.T) {
 	baseTransport := &http.Transport{}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", baseTransport)
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", baseTransport)
 
 	c1 := NewDevinHTTPClient(ctx, nil, nil, 0)
 	c2 := NewDevinHTTPClient(ctx, nil, nil, 0)
@@ -109,7 +109,7 @@ func TestNewDevinHTTPClient_NonStandardRoundTripperDisablesGzip(t *testing.T) {
 		seenEncoding = req.Header.Get("Accept-Encoding")
 		return &http.Response{StatusCode: 200}, nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", customRT)
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", customRT)
 
 	c := NewDevinHTTPClient(ctx, nil, nil, 0)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://example.invalid", nil)
@@ -145,7 +145,7 @@ func TestProxyConnectionPoolReuse(t *testing.T) {
 			server.Start()
 			defer server.Close()
 			cfg := testConfig()
-			auth := &tosunauth.Auth{ProxyURL: "direct"}
+			auth := &ayauth.Auth{ProxyURL: "direct"}
 			if tc.enabled {
 				auth.ProxyConnectionPool = poolEnabled()
 			}
@@ -177,7 +177,7 @@ func TestProxyConnectionPoolSettingsIsolation(t *testing.T) {
 	enabled := true
 	maxIdle := 4
 	cfg := testConfig()
-	auth := poolAuth("settings", &tosunauth.ProxyConnectionPoolOverride{Enabled: &enabled, IdleConnTimeout: "15s", MaxIdleConnsPerHost: &maxIdle})
+	auth := poolAuth("settings", &ayauth.ProxyConnectionPoolOverride{Enabled: &enabled, IdleConnTimeout: "15s", MaxIdleConnsPerHost: &maxIdle})
 	defer ResetProxyTransports()
 	first := pooledProxyTransport("direct", cfg, auth)
 	if first == nil || first.IdleConnTimeout != 15*time.Second || first.MaxIdleConnsPerHost != 4 {

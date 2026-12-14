@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexPolicyErrorEnvelopesAcrossTransports(t *testing.T) {
@@ -64,17 +64,17 @@ func TestCodexPolicyErrorEnvelopesAcrossTransports(t *testing.T) {
 						defer server.Close()
 						cfg := &config.Config{}
 						cfg.Codex.StreamBootstrapBuffering = mode == "buffered_stream"
-						var executor tosunauth.ProviderExecutor = NewCodexExecutor(cfg)
+						var executor ayauth.ProviderExecutor = NewCodexExecutor(cfg)
 						if transport == "websocket" {
 							executor = NewCodexWebsocketsExecutor(cfg)
 						}
-						auth := &tosunauth.Auth{Attributes: map[string]string{"base_url": server.URL, "api_key": "test"}}
+						auth := &ayauth.Auth{Attributes: map[string]string{"base_url": server.URL, "api_key": "test"}}
 						payload := []byte(`{"model":"gpt-5.5","input":"hello"}`)
 						if format == "claude" {
 							payload = []byte(`{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}]}`)
 						}
-						req := tosunexecutor.Request{Model: "gpt-5.5", Payload: payload}
-						opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString(format), Stream: mode != "execute"}
+						req := ayexecutor.Request{Model: "gpt-5.5", Payload: payload}
+						opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString(format), Stream: mode != "execute"}
 						var executionErr error
 						if mode == "execute" {
 							_, executionErr = executor.Execute(context.Background(), auth, req, opts)

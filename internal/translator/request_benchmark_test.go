@@ -8,7 +8,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	translatorapi "github.com/tanguc/tosun-gateway/internal/translator/translator"
+	translatorapi "github.com/tanguc/ay-gateway/internal/translator/translator"
 )
 
 const benchmarkHistorySentinel = "benchmark-final-history-turn"

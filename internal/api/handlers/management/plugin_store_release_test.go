@@ -16,8 +16,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/pluginstore"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/pluginstore"
 )
 
 func listPluginStoreForTest(t *testing.T, h *Handler) pluginStoreListResponse {
@@ -455,7 +455,7 @@ func TestListPluginStoreUsesCachedUninstalledVersionWithoutRefresh(t *testing.T)
 	t.Parallel()
 	httpClient := &countingPluginStoreHTTPClient{responses: fakePluginStoreHTTPClient{pluginstore.DefaultRegistryURL: registryJSON(t)}}
 	h := &Handler{cfg: &config.Config{Plugins: config.PluginsConfig{Dir: t.TempDir()}}, pluginStoreHTTPClient: httpClient}
-	plugin := pluginstore.Plugin{Repository: "https://github.com/author-name/tosun-sample-provider-plugin"}
+	plugin := pluginstore.Plugin{Repository: "https://github.com/author-name/ay-sample-provider-plugin"}
 	key := pluginReleaseKey(h.newPluginStoreClient("", "", nil), plugin)
 	h.pluginReleases.entries = map[string]pluginReleaseCacheEntry{key: {version: "2.0.0"}}
 	body := listPluginStoreForTest(t, h)

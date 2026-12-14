@@ -19,7 +19,7 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
@@ -290,7 +290,7 @@ func (seedTestRows) Next([]driver.Value) error {
 func newSeedTestPostgresStore(t *testing.T, configPath string) (*PostgresStore, *seedTestDatabase) {
 	t.Helper()
 	database := &seedTestDatabase{}
-	driverName := fmt.Sprintf("tosun_postgres_config_seed_test_%d", seedTestDriverID.Add(1))
+	driverName := fmt.Sprintf("ay_postgres_config_seed_test_%d", seedTestDriverID.Add(1))
 	sql.Register(driverName, database)
 	db, errOpen := sql.Open(driverName, "")
 	if errOpen != nil {

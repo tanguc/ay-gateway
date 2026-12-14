@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestRegisterCommandLineFlagsSkipsNativeAndUsesPriority(t *testing.T) {
@@ -85,7 +85,7 @@ func TestExecuteCommandLinePassesAllArgsAndTriggeredFlags(t *testing.T) {
 		t.Fatal("HasTriggeredCommandLineFlags() = false, want true")
 	}
 
-	exitCode, handled := host.ExecuteCommandLine(context.Background(), "tosun", []string{"-plugin-command", "tail"}, "/tmp/config.yaml", flagSet)
+	exitCode, handled := host.ExecuteCommandLine(context.Background(), "ay", []string{"-plugin-command", "tail"}, "/tmp/config.yaml", flagSet)
 	if !handled {
 		t.Fatal("ExecuteCommandLine() handled = false, want true")
 	}
@@ -96,7 +96,7 @@ func TestExecuteCommandLinePassesAllArgsAndTriggeredFlags(t *testing.T) {
 		t.Fatalf("execute calls = %d, want 1", len(plugin.execRequests))
 	}
 	req := plugin.execRequests[0]
-	if req.Program != "tosun" || req.ConfigPath != "/tmp/config.yaml" {
+	if req.Program != "ay" || req.ConfigPath != "/tmp/config.yaml" {
 		t.Fatalf("execution request = %#v, want program and config path", req)
 	}
 	if req.Host.AuthDir != "/tmp/plugin-auth" {
@@ -146,7 +146,7 @@ func TestExecuteCommandLinePersistsReturnedAuths(t *testing.T) {
 		t.Fatalf("Parse() error = %v", errParse)
 	}
 
-	exitCode, handled := host.ExecuteCommandLine(context.Background(), "tosun", []string{"-plugin-login"}, "/tmp/config.yaml", flagSet)
+	exitCode, handled := host.ExecuteCommandLine(context.Background(), "ay", []string{"-plugin-login"}, "/tmp/config.yaml", flagSet)
 	if !handled {
 		t.Fatal("ExecuteCommandLine() handled = false, want true")
 	}

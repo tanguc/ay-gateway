@@ -9,19 +9,19 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
-	_ "github.com/tanguc/tosun-gateway/sdk/translator/builtin"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
+	_ "github.com/tanguc/ay-gateway/sdk/translator/builtin"
 )
 
 func TestAntigravityBuildRequest_ClaudePreservesToolChoiceNoneAcrossFormats(t *testing.T) {
 	t.Parallel()
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "auth-issue-7792",
 		Provider: "antigravity",
 		Metadata: map[string]any{"project_id": "project-7792"},
@@ -155,7 +155,7 @@ func TestAntigravityBuildRequest_ClaudePreservesToolChoiceNoneProtoAliases(t *te
 	t.Parallel()
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "auth-issue-7792-aliases",
 		Provider: "antigravity",
 		Metadata: map[string]any{"project_id": "project-7792"},
@@ -275,7 +275,7 @@ func TestAntigravityExecute_ClaudeToolChoiceNoneRespectsFinalPayloadRules(t *tes
 				}
 
 				exec := NewAntigravityExecutor(cfg)
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID:       "auth-issue-7792-rules-" + operation + "-" + ruleMode,
 					Provider: "antigravity",
 					Metadata: map[string]any{
@@ -290,9 +290,9 @@ func TestAntigravityExecute_ClaudeToolChoiceNoneRespectsFinalPayloadRules(t *tes
 					"tools":[{"type":"function","function":{"name":"bash","description":"Run shell","parameters":{"type":"object","properties":{"cmd":{"type":"string"}},"required":["cmd"]}}}],
 					"tool_choice":"none"
 				}`)
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", rt)
-				req := tosunexecutor.Request{Model: "claude-sonnet-4-6", Payload: payload}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, ResponseFormat: sdktranslator.FormatOpenAI}
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", rt)
+				req := ayexecutor.Request{Model: "claude-sonnet-4-6", Payload: payload}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, ResponseFormat: sdktranslator.FormatOpenAI}
 
 				switch operation {
 				case "execute":

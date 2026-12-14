@@ -15,9 +15,9 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 // TokenResponse represents OAuth token response from Google

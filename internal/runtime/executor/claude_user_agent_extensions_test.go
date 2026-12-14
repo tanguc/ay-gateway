@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestClaudeExecutorUserAgentFieldsPreserveNativePayload(t *testing.T) {
@@ -70,17 +70,17 @@ func testClaudeExecutorUserAgentFields(t *testing.T, stabilize bool) {
 						}
 						return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {contentType}}, Body: io.NopCloser(strings.NewReader(responseBody)), Request: request}, nil
 					})
-					ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+					ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 					headers := http.Header{}
 					headers.Set("User-Agent", testCase.userAgent)
 					headers.Set("X-App", testCase.xApp)
 					headers.Set("Anthropic-Beta", "claude-code-20250219,oauth-2025-04-20,extended-cache-ttl-2025-04-11")
-					auth := &tosunauth.Auth{ID: "ua-fields-" + t.Name(), Metadata: claudeOAuthTestMetadata(), Attributes: map[string]string{"api_key": "sk-ant-oat-ua-fields"}}
+					auth := &ayauth.Auth{ID: "ua-fields-" + t.Name(), Metadata: claudeOAuthTestMetadata(), Attributes: map[string]string{"api_key": "sk-ant-oat-ua-fields"}}
 					executor := NewClaudeExecutor(&config.Config{ClaudeHeaderDefaults: config.ClaudeHeaderDefaults{
 						UserAgent: "claude-cli/2.1.353 (external, cli)", StabilizeDeviceProfile: &stabilize,
 					}})
-					request := tosunexecutor.Request{Model: "claude-sonnet-4-6", Payload: payload}
-					options := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: payload, Headers: headers}
+					request := ayexecutor.Request{Model: "claude-sonnet-4-6", Payload: payload}
+					options := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: payload, Headers: headers}
 					switch path {
 					case "messages":
 						if _, errExecute := executor.Execute(ctx, auth, request, options); errExecute != nil {

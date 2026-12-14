@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestInterruptExecutionSessionRequiresActiveRead(t *testing.T) {
@@ -49,7 +49,7 @@ func TestInterruptExecutionSessionRequiresActiveRead(t *testing.T) {
 
 	interrupt := []byte(`{"type":"response.interrupt","response_id":"r1","mode":"discard_partial_items"}`)
 	errIdle := executor.InterruptExecutionSession(context.Background(), sessionID, interrupt)
-	if !errors.Is(errIdle, tosunexecutor.ErrNoActiveUpstreamWebsocket) {
+	if !errors.Is(errIdle, ayexecutor.ErrNoActiveUpstreamWebsocket) {
 		t.Fatalf("idle socket error = %v, want ErrNoActiveUpstreamWebsocket", errIdle)
 	}
 	select {

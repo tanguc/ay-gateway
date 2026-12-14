@@ -1,4 +1,4 @@
-// Package api exposes helpers for embedding tosun-gateway.
+// Package api exposes helpers for embedding ay-gateway.
 //
 // It wraps internal management handler types and helpers so external projects
 // can integrate management endpoints without importing internal packages.
@@ -8,9 +8,9 @@ import (
 	"context"
 
 	"github.com/gin-gonic/gin"
-	internalmanagement "github.com/tanguc/tosun-gateway/internal/api/handlers/management"
-	"github.com/tanguc/tosun-gateway/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	internalmanagement "github.com/tanguc/ay-gateway/internal/api/handlers/management"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/config"
 )
 
 // Handler re-exports the management handler used by the internal HTTP API.

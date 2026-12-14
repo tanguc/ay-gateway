@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type codexOpenAIIncludeEntry struct {

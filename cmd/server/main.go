@@ -1,4 +1,4 @@
-// Package main provides the entry point for the tosun-gateway server.
+// Package main provides the entry point for the ay-gateway server.
 // This server acts as a proxy that provides OpenAI/Gemini/Claude compatible API interfaces
 // for CLI models, allowing CLI models to be used with tools and libraries designed for standard AI APIs.
 package main
@@ -18,27 +18,27 @@ import (
 
 	"github.com/joho/godotenv"
 	log "github.com/sirupsen/logrus"
-	configaccess "github.com/tanguc/tosun-gateway/internal/access/config_access"
-	"github.com/tanguc/tosun-gateway/internal/api"
-	"github.com/tanguc/tosun-gateway/internal/buildinfo"
-	"github.com/tanguc/tosun-gateway/internal/cmd"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/githubauth"
-	"github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/homeplugins"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/managementasset"
-	"github.com/tanguc/tosun-gateway/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/internal/redisqueue"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/safemode"
-	"github.com/tanguc/tosun-gateway/internal/store"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	"github.com/tanguc/tosun-gateway/internal/tui"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
-	sdkpluginstore "github.com/tanguc/tosun-gateway/sdk/pluginstore"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	configaccess "github.com/tanguc/ay-gateway/internal/access/config_access"
+	"github.com/tanguc/ay-gateway/internal/api"
+	"github.com/tanguc/ay-gateway/internal/buildinfo"
+	"github.com/tanguc/ay-gateway/internal/cmd"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/githubauth"
+	"github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/homeplugins"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/managementasset"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/internal/redisqueue"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/safemode"
+	"github.com/tanguc/ay-gateway/internal/store"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	"github.com/tanguc/ay-gateway/internal/tui"
+	"github.com/tanguc/ay-gateway/internal/util"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	sdkpluginstore "github.com/tanguc/ay-gateway/sdk/pluginstore"
 )
 
 var (
@@ -95,7 +95,7 @@ func run() (exitStatus int) {
 		discoverFlags.Func("exclude", "Comma-separated interface names to skip", appendCSV(&exclude))
 		_ = discoverFlags.Parse(os.Args[2:])
 		if !*jsonOut {
-			fmt.Fprintf(os.Stderr, "tosun-gateway Version: %s, Commit: %s, BuiltAt: %s\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
+			fmt.Fprintf(os.Stderr, "ay-gateway Version: %s, Commit: %s, BuiltAt: %s\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 		}
 		cfgInclude, cfgExclude := cmd.LoadDiscoveryScanFilters(*configPathFlag)
 		include, exclude = cmd.ResolveDiscoveryInterfaceFilters(include, exclude, cfgInclude, cfgExclude)
@@ -113,7 +113,7 @@ func run() (exitStatus int) {
 	isJSONDiscover := argvEnablesBoolFlag(os.Args[1:], "discover-json")
 	isDiscoverMode := isJSONDiscover || argvEnablesBoolFlag(os.Args[1:], "discover")
 	if !isJSONDiscover {
-		fmt.Printf("tosun-gateway Version: %s, Commit: %s, BuiltAt: %s\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
+		fmt.Printf("ay-gateway Version: %s, Commit: %s, BuiltAt: %s\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 	}
 
 	// Command-line flags to control the application's behavior.
@@ -608,7 +608,7 @@ func run() (exitStatus int) {
 		return 1
 	}
 
-	log.Infof("tosun-gateway Version: %s, Commit: %s, BuiltAt: %s", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
+	log.Infof("ay-gateway Version: %s, Commit: %s, BuiltAt: %s", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 
 	// Set the log level based on the configuration.
 	util.SetLogLevel(cfg)

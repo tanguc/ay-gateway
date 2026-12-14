@@ -24,8 +24,8 @@ import (
     "context"
     "net/http"
 
-    coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-    clipexec "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+    coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+    clipexec "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 type Executor struct{}
@@ -57,7 +57,7 @@ func (Executor) Refresh(ctx context.Context, a *coreauth.Auth) (*coreauth.Auth, 
 ```go
 core := coreauth.NewManager(coreauth.NewFileStore(cfg.AuthDir), nil, nil)
 core.RegisterExecutor(myprov.Executor{})
-svc, _ := tosun.NewBuilder().WithConfig(cfg).WithConfigPath(cfgPath).WithCoreAuthManager(core).Build()
+svc, _ := ay.NewBuilder().WithConfig(cfg).WithConfigPath(cfgPath).WithCoreAuthManager(core).Build()
 ```
 
 当凭据的 `Provider` 为 `"myprov"` 时，管理器会将请求路由到你的执行器。
@@ -77,7 +77,7 @@ package myprov
 
 import (
   "context"
-  sdktr "github.com/tanguc/tosun-gateway/sdk/translator"
+  sdktr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -107,10 +107,10 @@ func init() {
 通过全局模型注册表将模型暴露到 `/v1/models`：
 
 ```go
-models := []*tosun.ModelInfo{
+models := []*ay.ModelInfo{
   { ID: "myprov-pro-1", Object: "model", Type: "myprov", DisplayName: "MyProv Pro 1" },
 }
-tosun.GlobalModelRegistry().RegisterClient(authID, "myprov", models)
+ay.GlobalModelRegistry().RegisterClient(authID, "myprov", models)
 ```
 
 内置 Provider 会自动注册；自定义 Provider 建议在启动时（例如加载到 Auth 后）或在 Auth 注册钩子中调用。

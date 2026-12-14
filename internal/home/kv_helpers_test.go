@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
 )
 
 func TestHashKeyPart(t *testing.T) {

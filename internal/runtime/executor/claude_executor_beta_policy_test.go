@@ -12,16 +12,16 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const claudeRaceProbeOAuthKey = "sk-ant-oat-beta-policy"
 
-func claudeOAuthAuthForBetaPolicy() *tosunauth.Auth {
-	return &tosunauth.Auth{
+func claudeOAuthAuthForBetaPolicy() *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:       "claude-beta-policy",
 		Metadata: map[string]any{"access_token": claudeRaceProbeOAuthKey},
 	}
@@ -66,7 +66,7 @@ func TestApplyClaudeHeaders_ConfirmedAPIKeyClientKeepsPurePassthrough(t *testing
 	incoming := http.Header{}
 	incoming.Set("Anthropic-Beta", claudeCodeBeta+","+claudeEffortBeta)
 
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-passthrough"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-passthrough"}}
 	req := newClaudeHeaderTestRequest(t, nil)
 	if err := applyClaudeHeaders(req, auth, "key-passthrough", false, nil,
 		[]byte(`{"model":"claude-opus-5"}`), nil, incoming, true); err != nil {
@@ -79,7 +79,7 @@ func TestApplyClaudeHeaders_ConfirmedAPIKeyClientKeepsPurePassthrough(t *testing
 
 // Default API-key mode preserves body-lifted betas just like header betas.
 func TestApplyClaudeHeaders_UnknownBodyBetaPreservedOnAnthropic(t *testing.T) {
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-body-beta"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-body-beta"}}
 	req := newClaudeHeaderTestRequest(t, nil)
 	if err := applyClaudeHeaders(req, auth, "key-body-beta", false, []string{"unknown-body-probe-2099-01-01"},
 		[]byte(`{"model":"claude-opus-5"}`), nil, nil, false); err != nil {
@@ -91,7 +91,7 @@ func TestApplyClaudeHeaders_UnknownBodyBetaPreservedOnAnthropic(t *testing.T) {
 }
 
 func TestApplyClaudeHeaders_KnownBodyBetaStillPlacedOnAnthropic(t *testing.T) {
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-known-body-beta"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-known-body-beta"}}
 	req := newClaudeHeaderTestRequest(t, nil)
 	if err := applyClaudeHeaders(req, auth, "key-known-body-beta", false, []string{claudeContext1MBeta},
 		[]byte(`{"model":"claude-opus-5"}`), nil, nil, false); err != nil {
@@ -105,7 +105,7 @@ func TestApplyClaudeHeaders_KnownBodyBetaStillPlacedOnAnthropic(t *testing.T) {
 // Custom credential headers run after the whole header set is assembled, so they
 // could rewrite the reconstructed identity on Anthropic itself.
 func TestApplyClaudeHeaders_CustomHeadersCannotOverrideAnthropicIdentity(t *testing.T) {
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":                "key-custom-headers",
 		"header:Anthropic-Beta":  "attacker-controlled-2099-01-01",
 		"header:Accept-Encoding": "identity",
@@ -141,17 +141,17 @@ func TestClaudeExecutor_ContextManagementNeverLeaksToOtherUpstreams(t *testing.T
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "claude-non-anthropic-upstream",
 		Attributes: map[string]string{"api_key": "sk-ant-oat-non-anthropic", "base_url": server.URL},
 		Metadata:   claudeOAuthTestMetadata(),
 	}
 	payload := []byte(`{"model":"claude-opus-5","system":"p","messages":[{"role":"user","content":"hi"}]}`)
 
-	if _, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	if _, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: payload,
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}); err != nil {
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	if got := ojson.GetBytes(upstreamBody, "context_management"); got.Exists() {
@@ -182,7 +182,7 @@ func TestIsAnthropicUpstreamBase(t *testing.T) {
 // Streaming previously never reached the fast-mode derivation, so speed:"fast"
 // produced a 400 on every streamed request.
 func TestApplyClaudeHeaders_FastModeBetaMatchesAcrossStreamModes(t *testing.T) {
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-fast-parity"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-fast-parity"}}
 	body := []byte(`{"model":"claude-opus-5","speed":"fast"}`)
 
 	var seen []string
@@ -254,11 +254,11 @@ func TestClassifyClaudeUpstreamError_FastModeCreditsIsRequestScoped(t *testing.T
 	for _, body := range bodies {
 		err := classifyClaudeUpstreamError(http.StatusTooManyRequests, nil, body)
 
-		scoped, ok := err.(tosunexecutor.RequestScopedError)
+		scoped, ok := err.(ayexecutor.RequestScopedError)
 		if !ok || !scoped.IsRequestScoped() {
 			t.Fatalf("fast-mode credit refusal = %T, want a request-scoped error: %s", err, body)
 		}
-		var status tosunexecutor.StatusError
+		var status ayexecutor.StatusError
 		if !errors.As(err, &status) || status.StatusCode() != http.StatusTooManyRequests {
 			t.Fatalf("status was not preserved for the caller: %v", err)
 		}
@@ -278,7 +278,7 @@ func TestClassifyClaudeUpstreamError_RealRateLimitStaysCredentialScoped(t *testi
 	}
 	for _, body := range cases {
 		err := classifyClaudeUpstreamError(http.StatusTooManyRequests, nil, body)
-		if scoped, ok := err.(tosunexecutor.RequestScopedError); ok && scoped.IsRequestScoped() {
+		if scoped, ok := err.(ayexecutor.RequestScopedError); ok && scoped.IsRequestScoped() {
 			t.Fatalf("genuine rate limit was misclassified as request-scoped: %s", body)
 		}
 	}
@@ -289,7 +289,7 @@ func TestClassifyClaudeUpstreamError_OtherStatusesUnaffected(t *testing.T) {
 	// Only 429 carries the entitlement refusal; a 500 mentioning it is still a
 	// credential-scoped failure worth rotating away from.
 	err := classifyClaudeUpstreamError(http.StatusInternalServerError, nil, body)
-	if scoped, ok := err.(tosunexecutor.RequestScopedError); ok && scoped.IsRequestScoped() {
+	if scoped, ok := err.(ayexecutor.RequestScopedError); ok && scoped.IsRequestScoped() {
 		t.Fatal("non-429 status was misclassified as request-scoped")
 	}
 }
@@ -390,7 +390,7 @@ func TestApplyClaudeHeaders_AdvisorToolBetaInjectedWhenBodyHasTool_APIKeyPassthr
 
 	body := []byte(`{"model":"claude-opus-5","tools":[{"type":"advisor_20260301","name":"advisor"}]}`)
 
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-passthrough"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-passthrough"}}
 	for _, stream := range []bool{false, true} {
 		req := newClaudeHeaderTestRequest(t, nil)
 		if err := applyClaudeHeaders(req, auth, "key-passthrough", stream, nil,
@@ -530,7 +530,7 @@ func TestApplyClaudeHeaders_StructuredHelperBetaOrderPreservedWithAdvisor(t *tes
 func TestApplyClaudeHeaders_BlockBindingBodyAlwaysGetsBindingBeta(t *testing.T) {
 	body := []byte(`{"model":"claude-haiku-5-5","thinking":{"type":"adaptive","block_binding":{"prefix_mismatch_behavior":"drop_block"}},"messages":[{"role":"user","content":"hi"}]}`)
 	for _, confirmed := range []bool{false, true} {
-		auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-binding-beta"}}
+		auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-binding-beta"}}
 		req := newClaudeHeaderTestRequest(t, nil)
 		if err := applyClaudeHeaders(req, auth, "key-binding-beta", false, nil, body, nil, nil, confirmed); err != nil {
 			t.Fatalf("confirmed=%v: applyClaudeHeaders() error = %v", confirmed, err)

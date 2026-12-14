@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	runtimeexecutor "github.com/tanguc/ay-gateway/internal/runtime/executor"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexTerminalQuotaCoolsAccountAcrossModels(t *testing.T) {
@@ -69,7 +69,7 @@ func TestCodexTerminalQuotaCoolsAccountAcrossModels(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.SetRetryConfig(0, 0, 0)
 			cfg := &config.Config{}
 			if transport == "sse" {
@@ -85,8 +85,8 @@ func TestCodexTerminalQuotaCoolsAccountAcrossModels(t *testing.T) {
 				}
 				registry.GetGlobalRegistry().RegisterClient(id, "codex", []*registry.ModelInfo{{ID: model}, {ID: siblingModel}})
 				t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(id) })
-				if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-					ID: id, Provider: "codex", Status: tosunauth.StatusActive,
+				if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+					ID: id, Provider: "codex", Status: ayauth.StatusActive,
 					Attributes: map[string]string{"priority": fmt.Sprint(4 - i), "base_url": server.URL, "api_key": key},
 					Metadata:   map[string]any{"disable_cooling": false},
 				}); errRegister != nil {
@@ -95,9 +95,9 @@ func TestCodexTerminalQuotaCoolsAccountAcrossModels(t *testing.T) {
 			}
 			run := func(requestModel string) ([]byte, error) {
 				t.Helper()
-				result, errStream := manager.ExecuteStream(context.Background(), []string{"codex"}, tosunexecutor.Request{
+				result, errStream := manager.ExecuteStream(context.Background(), []string{"codex"}, ayexecutor.Request{
 					Model: requestModel, Payload: []byte(fmt.Sprintf(`{"model":%q,"input":"hello"}`, requestModel)),
-				}, tosunexecutor.Options{Stream: true, SourceFormat: sdktranslator.FromString("openai-response")})
+				}, ayexecutor.Options{Stream: true, SourceFormat: sdktranslator.FromString("openai-response")})
 				if errStream != nil {
 					t.Fatalf("stream must start before the terminal quota error: %v", errStream)
 				}
@@ -203,7 +203,7 @@ func TestCodexModelLevelCoolingPreservesSiblingModel(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.SetRetryConfig(0, 0, 0)
 			cfg, errParse := config.ParseConfigBytes([]byte("codex:\n  model-level-cooling: true\n"))
 			if errParse != nil {
@@ -222,8 +222,8 @@ func TestCodexModelLevelCoolingPreservesSiblingModel(t *testing.T) {
 				}
 				registry.GetGlobalRegistry().RegisterClient(id, "codex", []*registry.ModelInfo{{ID: model}, {ID: siblingModel}})
 				t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(id) })
-				if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-					ID: id, Provider: "codex", Status: tosunauth.StatusActive,
+				if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+					ID: id, Provider: "codex", Status: ayauth.StatusActive,
 					Attributes: map[string]string{"priority": fmt.Sprint(4 - i), "base_url": server.URL, "api_key": key},
 					Metadata:   map[string]any{"disable_cooling": false},
 				}); errRegister != nil {
@@ -232,9 +232,9 @@ func TestCodexModelLevelCoolingPreservesSiblingModel(t *testing.T) {
 			}
 			run := func(requestModel string) ([]byte, error) {
 				t.Helper()
-				result, errStream := manager.ExecuteStream(context.Background(), []string{"codex"}, tosunexecutor.Request{
+				result, errStream := manager.ExecuteStream(context.Background(), []string{"codex"}, ayexecutor.Request{
 					Model: requestModel, Payload: []byte(fmt.Sprintf(`{"model":%q,"input":"hello"}`, requestModel)),
-				}, tosunexecutor.Options{Stream: true, SourceFormat: sdktranslator.FromString("openai-response")})
+				}, ayexecutor.Options{Stream: true, SourceFormat: sdktranslator.FromString("openai-response")})
 				if errStream != nil {
 					t.Fatalf("stream must start before the terminal quota error: %v", errStream)
 				}

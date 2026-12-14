@@ -13,12 +13,12 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tr "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	tr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func readCapturedAPIResponse(ginCtx *gin.Context) ([]byte, bool) {
@@ -42,12 +42,12 @@ func copilotLoggingTestContext(t *testing.T, rt http.RoundTripper) (context.Cont
 	ctx := context.WithValue(context.Background(), "gin", ginCtx)
 	ctx = logging.WithResponseHeadersHolder(ctx)
 	if rt != nil {
-		ctx = context.WithValue(ctx, "tosun.roundtripper", rt)
+		ctx = context.WithValue(ctx, "ay.roundtripper", rt)
 	}
 	return ctx, ginCtx
 }
 
-func copilotLoggingTestAuth(t *testing.T, model, endpoint string) *tosunauth.Auth {
+func copilotLoggingTestAuth(t *testing.T, model, endpoint string) *ayauth.Auth {
 	t.Helper()
 	auth := copilotTestAuth(t, "copilot-auth-1", model, endpoint)
 	auth.Label = "personal"
@@ -99,11 +99,11 @@ func TestCopilotExecutorLogsNonStreamRequestAndResponse(t *testing.T) {
 	}}
 	e := NewCopilotExecutor(cfg)
 	auth := copilotLoggingTestAuth(t, model, copilot.Chat)
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   copilot.ModelPrefix + model,
 		Payload: []byte(`{"input":[{"role":"user","content":[{"type":"input_text","text":"hello copilot"}]}]}`),
 	}
-	opts := tosunexecutor.Options{SourceFormat: tr.FormatOpenAIResponse}
+	opts := ayexecutor.Options{SourceFormat: tr.FormatOpenAIResponse}
 
 	if _, errExec := e.Execute(ctx, auth, req, opts); errExec != nil {
 		t.Fatalf("Execute() error = %v", errExec)
@@ -230,11 +230,11 @@ func TestCopilotExecutorLogsStreamRequestAndResponse(t *testing.T) {
 			cfg := &config.Config{SDKConfig: config.SDKConfig{RequestLog: true}}
 			e := NewCopilotExecutor(cfg)
 			auth := copilotLoggingTestAuth(t, tc.model, tc.endpoint)
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   copilot.ModelPrefix + tc.model,
 				Payload: []byte(tc.payload),
 			}
-			opts := tosunexecutor.Options{SourceFormat: tc.sourceFormat, Stream: true}
+			opts := ayexecutor.Options{SourceFormat: tc.sourceFormat, Stream: true}
 
 			res, errStream := e.ExecuteStream(ctx, auth, req, opts)
 			if errStream != nil {
@@ -305,11 +305,11 @@ func TestCopilotExecutorLogsUpstreamHTTPErrorInFullAndDeferredModes(t *testing.T
 			cfg := &config.Config{SDKConfig: config.SDKConfig{RequestLog: requestLog}}
 			e := NewCopilotExecutor(cfg)
 			auth := copilotLoggingTestAuth(t, model, copilot.Chat)
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   copilot.ModelPrefix + model,
 				Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 			}
-			opts := tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}
+			opts := ayexecutor.Options{SourceFormat: tr.FormatOpenAI}
 
 			_, errExec := e.Execute(ctx, auth, req, opts)
 			if errExec == nil {
@@ -367,9 +367,9 @@ func TestCopilotExecutorLogsResponseErrorsAndGuardsUnattemptedRequests(t *testin
 			return nil, dialErr
 		}))
 		auth := copilotLoggingTestAuth(t, model, copilot.Chat)
-		req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
+		req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
 
-		if _, errExec := e.Execute(ctx, auth, req, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}); !errors.Is(errExec, dialErr) {
+		if _, errExec := e.Execute(ctx, auth, req, ayexecutor.Options{SourceFormat: tr.FormatOpenAI}); !errors.Is(errExec, dialErr) {
 			t.Fatalf("Execute() error = %v, want %v", errExec, dialErr)
 		}
 		if _, okReq := ginCtx.Get("API_REQUEST"); !okReq {
@@ -398,9 +398,9 @@ func TestCopilotExecutorLogsResponseErrorsAndGuardsUnattemptedRequests(t *testin
 			}, nil
 		}))
 		auth := copilotLoggingTestAuth(t, model, copilot.Chat)
-		req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
+		req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
 
-		if _, errExec := e.Execute(ctx, auth, req, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec == nil {
+		if _, errExec := e.Execute(ctx, auth, req, ayexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec == nil {
 			t.Fatal("Execute() error = nil, want content encoding error")
 		}
 		rawResp, okResp := ginCtx.Get("API_RESPONSE")
@@ -425,9 +425,9 @@ func TestCopilotExecutorLogsResponseErrorsAndGuardsUnattemptedRequests(t *testin
 			}, nil
 		}))
 		auth := copilotLoggingTestAuth(t, model, copilot.Chat)
-		req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
+		req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
 
-		if _, errExec := e.Execute(ctx, auth, req, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec == nil {
+		if _, errExec := e.Execute(ctx, auth, req, ayexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec == nil {
 			t.Fatal("Execute() error = nil, want invalid JSON error")
 		}
 		rawResp, _ := ginCtx.Get("API_RESPONSE")
@@ -452,9 +452,9 @@ func TestCopilotExecutorLogsResponseErrorsAndGuardsUnattemptedRequests(t *testin
 			}, nil
 		}))
 		auth := copilotLoggingTestAuth(t, model, copilot.Chat)
-		req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
+		req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
 
-		if _, errExec := e.Execute(ctx, auth, req, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec == nil {
+		if _, errExec := e.Execute(ctx, auth, req, ayexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec == nil {
 			t.Fatal("Execute() error = nil, want upstream rate limit error")
 		}
 		rawResp, _ := ginCtx.Get("API_RESPONSE")
@@ -479,9 +479,9 @@ func TestCopilotExecutorLogsResponseErrorsAndGuardsUnattemptedRequests(t *testin
 			}, nil
 		}))
 		auth := copilotLoggingTestAuth(t, model, copilot.Chat)
-		req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
+		req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
 
-		res, errStream := e.ExecuteStream(ctx, auth, req, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI, Stream: true})
+		res, errStream := e.ExecuteStream(ctx, auth, req, ayexecutor.Options{SourceFormat: tr.FormatOpenAI, Stream: true})
 		if errStream != nil {
 			t.Fatalf("ExecuteStream() error = %v", errStream)
 		}
@@ -515,9 +515,9 @@ func TestCopilotExecutorLogsResponseErrorsAndGuardsUnattemptedRequests(t *testin
 			}, nil
 		}))
 		auth := copilotLoggingTestAuth(t, model, copilot.Chat)
-		req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
+		req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
 
-		res, errStream := e.ExecuteStream(ctx, auth, req, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI, Stream: true})
+		res, errStream := e.ExecuteStream(ctx, auth, req, ayexecutor.Options{SourceFormat: tr.FormatOpenAI, Stream: true})
 		if errStream != nil {
 			t.Fatalf("ExecuteStream() error = %v", errStream)
 		}
@@ -547,9 +547,9 @@ func TestCopilotExecutorLogsResponseErrorsAndGuardsUnattemptedRequests(t *testin
 		}))
 		auth := copilotLoggingTestAuth(t, model, copilot.Chat)
 		delete(auth.Metadata, "access_token")
-		req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
+		req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
 
-		if _, errExec := e.Execute(ctx, auth, req, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec == nil {
+		if _, errExec := e.Execute(ctx, auth, req, ayexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec == nil {
 			t.Fatal("Execute() error = nil, want 401 error")
 		}
 		if _, okReq := ginCtx.Get("API_REQUEST"); okReq {
@@ -688,7 +688,7 @@ func TestCopilotExecutorStreamLoggingIsolatesCanceledRequestOnGinReuse(t *testin
 				if capture1 != nil {
 					ctx1 = logging.WithDeferredAPICapture(ctx1, capture1)
 				}
-				ctx1 = context.WithValue(ctx1, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				ctx1 = context.WithValue(ctx1, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					return &http.Response{
 						StatusCode: http.StatusOK,
 						Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -697,10 +697,10 @@ func TestCopilotExecutorStreamLoggingIsolatesCanceledRequestOnGinReuse(t *testin
 					}, nil
 				}))
 
-				res1, errStream := e.ExecuteStream(ctx1, auth, tosunexecutor.Request{
+				res1, errStream := e.ExecuteStream(ctx1, auth, ayexecutor.Request{
 					Model:   copilot.ModelPrefix + model,
 					Payload: []byte(`{"messages":[{"role":"user","content":"req1"}]}`),
-				}, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI, Stream: true})
+				}, ayexecutor.Options{SourceFormat: tr.FormatOpenAI, Stream: true})
 				if errStream != nil {
 					t.Fatalf("ExecuteStream(req1) error = %v", errStream)
 				}
@@ -750,7 +750,7 @@ func TestCopilotExecutorStreamLoggingIsolatesCanceledRequestOnGinReuse(t *testin
 				if capture2 != nil {
 					ctx2 = logging.WithDeferredAPICapture(ctx2, capture2)
 				}
-				ctx2 = context.WithValue(ctx2, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				ctx2 = context.WithValue(ctx2, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					return &http.Response{
 						StatusCode: http.StatusOK,
 						Header:     http.Header{"Content-Type": []string{"application/json"}},
@@ -759,10 +759,10 @@ func TestCopilotExecutorStreamLoggingIsolatesCanceledRequestOnGinReuse(t *testin
 					}, nil
 				}))
 
-				if _, errExec2 := e.Execute(ctx2, auth, tosunexecutor.Request{
+				if _, errExec2 := e.Execute(ctx2, auth, ayexecutor.Request{
 					Model:   copilot.ModelPrefix + model,
 					Payload: []byte(`{"messages":[{"role":"user","content":"req2"}]}`),
-				}, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec2 != nil {
+				}, ayexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec2 != nil {
 					t.Fatalf("Execute(req2) error = %v", errExec2)
 				}
 
@@ -859,7 +859,7 @@ func TestCopilotExecutorStreamLoggingConcurrentMidCallbackGinReuse(t *testing.T)
 			closed:   make(chan struct{}),
 		}
 		ctx1, cancel1 := context.WithCancel(context.WithValue(context.Background(), "gin", ginCtx))
-		ctx1 = context.WithValue(ctx1, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		ctx1 = context.WithValue(ctx1, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -868,10 +868,10 @@ func TestCopilotExecutorStreamLoggingConcurrentMidCallbackGinReuse(t *testing.T)
 			}, nil
 		}))
 
-		res1, errStream := e.ExecuteStream(ctx1, auth, tosunexecutor.Request{
+		res1, errStream := e.ExecuteStream(ctx1, auth, ayexecutor.Request{
 			Model:   copilot.ModelPrefix + model,
 			Payload: []byte(`{"messages":[{"role":"user","content":"req1"}]}`),
-		}, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI, Stream: true})
+		}, ayexecutor.Options{SourceFormat: tr.FormatOpenAI, Stream: true})
 		if errStream != nil {
 			t.Fatalf("ExecuteStream(req1) error = %v", errStream)
 		}
@@ -898,7 +898,7 @@ func TestCopilotExecutorStreamLoggingConcurrentMidCallbackGinReuse(t *testing.T)
 		ginCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
 
 		ctx2 := context.WithValue(context.Background(), "gin", ginCtx)
-		ctx2 = context.WithValue(ctx2, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		ctx2 = context.WithValue(ctx2, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
@@ -906,10 +906,10 @@ func TestCopilotExecutorStreamLoggingConcurrentMidCallbackGinReuse(t *testing.T)
 				Request:    r,
 			}, nil
 		}))
-		if _, errExec2 := e.Execute(ctx2, auth, tosunexecutor.Request{
+		if _, errExec2 := e.Execute(ctx2, auth, ayexecutor.Request{
 			Model:   copilot.ModelPrefix + model,
 			Payload: []byte(`{"messages":[{"role":"user","content":"req2"}]}`),
-		}, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec2 != nil {
+		}, ayexecutor.Options{SourceFormat: tr.FormatOpenAI}); errExec2 != nil {
 			t.Fatalf("Execute(req2) error = %v", errExec2)
 		}
 

@@ -14,8 +14,8 @@ import (
 
 func startIntegrationPostgres(t *testing.T) *sql.DB {
 	t.Helper()
-	if os.Getenv("TOSUN_TEST_POSTGRES") != "1" || runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("requires opt-in TOSUN_TEST_POSTGRES=1 and a non-root Unix PostgreSQL installation")
+	if os.Getenv("AY_TEST_POSTGRES") != "1" || runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("requires opt-in AY_TEST_POSTGRES=1 and a non-root Unix PostgreSQL installation")
 	}
 	postgres, errLookup := exec.LookPath("postgres")
 	if errLookup != nil {

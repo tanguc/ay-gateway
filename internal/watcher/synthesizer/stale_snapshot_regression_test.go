@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestFileSnapshotCannotOverwriteLaterPersistedPrefix(t *testing.T) {

@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexOutboundSystemInstructions(t *testing.T) {
@@ -31,7 +31,7 @@ func TestCodexOutboundSystemInstructions(t *testing.T) {
 	} {
 		for _, auth := range []struct {
 			name      string
-			newAuth   func(string) *tosunauth.Auth
+			newAuth   func(string) *ayauth.Auth
 			wantToken string
 		}{
 			{"oauth", codexOAuthTestAuth, "oauth-token"},
@@ -53,8 +53,8 @@ func TestCodexOutboundSystemInstructions(t *testing.T) {
 					if transport == "websocket" {
 						executeStream = NewCodexWebsocketsExecutor(cfg).ExecuteStream
 					}
-					req := tosunexecutor.Request{Model: "gpt-5.4", Payload: []byte(tc.payload)}
-					opts := tosunexecutor.Options{SourceFormat: tc.from, Stream: true}
+					req := ayexecutor.Request{Model: "gpt-5.4", Payload: []byte(tc.payload)}
+					opts := ayexecutor.Options{SourceFormat: tc.from, Stream: true}
 					result, errExecute := executeStream(t.Context(), auth.newAuth(server.URL), req, opts)
 					if errExecute != nil {
 						t.Fatal(errExecute)
@@ -110,15 +110,15 @@ func TestCodexExecutorExecuteNormalizesNullInstructions(t *testing.T) {
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL,
 		"api_key":  "test",
 	}}
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","instructions":null,"input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Stream:       false,
 	})
@@ -149,15 +149,15 @@ func TestCodexExecutorExecuteStreamNormalizesNullInstructions(t *testing.T) {
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL,
 		"api_key":  "test",
 	}}
 
-	result, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","instructions":null,"input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Stream:       true,
 	})
@@ -180,20 +180,20 @@ func TestCodexExecutorExecuteStreamNormalizesNullInstructions(t *testing.T) {
 func TestCodexExecutorCountTokensTreatsNullInstructionsAsEmpty(t *testing.T) {
 	executor := NewCodexExecutor(&config.Config{})
 
-	nullResp, err := executor.CountTokens(context.Background(), nil, tosunexecutor.Request{
+	nullResp, err := executor.CountTokens(context.Background(), nil, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","instructions":null,"input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 	})
 	if err != nil {
 		t.Fatalf("CountTokens(null) error: %v", err)
 	}
 
-	emptyResp, err := executor.CountTokens(context.Background(), nil, tosunexecutor.Request{
+	emptyResp, err := executor.CountTokens(context.Background(), nil, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","instructions":"","input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 	})
 	if err != nil {

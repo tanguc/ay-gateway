@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/wsrelay"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/wsrelay"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCustomMagicHeaders_OpenAICompat(t *testing.T) {
@@ -32,7 +32,7 @@ func TestCustomMagicHeaders_OpenAICompat(t *testing.T) {
 			Name: "compat",
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url":                        server.URL,
@@ -44,11 +44,11 @@ func TestCustomMagicHeaders_OpenAICompat(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-4o",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Headers: http.Header{
 			"Abc":              []string{"session-abc-value"},
@@ -92,34 +92,34 @@ func TestOpenAICompatExecutor_UserAgentPassthroughAndDefault(t *testing.T) {
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
 		OpenAICompatibility: []config.OpenAICompatibility{{Name: "compat"}},
 	})
-	baseAuth := &tosunauth.Auth{
+	baseAuth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url": server.URL,
 			"api_key":  "test-key",
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-4o",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
 
-	t.Run("Execute defaults to tosun-gateway-openai-compat when downstream User-Agent is absent", func(t *testing.T) {
+	t.Run("Execute defaults to ay-gateway-openai-compat when downstream User-Agent is absent", func(t *testing.T) {
 		gotUserAgent = ""
-		_, err := executor.Execute(context.Background(), baseAuth, req, tosunexecutor.Options{
+		_, err := executor.Execute(context.Background(), baseAuth, req, ayexecutor.Options{
 			SourceFormat: sdktranslator.FormatOpenAI,
 		})
 		if err != nil {
 			t.Fatalf("Execute() error = %v", err)
 		}
-		if gotUserAgent != "tosun-gateway-openai-compat" {
-			t.Fatalf("User-Agent = %q, want tosun-gateway-openai-compat", gotUserAgent)
+		if gotUserAgent != "ay-gateway-openai-compat" {
+			t.Fatalf("User-Agent = %q, want ay-gateway-openai-compat", gotUserAgent)
 		}
 	})
 
 	t.Run("Execute forwards downstream User-Agent when present", func(t *testing.T) {
 		gotUserAgent = ""
-		_, err := executor.Execute(context.Background(), baseAuth, req, tosunexecutor.Options{
+		_, err := executor.Execute(context.Background(), baseAuth, req, ayexecutor.Options{
 			SourceFormat: sdktranslator.FormatOpenAI,
 			Headers:      http.Header{"User-Agent": []string{"downstream-compat-client/1.0"}},
 		})
@@ -133,7 +133,7 @@ func TestOpenAICompatExecutor_UserAgentPassthroughAndDefault(t *testing.T) {
 
 	t.Run("ExecuteStream forwards downstream User-Agent when present", func(t *testing.T) {
 		gotUserAgent = ""
-		streamRes, err := executor.ExecuteStream(context.Background(), baseAuth, req, tosunexecutor.Options{
+		streamRes, err := executor.ExecuteStream(context.Background(), baseAuth, req, ayexecutor.Options{
 			SourceFormat: sdktranslator.FormatOpenAI,
 			Stream:       true,
 			Headers:      http.Header{"User-Agent": []string{"downstream-stream-client/1.0"}},
@@ -149,12 +149,12 @@ func TestOpenAICompatExecutor_UserAgentPassthroughAndDefault(t *testing.T) {
 	})
 
 	t.Run("Execute images and ExecuteStream images forward downstream User-Agent", func(t *testing.T) {
-		imageReq := tosunexecutor.Request{
+		imageReq := ayexecutor.Request{
 			Model:   "gpt-image-1",
 			Payload: []byte(`{"model":"gpt-image-1","prompt":"draw a cat"}`),
 		}
 		gotUserAgent = ""
-		_, err := executor.Execute(context.Background(), baseAuth, imageReq, tosunexecutor.Options{
+		_, err := executor.Execute(context.Background(), baseAuth, imageReq, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString(openAICompatImageHandlerType),
 			Headers:      http.Header{"User-Agent": []string{"downstream-image-client/1.0"}},
 		})
@@ -166,7 +166,7 @@ func TestOpenAICompatExecutor_UserAgentPassthroughAndDefault(t *testing.T) {
 		}
 
 		gotUserAgent = ""
-		streamRes, err := executor.ExecuteStream(context.Background(), baseAuth, imageReq, tosunexecutor.Options{
+		streamRes, err := executor.ExecuteStream(context.Background(), baseAuth, imageReq, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString(openAICompatImageHandlerType),
 			Stream:       true,
 			Headers:      http.Header{"User-Agent": []string{"downstream-image-stream-client/1.0"}},
@@ -183,7 +183,7 @@ func TestOpenAICompatExecutor_UserAgentPassthroughAndDefault(t *testing.T) {
 
 	t.Run("configured header:User-Agent overrides downstream User-Agent", func(t *testing.T) {
 		gotUserAgent = ""
-		overrideAuth := &tosunauth.Auth{
+		overrideAuth := &ayauth.Auth{
 			Provider: "openai-compatibility",
 			Attributes: map[string]string{
 				"base_url":          server.URL,
@@ -191,7 +191,7 @@ func TestOpenAICompatExecutor_UserAgentPassthroughAndDefault(t *testing.T) {
 				"header:User-Agent": "configured-compat-ua/3.0",
 			},
 		}
-		_, err := executor.Execute(context.Background(), overrideAuth, req, tosunexecutor.Options{
+		_, err := executor.Execute(context.Background(), overrideAuth, req, ayexecutor.Options{
 			SourceFormat: sdktranslator.FormatOpenAI,
 			Headers:      http.Header{"User-Agent": []string{"downstream-compat-client/1.0"}},
 		})
@@ -214,7 +214,7 @@ func TestCustomMagicHeaders_Gemini(t *testing.T) {
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "gemini",
 		Attributes: map[string]string{
 			"base_url":                        server.URL,
@@ -225,11 +225,11 @@ func TestCustomMagicHeaders_Gemini(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: []byte(`{"contents":[{"parts":[{"text":"hi"}]}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 		Headers: http.Header{
 			"Abc": []string{"gemini-session-abc"},
@@ -262,7 +262,7 @@ func TestCustomMagicHeaders_GeminiInteractions(t *testing.T) {
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "gemini-interactions",
 		Attributes: map[string]string{
 			"base_url":                        server.URL,
@@ -273,11 +273,11 @@ func TestCustomMagicHeaders_GeminiInteractions(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-3.1-flash-lite",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Headers: http.Header{
 			"Abc": []string{"interactions-session-123"},
@@ -310,7 +310,7 @@ func TestCustomMagicHeaders_GeminiVertex(t *testing.T) {
 	defer server.Close()
 
 	executor := NewGeminiVertexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "vertex",
 		Attributes: map[string]string{
 			"base_url":                        server.URL,
@@ -320,11 +320,11 @@ func TestCustomMagicHeaders_GeminiVertex(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: []byte(`{"contents":[{"parts":[{"text":"hi"}]}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 		Headers: http.Header{
 			"Abc": []string{"vertex-session-123"},
@@ -354,7 +354,7 @@ func TestCustomMagicHeaders_XAI(t *testing.T) {
 	defer server.Close()
 
 	executor := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url":                        server.URL,
@@ -364,11 +364,11 @@ func TestCustomMagicHeaders_XAI(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "grok-2",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Headers: http.Header{
 			"ABC": []string{"xai-session-value"},
@@ -398,7 +398,7 @@ func TestCustomMagicHeaders_Claude(t *testing.T) {
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "claude",
 		Attributes: map[string]string{
 			"base_url":                        server.URL,
@@ -408,11 +408,11 @@ func TestCustomMagicHeaders_Claude(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "claude-3-7-sonnet-20250219",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers: http.Header{
 			"Abc": []string{"claude-session-value"},
@@ -446,7 +446,7 @@ func TestCustomMagicHeaders_OpenAICompat_Stream(t *testing.T) {
 			Name: "compat",
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url":                        server.URL,
@@ -458,11 +458,11 @@ func TestCustomMagicHeaders_OpenAICompat_Stream(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-4o",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Stream:       true,
 		Headers: http.Header{
@@ -507,7 +507,7 @@ func TestCustomMagicHeaders_Codex(t *testing.T) {
 			DisableCodexCloaking: true,
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"base_url":                        server.URL,
@@ -517,11 +517,11 @@ func TestCustomMagicHeaders_Codex(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5-codex",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatCodex,
 		Headers: http.Header{
 			"Abc": []string{"codex-session-value"},
@@ -555,7 +555,7 @@ func TestCustomMagicHeaders_CPASessionID_OpenAICompat(t *testing.T) {
 			Name: "compat",
 		}},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url":             server.URL,
@@ -566,11 +566,11 @@ func TestCustomMagicHeaders_CPASessionID_OpenAICompat(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-4o",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Headers: http.Header{
 			"Session-Id": []string{"codex-thread-abc"},
@@ -604,7 +604,7 @@ func TestCustomMagicHeaders_CPASessionID_Gemini(t *testing.T) {
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "gemini",
 		Attributes: map[string]string{
 			"base_url":         server.URL,
@@ -613,11 +613,11 @@ func TestCustomMagicHeaders_CPASessionID_Gemini(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: []byte(`{"contents":[{"parts":[{"text":"hi"}]}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 		Headers: http.Header{
 			"X-Session-ID": []string{"gemini-session-123"},
@@ -645,7 +645,7 @@ func TestCustomMagicHeaders_CPASessionID_GeminiInteractions(t *testing.T) {
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "gemini-interactions",
 		Attributes: map[string]string{
 			"base_url":         server.URL,
@@ -654,11 +654,11 @@ func TestCustomMagicHeaders_CPASessionID_GeminiInteractions(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-3.1-flash-lite",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Headers: http.Header{
 			"X-Session-Affinity": []string{"interactions-sess-456"},
@@ -686,7 +686,7 @@ func TestCustomMagicHeaders_CPASessionID_Claude(t *testing.T) {
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "claude",
 		Attributes: map[string]string{
 			"base_url":         server.URL,
@@ -695,11 +695,11 @@ func TestCustomMagicHeaders_CPASessionID_Claude(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "claude-3-7-sonnet-20250219",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers: http.Header{
 			"X-Claude-Code-Session-Id": []string{"claude-sess-789"},
@@ -732,7 +732,7 @@ func TestCustomMagicHeaders_CPASessionID_Codex(t *testing.T) {
 			DisableCodexCloaking: true,
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"base_url":         server.URL,
@@ -741,11 +741,11 @@ func TestCustomMagicHeaders_CPASessionID_Codex(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5-codex",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatCodex,
 		Headers: http.Header{
 			"Session-Id": []string{"codex-sess-uuid"},
@@ -773,7 +773,7 @@ func TestCustomMagicHeaders_CPASessionID_XAI(t *testing.T) {
 	defer server.Close()
 
 	executor := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url":         server.URL,
@@ -782,11 +782,11 @@ func TestCustomMagicHeaders_CPASessionID_XAI(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "grok-2",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Headers: http.Header{
 			"X-Session-ID": []string{"xai-sess-111"},
@@ -829,7 +829,7 @@ func TestCustomMagicHeaders_CPASessionID_SessionAffinityOnAndOff(t *testing.T) {
 			}
 
 			executor := NewOpenAICompatExecutor("openai-compatibility", cfg)
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "auth-compat-1",
 				Provider: "openai-compatibility",
 				Attributes: map[string]string{
@@ -839,11 +839,11 @@ func TestCustomMagicHeaders_CPASessionID_SessionAffinityOnAndOff(t *testing.T) {
 				},
 			}
 
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   "gpt-4o",
 				Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAI,
 				Headers: http.Header{
 					"X-Session-ID": []string{"aff-test-sess-99"},
@@ -949,7 +949,7 @@ func TestCustomMagicHeaders_CPASessionID_AIStudio(t *testing.T) {
 	}()
 
 	executor := NewAIStudioExecutor(&config.Config{}, "aistudio", relay)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		Provider: "aistudio",
 		Attributes: map[string]string{
@@ -960,11 +960,11 @@ func TestCustomMagicHeaders_CPASessionID_AIStudio(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: []byte(`{"contents":[{"parts":[{"text":"hi"}]}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 		Headers: http.Header{
 			"X-Session-ID": []string{"aistudio-sess-456"},

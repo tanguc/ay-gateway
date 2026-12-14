@@ -10,13 +10,13 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	openaihandlers "github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	runtimeexecutor "github.com/tanguc/ay-gateway/internal/runtime/executor"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	openaihandlers "github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // TestCodexIncompleteStreamIsNotTypedAsInvalidRequest drives the real /v1/responses
@@ -51,7 +51,7 @@ func TestCodexIncompleteStreamIsNotTypedAsInvalidRequest(t *testing.T) {
 	}))
 	defer server.Close()
 
-	manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+	manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 	manager.SetRetryConfig(0, 0, 0)
 	cfg := &config.Config{}
 	manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
@@ -59,8 +59,8 @@ func TestCodexIncompleteStreamIsNotTypedAsInvalidRequest(t *testing.T) {
 	const authID = "codex-incomplete-stream"
 	registry.GetGlobalRegistry().RegisterClient(authID, "codex", []*registry.ModelInfo{{ID: model}})
 	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(authID) })
-	if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-		ID: authID, Provider: "codex", Status: tosunauth.StatusActive,
+	if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+		ID: authID, Provider: "codex", Status: ayauth.StatusActive,
 		Attributes: map[string]string{"base_url": server.URL, "api_key": "incomplete"},
 		Metadata:   map[string]any{"disable_cooling": true},
 	}); errRegister != nil {

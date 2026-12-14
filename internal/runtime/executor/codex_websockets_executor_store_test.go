@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestCodexWebsocketsExecutor_CloseAllReleasesSessions(t *testing.T) {
@@ -30,7 +30,7 @@ func TestCodexWebsocketsExecutor_CloseAllReleasesSessions(t *testing.T) {
 		t.Fatalf("expected the same session instance across executors")
 	}
 
-	exec1.CloseExecutionSession(tosunauth.CloseAllExecutionSessionsID)
+	exec1.CloseExecutionSession(ayauth.CloseAllExecutionSessionsID)
 
 	globalCodexWebsocketSessionStore.mu.Lock()
 	_, stillPresent := globalCodexWebsocketSessionStore.sessions[sessionID]
@@ -46,37 +46,37 @@ func TestManagerRegisterExecutor_PreservesSharedWebsocketSessionsAcrossExecutorR
 	tests := []struct {
 		name                string
 		store               *codexWebsocketSessionStore
-		newExecutor         func(*config.Config) tosunauth.ProviderExecutor
-		newIsolatedExecutor func(*config.Config) tosunauth.ProviderExecutor
-		getSession          func(tosunauth.ProviderExecutor, string) *codexWebsocketSession
+		newExecutor         func(*config.Config) ayauth.ProviderExecutor
+		newIsolatedExecutor func(*config.Config) ayauth.ProviderExecutor
+		getSession          func(ayauth.ProviderExecutor, string) *codexWebsocketSession
 	}{
 		{
 			name:  "CodexAutoExecutor",
 			store: globalCodexWebsocketSessionStore,
-			newExecutor: func(cfg *config.Config) tosunauth.ProviderExecutor {
+			newExecutor: func(cfg *config.Config) ayauth.ProviderExecutor {
 				return NewCodexAutoExecutor(cfg)
 			},
-			newIsolatedExecutor: func(cfg *config.Config) tosunauth.ProviderExecutor {
+			newIsolatedExecutor: func(cfg *config.Config) ayauth.ProviderExecutor {
 				exec := NewCodexAutoExecutor(cfg)
 				exec.wsExec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 				return exec
 			},
-			getSession: func(exec tosunauth.ProviderExecutor, sessionID string) *codexWebsocketSession {
+			getSession: func(exec ayauth.ProviderExecutor, sessionID string) *codexWebsocketSession {
 				return exec.(*CodexAutoExecutor).wsExec.getOrCreateSession(sessionID)
 			},
 		},
 		{
 			name:  "XAIAutoExecutor",
 			store: globalXAIWebsocketSessionStore,
-			newExecutor: func(cfg *config.Config) tosunauth.ProviderExecutor {
+			newExecutor: func(cfg *config.Config) ayauth.ProviderExecutor {
 				return NewXAIAutoExecutor(cfg)
 			},
-			newIsolatedExecutor: func(cfg *config.Config) tosunauth.ProviderExecutor {
+			newIsolatedExecutor: func(cfg *config.Config) ayauth.ProviderExecutor {
 				exec := NewXAIAutoExecutor(cfg)
 				exec.wsExec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 				return exec
 			},
-			getSession: func(exec tosunauth.ProviderExecutor, sessionID string) *codexWebsocketSession {
+			getSession: func(exec ayauth.ProviderExecutor, sessionID string) *codexWebsocketSession {
 				return exec.(*XAIAutoExecutor).wsExec.getOrCreateSession(sessionID)
 			},
 		},
@@ -93,7 +93,7 @@ func TestManagerRegisterExecutor_PreservesSharedWebsocketSessionsAcrossExecutorR
 			defer server.Close()
 			wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
 
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			exec1 := tt.newExecutor(&config.Config{})
 			manager.RegisterExecutor(exec1)
 			t.Cleanup(func() { manager.CloseExecutionSession(sessionID) })
@@ -137,17 +137,17 @@ func TestManagerRemove_ClosesOnlyRemovedAuthWebsocketSessions(t *testing.T) {
 		name        string
 		provider    string
 		store       *codexWebsocketSessionStore
-		newExecutor func(*config.Config) tosunauth.ProviderExecutor
-		getSession  func(tosunauth.ProviderExecutor, string) *codexWebsocketSession
+		newExecutor func(*config.Config) ayauth.ProviderExecutor
+		getSession  func(ayauth.ProviderExecutor, string) *codexWebsocketSession
 	}{
 		{
 			name:     "CodexAutoExecutor",
 			provider: "codex",
 			store:    globalCodexWebsocketSessionStore,
-			newExecutor: func(cfg *config.Config) tosunauth.ProviderExecutor {
+			newExecutor: func(cfg *config.Config) ayauth.ProviderExecutor {
 				return NewCodexAutoExecutor(cfg)
 			},
-			getSession: func(exec tosunauth.ProviderExecutor, sessionID string) *codexWebsocketSession {
+			getSession: func(exec ayauth.ProviderExecutor, sessionID string) *codexWebsocketSession {
 				return exec.(*CodexAutoExecutor).wsExec.getOrCreateSession(sessionID)
 			},
 		},
@@ -155,10 +155,10 @@ func TestManagerRemove_ClosesOnlyRemovedAuthWebsocketSessions(t *testing.T) {
 			name:     "XAIAutoExecutor",
 			provider: "xai",
 			store:    globalXAIWebsocketSessionStore,
-			newExecutor: func(cfg *config.Config) tosunauth.ProviderExecutor {
+			newExecutor: func(cfg *config.Config) ayauth.ProviderExecutor {
 				return NewXAIAutoExecutor(cfg)
 			},
-			getSession: func(exec tosunauth.ProviderExecutor, sessionID string) *codexWebsocketSession {
+			getSession: func(exec ayauth.ProviderExecutor, sessionID string) *codexWebsocketSession {
 				return exec.(*XAIAutoExecutor).wsExec.getOrCreateSession(sessionID)
 			},
 		},
@@ -177,7 +177,7 @@ func TestManagerRemove_ClosesOnlyRemovedAuthWebsocketSessions(t *testing.T) {
 			defer server.Close()
 			wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
 
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			exec := tt.newExecutor(&config.Config{})
 			manager.RegisterExecutor(exec)
 			t.Cleanup(func() {
@@ -185,8 +185,8 @@ func TestManagerRemove_ClosesOnlyRemovedAuthWebsocketSessions(t *testing.T) {
 				manager.CloseExecutionSession(sessDropID)
 			})
 
-			authKeep := &tosunauth.Auth{ID: "auth-keep-" + tt.provider, Provider: tt.provider, Status: tosunauth.StatusActive}
-			authDrop := &tosunauth.Auth{ID: "auth-drop-" + tt.provider, Provider: tt.provider, Status: tosunauth.StatusActive}
+			authKeep := &ayauth.Auth{ID: "auth-keep-" + tt.provider, Provider: tt.provider, Status: ayauth.StatusActive}
+			authDrop := &ayauth.Auth{ID: "auth-drop-" + tt.provider, Provider: tt.provider, Status: ayauth.StatusActive}
 			if _, errReg := manager.Register(t.Context(), authKeep); errReg != nil {
 				t.Fatalf("register authKeep: %v", errReg)
 			}

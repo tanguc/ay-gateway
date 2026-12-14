@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func codexSearchDualPartitionAuth() *tosunauth.Auth {
-	return &tosunauth.Auth{
+func codexSearchDualPartitionAuth() *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:       "codex-dual-partition",
 		Provider: "codex",
 		Metadata: map[string]any{
@@ -44,11 +44,11 @@ func TestCodexAlphaSearchUsesOriginalOAuthAtTransport(t *testing.T) {
 		}
 	})
 	executor := NewCodexExecutor(&config.Config{})
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.RegisterExecutor(executor)
 
 	var requests []*http.Request
-	ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		requests = append(requests, req.Clone(req.Context()))
 		contentType, body := "application/json", `{"results":[]}`
 		if req.URL.Path == "/v1/responses" {
@@ -82,10 +82,10 @@ func TestCodexAlphaSearchUsesOriginalOAuthAtTransport(t *testing.T) {
 		t.Errorf("final transport Authorization = %q, want Bearer original-oauth-token", got)
 	}
 
-	_, errExecute := executor.Execute(ctx, auth, tosunexecutor.Request{
+	_, errExecute := executor.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-6.1-sol",
 		Payload: []byte(`{"model":"gpt-6.1-sol","input":[]}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errExecute != nil {
 		t.Fatalf("Responses Execute after Search: %v", errExecute)
 	}
@@ -106,32 +106,32 @@ func TestCodexAlphaSearchUsesOriginalOAuthAtTransport(t *testing.T) {
 func TestCodexAlphaSearchCredentialPartitionBoundaries(t *testing.T) {
 	for _, testCase := range []struct {
 		name      string
-		configure func(*tosunauth.Auth)
+		configure func(*ayauth.Auth)
 		wantError bool
 	}{
 		{
 			name: "missing_original_oauth",
-			configure: func(auth *tosunauth.Auth) {
+			configure: func(auth *ayauth.Auth) {
 				delete(auth.Metadata, "access_token")
 			},
 			wantError: true,
 		},
 		{
 			name: "blank_original_oauth",
-			configure: func(auth *tosunauth.Auth) {
+			configure: func(auth *ayauth.Auth) {
 				auth.Metadata["access_token"] = " \t "
 			},
 			wantError: true,
 		},
 		{
 			name: "missing_nested_siwc",
-			configure: func(auth *tosunauth.Auth) {
+			configure: func(auth *ayauth.Auth) {
 				delete(auth.Metadata, "siwc")
 			},
 		},
 		{
 			name: "missing_nested_siwc_access_token",
-			configure: func(auth *tosunauth.Auth) {
+			configure: func(auth *ayauth.Auth) {
 				delete(auth.Metadata["siwc"].(map[string]any), "access_token")
 			},
 		},
@@ -145,10 +145,10 @@ func TestCodexAlphaSearchCredentialPartitionBoundaries(t *testing.T) {
 					t.Error("Search mutated the shared auth")
 				}
 			})
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.RegisterExecutor(NewCodexExecutor(&config.Config{}))
 			var requests []*http.Request
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				requests = append(requests, req.Clone(req.Context()))
 				return &http.Response{
 					StatusCode: http.StatusOK,
@@ -231,7 +231,7 @@ func TestCodexAlphaSearchCredentialSelectionScope(t *testing.T) {
 		{
 			name:        "api_key",
 			disableSIWC: true,
-			attributes:  map[string]string{tosunauth.AttributeAPIKey: "api-key-token"},
+			attributes:  map[string]string{ayauth.AttributeAPIKey: "api-key-token"},
 			wantBearer:  "Bearer api-key-token",
 		},
 		{
@@ -265,10 +265,10 @@ func TestCodexAlphaSearchCredentialSelectionScope(t *testing.T) {
 			if targetURL == "" {
 				targetURL = "https://chatgpt.com/backend-api/codex/alpha/search"
 			}
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.RegisterExecutor(NewCodexExecutor(&config.Config{}))
 			var requests []*http.Request
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				requests = append(requests, req.Clone(req.Context()))
 				return &http.Response{
 					StatusCode: http.StatusOK,

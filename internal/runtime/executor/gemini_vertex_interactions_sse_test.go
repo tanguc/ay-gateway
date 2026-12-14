@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestGeminiVertexGenerateContentInteractionsSSE(t *testing.T) {
@@ -25,8 +25,8 @@ func TestGeminiVertexGenerateContentInteractionsSSE(t *testing.T) {
 			defer server.Close()
 
 			ctx, exec, auth := issue6258Executor(t, provider, server.URL)
-			req := tosunexecutor.Request{Model: "gemini-3.8-flash", Payload: []byte(`{"model":"gemini-3.8-flash","input":"hello"}`)}
-			stream, errStream := exec.ExecuteStream(ctx, auth, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatInteractions, ResponseFormat: sdktranslator.FormatInteractions, Stream: true})
+			req := ayexecutor.Request{Model: "gemini-3.8-flash", Payload: []byte(`{"model":"gemini-3.8-flash","input":"hello"}`)}
+			stream, errStream := exec.ExecuteStream(ctx, auth, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatInteractions, ResponseFormat: sdktranslator.FormatInteractions, Stream: true})
 			if errStream != nil {
 				t.Fatalf("ExecuteStream: %v", errStream)
 			}

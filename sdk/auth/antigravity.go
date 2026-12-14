@@ -9,12 +9,12 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/auth/antigravity"
-	"github.com/tanguc/tosun-gateway/internal/browser"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/auth/antigravity"
+	"github.com/tanguc/ay-gateway/internal/browser"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/util"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // AntigravityAuthenticator implements OAuth login for the antigravity provider.
@@ -34,7 +34,7 @@ func (AntigravityAuthenticator) RefreshLead() *time.Duration {
 // Login launches a local OAuth flow to obtain antigravity tokens and persists them.
 func (AntigravityAuthenticator) Login(ctx context.Context, cfg *config.Config, opts *LoginOptions) (*coreauth.Auth, error) {
 	if cfg == nil {
-		return nil, fmt.Errorf("tosun auth: configuration is required")
+		return nil, fmt.Errorf("ay auth: configuration is required")
 	}
 	if ctx == nil {
 		ctx = context.Background()

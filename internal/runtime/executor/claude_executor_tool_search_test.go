@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	responsesclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/responses"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // nativeToolSearchResponsesPayload is a Codex Responses turn after one client
@@ -38,27 +38,27 @@ func enableClaudeToolSearchForTest(t *testing.T, enabled bool) {
 	t.Cleanup(func() { responsesclaude.SetClientToolSearchEnabled(previous) })
 }
 
-func nativeToolSearchAuth(attrs map[string]string) *tosunauth.Auth {
+func nativeToolSearchAuth(attrs map[string]string) *ayauth.Auth {
 	out := map[string]string{"api_key": "key-123", "cloak_mode": "never"}
 	for key, value := range attrs {
 		out[key] = value
 	}
-	return &tosunauth.Auth{Attributes: out}
+	return &ayauth.Auth{Attributes: out}
 }
 
-type nativeToolSearchSend func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *tosunauth.Auth, model string, payload, original []byte) error
+type nativeToolSearchSend func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *ayauth.Auth, model string, payload, original []byte) error
 
-func sendNativeToolSearchExecute(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *tosunauth.Auth, model string, payload, original []byte) error {
+func sendNativeToolSearchExecute(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *ayauth.Auth, model string, payload, original []byte) error {
 	t.Helper()
-	_, err := ex.Execute(ctx, auth, tosunexecutor.Request{Model: model, Payload: payload},
-		tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: original})
+	_, err := ex.Execute(ctx, auth, ayexecutor.Request{Model: model, Payload: payload},
+		ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: original})
 	return err
 }
 
-func sendNativeToolSearchStream(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *tosunauth.Auth, model string, payload, original []byte) error {
+func sendNativeToolSearchStream(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *ayauth.Auth, model string, payload, original []byte) error {
 	t.Helper()
-	result, err := ex.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: model, Payload: payload},
-		tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: original})
+	result, err := ex.ExecuteStream(ctx, auth, ayexecutor.Request{Model: model, Payload: payload},
+		ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: original})
 	if err != nil {
 		return err
 	}
@@ -70,15 +70,15 @@ func sendNativeToolSearchStream(t *testing.T, ex *ClaudeExecutor, ctx context.Co
 	return nil
 }
 
-func sendNativeToolSearchCountTokens(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *tosunauth.Auth, model string, payload, original []byte) error {
+func sendNativeToolSearchCountTokens(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *ayauth.Auth, model string, payload, original []byte) error {
 	t.Helper()
-	_, err := ex.CountTokens(ctx, auth, tosunexecutor.Request{Model: model, Payload: payload},
-		tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: original})
+	_, err := ex.CountTokens(ctx, auth, ayexecutor.Request{Model: model, Payload: payload},
+		ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: original})
 	return err
 }
 
 // captureNativeToolSearchBody sends one request and returns the upstream body.
-func captureNativeToolSearchBody(t *testing.T, cfg *config.Config, send nativeToolSearchSend, auth *tosunauth.Auth, model string, payload, original []byte) []byte {
+func captureNativeToolSearchBody(t *testing.T, cfg *config.Config, send nativeToolSearchSend, auth *ayauth.Auth, model string, payload, original []byte) []byte {
 	t.Helper()
 	upstream := &midSystemUpstream{}
 	if errSend := send(t, NewClaudeExecutor(cfg), upstream.context(t, nil), auth, model, payload, original); errSend != nil {
@@ -139,13 +139,13 @@ func TestClaudeExecutor_SupportsNativeToolSearch(t *testing.T) {
 			if cfg == nil {
 				cfg = &config.Config{}
 			}
-			auth := &tosunauth.Auth{Attributes: tc.attrs}
+			auth := &ayauth.Auth{Attributes: tc.attrs}
 			if got := NewClaudeExecutor(cfg).SupportsNativeToolSearch(auth, tc.model); got != tc.want {
 				t.Fatalf("SupportsNativeToolSearch() = %v, want %v", got, tc.want)
 			}
 		})
 	}
-	if NewKimiExecutor(&config.Config{}).SupportsNativeToolSearch(&tosunauth.Auth{}, "kimi-k2") {
+	if NewKimiExecutor(&config.Config{}).SupportsNativeToolSearch(&ayauth.Auth{}, "kimi-k2") {
 		t.Fatal("Kimi must never advertise native tool search")
 	}
 }
@@ -177,7 +177,7 @@ func TestClaudeExecutor_NativeToolSearchFallbackMatchesDev(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		send     nativeToolSearchSend
-		auth     *tosunauth.Auth
+		auth     *ayauth.Auth
 		model    string
 		original bool
 	}{
@@ -215,8 +215,8 @@ func TestClaudeExecutor_NativeToolSearchCountTokensLocalFallback(t *testing.T) {
 	auth := nativeToolSearchAuth(map[string]string{"base_url": nativeToolSearchGateway})
 	count := func(body []byte) string {
 		t.Helper()
-		resp, err := NewClaudeExecutor(&config.Config{}).CountTokens(context.Background(), auth, tosunexecutor.Request{Model: "claude-sonnet-4-5", Payload: body},
-			tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+		resp, err := NewClaudeExecutor(&config.Config{}).CountTokens(context.Background(), auth, ayexecutor.Request{Model: "claude-sonnet-4-5", Payload: body},
+			ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 		if err != nil {
 			t.Fatalf("CountTokens: %v", err)
 		}
@@ -246,7 +246,7 @@ func TestClaudeExecutor_NativeToolSearchPayloadRuleIsFinal(t *testing.T) {
 
 func TestClaudeExecutor_NativeToolSearchOAuthAliasesReferences(t *testing.T) {
 	enableClaudeToolSearchForTest(t, true)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{"api_key": "sk-ant-oat-test"},
 		Metadata:   map[string]any{"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},
 	}
@@ -290,7 +290,7 @@ func TestClaudeExecutor_NativeToolSearchOAuthAliasesRenamedReferences(t *testing
 		`{"type":"function","name":"exec_command","description":"Run a command.","strict":false,"parameters":{"type":"object","properties":{"cmd":{"type":"string"}},"required":["cmd"]}},` +
 		`{"type":"tool_search","execution":"client","description":"Search deferred tools.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}` +
 		`],"stream":false}`)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{"api_key": "sk-ant-oat-test"},
 		Metadata:   map[string]any{"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},
 	}

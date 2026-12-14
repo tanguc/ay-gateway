@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestRegisterManagementRoutesSkipsReservedAndUsesPriority(t *testing.T) {
@@ -381,7 +381,7 @@ func TestRegisteredPluginsIncludesResourceMenus(t *testing.T) {
 	}
 	host := newHostWithRecords(capabilityRecord{
 		id:     "menu",
-		meta:   pluginapi.Metadata{Name: "menu", Version: "1.0.0", Author: "test", GitHubRepository: "https://github.com/tanguc/tosun-gateway"},
+		meta:   pluginapi.Metadata{Name: "menu", Version: "1.0.0", Author: "test", GitHubRepository: "https://github.com/tanguc/ay-gateway"},
 		plugin: pluginapi.Plugin{Capabilities: pluginapi.Capabilities{ManagementAPI: plugin}},
 	})
 	host.RegisterManagementRoutes(context.Background(), nil)

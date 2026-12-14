@@ -14,30 +14,30 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	aysession "github.com/tanguc/ay-gateway/sdk/ay/session"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestResolveAntigravityRequestBaseURL(t *testing.T) {
 	t.Run("default uses daily endpoint", func(t *testing.T) {
-		if got := resolveAntigravityRequestBaseURL(&tosunauth.Auth{}); got != antigravityBaseURLDaily {
+		if got := resolveAntigravityRequestBaseURL(&ayauth.Auth{}); got != antigravityBaseURLDaily {
 			t.Fatalf("base URL = %q, want %q", got, antigravityBaseURLDaily)
 		}
 	})
 
 	t.Run("custom attribute endpoint remains supported", func(t *testing.T) {
-		auth := &tosunauth.Auth{Attributes: map[string]string{"base_url": "https://enterprise.example.com/"}}
+		auth := &ayauth.Auth{Attributes: map[string]string{"base_url": "https://enterprise.example.com/"}}
 		if got := resolveAntigravityRequestBaseURL(auth); got != "https://enterprise.example.com" {
 			t.Fatalf("base URL = %q, want custom endpoint", got)
 		}
 	})
 
 	t.Run("custom auth file endpoint remains supported", func(t *testing.T) {
-		auth := &tosunauth.Auth{Metadata: map[string]any{"base_url": "https://enterprise.example.com/"}}
+		auth := &ayauth.Auth{Metadata: map[string]any{"base_url": "https://enterprise.example.com/"}}
 		if got := resolveAntigravityRequestBaseURL(auth); got != "https://enterprise.example.com" {
 			t.Fatalf("base URL = %q, want custom auth file endpoint", got)
 		}
@@ -47,12 +47,12 @@ func TestResolveAntigravityRequestBaseURL(t *testing.T) {
 func TestAntigravityLoadCodeAssistBaseURL(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		auth *tosunauth.Auth
+		auth *ayauth.Auth
 		want string
 	}{
-		{"default daily", &tosunauth.Auth{}, antigravityBaseURLDaily},
-		{"custom attribute", &tosunauth.Auth{Attributes: map[string]string{"base_url": antigravityBaseURLProd + "/"}}, antigravityBaseURLProd},
-		{"custom metadata", &tosunauth.Auth{Metadata: map[string]any{"base_url": "https://enterprise.example.com/"}}, "https://enterprise.example.com"},
+		{"default daily", &ayauth.Auth{}, antigravityBaseURLDaily},
+		{"custom attribute", &ayauth.Auth{Attributes: map[string]string{"base_url": antigravityBaseURLProd + "/"}}, antigravityBaseURLProd},
+		{"custom metadata", &ayauth.Auth{Metadata: map[string]any{"base_url": "https://enterprise.example.com/"}}, "https://enterprise.example.com"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := antigravityLoadCodeAssistBaseURL(tc.auth); got != tc.want {
@@ -183,7 +183,7 @@ func TestAntigravityBuildRequestUsesDerivedSessionIDAndPreservesExplicit(t *test
 	t.Parallel()
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 	payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}}`)
 	req, err := executor.buildRequest(context.Background(), auth, "token", "gemini-3.1-pro", payload, false, "", "https://example.com", "-123456789")
 	if err != nil {
@@ -284,11 +284,11 @@ func TestShouldResolveAntigravityWebSearchGroundingURLsRequiresTypedWebSearchAnd
 
 func TestAntigravityPrepareRequestAuth_FetchesMissingProjectID(t *testing.T) {
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		"access_token": "token",
 		"expired":      time.Now().Add(1 * time.Hour).Format(time.RFC3339),
 	}}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.String() != "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist" {
 			t.Fatalf("unexpected project discovery request: %s", req.URL.String())
 		}
@@ -326,11 +326,11 @@ func TestAntigravityPrepareRequestAuth_FetchesMissingProjectID(t *testing.T) {
 
 func TestAntigravityPrepareRequestAuth_UpstreamForbiddenPreserves403(t *testing.T) {
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		"access_token": "token",
 		"expired":      time.Now().Add(1 * time.Hour).Format(time.RFC3339),
 	}}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusForbidden,
 			Header:     make(http.Header),
@@ -353,7 +353,7 @@ func TestAntigravityPrepareRequestAuth_UpstreamForbiddenPreserves403(t *testing.
 
 func TestAntigravityBuildRequest_RejectsMissingProjectID(t *testing.T) {
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{}}
+	auth := &ayauth.Auth{Metadata: map[string]any{}}
 
 	_, err := executor.buildRequest(context.Background(), auth, "token", "gemini-3.1-pro", []byte(`{"request":{}}`), false, "", "https://example.com")
 	if err == nil {
@@ -391,7 +391,7 @@ func TestAntigravityExecutor_Claude55ExplicitThinkingLevelPreserved(t *testing.T
 				}
 				t.Run(model+"/"+level+"/"+modeName, func(t *testing.T) {
 					var capturedBody []byte
-					ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+					ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 						raw, errRead := io.ReadAll(req.Body)
 						if errRead != nil {
 							return nil, errRead
@@ -409,7 +409,7 @@ func TestAntigravityExecutor_Claude55ExplicitThinkingLevelPreserved(t *testing.T
 					}))
 
 					executor := NewAntigravityExecutor(&config.Config{})
-					auth := &tosunauth.Auth{
+					auth := &ayauth.Auth{
 						ID:       "ag-claude-55-test",
 						Provider: "antigravity",
 						Metadata: map[string]any{
@@ -419,8 +419,8 @@ func TestAntigravityExecutor_Claude55ExplicitThinkingLevelPreserved(t *testing.T
 						},
 					}
 					payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"Reply OK"}]}],"generationConfig":{"maxOutputTokens":128000,"thinkingConfig":{"includeThoughts":true,"thinkingLevel":"` + level + `"}}}`)
-					req := tosunexecutor.Request{Model: model, Payload: payload}
-					opts := tosunexecutor.Options{
+					req := ayexecutor.Request{Model: model, Payload: payload}
+					opts := ayexecutor.Options{
 						SourceFormat:    sdktranslator.FormatGemini,
 						ResponseFormat:  sdktranslator.FormatGemini,
 						OriginalRequest: payload,
@@ -480,7 +480,7 @@ func TestAntigravityExecutor_Gemini4EmitsUppercaseThinkingLevelAndRespectsPayloa
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var capturedBody []byte
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				raw, errRead := io.ReadAll(req.Body)
 				if errRead != nil {
 					return nil, errRead
@@ -511,7 +511,7 @@ func TestAntigravityExecutor_Gemini4EmitsUppercaseThinkingLevelAndRespectsPayloa
 				}}
 			}
 			executor := NewAntigravityExecutor(cfg)
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "ag-gemini4-thinking-level-test",
 				Provider: "antigravity",
 				Metadata: map[string]any{
@@ -521,8 +521,8 @@ func TestAntigravityExecutor_Gemini4EmitsUppercaseThinkingLevelAndRespectsPayloa
 				},
 			}
 			payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"Reply OK"}]}],"generationConfig":{"thinkingConfig":{"includeThoughts":true,"thinkingLevel":"` + tc.level + `"}}}`)
-			req := tosunexecutor.Request{Model: tc.model, Payload: payload}
-			opts := tosunexecutor.Options{
+			req := ayexecutor.Request{Model: tc.model, Payload: payload}
+			opts := ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatGemini,
 				ResponseFormat:  sdktranslator.FormatGemini,
 				OriginalRequest: payload,
@@ -640,7 +640,7 @@ func buildRequestBodyFromRawPayload(t *testing.T, modelName string, payload []by
 	t.Helper()
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 
 	req, err := executor.buildRequest(context.Background(), auth, "token", modelName, payload, false, "", "https://example.com")
 	if err != nil {
@@ -759,7 +759,7 @@ func TestAntigravityExecutorSynthesizedSessionIDScopedPerCredential(t *testing.T
 	captureSessionID := func(t *testing.T, authID, kind, model, userText string, metadata map[string]any) string {
 		t.Helper()
 		var capturedBody []byte
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			var errRead error
 			capturedBody, errRead = io.ReadAll(req.Body)
 			if errRead != nil {
@@ -771,7 +771,7 @@ func TestAntigravityExecutorSynthesizedSessionIDScopedPerCredential(t *testing.T
 				Body:       io.NopCloser(strings.NewReader(`{"error":{"code":400,"message":"captured"}}`)),
 			}, nil
 		}))
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID: authID,
 			Metadata: map[string]any{
 				"access_token": "token",
@@ -779,11 +779,11 @@ func TestAntigravityExecutorSynthesizedSessionIDScopedPerCredential(t *testing.T
 				"project_id":   "project-1",
 			},
 		}
-		req := tosunexecutor.Request{
+		req := ayexecutor.Request{
 			Model:   model,
 			Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"` + userText + `"}]}]}`),
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatGemini,
 			ResponseFormat: sdktranslator.FormatGemini,
 			Metadata:       metadata,
@@ -806,7 +806,7 @@ func TestAntigravityExecutorSynthesizedSessionIDScopedPerCredential(t *testing.T
 
 	t.Run("canonical session stays stable across models and turns on same credential and rotates on failover", func(t *testing.T) {
 		meta := map[string]any{
-			tosunexecutor.CanonicalSessionIDMetadataKey: "claude:sess-7706",
+			ayexecutor.CanonicalSessionIDMetadataKey: "claude:sess-7706",
 		}
 		authAGemini := captureSessionID(t, "auth-a", "execute", "gemini-3.6-flash-high", "first turn text", meta)
 		authAClaude := captureSessionID(t, "auth-a", "execute", "claude-sonnet-4-6", "different compacted turn text", meta)
@@ -828,7 +828,7 @@ func TestAntigravityExecutorSynthesizedSessionIDScopedPerCredential(t *testing.T
 
 	t.Run("derived session rotates across credential failover", func(t *testing.T) {
 		meta := map[string]any{
-			tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-7706",
+			ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-7706",
 		}
 		authAFirst := captureSessionID(t, "auth-a", "execute", "gemini-3.6-flash-high", "prompt", meta)
 		authASecond := captureSessionID(t, "auth-a", "stream", "claude-sonnet-4-6", "different prompt", meta)
@@ -862,7 +862,7 @@ func TestAntigravityExecutorIncomingSessionIDScopedPerCredentialAndSubagent(t *t
 	captureSessionID := func(t *testing.T, authID, kind, model string, sourceFormat sdktranslator.Format, payload []byte, enrich bool, metadata map[string]any) string {
 		t.Helper()
 		var capturedBody []byte
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			var errRead error
 			capturedBody, errRead = io.ReadAll(req.Body)
 			if errRead != nil {
@@ -874,7 +874,7 @@ func TestAntigravityExecutorIncomingSessionIDScopedPerCredentialAndSubagent(t *t
 				Body:       io.NopCloser(strings.NewReader(`{"error":{"code":400,"message":"captured"}}`)),
 			}, nil
 		}))
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID: authID,
 			Metadata: map[string]any{
 				"access_token": "token",
@@ -882,17 +882,17 @@ func TestAntigravityExecutorIncomingSessionIDScopedPerCredentialAndSubagent(t *t
 				"project_id":   "project-1",
 			},
 		}
-		req := tosunexecutor.Request{
+		req := ayexecutor.Request{
 			Model:   model,
 			Payload: payload,
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			SourceFormat:   sourceFormat,
 			ResponseFormat: sourceFormat,
 			Metadata:       metadata,
 		}
 		if enrich {
-			req, opts = tosunsession.Enrich(req, opts)
+			req, opts = aysession.Enrich(req, opts)
 		}
 		switch kind {
 		case "execute":
@@ -1002,7 +1002,7 @@ func TestAntigravityExecutorIncomingSessionIDScopedPerCredentialAndSubagent(t *t
 			t.Fatalf("unenriched image model leaked incoming sessionId: authA=%q authB=%q", authAUnenriched, authBUnenriched)
 		}
 
-		authNoSession := &tosunauth.Auth{ID: "auth-a", Metadata: map[string]any{"project_id": "project-1"}}
+		authNoSession := &ayauth.Auth{ID: "auth-a", Metadata: map[string]any{"project_id": "project-1"}}
 		docNoSession := ojson.NewDoc([]byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"draw"}]}]}}`))
 		_, finalNoSession, errNoSession := executor.buildRequestDoc(context.Background(), authNoSession, "token", "gemini-3.1-flash-image", docNoSession, false, "", "https://example.com", "-123456789")
 		if errNoSession != nil {
@@ -1033,7 +1033,7 @@ func TestAntigravityExecutorIncomingSessionIDScopedPerCredentialAndSubagent(t *t
 			t.Fatalf("unenriched web_search leaked incoming sessionId: authA=%q authB=%q", authAUnenriched, authBUnenriched)
 		}
 
-		authNoSession := &tosunauth.Auth{ID: "auth-a", Metadata: map[string]any{"project_id": "project-1"}}
+		authNoSession := &ayauth.Auth{ID: "auth-a", Metadata: map[string]any{"project_id": "project-1"}}
 		docNoSession := ojson.NewDoc([]byte(`{"requestType":"web_search","request":{"contents":[{"role":"user","parts":[{"text":"weather"}]}],"tools":[{"googleSearch":{}}]}}`))
 		_, finalNoSession, errNoSession := executor.buildRequestDoc(context.Background(), authNoSession, "token", "gemini-3.1-flash-lite", docNoSession, false, "", "https://example.com", "-123456789")
 		if errNoSession != nil {
@@ -1049,7 +1049,7 @@ func TestAntigravityExecutorIncomingSessionIDScopedPerCredentialAndSubagent(t *t
 			t.Helper()
 			execWithCfg := NewAntigravityExecutor(cfg)
 			var capturedBody []byte
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				var errRead error
 				capturedBody, errRead = io.ReadAll(req.Body)
 				if errRead != nil {
@@ -1061,7 +1061,7 @@ func TestAntigravityExecutorIncomingSessionIDScopedPerCredentialAndSubagent(t *t
 					Body:       io.NopCloser(strings.NewReader(`{"error":{"code":400,"message":"captured"}}`)),
 				}, nil
 			}))
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID: "auth-a",
 				Metadata: map[string]any{
 					"access_token": "token",
@@ -1069,9 +1069,9 @@ func TestAntigravityExecutorIncomingSessionIDScopedPerCredentialAndSubagent(t *t
 					"project_id":   "project-1",
 				},
 			}
-			req, opts := tosunsession.Enrich(
-				tosunexecutor.Request{Model: "gemini-3.6-flash-high", Payload: parentGeminiPayload},
-				tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini, ResponseFormat: sdktranslator.FormatGemini},
+			req, opts := aysession.Enrich(
+				ayexecutor.Request{Model: "gemini-3.6-flash-high", Payload: parentGeminiPayload},
+				ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini, ResponseFormat: sdktranslator.FormatGemini},
 			)
 			_, _ = execWithCfg.Execute(ctx, auth, req, opts)
 			if len(capturedBody) == 0 {
@@ -1112,11 +1112,11 @@ func TestAntigravityExecutorIncomingSessionIDScopedPerCredentialAndSubagent(t *t
 // credential rotation on a request that could succeed on another credential.
 func TestAntigravityPrepareRequestAuth_DiscoveryTransportErrorIsNotClientFault(t *testing.T) {
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		"access_token": "token",
 		"expired":      time.Now().Add(1 * time.Hour).Format(time.RFC3339),
 	}}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		return nil, errors.New("proxy connect: connection refused")
 	}))
 
@@ -1139,19 +1139,19 @@ func TestAntigravityPrepareRequestAuth_DiscoveryTransportErrorIsNotClientFault(t
 // outrank a genuine upstream rejection recorded earlier in the round.
 func TestAntigravityPrepareRequestAuth_MissingRefreshTokenIsNotUpstreamAttempt(t *testing.T) {
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		// access_token present but already expired and no refresh_token: the
 		// credential fails locally before any HTTP request is issued.
 		"access_token": "expired-token",
 		"expired":      time.Now().Add(-1 * time.Hour).Format(time.RFC3339),
 	}}
-	ctx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+	ctx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 
 	_, err := executor.PrepareRequestAuth(ctx, auth)
 	if err == nil {
 		t.Fatalf("PrepareRequestAuth should fail without refresh token")
 	}
-	if tosunexecutor.UpstreamAttempted(ctx) {
+	if ayexecutor.UpstreamAttempted(ctx) {
 		t.Fatalf("missing refresh token must not mark an upstream attempt")
 	}
 }
@@ -1163,27 +1163,27 @@ func TestAntigravityPrepareRequestAuth_MissingRefreshTokenIsNotUpstreamAttempt(t
 // later local credential-preparation failures.
 func TestAntigravityPrepareRequestAuth_OAuthRefreshFailureMarksUpstreamAttempt(t *testing.T) {
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		// expired access token + refresh token: forces the OAuth refresh path,
 		// which performs a real upstream HTTP call that fails with 403.
 		"access_token":  "expired-token",
 		"refresh_token": "refresh-token",
 		"expired":       time.Now().Add(-1 * time.Hour).Format(time.RFC3339),
 	}}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusForbidden,
 			Header:     make(http.Header),
 			Body:       io.NopCloser(strings.NewReader(`{"error":"access_denied"}`)),
 		}, nil
 	}))
-	ctx = tosunexecutor.WithUpstreamAttemptTracker(ctx)
+	ctx = ayexecutor.WithUpstreamAttemptTracker(ctx)
 
 	_, err := executor.PrepareRequestAuth(ctx, auth)
 	if err == nil {
 		t.Fatalf("PrepareRequestAuth should fail on upstream 403 during refresh")
 	}
-	if !tosunexecutor.UpstreamAttempted(ctx) {
+	if !ayexecutor.UpstreamAttempted(ctx) {
 		t.Fatalf("upstream refresh 403 should mark the upstream attempt tracker")
 	}
 }
@@ -1194,8 +1194,8 @@ func TestAntigravityPrepareRequestAuth_OAuthRefreshFailureMarksUpstreamAttempt(t
 // not only the tracker of the request that led the flight.
 func TestAntigravityPrepareRequestAuth_SharedRefreshFailureMarksEachTracker(t *testing.T) {
 	executor := &AntigravityExecutor{}
-	newAuth := func() *tosunauth.Auth {
-		return &tosunauth.Auth{Metadata: map[string]any{
+	newAuth := func() *ayauth.Auth {
+		return &ayauth.Auth{Metadata: map[string]any{
 			"access_token":  "expired-token",
 			"refresh_token": "shared-refresh-token",
 			"expired":       time.Now().Add(-1 * time.Hour).Format(time.RFC3339),
@@ -1211,8 +1211,8 @@ func TestAntigravityPrepareRequestAuth_SharedRefreshFailureMarksEachTracker(t *t
 		}, nil
 	})
 	newCtx := func() context.Context {
-		c := context.WithValue(context.Background(), "tosun.roundtripper", rt)
-		return tosunexecutor.WithUpstreamAttemptTracker(c)
+		c := context.WithValue(context.Background(), "ay.roundtripper", rt)
+		return ayexecutor.WithUpstreamAttemptTracker(c)
 	}
 
 	ctxA, ctxB := newCtx(), newCtx()
@@ -1222,10 +1222,10 @@ func TestAntigravityPrepareRequestAuth_SharedRefreshFailureMarksEachTracker(t *t
 	go func() { defer wg.Done(); _, _ = executor.PrepareRequestAuth(ctxB, newAuth()) }()
 	wg.Wait()
 
-	if !tosunexecutor.UpstreamAttempted(ctxA) {
+	if !ayexecutor.UpstreamAttempted(ctxA) {
 		t.Fatalf("request A tracker was not marked on shared upstream refresh failure")
 	}
-	if !tosunexecutor.UpstreamAttempted(ctxB) {
+	if !ayexecutor.UpstreamAttempted(ctxB) {
 		t.Fatalf("request B tracker was not marked on shared upstream refresh failure")
 	}
 }
@@ -1374,7 +1374,7 @@ func TestAntigravityBuildRequest_CaseInsensitiveClaudeModel(t *testing.T) {
 	}`)
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 	for _, modelName := range []string{"Claude-Sonnet-5-5", "CLAUDE-OPUS-5-5"} {
 		t.Run(modelName, func(t *testing.T) {
 			doc := ojson.NewDoc(payload)
@@ -1414,7 +1414,7 @@ func TestAntigravityBuildRequest_CaseInsensitiveClaudeCapsMaxOutputTokens(t *tes
 	}`)
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 	for _, modelName := range []string{"claude-sonnet-4-6", "Claude-Sonnet-4-6"} {
 		t.Run(modelName, func(t *testing.T) {
 			doc := ojson.NewDoc(payload)
@@ -1441,8 +1441,8 @@ func TestAntigravityBuildRequest_ThinkingGroupPreservesSmallerMaxOutputTokensAnd
 		t.Run(tc.name, func(t *testing.T) {
 			payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hello"}]}],"generationConfig":` + tc.payload + `}}`)
 			executor := &AntigravityExecutor{}
-			auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
-			selection := tosunauth.AntigravityModelSelection{ID: "claude-sonnet-4-6-high", MaxOutputTokens: 65536}
+			auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+			selection := ayauth.AntigravityModelSelection{ID: "claude-sonnet-4-6-high", MaxOutputTokens: 65536}
 			doc := ojson.NewDoc(payload)
 			_, finalPayload, errBuild := executor.buildRequestForModelDoc(context.Background(), auth, "token", selection, doc, false, "", "https://example.com")
 			if errBuild != nil {
@@ -1475,7 +1475,7 @@ func TestAntigravityBuildRequest_CapsThinkingBudgetWithMaxOutputTokens(t *testin
 	}`)
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 	for _, modelName := range []string{"claude-sonnet-4-6", "Claude-Sonnet-4-6", "claude-opus-4-6-thinking"} {
 		t.Run(modelName, func(t *testing.T) {
 			doc := ojson.NewDoc(payload)
@@ -1507,7 +1507,7 @@ func TestAntigravityBuildRequest_SnakeCaseMaxOutputTokensAboveCatalogLimit(t *te
 	}`)
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 	doc := ojson.NewDoc(payload)
 	_, finalPayload, errBuild := executor.buildRequestDoc(context.Background(), auth, "token", "claude-sonnet-4-6", doc, false, "", "https://example.com")
 	if errBuild != nil {
@@ -1528,7 +1528,7 @@ func TestAntigravityBuildRequest_ClaudeCanonicalizesToolConfigBeforeValidated(t 
 	t.Parallel()
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 
 	cases := []struct {
 		name               string
@@ -1644,7 +1644,7 @@ func TestAntigravityBuildRequest_NonClaudeStripsAllMaxOutputTokenAliases(t *test
 	t.Parallel()
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 
 	cases := []struct {
 		name              string
@@ -1744,7 +1744,7 @@ func TestAntigravityBuildRequest_SnakeCaseGenerationConfigMaxOutputTokensCapped(
 	t.Parallel()
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 
 	t.Run("catalog_limit_caps_snake_case_generation_config", func(t *testing.T) {
 		payload := `{"request":{"contents":[{"role":"user","parts":[{"text":"hello"}]}],"generation_config":{"max_output_tokens":70000,"temperature":0.5,"thinking_config":{"thinking_budget":64000}}}}`
@@ -1772,7 +1772,7 @@ func TestAntigravityBuildRequest_SnakeCaseGenerationConfigMaxOutputTokensCapped(
 
 	t.Run("thinking_group_preserves_smaller_snake_case_generation_config_limit", func(t *testing.T) {
 		payload := `{"request":{"contents":[{"role":"user","parts":[{"text":"hello"}]}],"generation_config":{"max_output_tokens":32000,"temperature":0.3,"thinking_config":{"thinking_budget":40000}}}}`
-		selection := tosunauth.AntigravityModelSelection{ID: "claude-sonnet-4-6-high", MaxOutputTokens: 65536}
+		selection := ayauth.AntigravityModelSelection{ID: "claude-sonnet-4-6-high", MaxOutputTokens: 65536}
 		doc := ojson.NewDocString(payload)
 		_, finalPayload, errBuild := executor.buildRequestForModelDoc(context.Background(), auth, "token", selection, doc, false, "", "https://example.com")
 		if errBuild != nil {
@@ -1797,7 +1797,7 @@ func TestAntigravityBuildRequest_CaseInsensitiveGeminiProAndImageModels(t *testi
 	t.Parallel()
 
 	executor := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 
 	proPayload := []byte(`{
 		"request": {
@@ -1887,9 +1887,9 @@ func TestAntigravityExecute_CaseInsensitiveGeminiRouteToStreamHelper(t *testing.
 					Body:       io.NopCloser(strings.NewReader("data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"ok\"}]},\"finishReason\":\"STOP\"}]}}\n\n")),
 				}, nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", rt)
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", rt)
 			executor := &AntigravityExecutor{cfg: &config.Config{}}
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID: "auth-case-route",
 				Metadata: map[string]any{
 					"access_token": "token",
@@ -1897,11 +1897,11 @@ func TestAntigravityExecute_CaseInsensitiveGeminiRouteToStreamHelper(t *testing.
 					"project_id":   "project-1",
 				},
 			}
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   modelName,
 				Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatGemini,
 				ResponseFormat: sdktranslator.FormatGemini,
 			}
@@ -1958,7 +1958,7 @@ func TestAntigravitySessionIDDistributionIncludesPositiveAndNegative(t *testing.
 			authPrompt := fmt.Sprintf("user prompt %d", i)
 			authDoc := ojson.NewDoc([]byte(fmt.Sprintf(`{"request":{"contents":[{"role":"user","parts":[{"text":%q}]}]}}`, authPrompt)))
 			authID := generateStableSessionIDDocForAuth(authDoc, "auth-a")
-			wantAuth := helps.HashAntigravitySessionID([]byte(authPrompt + "\x00auth-a\x00tosun-gateway:antigravity:content-session"))
+			wantAuth := helps.HashAntigravitySessionID([]byte(authPrompt + "\x00auth-a\x00ay-gateway:antigravity:content-session"))
 			if authID != wantAuth {
 				t.Fatalf("auth-scoped stable sessionId = %q, want %q", authID, wantAuth)
 			}

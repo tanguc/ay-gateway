@@ -11,8 +11,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestAntigravityConnectionTrace(t *testing.T) {
@@ -35,7 +35,7 @@ func TestAntigravityConnectionTrace(t *testing.T) {
 	transport := &http.Transport{}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport}
-	auth := &tosunauth.Auth{Index: "safe-index", ID: "secret-identity", Metadata: map[string]any{"access_token": "secret-token"}}
+	auth := &ayauth.Auth{Index: "safe-index", ID: "secret-identity", Metadata: map[string]any{"access_token": "secret-token"}}
 
 	logger.SetLevel(log.InfoLevel)
 	req, errReq := http.NewRequest(http.MethodGet, server.URL, nil)

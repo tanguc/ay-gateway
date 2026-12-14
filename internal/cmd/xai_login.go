@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
 )
 
 // DoXAILogin triggers the OAuth device-code flow for the xAI provider and saves tokens.

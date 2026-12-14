@@ -8,11 +8,11 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/json"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	xaiauth "github.com/tanguc/ay-gateway/internal/auth/xai"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 // Manager aggregates authenticators and coordinates persistence via a token store.
@@ -54,7 +54,7 @@ func (m *Manager) SetStore(store coreauth.Store) {
 func (m *Manager) Login(ctx context.Context, provider string, cfg *config.Config, opts *LoginOptions) (*coreauth.Auth, string, error) {
 	auth, ok := m.authenticators[provider]
 	if !ok {
-		return nil, "", fmt.Errorf("tosun auth: authenticator %s not registered", provider)
+		return nil, "", fmt.Errorf("ay auth: authenticator %s not registered", provider)
 	}
 
 	loginProxyURL := ""
@@ -63,7 +63,7 @@ func (m *Manager) Login(ctx context.Context, provider string, cfg *config.Config
 	}
 	if loginProxyURL != "" {
 		if !proxyutil.ValidRequestProxy(loginProxyURL) {
-			return nil, "", fmt.Errorf("tosun auth: invalid login proxy URL %q", proxyutil.Redact(loginProxyURL))
+			return nil, "", fmt.Errorf("ay auth: invalid login proxy URL %q", proxyutil.Redact(loginProxyURL))
 		}
 		cfg = configWithLoginProxy(cfg, loginProxyURL)
 	}
@@ -73,7 +73,7 @@ func (m *Manager) Login(ctx context.Context, provider string, cfg *config.Config
 		return nil, "", err
 	}
 	if record == nil {
-		return nil, "", fmt.Errorf("tosun auth: authenticator %s returned nil record", provider)
+		return nil, "", fmt.Errorf("ay auth: authenticator %s returned nil record", provider)
 	}
 
 	if m.store == nil {
@@ -147,26 +147,26 @@ func (m *Manager) Login(ctx context.Context, provider string, cfg *config.Config
 	}
 	if legacyClaudeCredential != nil {
 		if strings.TrimSpace(savedPath) == "" {
-			return record, "", fmt.Errorf("tosun auth: canonical Claude credential was not persisted; legacy credential retained")
+			return record, "", fmt.Errorf("ay auth: canonical Claude credential was not persisted; legacy credential retained")
 		}
 		legacyID := strings.TrimSpace(legacyClaudeCredential.ID)
 		if legacyID == "" {
 			legacyID = strings.TrimSpace(legacyClaudeCredential.FileName)
 		}
 		if errDelete := m.store.Delete(ctx, legacyID); errDelete != nil {
-			return record, savedPath, fmt.Errorf("tosun auth: canonical Claude credential saved but legacy credential cleanup failed: %w", errDelete)
+			return record, savedPath, fmt.Errorf("ay auth: canonical Claude credential saved but legacy credential cleanup failed: %w", errDelete)
 		}
 	}
 	if legacyXAICredential != nil && !adoptXAICredential {
 		if strings.TrimSpace(savedPath) == "" {
-			return record, "", fmt.Errorf("tosun auth: canonical xAI credential was not persisted; legacy credential retained")
+			return record, "", fmt.Errorf("ay auth: canonical xAI credential was not persisted; legacy credential retained")
 		}
 		legacyID := strings.TrimSpace(legacyXAICredential.ID)
 		if legacyID == "" {
 			legacyID = strings.TrimSpace(legacyXAICredential.FileName)
 		}
 		if errDelete := m.store.Delete(ctx, legacyID); errDelete != nil {
-			return record, savedPath, fmt.Errorf("tosun auth: canonical xAI credential saved but legacy credential cleanup failed: %w", errDelete)
+			return record, savedPath, fmt.Errorf("ay auth: canonical xAI credential saved but legacy credential cleanup failed: %w", errDelete)
 		}
 	}
 	return record, savedPath, nil

@@ -10,14 +10,14 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestClaudeThreadCachedProfileRejectsMissingCapabilities(t *testing.T) {
@@ -28,17 +28,17 @@ func TestClaudeThreadCachedProfileRejectsMissingCapabilities(t *testing.T) {
 				calls++
 				return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_1")), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			executor := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-new-capability"}}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}}
-			request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
+			auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-new-capability"}}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}}
+			request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
 			if _, errExecute := executor.Execute(ctx, auth, request, opts); errExecute != nil {
 				t.Fatal(errExecute)
 			}
 			request.Payload = []byte(`{"model":"claude-opus-5","thread":{"type":"continue","previous_message_id":"msg_thread_1"},` + addition + `,"messages":[{"role":"user","content":"second"}]}`)
 			_, errExecute := executor.Execute(ctx, auth, request, opts)
-			var requestErr tosunexecutor.RequestScopedError
+			var requestErr ayexecutor.RequestScopedError
 			if errExecute == nil || !errors.As(errExecute, &requestErr) || !requestErr.IsRequestScoped() || calls != 1 {
 				t.Fatalf("incompatible capability: error=%v, sends=%d, want request-scoped conflict without sending", errExecute, calls)
 			}
@@ -52,18 +52,18 @@ func TestClaudeThreadDynamicBetaPolicyCannotBeOverridden(t *testing.T) {
 		calls++
 		return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_1")), nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-dynamic", "base_url": "https://gateway.example.com", "header:Anthropic-Beta": "$X-Upstream-Betas"}}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}, "X-Upstream-Betas": []string{"configured-a"}}}
-	request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
+	auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-dynamic", "base_url": "https://gateway.example.com", "header:Anthropic-Beta": "$X-Upstream-Betas"}}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}, "X-Upstream-Betas": []string{"configured-a"}}}
+	request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
 	if _, errExecute := executor.Execute(ctx, auth, request, opts); errExecute != nil {
 		t.Fatal(errExecute)
 	}
 	opts.Headers.Set("X-Upstream-Betas", "configured-b")
 	request.Payload = []byte(`{"model":"claude-opus-5","thread":{"type":"continue","previous_message_id":"msg_thread_1"},"messages":[{"role":"user","content":"second"}]}`)
 	_, errExecute := executor.Execute(ctx, auth, request, opts)
-	var requestErr tosunexecutor.RequestScopedError
+	var requestErr ayexecutor.RequestScopedError
 	if errExecute == nil || !errors.As(errExecute, &requestErr) || !requestErr.IsRequestScoped() || calls != 1 {
 		t.Fatalf("dynamic configured beta was overwritten: error=%v, sends=%d", errExecute, calls)
 	}
@@ -74,10 +74,10 @@ func TestClaudeThreadUnknownProfileRequiresReplay(t *testing.T) {
 		t.Error("sent an unverified Thread beta guess")
 		return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_unknown")), nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
-	auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-unknown"}}
-	request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"continue","previous_message_id":"msg_unknown"},"messages":[{"role":"user","content":"second"}]}`)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}}
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
+	auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-unknown"}}
+	request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"continue","previous_message_id":"msg_unknown"},"messages":[{"role":"user","content":"second"}]}`)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}}
 	if _, errExecute := NewClaudeExecutor(&config.Config{}).Execute(ctx, auth, request, opts); errExecute == nil {
 		t.Fatal("missing actual snapshot was accepted instead of requiring replay")
 	}
@@ -94,15 +94,15 @@ func TestClaudeThreadCallerBodyBetasMayBeOmittedOnContinuation(t *testing.T) {
 				}
 				return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_1")), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			executor := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-body-declaration"}}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}}
+			auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-body-declaration"}}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}}
 			for _, body := range []string{
 				`{"model":"claude-opus-5","thread":{"type":"create"},"betas":["effort-2025-11-24"],"messages":[{"role":"user","content":"first"}]}`,
 				`{"model":"claude-opus-5","thread":{"type":"continue","previous_message_id":"msg_thread_1"},"thinking":{"type":"disabled"},"messages":[{"role":"user","content":"second"}]}`,
 			} {
-				request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(body)}
+				request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(body)}
 				if stream {
 					result, errStream := executor.ExecuteStream(ctx, auth, request, opts)
 					if errStream != nil {
@@ -130,11 +130,11 @@ func TestClaudeThreadPayloadFilterDoesNotConstrainIndependentHeaderDeclarations(
 		sent = append(sent, strings.Join(helps.HeaderValuesCaseInsensitive(req.Header, "Anthropic-Beta"), ","))
 		return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_1")), nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "sk-ant-oat-header-declaration"}, Metadata: map[string]any{"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12,effort-2025-11-24"}}}
-	request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"betas":["effort-2025-11-24"],"safeguards":{},"messages":[{"role":"user","content":"first"}]}`)}
+	auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "sk-ant-oat-header-declaration"}, Metadata: map[string]any{"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12,effort-2025-11-24"}}}
+	request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"betas":["effort-2025-11-24"],"safeguards":{},"messages":[{"role":"user","content":"first"}]}`)}
 	if _, errExecute := executor.Execute(ctx, auth, request, opts); errExecute != nil {
 		t.Fatal(errExecute)
 	}
@@ -154,19 +154,19 @@ func TestClaudeThreadManagerRoutesToOriginalCredential(t *testing.T) {
 			for _, variant := range []string{"normal", "disabled owner", "conflicting pin", "foreign caller"} {
 				t.Run(fmt.Sprintf("stream=%v/same-key=%v/%s", stream, sameKey, variant), func(t *testing.T) {
 					caller := t.Name() + uuid.NewString()
-					manager := tosunauth.NewManager(nil, nil, nil)
+					manager := ayauth.NewManager(nil, nil, nil)
 					manager.SetRetryConfig(0, 0, 0)
 					manager.RegisterExecutor(NewClaudeExecutor(&config.Config{}))
-					if _, sticky := manager.Selector().(*tosunauth.SessionAffinitySelector); sticky {
+					if _, sticky := manager.Selector().(*ayauth.SessionAffinitySelector); sticky {
 						t.Fatal("test requires default round-robin without session affinity")
 					}
-					auths := make([]*tosunauth.Auth, 0, 2)
+					auths := make([]*ayauth.Auth, 0, 2)
 					for i := range 2 {
 						key := "key-thread-routing"
 						if !sameKey {
 							key += fmt.Sprint(i)
 						}
-						auth := &tosunauth.Auth{ID: fmt.Sprintf("%s-%d", caller, i), Provider: "claude", Attributes: map[string]string{"api_key": key}}
+						auth := &ayauth.Auth{ID: fmt.Sprintf("%s-%d", caller, i), Provider: "claude", Attributes: map[string]string{"api_key": key}}
 						registry.GetGlobalRegistry().RegisterClient(auth.ID, "claude", []*registry.ModelInfo{{ID: "claude-opus-5"}})
 						t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })
 						if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
@@ -182,13 +182,13 @@ func TestClaudeThreadManagerRoutesToOriginalCredential(t *testing.T) {
 						}
 						return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_1")), nil
 					})
-					ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+					ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 					var selected []string
-					opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}, Metadata: map[string]any{
-						tosunexecutor.CallerScopeMetadataKey:          caller,
-						tosunexecutor.SelectedAuthCallbackMetadataKey: func(id string) { selected = append(selected, id) },
+					opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}, Metadata: map[string]any{
+						ayexecutor.CallerScopeMetadataKey:          caller,
+						ayexecutor.SelectedAuthCallbackMetadataKey: func(id string) { selected = append(selected, id) },
 					}}
-					execute := func(request tosunexecutor.Request) error {
+					execute := func(request ayexecutor.Request) error {
 						if stream {
 							result, errStream := manager.ExecuteStream(ctx, []string{"claude"}, request, opts)
 							if errStream != nil {
@@ -204,7 +204,7 @@ func TestClaudeThreadManagerRoutesToOriginalCredential(t *testing.T) {
 						_, errExecute := manager.Execute(ctx, []string{"claude"}, request, opts)
 						return errExecute
 					}
-					request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
+					request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
 					if errExecute := execute(request); errExecute != nil {
 						t.Fatal(errExecute)
 					}
@@ -221,11 +221,11 @@ func TestClaudeThreadManagerRoutesToOriginalCredential(t *testing.T) {
 					case "conflicting pin":
 						for _, auth := range auths {
 							if auth.ID != selected[0] {
-								opts.Metadata[tosunexecutor.PinnedAuthMetadataKey] = auth.ID
+								opts.Metadata[ayexecutor.PinnedAuthMetadataKey] = auth.ID
 							}
 						}
 					case "foreign caller":
-						opts.Metadata[tosunexecutor.CallerScopeMetadataKey] = "foreign-" + caller
+						opts.Metadata[ayexecutor.CallerScopeMetadataKey] = "foreign-" + caller
 					}
 					request.Payload = []byte(`{"model":"claude-opus-5","thread":{"type":"continue","previous_message_id":"msg_thread_1"},"messages":[{"role":"user","content":"second"}]}`)
 					errExecute := execute(request)

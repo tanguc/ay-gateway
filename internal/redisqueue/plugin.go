@@ -8,9 +8,9 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/google/uuid"
-	internallogging "github.com/tanguc/tosun-gateway/internal/logging"
-	coresession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	internallogging "github.com/tanguc/ay-gateway/internal/logging"
+	coresession "github.com/tanguc/ay-gateway/sdk/ay/session"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
 func init() {

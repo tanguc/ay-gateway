@@ -12,17 +12,17 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	codexauth "github.com/tanguc/tosun-gateway/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	codexauth "github.com/tanguc/ay-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	sdkauth "github.com/tanguc/ay-gateway/sdk/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 const defaultOpenAISIWCBaseURL = "https://api.openai.com/v1"
 
-func codexUseSIWC(auth *tosunauth.Auth) bool {
+func codexUseSIWC(auth *ayauth.Auth) bool {
 	if auth == nil {
 		return false
 	}
@@ -47,19 +47,19 @@ func codexUseSIWC(auth *tosunauth.Auth) bool {
 	return enabled
 }
 
-func codexUseSIWCForRequest(ctx context.Context, auth *tosunauth.Auth, clientHeaders ...http.Header) bool {
-	return tosunauth.IsCodexUseSIWCForRequest(ctx, auth, clientHeaders...)
+func codexUseSIWCForRequest(ctx context.Context, auth *ayauth.Auth, clientHeaders ...http.Header) bool {
+	return ayauth.IsCodexUseSIWCForRequest(ctx, auth, clientHeaders...)
 }
 
-func ensureCodexSIWCCredentials(auth *tosunauth.Auth, apiKey string) error {
+func ensureCodexSIWCCredentials(auth *ayauth.Auth, apiKey string) error {
 	return ensureCodexSIWCCredentialsForRequest(context.Background(), auth, apiKey)
 }
 
-func ensureCodexSIWCCredentialsForRequest(ctx context.Context, auth *tosunauth.Auth, apiKey string, clientHeaders ...http.Header) error {
+func ensureCodexSIWCCredentialsForRequest(ctx context.Context, auth *ayauth.Auth, apiKey string, clientHeaders ...http.Header) error {
 	if !codexUseSIWC(auth) {
 		return nil
 	}
-	if tosunauth.IsCodexClientRequest(ctx, clientHeaders...) {
+	if ayauth.IsCodexClientRequest(ctx, clientHeaders...) {
 		if strings.TrimSpace(apiKey) == "" {
 			return statusErr{code: 401, msg: "codex executor: original OAuth access_token is required for Codex client requests"}
 		}
@@ -71,7 +71,7 @@ func ensureCodexSIWCCredentialsForRequest(ctx context.Context, auth *tosunauth.A
 	return nil
 }
 
-func codexSIWCAccessToken(auth *tosunauth.Auth) string {
+func codexSIWCAccessToken(auth *ayauth.Auth) string {
 	if auth == nil || auth.Metadata == nil {
 		return ""
 	}
@@ -109,16 +109,16 @@ func cloneSIWCMap(src map[string]any) map[string]any {
 	return dst
 }
 
-func resolveCodexAuthDiskPath(cfg *config.Config, auth *tosunauth.Auth) (string, error) {
+func resolveCodexAuthDiskPath(cfg *config.Config, auth *ayauth.Auth) (string, error) {
 	if auth == nil {
 		return "", nil
 	}
 	var candidates []string
 	if len(auth.Attributes) > 0 {
-		if p := strings.TrimSpace(auth.Attributes[tosunauth.AttributePath]); p != "" {
+		if p := strings.TrimSpace(auth.Attributes[ayauth.AttributePath]); p != "" {
 			candidates = append(candidates, p)
 		}
-		if s := strings.TrimSpace(auth.Attributes[tosunauth.AttributeSource]); s != "" && !strings.Contains(s, ":") {
+		if s := strings.TrimSpace(auth.Attributes[ayauth.AttributeSource]); s != "" && !strings.Contains(s, ":") {
 			candidates = append(candidates, s)
 		}
 	}
@@ -151,7 +151,7 @@ func resolveCodexAuthDiskPath(cfg *config.Config, auth *tosunauth.Auth) (string,
 	return "", nil
 }
 
-func (e *CodexExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *CodexExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	log.Debugf("codex executor: refresh called")
 	var cfg *config.Config
 	if e != nil {
@@ -170,7 +170,7 @@ func (e *CodexExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tos
 		return nil, errPath
 	}
 	if diskPath != "" {
-		var outAuth *tosunauth.Auth
+		var outAuth *ayauth.Auth
 		errLock := codexauth.WithFileLock(diskPath, func() error {
 			var errInner error
 			outAuth, errInner = e.refreshLocked(ctx, auth, diskPath, homeEnabled)
@@ -181,7 +181,7 @@ func (e *CodexExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tos
 	return e.refreshLocked(ctx, auth, "", homeEnabled)
 }
 
-func (e *CodexExecutor) refreshLocked(ctx context.Context, auth *tosunauth.Auth, diskPath string, homeEnabled bool) (*tosunauth.Auth, error) {
+func (e *CodexExecutor) refreshLocked(ctx context.Context, auth *ayauth.Auth, diskPath string, homeEnabled bool) (*ayauth.Auth, error) {
 	var cfg *config.Config
 	if e != nil {
 		cfg = e.cfg
@@ -193,8 +193,8 @@ func (e *CodexExecutor) refreshLocked(ctx context.Context, auth *tosunauth.Auth,
 	}
 
 	now := time.Now()
-	_, _, initNeedOuter := tosunauth.CodexOuterNeedsRefresh(auth, now)
-	_, _, initNeedSIWC := tosunauth.CodexSIWCNeedsRefresh(auth, now)
+	_, _, initNeedOuter := ayauth.CodexOuterNeedsRefresh(auth, now)
+	_, _, initNeedSIWC := ayauth.CodexSIWCNeedsRefresh(auth, now)
 	explicitUnscheduled := !initNeedOuter && !initNeedSIWC
 
 	diskRotatedOuter := false
@@ -270,23 +270,23 @@ func (e *CodexExecutor) refreshLocked(ctx context.Context, auth *tosunauth.Auth,
 		}
 	}
 
-	_, hasOuter, needOuter := tosunauth.CodexOuterNeedsRefresh(auth, now)
+	_, hasOuter, needOuter := ayauth.CodexOuterNeedsRefresh(auth, now)
 	if outerRefreshToken == "" && !homeEnabled {
 		hasOuter = false
 		needOuter = false
 	} else if homeEnabled && !hasOuter {
 		hasOuter = true
-		if outerExp, okExp := auth.OuterExpirationTime(); okExp && !outerExp.IsZero() && !outerExp.After(now.Add(tosunauth.CodexOuterRefreshLead)) {
+		if outerExp, okExp := auth.OuterExpirationTime(); okExp && !outerExp.IsZero() && !outerExp.After(now.Add(ayauth.CodexOuterRefreshLead)) {
 			needOuter = true
 		}
 	}
-	_, hasSIWC, needSIWC := tosunauth.CodexSIWCNeedsRefresh(auth, now)
+	_, hasSIWC, needSIWC := ayauth.CodexSIWCNeedsRefresh(auth, now)
 	if siwcRefreshToken == "" || siwcClientID == "" {
 		hasSIWC = false
 		needSIWC = false
 	}
 
-	if tosunauth.IsForceRefreshContext(ctx) {
+	if ayauth.IsForceRefreshContext(ctx) {
 		needOuter = hasOuter
 		needSIWC = hasSIWC
 	} else if explicitUnscheduled {
@@ -522,11 +522,11 @@ func (e *CodexExecutor) refreshLocked(ctx context.Context, auth *tosunauth.Auth,
 	return auth, nil
 }
 
-func codexCreds(a *tosunauth.Auth) (apiKey, baseURL string) {
+func codexCreds(a *ayauth.Auth) (apiKey, baseURL string) {
 	return codexCredsForRequest(context.Background(), a)
 }
 
-func codexCredsForRequest(ctx context.Context, a *tosunauth.Auth, clientHeaders ...http.Header) (apiKey, baseURL string) {
+func codexCredsForRequest(ctx context.Context, a *ayauth.Auth, clientHeaders ...http.Header) (apiKey, baseURL string) {
 	if a == nil {
 		return "", ""
 	}
@@ -551,14 +551,14 @@ func codexCredsForRequest(ctx context.Context, a *tosunauth.Auth, clientHeaders 
 	return
 }
 
-func (e *CodexExecutor) resolveCodexConfig(auth *tosunauth.Auth) *config.CodexKey {
+func (e *CodexExecutor) resolveCodexConfig(auth *ayauth.Auth) *config.CodexKey {
 	if e == nil {
 		return nil
 	}
 	return resolveCodexKeyConfig(e.cfg, auth)
 }
 
-func resolveCodexKeyConfig(cfg *config.Config, auth *tosunauth.Auth) *config.CodexKey {
+func resolveCodexKeyConfig(cfg *config.Config, auth *ayauth.Auth) *config.CodexKey {
 	if auth == nil || cfg == nil {
 		return nil
 	}
@@ -566,7 +566,7 @@ func resolveCodexKeyConfig(cfg *config.Config, auth *tosunauth.Auth) *config.Cod
 	if auth.Attributes != nil {
 		attrKey = strings.TrimSpace(auth.Attributes["api_key"])
 		attrBase = strings.TrimSpace(auth.Attributes["base_url"])
-		if index, errIndex := strconv.Atoi(strings.TrimSpace(auth.Attributes[tosunauth.AttributeConfigIndex])); errIndex == nil && index >= 0 && index < len(cfg.CodexKey) {
+		if index, errIndex := strconv.Atoi(strings.TrimSpace(auth.Attributes[ayauth.AttributeConfigIndex])); errIndex == nil && index >= 0 && index < len(cfg.CodexKey) {
 			entry := &cfg.CodexKey[index]
 			cfgKey := strings.TrimSpace(entry.APIKey)
 			cfgBase := strings.TrimSpace(entry.BaseURL)
@@ -605,8 +605,8 @@ func resolveCodexKeyConfig(cfg *config.Config, auth *tosunauth.Auth) *config.Cod
 	return nil
 }
 
-func (e *CodexExecutor) resolveCodexModelIsCompat(auth *tosunauth.Auth, req tosunexecutor.Request, baseModel string) bool {
-	if modelInfo, ok := tosunauth.ResolvedModelInfo(req); ok && modelInfo != nil {
+func (e *CodexExecutor) resolveCodexModelIsCompat(auth *ayauth.Auth, req ayexecutor.Request, baseModel string) bool {
+	if modelInfo, ok := ayauth.ResolvedModelInfo(req); ok && modelInfo != nil {
 		return modelInfo.IsCompat
 	}
 	entry := e.resolveCodexConfig(auth)
@@ -623,7 +623,7 @@ func (e *CodexExecutor) resolveCodexModelIsCompat(auth *tosunauth.Auth, req tosu
 		}
 		return false
 	}
-	if tosunauth.CodexAPIKeyModelIsCompat(e.cfg, auth, baseModel) || tosunauth.CodexAPIKeyModelIsCompat(e.cfg, auth, req.Model) {
+	if ayauth.CodexAPIKeyModelIsCompat(e.cfg, auth, baseModel) || ayauth.CodexAPIKeyModelIsCompat(e.cfg, auth, req.Model) {
 		return true
 	}
 	return false

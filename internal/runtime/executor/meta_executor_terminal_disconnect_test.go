@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type metaTerminalDisconnectUsageCapture struct {
@@ -56,7 +56,7 @@ func runMetaClaudeDisconnect(t *testing.T, upstreamSSE, cancelAfter string) usag
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "meta",
 		Attributes: map[string]string{
@@ -72,10 +72,10 @@ func runMetaClaudeDisconnect(t *testing.T, upstreamSSE, cancelAfter string) usag
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	result, errExecute := NewMetaExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExecute := NewMetaExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: []byte(`{"model":"muse-wonder-1.0","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Stream:       true,
 	})
@@ -134,7 +134,7 @@ func TestMetaStream_CleanEOFBeforeTerminalEventIsFailed(t *testing.T) {
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "meta",
 		Attributes: map[string]string{
@@ -148,10 +148,10 @@ func TestMetaStream_CleanEOFBeforeTerminalEventIsFailed(t *testing.T) {
 		usage.RegisterNamedPlugin(t.Name(), metaTerminalDisconnectUsageNoop{})
 	})
 
-	result, errExecute := NewMetaExecutor(&config.Config{}).ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := NewMetaExecutor(&config.Config{}).ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: []byte(`{"model":"muse-wonder-1.0","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Stream:       true,
 	})
@@ -177,7 +177,7 @@ func TestMetaStream_CleanEOFBeforeTerminalEventIsFailed(t *testing.T) {
 	if !okStatus || statusErr.StatusCode() != http.StatusBadGateway {
 		t.Fatalf("stream error status = %v, want %d", streamErr, http.StatusBadGateway)
 	}
-	truncatedErr, okTruncated := streamErr.(tosunexecutor.StreamTruncatedError)
+	truncatedErr, okTruncated := streamErr.(ayexecutor.StreamTruncatedError)
 	if !okTruncated || !truncatedErr.IsStreamTruncated() {
 		t.Fatalf("stream error = %T (%v), want IsStreamTruncated() = true", streamErr, streamErr)
 	}
@@ -206,7 +206,7 @@ func TestMetaStream_ResponseDoneTerminalEventRecordsSuccessUsage(t *testing.T) {
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "meta",
 		Attributes: map[string]string{
@@ -220,10 +220,10 @@ func TestMetaStream_ResponseDoneTerminalEventRecordsSuccessUsage(t *testing.T) {
 		usage.RegisterNamedPlugin(t.Name(), metaTerminalDisconnectUsageNoop{})
 	})
 
-	result, errExecute := NewMetaExecutor(&config.Config{}).ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := NewMetaExecutor(&config.Config{}).ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: []byte(`{"model":"muse-wonder-1.0","input":"hi","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -258,7 +258,7 @@ func TestMetaStream_ResponseDoneTerminalEventTranslatesToClaude(t *testing.T) {
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "meta",
 		Attributes: map[string]string{
@@ -272,10 +272,10 @@ func TestMetaStream_ResponseDoneTerminalEventTranslatesToClaude(t *testing.T) {
 		usage.RegisterNamedPlugin(t.Name(), metaTerminalDisconnectUsageNoop{})
 	})
 
-	result, errExecute := NewMetaExecutor(&config.Config{}).ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := NewMetaExecutor(&config.Config{}).ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: []byte(`{"model":"muse-wonder-1.0","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Stream:       true,
 	})
@@ -335,7 +335,7 @@ func TestMetaExecute_ResponseDoneTerminalEventReturnsBodyAndUsage(t *testing.T) 
 			}))
 			defer server.Close()
 
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       t.Name(),
 				Provider: "meta",
 				Attributes: map[string]string{
@@ -349,10 +349,10 @@ func TestMetaExecute_ResponseDoneTerminalEventReturnsBodyAndUsage(t *testing.T) 
 				usage.RegisterNamedPlugin(t.Name(), metaTerminalDisconnectUsageNoop{})
 			})
 
-			resp, errExecute := NewMetaExecutor(&config.Config{}).Execute(context.Background(), auth, tosunexecutor.Request{
+			resp, errExecute := NewMetaExecutor(&config.Config{}).Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "muse-wonder-1.0",
 				Payload: []byte(tc.payload),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: tc.format,
 				Stream:       false,
 			})

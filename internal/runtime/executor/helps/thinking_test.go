@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	helps "github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/gemini"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	helps "github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/gemini"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type summaryRemovingPluginHooks struct {

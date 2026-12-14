@@ -10,9 +10,9 @@ import (
 	"github.com/MoeForge/moego/json"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	sigcompat "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 // ============================================================================

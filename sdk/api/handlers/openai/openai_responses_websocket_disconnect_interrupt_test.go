@@ -13,10 +13,10 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // websocketLossInterruptExecutor runs a turn whose upstream websocket is

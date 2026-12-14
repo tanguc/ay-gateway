@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestDetectClaudeCodeRequestAcceptsUserAgentFields(t *testing.T) {
@@ -142,7 +142,7 @@ func TestClaudeDeviceProfileUserAgentFieldsStayRequestScoped(t *testing.T) {
 			t.Cleanup(ResetClaudeDeviceProfileCache)
 			client := newFakeClaudeDeviceProfileKVClient()
 			useFakeClaudeDeviceProfileKVClient(t, client, homeMode, nil)
-			auth := &tosunauth.Auth{ID: "request-fields-" + name}
+			auth := &ayauth.Auth{ID: "request-fields-" + name}
 			baseUA := "claude-cli/2.1.321 (external, cli, agent-sdk/0.2.133)"
 			cronUA := "claude-cli/2.1.321 (external, cli, workload/cron, agent-sdk/0.2.133, future-feature/value)"
 			for _, testCase := range []struct{ userAgent, want string }{

@@ -7,9 +7,9 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestAntigravityAgentEnvelope(t *testing.T) {
@@ -24,8 +24,8 @@ func TestAntigravityAgentEnvelope(t *testing.T) {
 		{"role":"model","parts":[{"functionCall":{}},{"functionCall":{}},{"functionCall":{}}]},
 		{"role":"user","parts":[{"functionResponse":{}},{"functionResponse":{}},{"functionResponse":{}}]}
 	]}}`
-	auth := &tosunauth.Auth{ID: t.Name(), Provider: "antigravity", Metadata: map[string]any{"project_id": "project"}}
-	tosunauth.StoreAntigravityModelEnums(t.Context(), auth, map[string]string{model: modelEnum})
+	auth := &ayauth.Auth{ID: t.Name(), Provider: "antigravity", Metadata: map[string]any{"project_id": "project"}}
+	ayauth.StoreAntigravityModelEnums(t.Context(), auth, map[string]string{model: modelEnum})
 	e := &AntigravityExecutor{}
 	var previousCascade, previousTrajectory, previousRequestID string
 	for _, stream := range []bool{false, true} {
@@ -64,7 +64,7 @@ func TestAntigravityAgentEnvelope(t *testing.T) {
 func TestAntigravityAgentEnvelopeIsolatesCredentialReplacements(t *testing.T) {
 	for _, homeMode := range []bool{false, true} {
 		e := &AntigravityExecutor{}
-		auth := &tosunauth.Auth{ID: t.Name(), Provider: "antigravity", RegistrationEpoch: 1, Metadata: map[string]any{"project_id": "p"}, Attributes: map[string]string{}}
+		auth := &ayauth.Auth{ID: t.Name(), Provider: "antigravity", RegistrationEpoch: 1, Metadata: map[string]any{"project_id": "p"}, Attributes: map[string]string{}}
 		if homeMode {
 			auth.RegistrationEpoch = 0
 			auth.Attributes["antigravity_model_enum_scope"] = strings.Repeat("a", 64)
@@ -94,7 +94,7 @@ func TestAntigravityAgentEnvelopeIsolatesCredentialReplacements(t *testing.T) {
 
 func TestAntigravityAgentEnvelopeBeforePayloadRules(t *testing.T) {
 	e := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{ID: t.Name(), Provider: "antigravity", Metadata: map[string]any{"project_id": "project"}}
+	auth := &ayauth.Auth{ID: t.Name(), Provider: "antigravity", Metadata: map[string]any{"project_id": "project"}}
 	calls := 0
 	ctx := helps.WithPayloadFinalizer(t.Context(), func(raw []byte) []byte {
 		calls++
@@ -116,7 +116,7 @@ func TestAntigravityAgentEnvelopeBeforePayloadRules(t *testing.T) {
 func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 	t.Run("isolates_distinct_accounts", func(t *testing.T) {
 		e := &AntigravityExecutor{}
-		authA := &tosunauth.Auth{
+		authA := &ayauth.Auth{
 			ID:                "ag-home-no-scope-distinct",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -126,7 +126,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 				"project_id":    "proj-home-A",
 			},
 		}
-		authB := &tosunauth.Auth{
+		authB := &ayauth.Auth{
 			ID:                "ag-home-no-scope-distinct",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -158,7 +158,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 
 	t.Run("isolates_sanitized_home_accounts_without_refresh_token", func(t *testing.T) {
 		e := &AntigravityExecutor{}
-		authA := &tosunauth.Auth{
+		authA := &ayauth.Auth{
 			ID:                "ag-home-sanitized",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -168,7 +168,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 				"project_id":   "proj-sanitized-A",
 			},
 		}
-		authB := &tosunauth.Auth{
+		authB := &ayauth.Auth{
 			ID:                "ag-home-sanitized",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -197,7 +197,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 
 	t.Run("isolates_shared_project_accounts_by_access_token_fallback", func(t *testing.T) {
 		e := &AntigravityExecutor{}
-		authA := &tosunauth.Auth{
+		authA := &ayauth.Auth{
 			ID:                "ag-home-shared-project",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -206,7 +206,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 				"access_token": "shared-proj-token-a",
 			},
 		}
-		authB := &tosunauth.Auth{
+		authB := &ayauth.Auth{
 			ID:                "ag-home-shared-project",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -233,13 +233,13 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 	})
 
 	t.Run("isolates_ephemeral_token_fallback_when_stable_fields_empty", func(t *testing.T) {
-		authA := &tosunauth.Auth{
+		authA := &ayauth.Auth{
 			ID:                "ag-home-ephemeral",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
 			Metadata:          map[string]any{"access_token": "ephemeral-token-a"},
 		}
-		authB := &tosunauth.Auth{
+		authB := &ayauth.Auth{
 			ID:                "ag-home-ephemeral",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -258,7 +258,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 
 	t.Run("preserves_session_on_same_account_access_token_rotation", func(t *testing.T) {
 		e := &AntigravityExecutor{}
-		authBefore := &tosunauth.Auth{
+		authBefore := &ayauth.Auth{
 			ID:                "ag-home-rotate",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -269,7 +269,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 				"project_id":    "proj-same",
 			},
 		}
-		authAfter := &tosunauth.Auth{
+		authAfter := &ayauth.Auth{
 			ID:                "ag-home-rotate",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -299,18 +299,18 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 
 	t.Run("preserves_session_on_sanitized_home_access_token_rotation", func(t *testing.T) {
 		e := &AntigravityExecutor{}
-		authBefore := &tosunauth.Auth{
+		authBefore := &ayauth.Auth{
 			ID:                "ag-home-sanitized-rotate",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
-			Attributes:        map[string]string{tosunauth.AntigravityModelEnumHomeScopeAttribute: "   "},
+			Attributes:        map[string]string{ayauth.AntigravityModelEnumHomeScopeAttribute: "   "},
 			Metadata: map[string]any{
 				"access_token": "sanitized-access-old",
 				"email":        "Sanitized-Same@Example.com",
 				"project_id":   "proj-sanitized-same",
 			},
 		}
-		authAfter := &tosunauth.Auth{
+		authAfter := &ayauth.Auth{
 			ID:                "ag-home-sanitized-rotate",
 			Provider:          "antigravity",
 			RegistrationEpoch: 0,
@@ -338,9 +338,9 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 	})
 
 	t.Run("preserves_session_on_local_inplace_manager_update", func(t *testing.T) {
-		mgr := tosunauth.NewManager(nil, nil, nil)
+		mgr := ayauth.NewManager(nil, nil, nil)
 		mgr.SetConfig(&config.Config{})
-		authA := &tosunauth.Auth{
+		authA := &ayauth.Auth{
 			ID:       "ag-local-inplace-keep",
 			Provider: "antigravity",
 			Metadata: map[string]any{
@@ -349,7 +349,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 				"project_id":    "proj-local-A",
 			},
 		}
-		regA, errReg := mgr.Register(tosunauth.WithSkipPersist(t.Context()), authA)
+		regA, errReg := mgr.Register(ayauth.WithSkipPersist(t.Context()), authA)
 		if errReg != nil {
 			t.Fatalf("Register A: %v", errReg)
 		}
@@ -358,7 +358,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 		if errA != nil {
 			t.Fatal(errA)
 		}
-		authB := &tosunauth.Auth{
+		authB := &ayauth.Auth{
 			ID:       "ag-local-inplace-keep",
 			Provider: "antigravity",
 			Metadata: map[string]any{
@@ -367,7 +367,7 @@ func TestAntigravityAgentEnvelopeHomeModeWithoutEnumScope(t *testing.T) {
 				"project_id":    "proj-local-B",
 			},
 		}
-		updatedB, errUpdate := mgr.Update(tosunauth.WithSkipPersist(t.Context()), authB)
+		updatedB, errUpdate := mgr.Update(ayauth.WithSkipPersist(t.Context()), authB)
 		if errUpdate != nil {
 			t.Fatalf("Update B: %v", errUpdate)
 		}

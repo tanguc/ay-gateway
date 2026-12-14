@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
 func TestHomePluginUsageSurvivesDisabledLocalStatistics(t *testing.T) {

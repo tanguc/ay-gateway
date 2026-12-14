@@ -13,10 +13,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/klauspost/compress/zstd"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/internal/config"
+	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 // authenticateWithBody runs a plugin access provider on a request and returns what the plugin saw.

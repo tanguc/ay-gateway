@@ -17,13 +17,13 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	codexresponses "github.com/tanguc/tosun-gateway/internal/translator/codex/openai/responses"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	codexresponses "github.com/tanguc/ay-gateway/internal/translator/codex/openai/responses"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // task6RepairSource completes tool input without implicitly completing the response.
@@ -58,7 +58,7 @@ func task6RepairSSE(events [][]byte) string {
 	return body.String()
 }
 
-func task6RepairExecutor(provider string) tosunauth.ProviderExecutor {
+func task6RepairExecutor(provider string) ayauth.ProviderExecutor {
 	switch provider {
 	case "meta":
 		return NewMetaExecutor(&config.Config{})
@@ -83,9 +83,9 @@ func TestApplyPatchRepairResponsesSourceTerminalHTTP(t *testing.T) {
 				}))
 				defer server.Close()
 				exec := task6RepairExecutor(provider)
-				auth := &tosunauth.Auth{ID: t.Name(), Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-				req := tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+				auth := &ayauth.Auth{ID: t.Name(), Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				req := ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 				if !strings.HasPrefix(mode, "response.") {
 					checkUsage := task6CaptureFailureUsage(t, auth.ID)
 					stream, errExecuteStream := exec.ExecuteStream(t.Context(), auth, req, opts)
@@ -132,7 +132,7 @@ func task6RepairChunkType(payload []byte) string {
 	return ojson.GetBytes(payload, "type").String()
 }
 
-func task6RepairReadStream(t *testing.T, stream *tosunexecutor.StreamResult, failure bool) {
+func task6RepairReadStream(t *testing.T, stream *ayexecutor.StreamResult, failure bool) {
 	t.Helper()
 	failed, cleanErrors, completed := 0, 0, 0
 	validPatch := false
@@ -191,7 +191,7 @@ func TestApplyPatchRepairXAIWebsocketSourceTerminal(t *testing.T) {
 				defer server.Close()
 				exec := NewXAIWebsocketsExecutor(&config.Config{})
 				exec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-				auth := &tosunauth.Auth{ID: t.Name(), Provider: "xai", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				auth := &ayauth.Auth{ID: t.Name(), Provider: "xai", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 				failure := !strings.HasPrefix(mode, "response.")
 				if failure {
 					checkUsage := task6CaptureFailureUsage(t, auth.ID)
@@ -199,9 +199,9 @@ func TestApplyPatchRepairXAIWebsocketSourceTerminal(t *testing.T) {
 				}
 				ctx := t.Context()
 				if raw {
-					ctx = tosunexecutor.WithDownstreamWebsocket(ctx)
+					ctx = ayexecutor.WithDownstreamWebsocket(ctx)
 				}
-				stream, errExecuteStream := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+				stream, errExecuteStream := exec.ExecuteStream(ctx, auth, ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 				if errExecuteStream != nil {
 					t.Fatal(errExecuteStream)
 				}
@@ -331,15 +331,15 @@ func TestApplyPatchRepairXAIWebsocketPersistentFailureRetry(t *testing.T) {
 					ctx, cancel := context.WithCancel(t.Context())
 					defer cancel()
 					if raw {
-						ctx = tosunexecutor.WithDownstreamWebsocket(ctx)
+						ctx = ayexecutor.WithDownstreamWebsocket(ctx)
 					}
-					auth := &tosunauth.Auth{ID: t.Name(), Provider: "xai", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-					req := tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}
+					auth := &ayauth.Auth{ID: t.Name(), Provider: "xai", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+					req := ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}
 					if branch == "translator-warmup" {
 						req.Payload = []byte(`{"generate":false,"input":"patch","tools":[{"type":"custom","name":"apply_patch"}]}`)
 					}
 					oldLifecycle := &task6RepairLifecycle{ended: make(chan string, 1)}
-					opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessionID}, ExecutionLifecycle: oldLifecycle}
+					opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessionID}, ExecutionLifecycle: oldLifecycle}
 					checkUsage := task6CaptureFailureUsage(t, auth.ID)
 					first, errExecuteStream := exec.ExecuteStream(ctx, auth, req, opts)
 					if errExecuteStream != nil {
@@ -372,7 +372,7 @@ func TestApplyPatchRepairXAIWebsocketPersistentFailureRetry(t *testing.T) {
 					}
 					// Retry starts while the first attempt is blocked delivering its clean error.
 					type attempt struct {
-						stream *tosunexecutor.StreamResult
+						stream *ayexecutor.StreamResult
 						err    error
 					}
 					secondResult := make(chan attempt, 1)
@@ -441,7 +441,7 @@ func TestApplyPatchRepairGatewayInitializesGinTestMode(t *testing.T) {
 	}))
 	defer server.Close()
 	exec := NewOpenAICompatExecutor("custom-compat", &config.Config{})
-	auth := &tosunauth.Auth{ID: t.Name(), Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+	auth := &ayauth.Auth{ID: t.Name(), Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 	result := task6Gateway(t, exec, auth, false)
 	if result.Code != http.StatusBadGateway {
 		t.Fatalf("expected fixture error path, got %d", result.Code)
@@ -464,9 +464,9 @@ func TestApplyPatchRepairResponsesSourceTerminalNonStream(t *testing.T) {
 				}))
 				defer server.Close()
 				exec := task6RepairExecutor(provider)
-				auth := &tosunauth.Auth{ID: t.Name(), Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				auth := &ayauth.Auth{ID: t.Name(), Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 				checkUsage := task6CaptureFailureUsage(t, auth.ID)
-				response, errExecute := exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+				response, errExecute := exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 				if len(response.Payload) != 0 {
 					t.Errorf("failed source returned payload: %s", response.Payload)
 				}
@@ -529,25 +529,25 @@ func TestApplyPatchRepairXAIWebsocketCompactionUsage(t *testing.T) {
 			exec := NewXAIWebsocketsExecutor(&config.Config{})
 			exec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 			exec.idStore = &xaiWebsocketIDStateStore{sessions: make(map[string]*xaiWebsocketIDState)}
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: "xai", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: "xai", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 			capture := &task6UsageCapture{id: auth.ID, records: make(chan usage.Record, 32)}
 			usage.RegisterNamedPlugin("task6-patch-failure", capture)
-			req := tosunexecutor.Request{Model: "grok-4.3", Payload: []byte(`{"model":"grok-4.3","input":[{"type":"message","role":"user","content":"history"},{"type":"compaction_trigger"}]}`)}
+			req := ayexecutor.Request{Model: "grok-4.3", Payload: []byte(`{"model":"grok-4.3","input":[{"type":"message","role":"user","content":"history"},{"type":"compaction_trigger"}]}`)}
 			if tc.emptyInput {
 				req.Payload = []byte(`{"model":"grok-4.3","input":[{"type":"compaction_trigger"}]}`)
 			}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, Stream: true, Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: t.Name()}}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, Stream: true, Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: t.Name()}}
 			var errExecute error
 			if tc.passthrough {
 				opts.Alt = "responses/compact"
 				opts.Stream = false
-				var response tosunexecutor.Response
+				var response ayexecutor.Response
 				response, errExecute = exec.XAIExecutor.Execute(t.Context(), auth, req, opts)
 				if output := ojson.GetBytes(response.Payload, "output"); !output.IsArray() || len(output.Array()) != 0 {
 					t.Errorf("ordinary HTTP compact output changed: %s", response.Payload)
 				}
 			} else {
-				result, errExecuteStream := exec.ExecuteStream(tosunexecutor.WithDownstreamWebsocket(t.Context()), auth, req, opts)
+				result, errExecuteStream := exec.ExecuteStream(ayexecutor.WithDownstreamWebsocket(t.Context()), auth, req, opts)
 				errExecute = errExecuteStream
 				if result == nil && tc.wantStatus == 0 {
 					t.Error("valid compact response returned no stream")
@@ -617,8 +617,8 @@ func TestApplyPatchRepairOrdinaryEmptyHTTPPassthrough(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 			defer server.Close()
 			exec := task6RepairExecutor(provider)
-			auth := &tosunauth.Auth{Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-			response, errExecute := exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "grok-4", Payload: []byte(`{"input":"ordinary","tools":[{"type":"function","name":"apply_patch"}]}`)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+			auth := &ayauth.Auth{Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+			response, errExecute := exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "grok-4", Payload: []byte(`{"input":"ordinary","tools":[{"type":"function","name":"apply_patch"}]}`)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 			if provider == "kimi" {
 				if errExecute != nil || len(response.Payload) != 0 {
 					t.Fatalf("ordinary Kimi response changed: %s %v", response.Payload, errExecute)

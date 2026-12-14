@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type homeStatusErr struct {
@@ -61,8 +61,8 @@ type homeErrorEnvelope struct {
 }
 
 type homeRefreshAuthEnvelope struct {
-	Auth      tosunauth.Auth `json:"auth"`
-	AuthIndex string         `json:"auth_index"`
+	Auth      ayauth.Auth `json:"auth"`
+	AuthIndex string      `json:"auth_index"`
 }
 
 type homeErrorDetail struct {
@@ -90,7 +90,7 @@ var currentHomeRefreshClient = func() homeRefreshClient {
 // RefreshAuthViaHome replaces local refresh logic when home control plane integration is enabled.
 // It returns (updatedAuth, true, nil) when home refresh succeeds; (nil, true, err) when home is
 // enabled but refresh fails; and (nil, false, nil) when home is disabled.
-func RefreshAuthViaHome(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth) (*tosunauth.Auth, bool, error) {
+func RefreshAuthViaHome(ctx context.Context, cfg *config.Config, auth *ayauth.Auth) (*ayauth.Auth, bool, error) {
 	if cfg == nil || !cfg.Home.Enabled {
 		return nil, false, nil
 	}
@@ -160,7 +160,7 @@ func RefreshAuthViaHome(ctx context.Context, cfg *config.Config, auth *tosunauth
 			diagnostic: "Home refresh response decode failed: " + logging.SafeErrorDiagnostic(errParse),
 		}
 	}
-	if updated.Disabled || updated.Status == tosunauth.StatusDisabled {
+	if updated.Disabled || updated.Status == ayauth.StatusDisabled {
 		return nil, true, homeStatusErr{code: http.StatusUnauthorized, msg: "credential unauthorized"}
 	}
 	if returnedIndex != "" {
@@ -171,11 +171,11 @@ func RefreshAuthViaHome(ctx context.Context, cfg *config.Config, auth *tosunauth
 	return updated, true, nil
 }
 
-func authAccessTokenSHA256(auth *tosunauth.Auth) string {
-	return tosunauth.AccessTokenSHA256(auth)
+func authAccessTokenSHA256(auth *ayauth.Auth) string {
+	return ayauth.AccessTokenSHA256(auth)
 }
 
-func parseHomeRefreshAuth(raw []byte) (*tosunauth.Auth, string, error) {
+func parseHomeRefreshAuth(raw []byte) (*ayauth.Auth, string, error) {
 	var rawObject map[string]json.RawMessage
 	if errUnmarshal := json.Unmarshal(raw, &rawObject); errUnmarshal != nil {
 		return nil, "", errUnmarshal
@@ -187,7 +187,7 @@ func parseHomeRefreshAuth(raw []byte) (*tosunauth.Auth, string, error) {
 		}
 		return &envelope.Auth, strings.TrimSpace(envelope.AuthIndex), nil
 	}
-	var updated tosunauth.Auth
+	var updated ayauth.Auth
 	if errUnmarshal := json.Unmarshal(raw, &updated); errUnmarshal != nil {
 		return nil, "", errUnmarshal
 	}

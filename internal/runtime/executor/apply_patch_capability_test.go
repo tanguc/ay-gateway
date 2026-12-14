@@ -3,8 +3,8 @@ package executor
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestApplyPatchActualExecutors(t *testing.T) {

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/tanguc/tosun-gateway/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // delegatedInterceptorHost forwards PluginInterceptorHost calls to an

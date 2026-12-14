@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 	textunicode "golang.org/x/text/encoding/unicode"
 )
 

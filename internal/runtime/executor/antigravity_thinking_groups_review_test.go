@@ -12,16 +12,16 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	sdkauth "github.com/tanguc/ay-gateway/sdk/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -30,7 +30,7 @@ const (
 	reviewLow   = reviewGroup + "-low"
 )
 
-func reviewThinkingGroupAuth(t *testing.T) *tosunauth.Auth {
+func reviewThinkingGroupAuth(t *testing.T) *ayauth.Auth {
 	t.Helper()
 	client := newFakeAntigravityKVClient()
 	useFakeAntigravityKVClient(t, client, true, nil)
@@ -39,9 +39,9 @@ func reviewThinkingGroupAuth(t *testing.T) *tosunauth.Auth {
 	return auth
 }
 
-func setReviewThinkingGroupSnapshot(t *testing.T, client *fakeAntigravityKVClient, auth *tosunauth.Auth, scope string, webSearch map[string]bool) {
+func setReviewThinkingGroupSnapshot(t *testing.T, client *fakeAntigravityKVClient, auth *ayauth.Auth, scope string, webSearch map[string]bool) {
 	t.Helper()
-	auth.Attributes = map[string]string{tosunauth.AntigravityModelEnumHomeScopeAttribute: scope}
+	auth.Attributes = map[string]string{ayauth.AntigravityModelEnumHomeScopeAttribute: scope}
 	key := "antigravity:model-enums:v1:" + kvstore.HashKeyPart(auth.ID) + ":" + scope
 	client.values[key] = mustAntigravityJSON(t, map[string]any{"scope": scope, "models": map[string]string{reviewHigh: "HIGH_ENUM", reviewLow: "LOW_ENUM"}, "thinkingGroups": map[string]map[string]int{reviewGroup: {"low": 50000, "high": 60000}}, "thinkingWebSearch": webSearch})
 }
@@ -81,7 +81,7 @@ func TestAntigravityThinkingGroupsReviewCooldownUsesTarget(t *testing.T) {
 				t.Fatal(errMark)
 			}
 			calls := 0
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 				calls++
 				if r.URL.Path != path {
 					t.Errorf("path = %s, want %s", r.URL.Path, path)
@@ -89,10 +89,10 @@ func TestAntigravityThinkingGroupsReviewCooldownUsesTarget(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusTooManyRequests, Header: http.Header{"Retry-After": []string{"45"}}, Body: io.NopCloser(strings.NewReader(antigravityRateLimitNoRetryInfoBody))}, nil
 			}))
 			e := NewAntigravityExecutor(&config.Config{})
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}
 			call := func(model, body string) {
 				t.Helper()
-				req := tosunexecutor.Request{Model: model, Payload: []byte(body)}
+				req := ayexecutor.Request{Model: model, Payload: []byte(body)}
 				var err error
 				switch path {
 				case antigravityCountTokensPath:
@@ -124,7 +124,7 @@ func TestAntigravityThinkingGroupsReviewLocalManagerCooldown(t *testing.T) {
 	useFakeAntigravityKVClient(t, client, true, nil)
 	auth := newIssue7865TestAuth(t.Name())
 	cfg := &config.Config{}
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(cfg)
 	manager.RegisterExecutor(NewAntigravityExecutor(cfg))
 	registered, errRegister := manager.Register(t.Context(), auth)
@@ -138,7 +138,7 @@ func TestAntigravityThinkingGroupsReviewLocalManagerCooldown(t *testing.T) {
 	reg.RegisterClient(auth.ID, "antigravity", []*registry.ModelInfo{{ID: reviewHigh}, {ID: reviewLow}})
 	t.Cleanup(func() { reg.UnregisterClient(auth.ID) })
 	var calls int
-	ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		body, errRead := io.ReadAll(r.Body)
 		if errRead != nil {
@@ -149,8 +149,8 @@ func TestAntigravityThinkingGroupsReviewLocalManagerCooldown(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}]}}`))}, nil
 	}))
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}
-	req := tosunexecutor.Request{Model: reviewHigh, Payload: []byte(`{"reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}
+	req := ayexecutor.Request{Model: reviewHigh, Payload: []byte(`{"reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`)}
 	if _, errExecute := manager.Execute(ctx, []string{"antigravity"}, req, opts); errExecute == nil || calls != 1 {
 		t.Fatalf("routed request did not exercise target cooldown: calls=%d err=%v", calls, errExecute)
 	}
@@ -181,7 +181,7 @@ func TestAntigravityThinkingGroupsReviewClaudeSearchUsesTarget(t *testing.T) {
 	withSearch := strings.Repeat("a", 64)
 	withoutSearch := strings.Repeat("b", 64)
 	cfg := &config.Config{Home: config.HomeConfig{Enabled: true}}
-	check := func(credential *tosunauth.Auth, wantSearch bool) {
+	check := func(credential *ayauth.Auth, wantSearch bool) {
 		t.Helper()
 		got := captureAntigravityThinkingGroupRequest(t, cfg, credential, reviewHigh, sdktranslator.FormatClaude, payload, antigravityGeneratePath)
 		if got.Get("model").Str != reviewLow || (got.Get("requestType").Str == "web_search") != wantSearch || got.Get("request.tools.0.googleSearch").Exists() != wantSearch {
@@ -199,7 +199,7 @@ func TestAntigravityThinkingGroupsReviewClaudeSearchUsesTarget(t *testing.T) {
 }
 
 func TestAntigravityThinkingGroupsReviewLocalSearchCredentialReplacement(t *testing.T) {
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	auth := newIssue7865TestAuth(t.Name())
 	first, errRegister := manager.Register(t.Context(), auth)
 	if errRegister != nil {
@@ -210,9 +210,9 @@ func TestAntigravityThinkingGroupsReviewLocalSearchCredentialReplacement(t *test
 	if !manager.StoreAntigravityModelCatalog(t.Context(), first, models, groups, map[string]bool{reviewLow: true}) {
 		t.Fatal("failed to publish first catalog")
 	}
-	check := func(auth *tosunauth.Auth, model string, wantSearch bool) {
+	check := func(auth *ayauth.Auth, model string, wantSearch bool) {
 		t.Helper()
-		got := tosunauth.SelectAntigravityModel(t.Context(), auth, reviewHigh, "low", nil)
+		got := ayauth.SelectAntigravityModel(t.Context(), auth, reviewHigh, "low", nil)
 		if got.ID != model || got.WebSearch != wantSearch {
 			t.Fatalf("selection = %+v, want %s with search %v", got, model, wantSearch)
 		}
@@ -250,7 +250,7 @@ func TestAntigravityThinkingGroupsReviewGenericFeedbackDelayedStreamUsage(t *tes
 func runAntigravityThinkingGroupsReviewGenericFeedback(t *testing.T, mode string, delayStreamUsage bool) {
 	t.Helper()
 	cfg := &config.Config{}
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(cfg)
 	manager.SetRetryConfig(0, 0, 1)
 	manager.RegisterExecutor(NewAntigravityExecutor(cfg))
@@ -276,7 +276,7 @@ func runAntigravityThinkingGroupsReviewGenericFeedback(t *testing.T, mode string
 	calls := 0
 	var readyForSuccess bool
 	var highCooldown time.Time
-	ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		body, errRead := io.ReadAll(r.Body)
 		if errRead != nil {
@@ -287,7 +287,7 @@ func runAntigravityThinkingGroupsReviewGenericFeedback(t *testing.T, mode string
 		}
 		if readyForSuccess {
 			// Simulate an independent high attempt failing while low is in flight.
-			manager.MarkResult(t.Context(), tosunauth.Result{AuthID: auth.ID, Provider: "antigravity", Model: high, CredentialVersion: auth.CredentialVersion, Error: &tosunauth.Error{HTTPStatus: http.StatusServiceUnavailable}})
+			manager.MarkResult(t.Context(), ayauth.Result{AuthID: auth.ID, Provider: "antigravity", Model: high, CredentialVersion: auth.CredentialVersion, Error: &ayauth.Error{HTTPStatus: http.StatusServiceUnavailable}})
 			current, _ := manager.GetByID(auth.ID)
 			highCooldown = current.ModelStates[high].NextRetryAfter
 			const success = `{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1,"totalTokenCount":2}}}`
@@ -303,8 +303,8 @@ func runAntigravityThinkingGroupsReviewGenericFeedback(t *testing.T, mode string
 		}
 		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"temporarily unavailable"},"modelVersion":"untrusted-model"}`))}, nil
 	}))
-	req := tosunexecutor.Request{Model: high, Payload: []byte(`{"reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Metadata: map[string]any{tosunexecutor.RequestedModelMetadataKey: "public-alias"}}
+	req := ayexecutor.Request{Model: high, Payload: []byte(`{"reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Metadata: map[string]any{ayexecutor.RequestedModelMetadataKey: "public-alias"}}
 	if mode == "claude" {
 		req.Payload = []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"messages":[{"role":"user","content":"hi"}]}`)
 		opts.SourceFormat = sdktranslator.FormatClaude
@@ -376,7 +376,7 @@ func runAntigravityThinkingGroupsReviewGenericFeedback(t *testing.T, mode string
 	if mode == "no-groups" {
 		return
 	}
-	manager.MarkResult(t.Context(), tosunauth.Result{AuthID: auth.ID, Provider: "antigravity", Model: low, CredentialVersion: auth.CredentialVersion, Success: true})
+	manager.MarkResult(t.Context(), ayauth.Result{AuthID: auth.ID, Provider: "antigravity", Model: low, CredentialVersion: auth.CredentialVersion, Success: true})
 	current, _ = manager.GetByID(auth.ID)
 	if lowState := current.ModelStates[low]; lowState == nil || lowState.Unavailable {
 		t.Fatalf("test failed to clear low before success: %+v", lowState)
@@ -405,7 +405,7 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallback(t *testing.T) {
 		name, model, failure, retryAfter string
 		failureStatus                    int
 		credits, wantRetry, stream       bool
-		targetStatus                     tosunauth.Status
+		targetStatus                     ayauth.Status
 	}{
 		{name: "direct-low", model: low, failure: quotaError, failureStatus: http.StatusTooManyRequests, credits: true, wantRetry: true},
 		{name: "switched-low", model: high, failure: quotaError, failureStatus: http.StatusTooManyRequests, credits: true, wantRetry: true},
@@ -415,7 +415,7 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallback(t *testing.T) {
 		{name: "switched-short-quota-hint", model: high, failure: quotaError, failureStatus: http.StatusTooManyRequests, retryAfter: "45", credits: true},
 		{name: "credits-disabled", model: high, failure: quotaError, failureStatus: http.StatusTooManyRequests},
 		{name: "non-quota-cooldown", model: high, failure: capacityError, failureStatus: http.StatusServiceUnavailable, credits: true},
-		{name: "target-disabled", model: high, failureStatus: http.StatusServiceUnavailable, credits: true, targetStatus: tosunauth.StatusDisabled},
+		{name: "target-disabled", model: high, failureStatus: http.StatusServiceUnavailable, credits: true, targetStatus: ayauth.StatusDisabled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			auth := newIssue7865TestAuth(t.Name())
@@ -446,15 +446,15 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallback(t *testing.T) {
 			auth.Attributes = map[string]string{"base_url": server.URL}
 			if tc.targetStatus != "" {
 				deadline := time.Now().Add(time.Hour)
-				auth.ModelStates = map[string]*tosunauth.ModelState{low: {
+				auth.ModelStates = map[string]*ayauth.ModelState{low: {
 					Status: tc.targetStatus, Unavailable: true, NextRetryAfter: deadline,
-					Quota:     tosunauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: deadline},
-					LastError: &tosunauth.Error{HTTPStatus: http.StatusTooManyRequests, Message: quotaError},
+					Quota:     ayauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: deadline},
+					LastError: &ayauth.Error{HTTPStatus: http.StatusTooManyRequests, Message: quotaError},
 				}}
 			}
 			cfg := &config.Config{QuotaExceeded: config.QuotaExceeded{AntigravityCredits: tc.credits}}
 			e := NewAntigravityExecutor(cfg)
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.SetConfig(cfg)
 			manager.SetRetryConfig(0, 0, 1)
 			manager.RegisterExecutor(e)
@@ -468,14 +468,14 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallback(t *testing.T) {
 			if !manager.StoreAntigravityModelCatalog(t.Context(), registered, map[string]string{high: "HIGH", low: "LOW"}, map[string]map[string]int{group: {"low": 50000, "high": 60000}}, nil) {
 				t.Fatal("failed to publish catalog")
 			}
-			tosunauth.SetAntigravityCreditsHintForAuth(registered, tosunauth.AntigravityCreditsHint{Known: true, Available: true, UpdatedAt: time.Now()})
+			ayauth.SetAntigravityCreditsHintForAuth(registered, ayauth.AntigravityCreditsHint{Known: true, Available: true, UpdatedAt: time.Now()})
 			t.Cleanup(func() {
-				tosunauth.SetAntigravityCreditsHintForAuth(registered, tosunauth.AntigravityCreditsHint{})
+				ayauth.SetAntigravityCreditsHintForAuth(registered, ayauth.AntigravityCreditsHint{})
 			})
-			req := tosunexecutor.Request{Model: tc.model, Payload: []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"messages":[{"role":"user","content":"hi"}]}`)}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+			req := ayexecutor.Request{Model: tc.model, Payload: []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"messages":[{"role":"user","content":"hi"}]}`)}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 			if tc.targetStatus != "" {
-				_, errExecute := e.Execute(tosunauth.WithAntigravityCredits(t.Context()), registered, req, opts)
+				_, errExecute := e.Execute(ayauth.WithAntigravityCredits(t.Context()), registered, req, opts)
 				var status interface{ StatusCode() int }
 				if !errors.As(errExecute, &status) || status.StatusCode() != tc.failureStatus || len(attempts) != 0 {
 					t.Fatalf("credits passed disabled model: err=%v calls=%d", errExecute, len(attempts))
@@ -485,7 +485,7 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallback(t *testing.T) {
 			var payload []byte
 			var errExecute error
 			if tc.stream {
-				var result *tosunexecutor.StreamResult
+				var result *ayexecutor.StreamResult
 				result, errExecute = manager.ExecuteStream(t.Context(), []string{"antigravity"}, req, opts)
 				if errExecute == nil {
 					for chunk := range result.Chunks {
@@ -496,7 +496,7 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallback(t *testing.T) {
 					}
 				}
 			} else {
-				var resp tosunexecutor.Response
+				var resp ayexecutor.Response
 				resp, errExecute = manager.Execute(t.Context(), []string{"antigravity"}, req, opts)
 				payload = resp.Payload
 			}
@@ -519,7 +519,7 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallback(t *testing.T) {
 				t.Fatalf("ordinary request passed target cooldown: err=%v calls=%d", errBlocked, len(attempts))
 			}
 			if tc.credits {
-				if _, errBlocked := e.Execute(tosunauth.WithAntigravityCredits(t.Context()), current, req, opts); errBlocked == nil || len(attempts) != 0 {
+				if _, errBlocked := e.Execute(ayauth.WithAntigravityCredits(t.Context()), current, req, opts); errBlocked == nil || len(attempts) != 0 {
 					t.Fatalf("credits passed a non-quota cooldown: err=%v calls=%d", errBlocked, len(attempts))
 				}
 			}
@@ -540,15 +540,15 @@ func TestAntigravityThinkingGroupsReviewLegacyShortCooldownUsage(t *testing.T) {
 			if errMark := markAntigravityShortCooldownRequired(t.Context(), auth, model, time.Now(), time.Minute); errMark != nil {
 				t.Fatal(errMark)
 			}
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 				t.Errorf("cooldown sent an upstream request to %s", r.URL.Path)
 				return nil, errors.New("unexpected upstream request")
 			}))
 			capture := &antigravityUsageCapture{authID: auth.ID, records: make(chan usage.Record, 8)}
 			usage.RegisterNamedPlugin(t.Name(), capture)
 			t.Cleanup(func() { usage.RegisterNamedPlugin(t.Name(), antigravityUsageNoop{}) })
-			req := tosunexecutor.Request{Model: model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}
+			req := ayexecutor.Request{Model: model, Payload: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}
 			var err error
 			if mode == "stream" {
 				_, err = e.ExecuteStream(ctx, auth, req, opts)
@@ -571,7 +571,7 @@ func TestAntigravityThinkingGroupsReviewHomeCooldownAndUsage(t *testing.T) {
 	useFakeAntigravityKVClient(t, client, true, nil)
 	blocked := newIssue7865TestAuth(t.Name() + "-blocked")
 	next := newIssue7865TestAuth(t.Name() + "-next")
-	blocked.ModelStates = map[string]*tosunauth.ModelState{reviewLow: {Unavailable: true, NextRetryAfter: time.Now().Add(time.Minute), Status: tosunauth.StatusError}}
+	blocked.ModelStates = map[string]*ayauth.ModelState{reviewLow: {Unavailable: true, NextRetryAfter: time.Now().Add(time.Minute), Status: ayauth.StatusError}}
 	received := make(chan string, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		received <- r.Header.Get("Authorization")
@@ -584,17 +584,17 @@ func TestAntigravityThinkingGroupsReviewHomeCooldownAndUsage(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	cfg := &config.Config{Home: config.HomeConfig{Enabled: true}, OAuthRequestScopedErrors: map[string][]config.RequestScopedErrorRule{
-		"antigravity": {{Status: http.StatusTooManyRequests, Action: tosunauth.RequestScopedActionStopAndCooldown}},
+		"antigravity": {{Status: http.StatusTooManyRequests, Action: ayauth.RequestScopedActionStopAndCooldown}},
 	}}
-	for _, auth := range []*tosunauth.Auth{blocked, next} {
+	for _, auth := range []*ayauth.Auth{blocked, next} {
 		setReviewThinkingGroupSnapshot(t, client, auth, strings.Repeat("a", 64), nil)
 		auth.Attributes["base_url"] = server.URL
 	}
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(cfg)
 	manager.SetRetryConfig(0, time.Second, 2)
 	manager.RegisterExecutor(NewAntigravityExecutor(cfg))
-	dispatch := &antigravityThinkingGroupsDispatcher{t: t, auths: []*tosunauth.Auth{blocked, next}}
+	dispatch := &antigravityThinkingGroupsDispatcher{t: t, auths: []*ayauth.Auth{blocked, next}}
 	manager.PublishHomeDispatch(dispatch, executionregistry.New(), 1)
 	blockedCapture := &antigravityUsageCapture{authID: blocked.ID, records: make(chan usage.Record, 8)}
 	nextCapture := &antigravityUsageCapture{authID: next.ID, records: make(chan usage.Record, 8)}
@@ -604,8 +604,8 @@ func TestAntigravityThinkingGroupsReviewHomeCooldownAndUsage(t *testing.T) {
 		usage.RegisterNamedPlugin(t.Name()+"-blocked", antigravityUsageNoop{})
 		usage.RegisterNamedPlugin(t.Name()+"-next", antigravityUsageNoop{})
 	})
-	req := tosunexecutor.Request{Model: reviewHigh, Payload: []byte(`{"reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Metadata: map[string]any{tosunexecutor.RequestedModelMetadataKey: "public-alias"}}
+	req := ayexecutor.Request{Model: reviewHigh, Payload: []byte(`{"reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Metadata: map[string]any{ayexecutor.RequestedModelMetadataKey: "public-alias"}}
 	_, errExecute := manager.Execute(t.Context(), []string{"antigravity"}, req, opts)
 	var status interface{ StatusCode() int }
 	if !errors.As(errExecute, &status) || status.StatusCode() != http.StatusServiceUnavailable {
@@ -663,12 +663,12 @@ func TestAntigravityThinkingGroupsReviewRefreshReselectsChangedGrant(t *testing.
 	useFakeAntigravityKVClient(t, client, true, nil)
 	auth := newIssue7865TestAuth(t.Name())
 	auth.Metadata["expired"] = time.Now().Add(-time.Hour).Format(time.RFC3339)
-	if !tosunauth.StoreAntigravityModelCatalog(t.Context(), auth, map[string]string{reviewHigh: "OLD_HIGH", reviewLow: "OLD_LOW"}, map[string]map[string]int{reviewGroup: {"low": 50000, "high": 60000}}, map[string]bool{reviewLow: true}) {
+	if !ayauth.StoreAntigravityModelCatalog(t.Context(), auth, map[string]string{reviewHigh: "OLD_HIGH", reviewLow: "OLD_LOW"}, map[string]map[string]int{reviewGroup: {"low": 50000, "high": 60000}}, map[string]bool{reviewLow: true}) {
 		t.Fatal("failed to publish local catalog")
 	}
 	var upstream ojson.Result
 	var refreshCalls int
-	ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		var body string
 		switch r.URL.Path {
 		case "/token":
@@ -691,8 +691,8 @@ func TestAntigravityThinkingGroupsReviewRefreshReselectsChangedGrant(t *testing.
 	}))
 	e := NewAntigravityExecutor(&config.Config{})
 	const payload = `{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"web_search","type":"web_search_20250305"}]}`
-	req := tosunexecutor.Request{Model: reviewHigh, Payload: []byte(payload)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, ResponseFormat: sdktranslator.FormatGemini}
+	req := ayexecutor.Request{Model: reviewHigh, Payload: []byte(payload)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, ResponseFormat: sdktranslator.FormatGemini}
 	if _, errExecute := e.Execute(ctx, auth, req, opts); errExecute != nil {
 		t.Fatal(errExecute)
 	}
@@ -704,13 +704,13 @@ func TestAntigravityThinkingGroupsReviewRefreshReselectsChangedGrant(t *testing.
 func TestAntigravityThinkingGroupsReviewRefusalPrecedesTokenRefresh(t *testing.T) {
 	auth := reviewThinkingGroupAuth(t)
 	auth.Metadata["expired"] = time.Now().Add(-time.Hour).Format(time.RFC3339)
-	ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		t.Errorf("unexpected network request: %s", r.URL.Path)
 		return nil, errors.New("unexpected network request")
 	}))
 	e := NewAntigravityExecutor(&config.Config{})
-	req := tosunexecutor.Request{Model: reviewHigh, Payload: []byte(`{"reasoning_effort":"low","messages":[{"role":"user","content":[{"type":"file","file":{"file_id":"unavailable"}}]}]}`)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}
+	req := ayexecutor.Request{Model: reviewHigh, Payload: []byte(`{"reasoning_effort":"low","messages":[{"role":"user","content":[{"type":"file","file":{"file_id":"unavailable"}}]}]}`)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}
 	_, errExecute := e.Execute(ctx, auth, req, opts)
 	var part *translatorcommon.UnsupportedPartError
 	if !errors.As(errExecute, &part) {
@@ -729,19 +729,19 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallbackCachedFinal5m(t *te
 	for _, tc := range []struct {
 		name       string
 		stream     bool
-		state      func(deadline time.Time) *tosunauth.ModelState
+		state      func(deadline time.Time) *ayauth.ModelState
 		wantCredit bool
 	}{
 		{
 			name:       "switched-quota-final-3m-execute",
 			wantCredit: true,
-			state: func(deadline time.Time) *tosunauth.ModelState {
-				return &tosunauth.ModelState{
-					Status:         tosunauth.StatusActive,
+			state: func(deadline time.Time) *ayauth.ModelState {
+				return &ayauth.ModelState{
+					Status:         ayauth.StatusActive,
 					Unavailable:    true,
 					NextRetryAfter: deadline,
-					Quota:          tosunauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: deadline},
-					LastError: &tosunauth.Error{
+					Quota:          ayauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: deadline},
+					LastError: &ayauth.Error{
 						HTTPStatus: http.StatusTooManyRequests,
 						Message:    quotaError,
 						Metadata:   map[string]string{"antigravity_credits_retry_hint_ns": strconv.FormatInt(int64(5*time.Hour), 10)},
@@ -753,13 +753,13 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallbackCachedFinal5m(t *te
 			name:       "switched-quota-final-3m-stream",
 			stream:     true,
 			wantCredit: true,
-			state: func(deadline time.Time) *tosunauth.ModelState {
-				return &tosunauth.ModelState{
-					Status:         tosunauth.StatusActive,
+			state: func(deadline time.Time) *ayauth.ModelState {
+				return &ayauth.ModelState{
+					Status:         ayauth.StatusActive,
 					Unavailable:    true,
 					NextRetryAfter: deadline,
-					Quota:          tosunauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: deadline},
-					LastError: &tosunauth.Error{
+					Quota:          ayauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: deadline},
+					LastError: &ayauth.Error{
 						HTTPStatus: http.StatusTooManyRequests,
 						Message:    quotaError,
 						Metadata:   map[string]string{"antigravity_credits_retry_hint_ns": strconv.FormatInt(int64(5*time.Hour), 10)},
@@ -769,13 +769,13 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallbackCachedFinal5m(t *te
 		},
 		{
 			name: "switched-short-rate-limit-cached",
-			state: func(deadline time.Time) *tosunauth.ModelState {
-				return &tosunauth.ModelState{
-					Status:         tosunauth.StatusActive,
+			state: func(deadline time.Time) *ayauth.ModelState {
+				return &ayauth.ModelState{
+					Status:         ayauth.StatusActive,
 					Unavailable:    true,
 					NextRetryAfter: deadline,
-					Quota:          tosunauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: deadline},
-					LastError: &tosunauth.Error{
+					Quota:          ayauth.QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: deadline},
+					LastError: &ayauth.Error{
 						HTTPStatus: http.StatusTooManyRequests,
 						Message:    rateLimitError,
 						Metadata:   map[string]string{"antigravity_credits_retry_hint_ns": strconv.FormatInt(int64(45*time.Second), 10)},
@@ -785,12 +785,12 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallbackCachedFinal5m(t *te
 		},
 		{
 			name: "switched-non-quota-cooldown-cached",
-			state: func(deadline time.Time) *tosunauth.ModelState {
-				return &tosunauth.ModelState{
-					Status:         tosunauth.StatusActive,
+			state: func(deadline time.Time) *ayauth.ModelState {
+				return &ayauth.ModelState{
+					Status:         ayauth.StatusActive,
 					Unavailable:    true,
 					NextRetryAfter: deadline,
-					LastError:      &tosunauth.Error{HTTPStatus: http.StatusServiceUnavailable, Message: capacityError},
+					LastError:      &ayauth.Error{HTTPStatus: http.StatusServiceUnavailable, Message: capacityError},
 				}
 			},
 		},
@@ -813,11 +813,11 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallbackCachedFinal5m(t *te
 			}))
 			t.Cleanup(server.Close)
 			auth.Attributes = map[string]string{"base_url": server.URL}
-			auth.ModelStates = map[string]*tosunauth.ModelState{low: tc.state(time.Now().Add(3 * time.Minute))}
+			auth.ModelStates = map[string]*ayauth.ModelState{low: tc.state(time.Now().Add(3 * time.Minute))}
 
 			cfg := &config.Config{QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true}}
 			e := NewAntigravityExecutor(cfg)
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.SetConfig(cfg)
 			manager.SetRetryConfig(0, 0, 1)
 			manager.RegisterExecutor(e)
@@ -831,18 +831,18 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallbackCachedFinal5m(t *te
 			if !manager.StoreAntigravityModelCatalog(t.Context(), registered, map[string]string{high: "HIGH", low: "LOW"}, map[string]map[string]int{group: {"low": 50000, "high": 60000}}, nil) {
 				t.Fatal("failed to publish catalog")
 			}
-			tosunauth.SetAntigravityCreditsHintForAuth(registered, tosunauth.AntigravityCreditsHint{Known: true, Available: true, UpdatedAt: time.Now()})
+			ayauth.SetAntigravityCreditsHintForAuth(registered, ayauth.AntigravityCreditsHint{Known: true, Available: true, UpdatedAt: time.Now()})
 			t.Cleanup(func() {
-				tosunauth.SetAntigravityCreditsHintForAuth(registered, tosunauth.AntigravityCreditsHint{})
+				ayauth.SetAntigravityCreditsHintForAuth(registered, ayauth.AntigravityCreditsHint{})
 			})
 
-			req := tosunexecutor.Request{Model: high, Payload: []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"messages":[{"role":"user","content":"hi"}]}`)}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+			req := ayexecutor.Request{Model: high, Payload: []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"messages":[{"role":"user","content":"hi"}]}`)}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
 			var payload []byte
 			var errExecute error
 			if tc.stream {
-				var result *tosunexecutor.StreamResult
+				var result *ayexecutor.StreamResult
 				result, errExecute = manager.ExecuteStream(t.Context(), []string{"antigravity"}, req, opts)
 				if errExecute == nil {
 					for chunk := range result.Chunks {
@@ -853,7 +853,7 @@ func TestAntigravityThinkingGroupsReviewClaudeCreditsFallbackCachedFinal5m(t *te
 					}
 				}
 			} else {
-				var resp tosunexecutor.Response
+				var resp ayexecutor.Response
 				resp, errExecute = manager.Execute(t.Context(), []string{"antigravity"}, req, opts)
 				payload = resp.Payload
 			}

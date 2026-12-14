@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // TestGeminiMissingTerminalUpstreamRepro is the regression test for issue #7005:
@@ -60,7 +60,7 @@ func TestGeminiMissingTerminalUpstreamRepro(t *testing.T) {
 			defer server.Close()
 
 			cfg := &config.Config{}
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.SetConfig(cfg)
 			manager.SetRetryConfig(0, 0, 0)
 			manager.RegisterExecutor(NewGeminiExecutor(cfg))
@@ -68,8 +68,8 @@ func TestGeminiMissingTerminalUpstreamRepro(t *testing.T) {
 				id := fmt.Sprintf("missing-terminal-%s-%d", tc.name, i)
 				registry.GetGlobalRegistry().RegisterClient(id, "gemini", []*registry.ModelInfo{{ID: model}})
 				t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(id) })
-				_, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-					ID: id, Provider: "gemini", Status: tosunauth.StatusActive,
+				_, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+					ID: id, Provider: "gemini", Status: ayauth.StatusActive,
 					Attributes: map[string]string{"api_key": fmt.Sprintf("synthetic-key-%d", i), "base_url": server.URL},
 				})
 				if errRegister != nil {
@@ -78,10 +78,10 @@ func TestGeminiMissingTerminalUpstreamRepro(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			result, errStream := manager.ExecuteStream(ctx, []string{"gemini"}, tosunexecutor.Request{
+			result, errStream := manager.ExecuteStream(ctx, []string{"gemini"}, ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(`{"model":"gemini-3.1-pro-preview","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"Say hello"}]}`),
-			}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: true})
+			}, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: true})
 			var payloadChunks int
 			var observedError error = errStream
 			if result != nil {

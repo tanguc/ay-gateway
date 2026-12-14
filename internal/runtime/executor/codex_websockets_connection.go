@@ -16,12 +16,12 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 	"golang.org/x/net/proxy"
 )
 
@@ -31,7 +31,7 @@ const (
 	codexResponsesWebsocketHandshakeTO     = 30 * time.Second
 )
 
-func (e *CodexWebsocketsExecutor) dialCodexWebsocket(ctx context.Context, auth *tosunauth.Auth, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
+func (e *CodexWebsocketsExecutor) dialCodexWebsocket(ctx context.Context, auth *ayauth.Auth, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
 	dialer := newProxyAwareWebsocketDialer(ctx, e.cfg, auth)
 	dialer.HandshakeTimeout = codexResponsesWebsocketHandshakeTO
 	dialer.EnableCompression = true
@@ -40,7 +40,7 @@ func (e *CodexWebsocketsExecutor) dialCodexWebsocket(ctx context.Context, auth *
 	}
 	conn, resp, err := dialer.DialContext(ctx, wsURL, headers)
 	if err != nil {
-		tosunexecutor.MarkUpstreamAttempt(ctx)
+		ayexecutor.MarkUpstreamAttempt(ctx)
 	}
 	closer := newWebsocketConnectionCloser(conn)
 	if conn != nil {
@@ -105,7 +105,7 @@ func shouldRetryCodexWebsocketSend(err error) bool {
 	if err == nil {
 		return false
 	}
-	var requestErr tosunexecutor.RequestScopedError
+	var requestErr ayexecutor.RequestScopedError
 	return !errors.As(err, &requestErr) || !requestErr.IsRequestScoped()
 }
 
@@ -135,7 +135,7 @@ func mapCodexWebsocketReadError(err error) error {
 // the turn error that keeps the downstream websocket open. Status, policy and other
 // close codes are returned unchanged and keep ending the downstream socket.
 func codexWebsocketTurnTransportError(err error) error {
-	if err == nil || tosunexecutor.IsUpstreamWebsocketTurnError(err) {
+	if err == nil || ayexecutor.IsUpstreamWebsocketTurnError(err) {
 		return err
 	}
 	var status interface{ StatusCode() int }
@@ -153,12 +153,12 @@ func codexWebsocketTurnTransportError(err error) error {
 		!errors.Is(err, syscall.EPIPE) {
 		return err
 	}
-	return &tosunexecutor.UpstreamWebsocketTurnError{Cause: err}
+	return &ayexecutor.UpstreamWebsocketTurnError{Cause: err}
 }
 
 // codexWebsocketTurnEventID lets a lost turn's error carry the create's event_id.
 func codexWebsocketTurnEventID(err error, payload []byte) error {
-	var turnErr *tosunexecutor.UpstreamWebsocketTurnError
+	var turnErr *ayexecutor.UpstreamWebsocketTurnError
 	if !errors.As(err, &turnErr) || turnErr.EventID != "" {
 		return err
 	}
@@ -246,8 +246,8 @@ func readCodexWebsocketMessage(ctx context.Context, sess *codexWebsocketSession,
 	}
 }
 
-func executionProxyURL(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth) string {
-	proxyURL := tosunexecutor.RequestProxyURL(ctx)
+func executionProxyURL(ctx context.Context, cfg *config.Config, auth *ayauth.Auth) string {
+	proxyURL := ayexecutor.RequestProxyURL(ctx)
 	if proxyURL == "" && auth != nil {
 		proxyURL = strings.TrimSpace(auth.ProxyURL)
 	}
@@ -257,7 +257,7 @@ func executionProxyURL(ctx context.Context, cfg *config.Config, auth *tosunauth.
 	return proxyURL
 }
 
-func newProxyAwareWebsocketDialer(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth) *websocket.Dialer {
+func newProxyAwareWebsocketDialer(ctx context.Context, cfg *config.Config, auth *ayauth.Auth) *websocket.Dialer {
 	dialer := &websocket.Dialer{
 		Proxy:             http.ProxyFromEnvironment,
 		HandshakeTimeout:  codexResponsesWebsocketHandshakeTO,

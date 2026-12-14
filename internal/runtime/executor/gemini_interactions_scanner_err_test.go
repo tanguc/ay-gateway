@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type interactionsStreamRoundTripFunc func(*http.Request) (*http.Response, error)
@@ -66,10 +66,10 @@ func newInteractionsStreamResponse(body io.ReadCloser) *http.Response {
 }
 
 func newGeminiInteractionsTestExecutorAndAuth() (interface {
-	ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
-}, *tosunauth.Auth) {
+	ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
+}, *ayauth.Auth) {
 	exec := NewGeminiInteractionsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "gemini-interactions-test",
 		Provider: "gemini-interactions",
 		Attributes: map[string]string{
@@ -81,10 +81,10 @@ func newGeminiInteractionsTestExecutorAndAuth() (interface {
 }
 
 func newGeminiVertexInteractionsTestExecutorAndAuth() (interface {
-	ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
-}, *tosunauth.Auth) {
+	ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
+}, *ayauth.Auth) {
 	exec := NewGeminiVertexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "vertex-interactions-test",
 		Provider: "vertex",
 		Attributes: map[string]string{
@@ -107,8 +107,8 @@ func TestGeminiVertexInteractionsScannerErrDoesNotFlushTruncatedFrame(t *testing
 }
 
 func assertInteractionsScannerErrDoesNotFlushTruncatedFrame(t *testing.T, exec interface {
-	ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
-}, auth *tosunauth.Auth) {
+	ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
+}, auth *ayauth.Auth) {
 	t.Helper()
 
 	errStreamReset := errors.New("upstream connection reset mid-frame")
@@ -123,17 +123,17 @@ func assertInteractionsScannerErrDoesNotFlushTruncatedFrame(t *testing.T, exec i
 		{name: "translated_claude", responseFormat: sdktranslator.FormatClaude},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
 				return newInteractionsStreamResponse(&scriptedStreamBody{
 					chunks:   [][]byte{[]byte(completeFrame + truncatedFrame)},
 					finalErr: errStreamReset,
 				}), nil
 			}))
 
-			result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+			result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 				Model:   "gemini-3.5-flash",
 				Payload: []byte(`{"model":"gemini-3.5-flash","input":"hi","stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatInteractions,
 				ResponseFormat: tc.responseFormat,
 				Stream:         true,
@@ -178,8 +178,8 @@ func TestGeminiVertexInteractionsScannerErrRecordedWhenContextCanceled(t *testin
 }
 
 func assertInteractionsScannerErrRecordedWhenContextCanceled(t *testing.T, exec interface {
-	ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
-}, auth *tosunauth.Auth) {
+	ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
+}, auth *ayauth.Auth) {
 	t.Helper()
 
 	errStreamReset := errors.New("upstream reset while context canceled")
@@ -193,7 +193,7 @@ func assertInteractionsScannerErrRecordedWhenContextCanceled(t *testing.T, exec 
 	ctx := logging.WithDeferredAPICapture(baseCtx, capture)
 
 	finalReadStarted := make(chan struct{})
-	ctx = context.WithValue(ctx, "tosun.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+	ctx = context.WithValue(ctx, "ay.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
 		return newInteractionsStreamResponse(&scriptedStreamBody{
 			chunks:   [][]byte{[]byte(completeFrame + truncatedFrame)},
 			finalErr: errStreamReset,
@@ -204,10 +204,10 @@ func assertInteractionsScannerErrRecordedWhenContextCanceled(t *testing.T, exec 
 		}), nil
 	}))
 
-	result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gemini-3.5-flash",
 		Payload: []byte(`{"model":"gemini-3.5-flash","input":"hi","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatInteractions,
 		ResponseFormat: sdktranslator.FormatInteractions,
 		Stream:         true,
@@ -255,22 +255,22 @@ func TestGeminiVertexInteractionsCleanEOFFlushesTrailingFrame(t *testing.T) {
 }
 
 func assertInteractionsCleanEOFFlushesTrailingFrame(t *testing.T, exec interface {
-	ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
-}, auth *tosunauth.Auth) {
+	ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
+}, auth *ayauth.Auth) {
 	t.Helper()
 
 	const trailingOnlyFrame = "event: interaction.completed\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"id\":\"i1\",\"status\":\"completed\"}}"
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
 		return newInteractionsStreamResponse(&scriptedStreamBody{
 			chunks: [][]byte{[]byte(trailingOnlyFrame)},
 		}), nil
 	}))
 
-	result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gemini-3.5-flash",
 		Payload: []byte(`{"model":"gemini-3.5-flash","input":"hi","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatInteractions,
 		ResponseFormat: sdktranslator.FormatInteractions,
 		Stream:         true,
@@ -302,8 +302,8 @@ func TestGeminiVertexInteractionsApplyPatchScannerErrRecordsDiagnosticAndEmitsSa
 }
 
 func assertInteractionsApplyPatchScannerErrRecordsDiagnosticAndEmitsSanitizedFailure(t *testing.T, exec interface {
-	ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
-}, auth *tosunauth.Auth) {
+	ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
+}, auth *ayauth.Auth) {
 	t.Helper()
 
 	errStreamReset := errors.New("upstream connection reset during apply_patch")
@@ -311,17 +311,17 @@ func assertInteractionsApplyPatchScannerErrRecordsDiagnosticAndEmitsSanitizedFai
 
 	capture := logging.NewDeferredAPICapture()
 	ctx := logging.WithDeferredAPICapture(context.Background(), capture)
-	ctx = context.WithValue(ctx, "tosun.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+	ctx = context.WithValue(ctx, "ay.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
 		return newInteractionsStreamResponse(&scriptedStreamBody{
 			chunks:   [][]byte{[]byte(sseBody)},
 			finalErr: errStreamReset,
 		}), nil
 	}))
 
-	result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gemini-3.5-flash",
 		Payload: []byte(`{"model":"gemini-3.5-flash","input":"patch","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatInteractions,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: []byte(task6PatchRequest),
@@ -357,8 +357,8 @@ func TestGeminiVertexInteractionsUnterminatedWhitespaceTailDoesNotFlushOnScanner
 }
 
 func assertInteractionsUnterminatedWhitespaceTailDoesNotFlushOnScannerErr(t *testing.T, exec interface {
-	ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
-}, auth *tosunauth.Auth) {
+	ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
+}, auth *ayauth.Auth) {
 	t.Helper()
 
 	errStreamReset := errors.New("upstream reset on unterminated whitespace line")
@@ -373,17 +373,17 @@ func assertInteractionsUnterminatedWhitespaceTailDoesNotFlushOnScannerErr(t *tes
 		{name: "cr_without_newline", tail: "\r"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", interactionsStreamRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
 				return newInteractionsStreamResponse(&scriptedStreamBody{
 					chunks:   [][]byte{[]byte(completeFrame + partialFrame + tc.tail)},
 					finalErr: errStreamReset,
 				}), nil
 			}))
 
-			result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+			result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 				Model:   "gemini-3.5-flash",
 				Payload: []byte(`{"model":"gemini-3.5-flash","input":"hi","stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatInteractions,
 				ResponseFormat: sdktranslator.FormatInteractions,
 				Stream:         true,

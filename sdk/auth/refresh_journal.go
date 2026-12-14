@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // RefreshJournalFor snapshots the authoritative directory for this refresh. A

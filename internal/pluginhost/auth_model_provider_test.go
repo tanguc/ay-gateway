@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestHasAuthModelProviderDoesNotRunDiscovery(t *testing.T) {

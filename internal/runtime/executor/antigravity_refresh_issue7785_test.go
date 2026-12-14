@@ -11,8 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func issue7785JSONResponse(req *http.Request, body string) *http.Response {
@@ -29,10 +29,10 @@ func TestIssue7785RefreshSkipsLoadCodeAssistWhenCreditsDisabled(t *testing.T) {
 		resetAntigravityCreditsRetryState()
 		t.Cleanup(resetAntigravityCreditsRetryState)
 
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "issue7785-credits-disabled-active",
 			Provider: "antigravity",
-			Status:   tosunauth.StatusActive,
+			Status:   ayauth.StatusActive,
 			Metadata: map[string]any{
 				"access_token":  "expired-access",
 				"refresh_token": "issue7785-refresh-credits-disabled",
@@ -41,7 +41,7 @@ func TestIssue7785RefreshSkipsLoadCodeAssistWhenCreditsDisabled(t *testing.T) {
 			},
 		}
 		t.Cleanup(func() {
-			tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 		})
 
 		var tokenCalls atomic.Int32
@@ -59,7 +59,7 @@ func TestIssue7785RefreshSkipsLoadCodeAssistWhenCreditsDisabled(t *testing.T) {
 			}
 		})
 
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: false},
 		})
@@ -89,37 +89,37 @@ func TestIssue7785RefreshSkipsCloudCodePAForDisabledCredentials(t *testing.T) {
 	cases := []struct {
 		name      string
 		disabled  bool
-		status    tosunauth.Status
+		status    ayauth.Status
 		projectID string
 	}{
 		{
 			name:      "Disabled and StatusDisabled with project_id",
 			disabled:  true,
-			status:    tosunauth.StatusDisabled,
+			status:    ayauth.StatusDisabled,
 			projectID: "existing-project",
 		},
 		{
 			name:      "Disabled flag only with project_id",
 			disabled:  true,
-			status:    tosunauth.StatusActive,
+			status:    ayauth.StatusActive,
 			projectID: "existing-project",
 		},
 		{
 			name:      "StatusDisabled only with project_id",
 			disabled:  false,
-			status:    tosunauth.StatusDisabled,
+			status:    ayauth.StatusDisabled,
 			projectID: "existing-project",
 		},
 		{
 			name:      "Disabled and StatusDisabled missing project_id",
 			disabled:  true,
-			status:    tosunauth.StatusDisabled,
+			status:    ayauth.StatusDisabled,
 			projectID: "",
 		},
 		{
 			name:      "StatusDisabled only missing project_id",
 			disabled:  false,
-			status:    tosunauth.StatusDisabled,
+			status:    ayauth.StatusDisabled,
 			projectID: "",
 		},
 	}
@@ -138,7 +138,7 @@ func TestIssue7785RefreshSkipsCloudCodePAForDisabledCredentials(t *testing.T) {
 				if tc.projectID != "" {
 					meta["project_id"] = tc.projectID
 				}
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID:       "issue7785-disabled-" + tc.name,
 					Provider: "antigravity",
 					Disabled: tc.disabled,
@@ -146,7 +146,7 @@ func TestIssue7785RefreshSkipsCloudCodePAForDisabledCredentials(t *testing.T) {
 					Metadata: meta,
 				}
 				t.Cleanup(func() {
-					tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+					ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 				})
 
 				var tokenCalls atomic.Int32
@@ -177,7 +177,7 @@ func TestIssue7785RefreshSkipsCloudCodePAForDisabledCredentials(t *testing.T) {
 					QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 				}
 				cfg.Antigravity.TOSPauseWindow = "1h"
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 				exec := NewAntigravityExecutor(cfg)
 
 				updated, errRefresh := exec.Refresh(ctx, auth)
@@ -217,11 +217,11 @@ func TestIssue7785DirectCreditsAndPreparePathsRespectConfigAndDisabled(t *testin
 				loadCodeAssistCalls.Add(1)
 				return issue7785JSONResponse(req, `{"paidTier":{"id":"pro","availableCredits":[]}}`), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 			exec := NewAntigravityExecutor(&config.Config{
 				QuotaExceeded: config.QuotaExceeded{AntigravityCredits: false},
 			})
-			auth := &tosunauth.Auth{ID: "issue7785-queue-cfg-false", Status: tosunauth.StatusActive}
+			auth := &ayauth.Auth{ID: "issue7785-queue-cfg-false", Status: ayauth.StatusActive}
 
 			exec.queueAntigravityCreditsRefresh(ctx, auth, "token", 0)
 			synctest.Wait()
@@ -242,11 +242,11 @@ func TestIssue7785DirectCreditsAndPreparePathsRespectConfigAndDisabled(t *testin
 				loadCodeAssistCalls.Add(1)
 				return issue7785JSONResponse(req, `{"paidTier":{"id":"pro","availableCredits":[]}}`), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 			exec := NewAntigravityExecutor(&config.Config{
 				QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 			})
-			auth := &tosunauth.Auth{ID: "issue7785-queue-disabled", Status: tosunauth.StatusDisabled}
+			auth := &ayauth.Auth{ID: "issue7785-queue-disabled", Status: ayauth.StatusDisabled}
 
 			exec.queueAntigravityCreditsRefresh(ctx, auth, "token", 0)
 			synctest.Wait()
@@ -266,11 +266,11 @@ func TestIssue7785DirectCreditsAndPreparePathsRespectConfigAndDisabled(t *testin
 			loadCodeAssistCalls.Add(1)
 			return issue7785JSONResponse(req, `{"paidTier":{"id":"pro","availableCredits":[]}}`), nil
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: false},
 		})
-		auth := &tosunauth.Auth{ID: "issue7785-update-cfg-false", Status: tosunauth.StatusActive}
+		auth := &ayauth.Auth{ID: "issue7785-update-cfg-false", Status: ayauth.StatusActive}
 
 		exec.updateAntigravityCreditsBalanceForTask(ctx, auth, "token", nil)
 
@@ -288,11 +288,11 @@ func TestIssue7785DirectCreditsAndPreparePathsRespectConfigAndDisabled(t *testin
 			loadCodeAssistCalls.Add(1)
 			return issue7785JSONResponse(req, `{"paidTier":{"id":"pro","availableCredits":[]}}`), nil
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 		exec := NewAntigravityExecutor(&config.Config{
 			QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 		})
-		auth := &tosunauth.Auth{ID: "issue7785-update-disabled", Disabled: true, Status: tosunauth.StatusDisabled}
+		auth := &ayauth.Auth{ID: "issue7785-update-disabled", Disabled: true, Status: ayauth.StatusDisabled}
 
 		exec.updateAntigravityCreditsBalanceForTask(ctx, auth, "token", nil)
 
@@ -321,14 +321,14 @@ func TestIssue7785DirectCreditsAndPreparePathsRespectConfigAndDisabled(t *testin
 				}
 			})
 
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 			exec := NewAntigravityExecutor(&config.Config{
 				QuotaExceeded: config.QuotaExceeded{AntigravityCredits: false},
 			})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "issue7785-prepare-cfg-false",
 				Provider: "antigravity",
-				Status:   tosunauth.StatusActive,
+				Status:   ayauth.StatusActive,
 				Metadata: map[string]any{
 					"access_token":  "expired-access",
 					"refresh_token": "issue7785-prepare-refresh",
@@ -336,7 +336,7 @@ func TestIssue7785DirectCreditsAndPreparePathsRespectConfigAndDisabled(t *testin
 				},
 			}
 			t.Cleanup(func() {
-				tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+				ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 			})
 
 			updated, errPrepare := exec.PrepareRequestAuth(ctx, auth)
@@ -370,14 +370,14 @@ func TestIssue7785DirectCreditsAndPreparePathsRespectConfigAndDisabled(t *testin
 				loadCodeAssistCalls.Add(1)
 				return issue7785JSONResponse(req, `{"paidTier":{"id":"pro","availableCredits":[]}}`), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 			exec := NewAntigravityExecutor(&config.Config{
 				QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true},
 			})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "issue7785-home-disabled",
 				Provider: "antigravity",
-				Status:   tosunauth.StatusDisabled,
+				Status:   ayauth.StatusDisabled,
 				Metadata: map[string]any{
 					"access_token": "token",
 					"project_id":   "existing-project",

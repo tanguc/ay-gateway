@@ -16,10 +16,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	geminicommon "github.com/tanguc/tosun-gateway/internal/translator/gemini/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	sigcompat "github.com/tanguc/ay-gateway/internal/signature"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	geminicommon "github.com/tanguc/ay-gateway/internal/translator/gemini/common"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 // convertGeminiResponseToOpenAIChatParams holds parameters for response conversion.

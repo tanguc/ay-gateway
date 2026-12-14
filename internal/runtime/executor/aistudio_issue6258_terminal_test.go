@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/wsrelay"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/wsrelay"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestIssue6258AIStudioCleanStreamEnd(t *testing.T) {
@@ -76,7 +76,7 @@ func TestIssue6258AIStudioCleanStreamEnd(t *testing.T) {
 				clientDone <- nil
 			}()
 			executor := NewAIStudioExecutor(&config.Config{}, "aistudio", relay)
-			auth := &tosunauth.Auth{ID: authID, Provider: "aistudio"}
+			auth := &ayauth.Auth{ID: authID, Provider: "aistudio"}
 			chunks := issue6258StartStream(t, t.Context(), executor, auth, test.payload)
 			if test.httpStatus >= 400 {
 				errors := 0

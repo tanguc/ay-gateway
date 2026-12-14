@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/auth/antigravity"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/antigravity"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type issue7751NetTimeoutError struct{}
@@ -32,7 +32,7 @@ type issue7751StaticRTProvider struct {
 	rt http.RoundTripper
 }
 
-func (p issue7751StaticRTProvider) RoundTripperFor(*tosunauth.Auth) http.RoundTripper {
+func (p issue7751StaticRTProvider) RoundTripperFor(*ayauth.Auth) http.RoundTripper {
 	return p.rt
 }
 
@@ -50,14 +50,14 @@ func TestMissingAntigravityProjectIDError_NilCauseIsCredentialScopedNon400(t *te
 	if gotCode := err.ErrorCode(); gotCode != "" {
 		t.Fatalf("ErrorCode() = %q, want empty (must not be transient_transport or credential_quota)", gotCode)
 	}
-	resultErr := tosunauth.ResultErrorFromError(err)
+	resultErr := ayauth.ResultErrorFromError(err)
 	if resultErr == nil {
 		t.Fatal("ResultErrorFromError() = nil")
 	}
 	if resultErr.HTTPStatus != http.StatusServiceUnavailable {
 		t.Fatalf("ResultError.HTTPStatus = %d, want %d", resultErr.HTTPStatus, http.StatusServiceUnavailable)
 	}
-	if resultErr.Code == tosunauth.ErrorCodeTransientTransport || resultErr.Code == tosunauth.ErrorCodeCredentialQuota || resultErr.Code == tosunauth.ErrorCodeRequestScoped {
+	if resultErr.Code == ayauth.ErrorCodeTransientTransport || resultErr.Code == ayauth.ErrorCodeCredentialQuota || resultErr.Code == ayauth.ErrorCodeRequestScoped {
 		t.Fatalf("ResultError.Code = %q, must not be transient_transport, credential_quota, or request_scoped", resultErr.Code)
 	}
 }
@@ -78,12 +78,12 @@ func TestMissingAntigravityProjectIDError_TransportErrorPreservesUnwrapAndTransi
 	if !errors.As(err, &netErr) || netErr == nil || !netErr.Timeout() {
 		t.Fatalf("errors.As(err, &net.Error) failed to unwrap timeout cause: %v", err)
 	}
-	if gotCode := err.ErrorCode(); gotCode != tosunauth.ErrorCodeTransientTransport {
-		t.Fatalf("ErrorCode() = %q, want %q", gotCode, tosunauth.ErrorCodeTransientTransport)
+	if gotCode := err.ErrorCode(); gotCode != ayauth.ErrorCodeTransientTransport {
+		t.Fatalf("ErrorCode() = %q, want %q", gotCode, ayauth.ErrorCodeTransientTransport)
 	}
-	resultErr := tosunauth.ResultErrorFromError(err)
-	if resultErr == nil || resultErr.Code != tosunauth.ErrorCodeTransientTransport {
-		t.Fatalf("ResultErrorFromError() = %+v, want Code=%q", resultErr, tosunauth.ErrorCodeTransientTransport)
+	resultErr := ayauth.ResultErrorFromError(err)
+	if resultErr == nil || resultErr.Code != ayauth.ErrorCodeTransientTransport {
+		t.Fatalf("ResultErrorFromError() = %+v, want Code=%q", resultErr, ayauth.ErrorCodeTransientTransport)
 	}
 }
 
@@ -121,7 +121,7 @@ func TestMissingAntigravityProjectIDError_PreservesCauseTOSViolationAndMetadata(
 func TestAntigravityPrepareRequestAuth_Discovery429PreservesRetryDelayAndUnwrap_Issue7751(t *testing.T) {
 	const rateLimitBody = `{"error":{"code":429,"message":"Too Many Requests","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"37s"}]}}`
 	exec := NewAntigravityExecutor(&config.Config{})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusTooManyRequests,
 			Header:     http.Header{"Content-Type": {"application/json"}},
@@ -129,7 +129,7 @@ func TestAntigravityPrepareRequestAuth_Discovery429PreservesRetryDelayAndUnwrap_
 		}, nil
 	}))
 
-	_, errPrepare := exec.PrepareRequestAuth(ctx, &tosunauth.Auth{
+	_, errPrepare := exec.PrepareRequestAuth(ctx, &ayauth.Auth{
 		Metadata: map[string]any{
 			"access_token": "rate-limited-token",
 			"expired":      time.Now().UTC().Add(time.Hour).Format(time.RFC3339),
@@ -155,11 +155,11 @@ func TestAntigravityPrepareRequestAuth_Discovery429PreservesRetryDelayAndUnwrap_
 }
 
 func TestAntigravityPrepareRequestAuth_EmptyProjectIDFromDiscoveryCoolsAndRotates_Issue7751(t *testing.T) {
-	tosunauth.SetQuotaCooldownDisabled(false)
-	tosunauth.SetTransientErrorCooldownSeconds(0)
+	ayauth.SetQuotaCooldownDisabled(false)
+	ayauth.SetTransientErrorCooldownSeconds(0)
 	t.Cleanup(func() {
-		tosunauth.SetQuotaCooldownDisabled(false)
-		tosunauth.SetTransientErrorCooldownSeconds(0)
+		ayauth.SetQuotaCooldownDisabled(false)
+		ayauth.SetTransientErrorCooldownSeconds(0)
 	})
 
 	const model = "gemini-3.1-pro"
@@ -203,30 +203,30 @@ func TestAntigravityPrepareRequestAuth_EmptyProjectIDFromDiscoveryCoolsAndRotate
 	})
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	manager := tosunauth.NewManager(nil, &tosunauth.FillFirstSelector{}, nil)
+	manager := ayauth.NewManager(nil, &ayauth.FillFirstSelector{}, nil)
 	manager.SetRoundTripperProvider(issue7751StaticRTProvider{rt: transport})
 	manager.RegisterExecutor(exec)
 
-	ctx := tosunauth.WithSkipPersist(context.Background())
+	ctx := ayauth.WithSkipPersist(context.Background())
 	suffix := uuid.NewString()
 	brokenID := "ag-1-broken-" + suffix
 	healthyID := "ag-2-healthy-" + suffix
 
 	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-	brokenAuth := &tosunauth.Auth{
+	brokenAuth := &ayauth.Auth{
 		ID:       brokenID,
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":         "antigravity",
 			"access_token": "broken-token",
 			"expired":      future,
 		},
 	}
-	healthyAuth := &tosunauth.Auth{
+	healthyAuth := &ayauth.Auth{
 		ID:       healthyID,
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":         "antigravity",
 			"access_token": "healthy-token",
@@ -234,7 +234,7 @@ func TestAntigravityPrepareRequestAuth_EmptyProjectIDFromDiscoveryCoolsAndRotate
 			"expired":      future,
 		},
 	}
-	for _, a := range []*tosunauth.Auth{brokenAuth, healthyAuth} {
+	for _, a := range []*ayauth.Auth{brokenAuth, healthyAuth} {
 		if _, errReg := manager.Register(ctx, a); errReg != nil {
 			t.Fatalf("Register(%s): %v", a.ID, errReg)
 		}
@@ -245,11 +245,11 @@ func TestAntigravityPrepareRequestAuth_EmptyProjectIDFromDiscoveryCoolsAndRotate
 		registry.GetGlobalRegistry().UnregisterClient(healthyID)
 	})
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
 	}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
 
 	if _, errExec := manager.Execute(ctx, []string{"antigravity"}, req, opts); errExec != nil {
 		t.Fatalf("first Execute() error = %v, want rotation to healthy credential", errExec)
@@ -262,7 +262,7 @@ func TestAntigravityPrepareRequestAuth_EmptyProjectIDFromDiscoveryCoolsAndRotate
 	if !ok || brokenSnap == nil {
 		t.Fatal("broken auth missing from manager")
 	}
-	if tosunauth.IsAuthAvailableForModel(brokenSnap, model, time.Now()) {
+	if ayauth.IsAuthAvailableForModel(brokenSnap, model, time.Now()) {
 		t.Fatal("broken auth remained available after empty project_id; want credential cooled down")
 	}
 	if brokenSnap.LastError == nil {
@@ -271,7 +271,7 @@ func TestAntigravityPrepareRequestAuth_EmptyProjectIDFromDiscoveryCoolsAndRotate
 	if brokenSnap.LastError.HTTPStatus != http.StatusServiceUnavailable {
 		t.Fatalf("brokenSnap.LastError.HTTPStatus = %d, want %d", brokenSnap.LastError.HTTPStatus, http.StatusServiceUnavailable)
 	}
-	if brokenSnap.LastError.Code == tosunauth.ErrorCodeCredentialQuota || brokenSnap.LastError.Code == tosunauth.ErrorCodeTransientTransport {
+	if brokenSnap.LastError.Code == ayauth.ErrorCodeCredentialQuota || brokenSnap.LastError.Code == ayauth.ErrorCodeTransientTransport {
 		t.Fatalf("brokenSnap.LastError.Code = %q, must not be misclassified as credential_quota or transient_transport", brokenSnap.LastError.Code)
 	}
 
@@ -288,11 +288,11 @@ func TestAntigravityPrepareRequestAuth_EmptyProjectIDFromDiscoveryCoolsAndRotate
 }
 
 func TestAntigravityPrepareRequestAuth_NetTimeoutPreservesTransientTransportAndRotatesWithoutCooling_Issue7751(t *testing.T) {
-	tosunauth.SetQuotaCooldownDisabled(false)
-	tosunauth.SetTransientErrorCooldownSeconds(0)
+	ayauth.SetQuotaCooldownDisabled(false)
+	ayauth.SetTransientErrorCooldownSeconds(0)
 	t.Cleanup(func() {
-		tosunauth.SetQuotaCooldownDisabled(false)
-		tosunauth.SetTransientErrorCooldownSeconds(0)
+		ayauth.SetQuotaCooldownDisabled(false)
+		ayauth.SetTransientErrorCooldownSeconds(0)
 	})
 
 	const model = "gemini-3.1-pro"
@@ -320,8 +320,8 @@ func TestAntigravityPrepareRequestAuth_NetTimeoutPreservesTransientTransportAndR
 	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 
 	// Direct PrepareRequestAuth contract check.
-	directCtx := context.WithValue(context.Background(), "tosun.roundtripper", timeoutTransport)
-	_, errPrepare := exec.PrepareRequestAuth(directCtx, &tosunauth.Auth{
+	directCtx := context.WithValue(context.Background(), "ay.roundtripper", timeoutTransport)
+	_, errPrepare := exec.PrepareRequestAuth(directCtx, &ayauth.Auth{
 		Metadata: map[string]any{
 			"access_token": "timeout-token",
 			"expired":      future,
@@ -337,35 +337,35 @@ func TestAntigravityPrepareRequestAuth_NetTimeoutPreservesTransientTransportAndR
 	if sc, ok := errPrepare.(interface{ StatusCode() int }); ok && sc.StatusCode() != 0 {
 		t.Fatalf("PrepareRequestAuth() StatusCode() = %d, want 0 for transient transport timeout", sc.StatusCode())
 	}
-	resultErr := tosunauth.ResultErrorFromError(errPrepare)
-	if resultErr == nil || resultErr.Code != tosunauth.ErrorCodeTransientTransport {
-		t.Fatalf("ResultErrorFromError(errPrepare) = %+v, want Code=%q", resultErr, tosunauth.ErrorCodeTransientTransport)
+	resultErr := ayauth.ResultErrorFromError(errPrepare)
+	if resultErr == nil || resultErr.Code != ayauth.ErrorCodeTransientTransport {
+		t.Fatalf("ResultErrorFromError(errPrepare) = %+v, want Code=%q", resultErr, ayauth.ErrorCodeTransientTransport)
 	}
 
 	// End-to-end Manager rotation check: rotates to healthy credential without cooling the timed-out credential.
-	manager := tosunauth.NewManager(nil, &tosunauth.FillFirstSelector{}, nil)
+	manager := ayauth.NewManager(nil, &ayauth.FillFirstSelector{}, nil)
 	manager.SetRoundTripperProvider(issue7751StaticRTProvider{rt: timeoutTransport})
 	manager.RegisterExecutor(exec)
 
-	ctx := tosunauth.WithSkipPersist(context.Background())
+	ctx := ayauth.WithSkipPersist(context.Background())
 	suffix := uuid.NewString()
 	timeoutID := "ag-1-timeout-" + suffix
 	healthyID := "ag-2-healthy-" + suffix
 
-	timeoutAuth := &tosunauth.Auth{
+	timeoutAuth := &ayauth.Auth{
 		ID:       timeoutID,
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":         "antigravity",
 			"access_token": "timeout-token",
 			"expired":      future,
 		},
 	}
-	healthyAuth := &tosunauth.Auth{
+	healthyAuth := &ayauth.Auth{
 		ID:       healthyID,
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":         "antigravity",
 			"access_token": "healthy-token",
@@ -373,7 +373,7 @@ func TestAntigravityPrepareRequestAuth_NetTimeoutPreservesTransientTransportAndR
 			"expired":      future,
 		},
 	}
-	for _, a := range []*tosunauth.Auth{timeoutAuth, healthyAuth} {
+	for _, a := range []*ayauth.Auth{timeoutAuth, healthyAuth} {
 		if _, errReg := manager.Register(ctx, a); errReg != nil {
 			t.Fatalf("Register(%s): %v", a.ID, errReg)
 		}
@@ -384,11 +384,11 @@ func TestAntigravityPrepareRequestAuth_NetTimeoutPreservesTransientTransportAndR
 		registry.GetGlobalRegistry().UnregisterClient(healthyID)
 	})
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
 	}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
 	if _, errExec := manager.Execute(ctx, []string{"antigravity"}, req, opts); errExec != nil {
 		t.Fatalf("Execute() error = %v, want rotation to healthy credential", errExec)
 	}
@@ -397,7 +397,7 @@ func TestAntigravityPrepareRequestAuth_NetTimeoutPreservesTransientTransportAndR
 	if !ok || timeoutSnap == nil {
 		t.Fatal("timeout auth missing from manager")
 	}
-	if !tosunauth.IsAuthAvailableForModel(timeoutSnap, model, time.Now()) {
+	if !ayauth.IsAuthAvailableForModel(timeoutSnap, model, time.Now()) {
 		t.Fatalf("timeout auth was cooled down on transient transport error; nextRetry=%v lastErr=%+v", timeoutSnap.NextRetryAfter, timeoutSnap.LastError)
 	}
 }
@@ -496,9 +496,9 @@ func TestAntigravityPrepareRequestAuth_DiscoveryTOSViolationDisablesCredentialAn
 
 			exec := NewAntigravityExecutor(&config.Config{})
 			future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-			directCtx := context.WithValue(context.Background(), "tosun.roundtripper", tc.transport)
+			directCtx := context.WithValue(context.Background(), "ay.roundtripper", tc.transport)
 
-			_, errPrepare := exec.PrepareRequestAuth(directCtx, &tosunauth.Auth{
+			_, errPrepare := exec.PrepareRequestAuth(directCtx, &ayauth.Auth{
 				ID: "tos-prepare-direct",
 				Metadata: map[string]any{
 					"access_token": "tos-token",
@@ -532,29 +532,29 @@ func TestAntigravityPrepareRequestAuth_DiscoveryTOSViolationDisablesCredentialAn
 
 			// Verify Manager deactivates the TOS-violating credential and persists appeal metadata.
 			const model = "gemini-3.1-pro"
-			manager := tosunauth.NewManager(nil, &tosunauth.FillFirstSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.FillFirstSelector{}, nil)
 			manager.SetRoundTripperProvider(issue7751StaticRTProvider{rt: tc.transport})
 			manager.RegisterExecutor(exec)
 
-			ctx := tosunauth.WithSkipPersist(context.Background())
+			ctx := ayauth.WithSkipPersist(context.Background())
 			suffix := uuid.NewString()
 			tosID := "ag-1-tos-" + suffix
 			healthyID := "ag-2-healthy-" + suffix
 
-			tosAuth := &tosunauth.Auth{
+			tosAuth := &ayauth.Auth{
 				ID:       tosID,
 				Provider: "antigravity",
-				Status:   tosunauth.StatusActive,
+				Status:   ayauth.StatusActive,
 				Metadata: map[string]any{
 					"type":         "antigravity",
 					"access_token": "tos-token",
 					"expired":      future,
 				},
 			}
-			healthyAuth := &tosunauth.Auth{
+			healthyAuth := &ayauth.Auth{
 				ID:       healthyID,
 				Provider: "antigravity",
-				Status:   tosunauth.StatusActive,
+				Status:   ayauth.StatusActive,
 				Metadata: map[string]any{
 					"type":         "antigravity",
 					"access_token": "healthy-token",
@@ -562,7 +562,7 @@ func TestAntigravityPrepareRequestAuth_DiscoveryTOSViolationDisablesCredentialAn
 					"expired":      future,
 				},
 			}
-			for _, a := range []*tosunauth.Auth{tosAuth, healthyAuth} {
+			for _, a := range []*ayauth.Auth{tosAuth, healthyAuth} {
 				if _, errReg := manager.Register(ctx, a); errReg != nil {
 					t.Fatalf("Register(%s): %v", a.ID, errReg)
 				}
@@ -573,11 +573,11 @@ func TestAntigravityPrepareRequestAuth_DiscoveryTOSViolationDisablesCredentialAn
 				registry.GetGlobalRegistry().UnregisterClient(healthyID)
 			})
 
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
 			}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
 			if _, errExec := manager.Execute(ctx, []string{"antigravity"}, req, opts); errExec != nil {
 				t.Fatalf("Execute() error = %v, want rotation to healthy credential after deactivating TOS credential", errExec)
 			}
@@ -586,7 +586,7 @@ func TestAntigravityPrepareRequestAuth_DiscoveryTOSViolationDisablesCredentialAn
 			if !ok || tosSnap == nil {
 				t.Fatal("tos auth missing from manager")
 			}
-			if tosSnap.Status != tosunauth.StatusDisabled || !tosSnap.Disabled {
+			if tosSnap.Status != ayauth.StatusDisabled || !tosSnap.Disabled {
 				t.Fatalf("tosSnap status=%q disabled=%v, want StatusDisabled and Disabled=true", tosSnap.Status, tosSnap.Disabled)
 			}
 			if tosSnap.StatusMessage != "tos_violation" {
@@ -638,7 +638,7 @@ func TestAntigravityPrepareRequestAuth_ExpiredTokenSingleDiscoveryPreservesTOSAn
 
 		exec := NewAntigravityExecutor(&config.Config{})
 		expired := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "ag-expired-tos-" + uuid.NewString(),
 			Provider: "antigravity",
 			Metadata: map[string]any{
@@ -647,7 +647,7 @@ func TestAntigravityPrepareRequestAuth_ExpiredTokenSingleDiscoveryPreservesTOSAn
 				"expired":       expired,
 			},
 		}
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 		_, errPrepare := exec.PrepareRequestAuth(ctx, auth)
 		if errPrepare == nil {
 			t.Fatal("PrepareRequestAuth() = nil, want 403 TOS_VIOLATION error")
@@ -703,7 +703,7 @@ func TestAntigravityPrepareRequestAuth_ExpiredTokenSingleDiscoveryPreservesTOSAn
 
 		exec := NewAntigravityExecutor(&config.Config{})
 		expired := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "ag-expired-429-" + uuid.NewString(),
 			Provider: "antigravity",
 			Metadata: map[string]any{
@@ -712,7 +712,7 @@ func TestAntigravityPrepareRequestAuth_ExpiredTokenSingleDiscoveryPreservesTOSAn
 				"expired":       expired,
 			},
 		}
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 		_, errPrepare := exec.PrepareRequestAuth(ctx, auth)
 		if errPrepare == nil {
 			t.Fatal("PrepareRequestAuth() = nil, want 429 error")
@@ -764,8 +764,8 @@ func TestAntigravityPrepareRequestAuth_IncompleteOnboardingPollingIsTransientNot
 
 		exec := NewAntigravityExecutor(&config.Config{})
 		future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
-		_, errPrepare := exec.PrepareRequestAuth(ctx, &tosunauth.Auth{
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
+		_, errPrepare := exec.PrepareRequestAuth(ctx, &ayauth.Auth{
 			Metadata: map[string]any{
 				"access_token": "onboarding-in-progress-token",
 				"expired":      future,
@@ -784,12 +784,12 @@ func TestAntigravityPrepareRequestAuth_IncompleteOnboardingPollingIsTransientNot
 		if sErr.IsCredentialScoped() {
 			t.Fatalf("IsCredentialScoped() = true, want false so credential is not cooled as missing project_id when onboarding did not complete")
 		}
-		if sErr.ErrorCode() != tosunauth.ErrorCodeTransientTransport {
-			t.Fatalf("ErrorCode() = %q, want %q", sErr.ErrorCode(), tosunauth.ErrorCodeTransientTransport)
+		if sErr.ErrorCode() != ayauth.ErrorCodeTransientTransport {
+			t.Fatalf("ErrorCode() = %q, want %q", sErr.ErrorCode(), ayauth.ErrorCodeTransientTransport)
 		}
-		resultErr := tosunauth.ResultErrorFromError(errPrepare)
-		if resultErr == nil || resultErr.Code != tosunauth.ErrorCodeTransientTransport {
-			t.Fatalf("ResultErrorFromError(errPrepare) = %+v, want Code=%q", resultErr, tosunauth.ErrorCodeTransientTransport)
+		resultErr := ayauth.ResultErrorFromError(errPrepare)
+		if resultErr == nil || resultErr.Code != ayauth.ErrorCodeTransientTransport {
+			t.Fatalf("ResultErrorFromError(errPrepare) = %+v, want Code=%q", resultErr, ayauth.ErrorCodeTransientTransport)
 		}
 	})
 }
@@ -863,8 +863,8 @@ func TestAntigravityPrepareRequestAuth_TransientDiscoveryFailuresTriggerRequestR
 				future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 
 				// Direct PrepareRequestAuth check on the failing round-1 reply.
-				directCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(tc.firstRoundReply))
-				_, errDirect := exec.PrepareRequestAuth(directCtx, &tosunauth.Auth{
+				directCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(tc.firstRoundReply))
+				_, errDirect := exec.PrepareRequestAuth(directCtx, &ayauth.Auth{
 					Metadata: map[string]any{
 						"access_token": "retry-round-token",
 						"expired":      future,
@@ -883,8 +883,8 @@ func TestAntigravityPrepareRequestAuth_TransientDiscoveryFailuresTriggerRequestR
 				if sErr.IsCredentialScoped() {
 					t.Fatalf("IsCredentialScoped() = true, want false")
 				}
-				if sErr.ErrorCode() != tosunauth.ErrorCodeTransientTransport {
-					t.Fatalf("ErrorCode() = %q, want %q", sErr.ErrorCode(), tosunauth.ErrorCodeTransientTransport)
+				if sErr.ErrorCode() != ayauth.ErrorCodeTransientTransport {
+					t.Fatalf("ErrorCode() = %q, want %q", sErr.ErrorCode(), ayauth.ErrorCodeTransientTransport)
 				}
 
 				// End-to-end Manager test with request-retry = 1 and a single credential:
@@ -921,17 +921,17 @@ func TestAntigravityPrepareRequestAuth_TransientDiscoveryFailuresTriggerRequestR
 					}
 				})
 
-				manager := tosunauth.NewManager(nil, &tosunauth.FillFirstSelector{}, nil)
+				manager := ayauth.NewManager(nil, &ayauth.FillFirstSelector{}, nil)
 				manager.SetRetryConfig(1, 0, 0)
 				manager.SetRoundTripperProvider(issue7751StaticRTProvider{rt: transport})
 				manager.RegisterExecutor(exec)
 
-				ctx := tosunauth.WithSkipPersist(context.Background())
+				ctx := ayauth.WithSkipPersist(context.Background())
 				authID := "ag-retry-" + uuid.NewString()
-				a := &tosunauth.Auth{
+				a := &ayauth.Auth{
 					ID:       authID,
 					Provider: "antigravity",
-					Status:   tosunauth.StatusActive,
+					Status:   ayauth.StatusActive,
 					Metadata: map[string]any{
 						"type":         "antigravity",
 						"access_token": "retry-round-token",
@@ -946,11 +946,11 @@ func TestAntigravityPrepareRequestAuth_TransientDiscoveryFailuresTriggerRequestR
 					registry.GetGlobalRegistry().UnregisterClient(authID)
 				})
 
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   model,
 					Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
 				}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
 				if _, errExec := manager.Execute(ctx, []string{"antigravity"}, req, opts); errExec != nil {
 					t.Fatalf("Execute() error = %v, want second request-retry round to succeed", errExec)
 				}

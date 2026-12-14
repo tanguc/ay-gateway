@@ -14,8 +14,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
 )
 
 func TestCopilotV8DeviceOAuth(t *testing.T) {

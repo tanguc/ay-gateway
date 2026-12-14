@@ -7,13 +7,13 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	xaiauth "github.com/tanguc/ay-gateway/internal/auth/xai"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // Refresh refreshes xAI OAuth credentials using the stored refresh token.
-func (e *XAIExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *XAIExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	log.Debugf("xai executor: refresh called")
 	if refreshed, handled, err := helps.RefreshAuthViaHome(ctx, e.cfg, auth); handled {
 		return refreshed, err

@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/wsrelay"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	core "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/wsrelay"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	core "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestClaudePayloadConditionsEvaluateOnceAtFinalBarrier(t *testing.T) {
@@ -90,7 +90,7 @@ func TestAIStudioCountPayloadAfterCleanup(t *testing.T) {
 			clientErrors <- conn.WriteJSON(wsrelay.Message{ID: message.ID, Type: wsrelay.MessageTypeHTTPResp, Payload: map[string]any{"status": float64(http.StatusOK), "headers": map[string]any{"Content-Type": "application/json"}, "body": `{"totalTokens":1}`}})
 		}()
 		executor := NewAIStudioExecutor(selected, "aistudio", relay)
-		if _, errCount := executor.CountTokens(ctx, &tosunauth.Auth{ID: "count-test", Provider: "aistudio"}, req, core.Options{SourceFormat: sdktranslator.FormatGemini}); errCount != nil {
+		if _, errCount := executor.CountTokens(ctx, &ayauth.Auth{ID: "count-test", Provider: "aistudio"}, req, core.Options{SourceFormat: sdktranslator.FormatGemini}); errCount != nil {
 			t.Fatal(errCount)
 		}
 		if errClient := <-clientErrors; errClient != nil {
@@ -144,7 +144,7 @@ func TestCodexDuplexSteerPayloadBarrier(t *testing.T) {
 			ctx = core.WithWebsocketInput(core.WithDownstreamWebsocket(ctx), input)
 			executor := NewCodexWebsocketsExecutor(cfg)
 			executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: "codex", Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "websockets": "true"}}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: "codex", Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "websockets": "true"}}
 			result, errStream := executor.ExecuteStream(ctx, auth, core.Request{Model: "gpt-6-astra", Payload: []byte(`{"input":[]}`)}, core.Options{SourceFormat: sdktranslator.FormatCodex})
 			if errStream != nil {
 				t.Fatal(errStream)

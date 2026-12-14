@@ -10,11 +10,11 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // ClaudeAgentSessionUUID maps the downstream agent conversation to one stable UUID,
@@ -59,7 +59,7 @@ func ClaudeExecutionMetadataFromContext(ctx context.Context) bool {
 // an internal execution session metadata key.
 func ClaudeRequestHasExecutionMetadata(metadataSets ...map[string]any) bool {
 	for _, metadata := range metadataSets {
-		if val, ok := metadata[tosunexecutor.ExecutionSessionMetadataKey].(string); ok && strings.TrimSpace(val) != "" {
+		if val, ok := metadata[ayexecutor.ExecutionSessionMetadataKey].(string); ok && strings.TrimSpace(val) != "" {
 			return true
 		}
 	}
@@ -68,9 +68,9 @@ func ClaudeRequestHasExecutionMetadata(metadataSets ...map[string]any) bool {
 
 func claudeAgentSessionUUID(headers http.Header, originalPayload, translatedPayload []byte, metadataSets ...map[string]any) string {
 	metadata := mergeClaudeSessionMetadata(metadataSets...)
-	identity := tosunauth.ExtractSessionID(headers, originalPayload, metadata)
+	identity := ayauth.ExtractSessionID(headers, originalPayload, metadata)
 	if identity == "" && len(translatedPayload) > 0 {
-		identity = tosunauth.ExtractSessionID(headers, translatedPayload, metadata)
+		identity = ayauth.ExtractSessionID(headers, translatedPayload, metadata)
 	}
 	if identity == "" {
 		return uuid.NewString()
@@ -83,7 +83,7 @@ func claudeAgentSessionUUID(headers http.Header, originalPayload, translatedPayl
 	if parsed, errParse := uuid.Parse(identity); errParse == nil {
 		return parsed.String()
 	}
-	stableInput := "tosun-gateway\x00claude\x00agent-conversation\x00" + identity
+	stableInput := "ay-gateway\x00claude\x00agent-conversation\x00" + identity
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(stableInput)).String()
 }
 
@@ -128,7 +128,7 @@ var currentClaudeCredentialDevicePoolKVClient = func() (claudeCredentialDevicePo
 
 // EnsureClaudeCredentialDevicePoolRequired initializes a credential pool locally,
 // or coordinates it through Home KV when the selected auth is a remote dispatch clone.
-func EnsureClaudeCredentialDevicePoolRequired(ctx context.Context, auth *tosunauth.Auth) ([]string, error) {
+func EnsureClaudeCredentialDevicePoolRequired(ctx context.Context, auth *ayauth.Auth) ([]string, error) {
 	if auth == nil {
 		return nil, fmt.Errorf("ensure Claude credential device pool: auth is nil")
 	}
@@ -214,7 +214,7 @@ func EnsureClaudeCredentialDevicePoolRequired(ctx context.Context, auth *tosunau
 }
 
 // ClaudeCredentialAccountUUID returns the selected upstream credential's account UUID.
-func ClaudeCredentialAccountUUID(auth *tosunauth.Auth) string {
+func ClaudeCredentialAccountUUID(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -739,7 +739,7 @@ func validateClaudeDocMetadataRoot(doc *ojson.Doc) error {
 }
 
 // ApplyClaudeCredentialMetadata rewrites the identity exception shared by native and cloaked OAuth requests.
-func ApplyClaudeCredentialMetadata(payload []byte, auth *tosunauth.Auth, sessionID string) ([]byte, string, error) {
+func ApplyClaudeCredentialMetadata(payload []byte, auth *ayauth.Auth, sessionID string) ([]byte, string, error) {
 	doc := ojson.NewDoc(payload)
 	deviceID, errApply := ApplyClaudeCredentialMetadataDoc(doc, auth, sessionID)
 	if errApply != nil {
@@ -749,7 +749,7 @@ func ApplyClaudeCredentialMetadata(payload []byte, auth *tosunauth.Auth, session
 }
 
 // ApplyClaudeCredentialMetadataDoc rewrites the identity exception in place on doc.
-func ApplyClaudeCredentialMetadataDoc(doc *ojson.Doc, auth *tosunauth.Auth, sessionID string) (string, error) {
+func ApplyClaudeCredentialMetadataDoc(doc *ojson.Doc, auth *ayauth.Auth, sessionID string) (string, error) {
 	if doc == nil {
 		return "", fmt.Errorf("apply Claude credential metadata: doc is nil")
 	}

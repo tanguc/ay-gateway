@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestClaudeExecutor_Issue7000ForcedToolChoiceFallsBackToAuto(t *testing.T) {
@@ -54,12 +54,12 @@ func TestClaudeExecutor_Issue7000ForcedToolChoiceFallsBackToAuto(t *testing.T) {
 							Request:    req,
 						}, nil
 					})
-					ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+					ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 					executor := NewClaudeExecutor(&config.Config{})
-					auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "sk-ant-api03-issue7000"}}
+					auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "sk-ant-api03-issue7000"}}
 					payload := []byte(`{"model":"` + model + `","max_tokens":4096,"tools":` + tools + `,"tool_choice":` + choice.body + `,"messages":` + messages + `,"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}}`)
-					request := tosunexecutor.Request{Model: model, Payload: payload}
-					options := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
+					request := ayexecutor.Request{Model: model, Payload: payload}
+					options := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
 					if stream {
 						result, errStream := executor.ExecuteStream(ctx, auth, request, options)
 						if errStream != nil {

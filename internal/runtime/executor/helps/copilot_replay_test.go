@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	x "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tr "github.com/tanguc/tosun-gateway/sdk/translator"
+	x "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	tr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCopilotParallelParentsAcrossRoutes(t *testing.T) {

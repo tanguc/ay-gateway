@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 const (

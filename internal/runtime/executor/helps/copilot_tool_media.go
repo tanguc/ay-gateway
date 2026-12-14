@@ -5,7 +5,7 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/translator/common"
 )
 
 // RelayChatToolMedia only rewrites media inside actual tool results. In

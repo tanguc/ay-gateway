@@ -14,13 +14,13 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/fsnotify/fsnotify"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/redisqueue"
-	"github.com/tanguc/tosun-gateway/internal/watcher/diff"
-	"github.com/tanguc/tosun-gateway/internal/watcher/synthesizer"
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/redisqueue"
+	"github.com/tanguc/ay-gateway/internal/watcher/diff"
+	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 	"gopkg.in/yaml.v3"
 )
 

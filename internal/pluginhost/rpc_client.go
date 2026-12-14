@@ -14,8 +14,8 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 const schedulerPickCancelTimeout = 5 * time.Second

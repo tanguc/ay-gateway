@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestClaudeExecutorFastHTTPErrorPassesThroughWithoutRetry(t *testing.T) {
@@ -83,8 +83,8 @@ func TestClaudeExecutorFastHTTPErrorPassesThroughWithoutRetry(t *testing.T) {
 				}, nil
 			})
 
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", http.RoundTripper(transport))
-			auth := &tosunauth.Auth{ID: "fast-error-test", Metadata: claudeOAuthTestMetadata()}
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", http.RoundTripper(transport))
+			auth := &ayauth.Auth{ID: "fast-error-test", Metadata: claudeOAuthTestMetadata()}
 			if testCase.oauth {
 				auth.Attributes = map[string]string{"api_key": "sk-ant-oat-fast-error", "cloak_mode": "always"}
 			} else {
@@ -92,7 +92,7 @@ func TestClaudeExecutorFastHTTPErrorPassesThroughWithoutRetry(t *testing.T) {
 				auth.Metadata = nil
 			}
 			requestPayload := []byte(`{"model":"claude-opus-5","max_tokens":16,"speed":"fast","messages":[{"role":"user","content":"reply OK"}]}`)
-			options := tosunexecutor.Options{
+			options := ayexecutor.Options{
 				Stream:         testCase.stream,
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
@@ -101,7 +101,7 @@ func TestClaudeExecutorFastHTTPErrorPassesThroughWithoutRetry(t *testing.T) {
 				requestPayload = []byte(`{"model":"claude-opus-5","max_tokens":16,"messages":[{"role":"user","content":"reply OK"}]}`)
 				options.Headers = http.Header{"Anthropic-Beta": []string{claudeFastModeBeta}}
 			}
-			request := tosunexecutor.Request{Model: "claude-opus-5", Payload: requestPayload}
+			request := ayexecutor.Request{Model: "claude-opus-5", Payload: requestPayload}
 
 			executor := NewClaudeExecutor(&config.Config{})
 			var errExecute error
@@ -116,7 +116,7 @@ func TestClaudeExecutorFastHTTPErrorPassesThroughWithoutRetry(t *testing.T) {
 			if got := attempts.Load(); got != 1 {
 				t.Fatalf("upstream attempts = %d, want 1", got)
 			}
-			var direct *tosunexecutor.RequestTerminatedError
+			var direct *ayexecutor.RequestTerminatedError
 			if !errors.As(errExecute, &direct) || direct == nil {
 				t.Fatalf("error = %T %v, want direct response", errExecute, errExecute)
 			}
@@ -129,7 +129,7 @@ func TestClaudeExecutorFastHTTPErrorPassesThroughWithoutRetry(t *testing.T) {
 			if got := direct.ResponseHeaders().Get("Content-Encoding"); got != "" {
 				t.Fatalf("direct Content-Encoding = %q, want absent after decode", got)
 			}
-			requestScoped, ok := errExecute.(tosunexecutor.RequestScopedError)
+			requestScoped, ok := errExecute.(ayexecutor.RequestScopedError)
 			if !ok || !requestScoped.IsRequestScoped() {
 				t.Fatalf("Fast direct response error = %T, want request-scoped", errExecute)
 			}
@@ -140,18 +140,18 @@ func TestClaudeExecutorFastHTTPErrorPassesThroughWithoutRetry(t *testing.T) {
 func TestClaudeExecutorFastSuccessfulHTTPDecodeErrorDoesNotExposeSuccessStatus(t *testing.T) {
 	testCases := []struct {
 		name string
-		run  func(context.Context, *ClaudeExecutor, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) error
+		run  func(context.Context, *ClaudeExecutor, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) error
 	}{
 		{
 			name: "execute",
-			run: func(ctx context.Context, executor *ClaudeExecutor, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) error {
+			run: func(ctx context.Context, executor *ClaudeExecutor, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) error {
 				_, errExecute := executor.Execute(ctx, auth, req, opts)
 				return errExecute
 			},
 		},
 		{
 			name: "stream",
-			run: func(ctx context.Context, executor *ClaudeExecutor, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) error {
+			run: func(ctx context.Context, executor *ClaudeExecutor, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) error {
 				_, errStream := executor.ExecuteStream(ctx, auth, req, opts)
 				return errStream
 			},
@@ -170,17 +170,17 @@ func TestClaudeExecutorFastSuccessfulHTTPDecodeErrorDoesNotExposeSuccessStatus(t
 					Request:    req,
 				}, nil
 			})
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", http.RoundTripper(transport))
-			auth := &tosunauth.Auth{
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", http.RoundTripper(transport))
+			auth := &ayauth.Auth{
 				ID:         "fast-success-decode-error",
 				Attributes: map[string]string{"api_key": "sk-ant-oat-fast-success-decode-error"},
 				Metadata:   claudeOAuthTestMetadata(),
 			}
-			request := tosunexecutor.Request{
+			request := ayexecutor.Request{
 				Model:   "claude-opus-5",
 				Payload: []byte(`{"model":"claude-opus-5","max_tokens":16,"speed":"fast","messages":[{"role":"user","content":"reply OK"}]}`),
 			}
-			errRun := testCase.run(ctx, NewClaudeExecutor(&config.Config{}), auth, request, tosunexecutor.Options{
+			errRun := testCase.run(ctx, NewClaudeExecutor(&config.Config{}), auth, request, ayexecutor.Options{
 				Stream:         testCase.name == "stream",
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
@@ -191,7 +191,7 @@ func TestClaudeExecutorFastSuccessfulHTTPDecodeErrorDoesNotExposeSuccessStatus(t
 			if got := attempts.Load(); got != 1 {
 				t.Fatalf("upstream attempts = %d, want 1", got)
 			}
-			var requestErr tosunexecutor.RequestScopedError
+			var requestErr ayexecutor.RequestScopedError
 			if !errors.As(errRun, &requestErr) || requestErr == nil || !requestErr.IsRequestScoped() {
 				t.Fatalf("Fast decode error = %T %v, want request-scoped", errRun, errRun)
 			}
@@ -213,18 +213,18 @@ func TestClaudeExecutorFastTransportErrorIsRequestScopedWithoutRetry(t *testing.
 		attempts.Add(1)
 		return nil, upstreamErr
 	})
-	ctx := context.WithValue(t.Context(), "tosun.roundtripper", http.RoundTripper(transport))
-	auth := &tosunauth.Auth{
+	ctx := context.WithValue(t.Context(), "ay.roundtripper", http.RoundTripper(transport))
+	auth := &ayauth.Auth{
 		ID:         "fast-transport-error",
 		Attributes: map[string]string{"api_key": "sk-ant-oat-fast-transport"},
 		Metadata:   claudeOAuthTestMetadata(),
 	}
-	request := tosunexecutor.Request{
+	request := ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: []byte(`{"model":"claude-opus-5","max_tokens":16,"speed":"fast","messages":[{"role":"user","content":"reply OK"}]}`),
 	}
 
-	_, errExecute := NewClaudeExecutor(&config.Config{}).Execute(ctx, auth, request, tosunexecutor.Options{
+	_, errExecute := NewClaudeExecutor(&config.Config{}).Execute(ctx, auth, request, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 	})
@@ -234,7 +234,7 @@ func TestClaudeExecutorFastTransportErrorIsRequestScopedWithoutRetry(t *testing.
 	if got := attempts.Load(); got != 1 {
 		t.Fatalf("upstream attempts = %d, want 1", got)
 	}
-	requestScoped, ok := errExecute.(tosunexecutor.RequestScopedError)
+	requestScoped, ok := errExecute.(ayexecutor.RequestScopedError)
 	if !ok || !requestScoped.IsRequestScoped() {
 		t.Fatalf("Fast transport error = %T, want request-scoped", errExecute)
 	}
@@ -251,18 +251,18 @@ func TestClaudeExecutorNonFastErrorKeepsCredentialScopedBehavior(t *testing.T) {
 			Request:    req,
 		}, nil
 	})
-	ctx := context.WithValue(t.Context(), "tosun.roundtripper", http.RoundTripper(transport))
-	auth := &tosunauth.Auth{
+	ctx := context.WithValue(t.Context(), "ay.roundtripper", http.RoundTripper(transport))
+	auth := &ayauth.Auth{
 		ID:         "standard-rate-limit",
 		Attributes: map[string]string{"api_key": "sk-ant-oat-standard-rate-limit"},
 		Metadata:   claudeOAuthTestMetadata(),
 	}
-	request := tosunexecutor.Request{
+	request := ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: []byte(`{"model":"claude-opus-5","max_tokens":16,"messages":[{"role":"user","content":"reply OK"}]}`),
 	}
 
-	_, errExecute := NewClaudeExecutor(&config.Config{}).Execute(ctx, auth, request, tosunexecutor.Options{
+	_, errExecute := NewClaudeExecutor(&config.Config{}).Execute(ctx, auth, request, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 	})
@@ -270,11 +270,11 @@ func TestClaudeExecutorNonFastErrorKeepsCredentialScopedBehavior(t *testing.T) {
 	if !errors.As(errExecute, &statusError) || statusError.StatusCode() != http.StatusTooManyRequests {
 		t.Fatalf("error = %v, want status 429", errExecute)
 	}
-	var direct *tosunexecutor.RequestTerminatedError
+	var direct *ayexecutor.RequestTerminatedError
 	if errors.As(errExecute, &direct) {
 		t.Fatal("non-Fast error unexpectedly became a direct response")
 	}
-	if requestScoped, ok := errExecute.(tosunexecutor.RequestScopedError); ok && requestScoped.IsRequestScoped() {
+	if requestScoped, ok := errExecute.(ayexecutor.RequestScopedError); ok && requestScoped.IsRequestScoped() {
 		t.Fatal("non-Fast rate limit unexpectedly became request-scoped")
 	}
 	if got := attempts.Load(); got != 1 {

@@ -16,11 +16,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/util"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 const siwcBindTTL = 5 * time.Minute

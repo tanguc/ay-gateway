@@ -43,7 +43,7 @@ func TestMetadataConfigFieldsExposePluginSchema(t *testing.T) {
 		Name:             "example",
 		Version:          "1.0.0",
 		Author:           "test",
-		GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+		GitHubRepository: "https://github.com/tanguc/ay-gateway",
 		Logo:             "https://example.com/logo.svg",
 		ConfigFields: []ConfigField{{
 			Name:        "mode",

@@ -14,15 +14,15 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	runtimeexecutor "github.com/tanguc/ay-gateway/internal/runtime/executor"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 const issue6332ReviewModel = "gemini-3.7-flash"
@@ -31,11 +31,11 @@ func issue6332ToolFrame() string {
 	return `data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"native-call","name":"lookup","args":{"key":"value"}},"thoughtSignature":"` + strings.Repeat("s", 128) + `"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":22,"totalTokenCount":33}}}` + "\n\n"
 }
 
-func issue6332ReviewBase(t *testing.T, url string) (*handlers.BaseAPIHandler, *tosunauth.Manager) {
+func issue6332ReviewBase(t *testing.T, url string) (*handlers.BaseAPIHandler, *ayauth.Manager) {
 	t.Helper()
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.RegisterExecutor(runtimeexecutor.NewAntigravityExecutor(&config.Config{}))
-	auth := &tosunauth.Auth{ID: t.Name(), Provider: "antigravity", Status: tosunauth.StatusActive, Metadata: map[string]any{"access_token": "token", "expired": time.Now().Add(time.Hour).Format(time.RFC3339), "project_id": "project"}, Attributes: map[string]string{"base_url": url}}
+	auth := &ayauth.Auth{ID: t.Name(), Provider: "antigravity", Status: ayauth.StatusActive, Metadata: map[string]any{"access_token": "token", "expired": time.Now().Add(time.Hour).Format(time.RFC3339), "project_id": "project"}, Attributes: map[string]string{"base_url": url}}
 	if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
 		t.Fatal(errRegister)
 	}
@@ -151,7 +151,7 @@ type issue6332LifecycleTransport struct {
 	firstFrame string
 }
 
-func (rt *issue6332LifecycleTransport) RoundTripperFor(*tosunauth.Auth) http.RoundTripper {
+func (rt *issue6332LifecycleTransport) RoundTripperFor(*ayauth.Auth) http.RoundTripper {
 	return rt
 }
 func (rt *issue6332LifecycleTransport) RoundTrip(r *http.Request) (*http.Response, error) {

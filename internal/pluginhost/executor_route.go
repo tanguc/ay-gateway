@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/homeplugins"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/homeplugins"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // HomeLocalExecutorFence captures the host snapshot before asking Home for a grant.

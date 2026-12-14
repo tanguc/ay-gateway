@@ -3,8 +3,8 @@ package handlers
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type patchRouteExecutor struct {

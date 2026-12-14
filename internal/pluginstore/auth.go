@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/base64"
-	"github.com/tanguc/tosun-gateway/internal/githubauth"
+	"github.com/tanguc/ay-gateway/internal/githubauth"
 )
 
 const (

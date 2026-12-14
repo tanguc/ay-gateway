@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
 )
 
 // DoKimiLogin triggers the OAuth device flow for Kimi (Moonshot AI) and saves tokens.

@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	sigcompat "github.com/tanguc/ay-gateway/internal/signature"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/util"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

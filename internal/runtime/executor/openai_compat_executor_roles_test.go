@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestOpenAICompatExecutorPreservesResponsesInstructionRoles(t *testing.T) {
@@ -36,8 +36,8 @@ func TestOpenAICompatExecutorPreservesResponsesInstructionRoles(t *testing.T) {
 			}))
 			defer server.Close()
 			executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-			auth := &tosunauth.Auth{Provider: "openai-compatibility", Attributes: map[string]string{"base_url": server.URL + "/v1", "api_key": "test-key"}}
-			request := tosunexecutor.Request{
+			auth := &ayauth.Auth{Provider: "openai-compatibility", Attributes: map[string]string{"base_url": server.URL + "/v1", "api_key": "test-key"}}
+			request := ayexecutor.Request{
 				Model: "test-model",
 				Payload: []byte(`{"instructions":"base instructions","input":[
 					{"role":"developer","content":"mode: plan"},
@@ -49,7 +49,7 @@ func TestOpenAICompatExecutorPreservesResponsesInstructionRoles(t *testing.T) {
 					{"role":"user","content":"continue"}
 				],"tools":[{"type":"function","name":"inspect","parameters":{"type":"object","properties":{}}}]}`),
 			}
-			options := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, Stream: stream}
+			options := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, Stream: stream}
 			if stream {
 				result, errStream := executor.ExecuteStream(context.Background(), auth, request, options)
 				if errStream != nil {

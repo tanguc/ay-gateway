@@ -7,7 +7,7 @@ import (
 
 	"github.com/MoeForge/moego/regexp"
 	log "github.com/sirupsen/logrus"
-	sdkpluginstore "github.com/tanguc/tosun-gateway/sdk/pluginstore"
+	sdkpluginstore "github.com/tanguc/ay-gateway/sdk/pluginstore"
 )
 
 // NormalizePluginsConfig applies default plugin configuration values.

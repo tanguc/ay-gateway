@@ -13,12 +13,12 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // codexMinimumBudgetUpstream is a simplified lower-bound-only model of the ChatGPT
@@ -87,15 +87,15 @@ func TestCodexVerifyInferenceMinimumOutputBudget_Issue7304(t *testing.T) {
 	server, requests := codexMinimumBudgetUpstream(t)
 
 	executor := NewCodexExecutor(&config.Config{})
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.RegisterExecutor(executor)
 
-	ctx := tosunauth.WithSkipPersist(context.Background())
-	auth := &tosunauth.Auth{
+	ctx := ayauth.WithSkipPersist(context.Background())
+	auth := &ayauth.Auth{
 		ID:         "codex-verify-7304.json",
 		FileName:   "codex-verify-7304.json",
 		Provider:   "codex",
-		Status:     tosunauth.StatusActive,
+		Status:     ayauth.StatusActive,
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata: map[string]any{
 			"type":          "codex",
@@ -179,12 +179,12 @@ func TestCodexSmallOutputBudgetsAllSourceFormats_Issue7304(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/websocket=%t/stream=%t", tc.name, useWebsocket, stream), func(t *testing.T) {
 					server, requests := codexMinimumBudgetUpstream(t)
 					cfg := &config.Config{Payload: tc.rules}
-					var executor tosunauth.ProviderExecutor = NewCodexExecutor(cfg)
+					var executor ayauth.ProviderExecutor = NewCodexExecutor(cfg)
 					if useWebsocket {
 						executor = NewCodexWebsocketsExecutor(cfg)
 					}
-					req := tosunexecutor.Request{Model: "gpt-5.6-sol", Payload: []byte(tc.payload)}
-					opts := tosunexecutor.Options{SourceFormat: tc.from, Stream: stream}
+					req := ayexecutor.Request{Model: "gpt-5.6-sol", Payload: []byte(tc.payload)}
+					opts := ayexecutor.Options{SourceFormat: tc.from, Stream: stream}
 					auth := codexOAuthTestAuth(server.URL)
 					auth.ID = "codex-output-budget-7304-test"
 

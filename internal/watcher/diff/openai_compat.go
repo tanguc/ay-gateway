@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 // DiffOpenAICompatibility produces human-readable change descriptions.

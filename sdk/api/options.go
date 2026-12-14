@@ -1,4 +1,4 @@
-// Package api exposes server option helpers for embedding tosun-gateway.
+// Package api exposes server option helpers for embedding ay-gateway.
 //
 // It wraps internal server option types so external projects can configure the embedded
 // HTTP server without importing internal packages.
@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	internalapi "github.com/tanguc/tosun-gateway/internal/api"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/config"
-	"github.com/tanguc/tosun-gateway/sdk/logging"
+	internalapi "github.com/tanguc/ay-gateway/internal/api"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	"github.com/tanguc/ay-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/sdk/logging"
 )
 
 // ServerOption customises HTTP server construction.

@@ -6,17 +6,17 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	helps "github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/claude"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/codex"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/gemini"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/openai"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalconfig "github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	helps "github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/claude"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/codex"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/gemini"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/openai"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type configuredThinkingExecutor struct {
@@ -37,11 +37,11 @@ func (e *configuredThinkingExecutor) Identifier() string {
 	return "claude"
 }
 
-func (e *configuredThinkingExecutor) Execute(_ context.Context, _ *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *configuredThinkingExecutor) Execute(_ context.Context, _ *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	e.seenModel = req.Model
-	modelInfo, resolved := tosunauth.ResolvedAPIKeyModelInfo(req)
+	modelInfo, resolved := ayauth.ResolvedAPIKeyModelInfo(req)
 	e.resolved = resolved && modelInfo != nil
-	e.selectedInfo, _ = tosunauth.ResolvedModelInfo(req)
+	e.selectedInfo, _ = ayauth.ResolvedModelInfo(req)
 	body := []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}}`)
 	if e.body != nil {
 		body = e.body
@@ -55,29 +55,29 @@ func (e *configuredThinkingExecutor) Execute(_ context.Context, _ *tosunauth.Aut
 		toFormat = "claude"
 	}
 	out, err := helps.ApplyRequestThinking(body, req, opts, opts.SourceFormat.String(), toFormat, e.Identifier())
-	return tosunexecutor.Response{Payload: out}, err
+	return ayexecutor.Response{Payload: out}, err
 }
 
-func (e *configuredThinkingExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *configuredThinkingExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	response, err := e.Execute(ctx, auth, req, opts)
 	if err != nil {
 		return nil, err
 	}
-	chunks := make(chan tosunexecutor.StreamChunk, 1)
-	chunks <- tosunexecutor.StreamChunk{Payload: response.Payload}
+	chunks := make(chan ayexecutor.StreamChunk, 1)
+	chunks <- ayexecutor.StreamChunk{Payload: response.Payload}
 	close(chunks)
-	return &tosunexecutor.StreamResult{Chunks: chunks}, nil
+	return &ayexecutor.StreamResult{Chunks: chunks}, nil
 }
 
-func (*configuredThinkingExecutor) Refresh(_ context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (*configuredThinkingExecutor) Refresh(_ context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	return auth, nil
 }
 
-func (e *configuredThinkingExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *configuredThinkingExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	return e.Execute(ctx, auth, req, opts)
 }
 
-func (*configuredThinkingExecutor) HttpRequest(context.Context, *tosunauth.Auth, *http.Request) (*http.Response, error) {
+func (*configuredThinkingExecutor) HttpRequest(context.Context, *ayauth.Auth, *http.Request) (*http.Response, error) {
 	return nil, nil
 }
 
@@ -101,7 +101,7 @@ func TestApplyRequestThinkingConfigurationUpdateSelectedCodexModel(t *testing.T)
 		{name: "unsupported suffix overrides current update", model: "tenant/public(medium)", body: translated, wantTop: "medium"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.SetConfig(&internalconfig.Config{
 				SDKConfig: internalconfig.SDKConfig{ForceModelPrefix: true},
 				CodexKey: []internalconfig.CodexKey{{
@@ -114,12 +114,12 @@ func TestApplyRequestThinkingConfigurationUpdateSelectedCodexModel(t *testing.T)
 			})
 			executor := &configuredThinkingExecutor{provider: "codex", targetFormat: "codex", body: []byte(tc.body)}
 			manager.RegisterExecutor(executor)
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID: "selected-update-auth", Provider: "codex", Prefix: "tenant",
 				Attributes: map[string]string{
-					tosunauth.AttributeAuthKind: tosunauth.AuthKindAPIKey,
-					tosunauth.AttributeAPIKey:   "selected-update-key",
-					tosunauth.AttributeSource:   "config:codex[0]",
+					ayauth.AttributeAuthKind: ayauth.AuthKindAPIKey,
+					ayauth.AttributeAPIKey:   "selected-update-key",
+					ayauth.AttributeSource:   "config:codex[0]",
 				},
 			}
 			modelRegistry := registry.GetGlobalRegistry()
@@ -129,9 +129,9 @@ func TestApplyRequestThinkingConfigurationUpdateSelectedCodexModel(t *testing.T)
 				t.Fatalf("Register() = (%+v, %v), want auth", registered, errRegister)
 			}
 
-			response, errExecute := manager.Execute(t.Context(), []string{"codex"}, tosunexecutor.Request{
+			response, errExecute := manager.Execute(t.Context(), []string{"codex"}, ayexecutor.Request{
 				Model: tc.model, Payload: []byte(current), Format: sdktranslator.FormatOpenAIResponse,
-			}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: []byte(original)})
+			}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: []byte(original)})
 			if errExecute != nil {
 				t.Fatalf("Execute() error = %v", errExecute)
 			}
@@ -182,11 +182,11 @@ func TestApplyRequestThinkingConfigurationUpdateCrossProtocol(t *testing.T) {
 		{name: "empty current payload falls back to original", format: "openai", body: `{"reasoning_effort":"medium","messages":[]}`, path: "reasoning_effort", want: "low", noSource: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := tosunexecutor.Request{Model: "task5-unknown-route", Payload: []byte(current)}
+			req := ayexecutor.Request{Model: "task5-unknown-route", Payload: []byte(current)}
 			if tc.noSource {
 				req.Payload = nil
 			}
-			out, err := helps.ApplyRequestThinking([]byte(tc.body), req, tosunexecutor.Options{OriginalRequest: []byte(original)}, "openai-response", tc.format, tc.format)
+			out, err := helps.ApplyRequestThinking([]byte(tc.body), req, ayexecutor.Options{OriginalRequest: []byte(original)}, "openai-response", tc.format, tc.format)
 			if err != nil {
 				t.Fatalf("ApplyRequestThinking() error = %v", err)
 			}
@@ -198,7 +198,7 @@ func TestApplyRequestThinkingConfigurationUpdateCrossProtocol(t *testing.T) {
 }
 
 func TestApplyRequestThinkingUsesExactClaudeModeForSummaryOnlyRequest(t *testing.T) {
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(&internalconfig.Config{
 		SDKConfig: internalconfig.SDKConfig{ForceModelPrefix: true},
 		ClaudeKey: []internalconfig.ClaudeKey{{
@@ -216,14 +216,14 @@ func TestApplyRequestThinkingUsesExactClaudeModeForSummaryOnlyRequest(t *testing
 	})
 	executor := &configuredThinkingExecutor{translateRequest: true}
 	manager.RegisterExecutor(executor)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "summary-selected-auth",
 		Provider: "claude",
 		Prefix:   "summary-tenant",
 		Attributes: map[string]string{
-			tosunauth.AttributeAuthKind: tosunauth.AuthKindAPIKey,
-			tosunauth.AttributeAPIKey:   "summary-selected-key",
-			tosunauth.AttributeSource:   "config:claude[0]",
+			ayauth.AttributeAuthKind: ayauth.AuthKindAPIKey,
+			ayauth.AttributeAPIKey:   "summary-selected-key",
+			ayauth.AttributeSource:   "config:claude[0]",
 		},
 	}
 
@@ -246,11 +246,11 @@ func TestApplyRequestThinkingUsesExactClaudeModeForSummaryOnlyRequest(t *testing
 	}
 
 	original := []byte(`{"model":"summary-tenant/summary-public-model","reasoning":{"summary":"auto"},"input":"hi"}`)
-	response, errExecute := manager.Execute(t.Context(), []string{"claude"}, tosunexecutor.Request{
+	response, errExecute := manager.Execute(t.Context(), []string{"claude"}, ayexecutor.Request{
 		Model:   "summary-tenant/summary-public-model",
 		Payload: original,
 		Format:  sdktranslator.FormatOpenAIResponse,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: original,
 	})
@@ -275,7 +275,7 @@ func TestApplyRequestThinkingUsesExactClaudeModeForSummaryOnlyRequest(t *testing
 }
 
 func TestApplyRequestThinkingUsesSelectedPrefixedAPIKeyModel(t *testing.T) {
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(&internalconfig.Config{
 		SDKConfig: internalconfig.SDKConfig{ForceModelPrefix: true},
 		ClaudeKey: []internalconfig.ClaudeKey{{
@@ -289,14 +289,14 @@ func TestApplyRequestThinkingUsesSelectedPrefixedAPIKeyModel(t *testing.T) {
 	})
 	executor := &configuredThinkingExecutor{}
 	manager.RegisterExecutor(executor)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "selected-auth",
 		Provider: "claude",
 		Prefix:   "tenant",
 		Attributes: map[string]string{
-			tosunauth.AttributeAuthKind: tosunauth.AuthKindAPIKey,
-			tosunauth.AttributeAPIKey:   "selected-key",
-			tosunauth.AttributeSource:   "config:claude[0]",
+			ayauth.AttributeAuthKind: ayauth.AuthKindAPIKey,
+			ayauth.AttributeAPIKey:   "selected-key",
+			ayauth.AttributeSource:   "config:claude[0]",
 		},
 	}
 
@@ -320,12 +320,12 @@ func TestApplyRequestThinkingUsesSelectedPrefixedAPIKeyModel(t *testing.T) {
 	}
 
 	original := []byte(`{"model":"tenant/public-model","reasoning_effort":"max","messages":[{"role":"user","content":"hello"}]}`)
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "tenant/public-model",
 		Payload: original,
 		Format:  sdktranslator.FormatOpenAI,
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAI,
 		OriginalRequest: original,
 	}
@@ -370,9 +370,9 @@ func TestApplyRequestThinkingUsesSelectedPrefixedAPIKeyModel(t *testing.T) {
 
 func TestAPIKeyModelIsCompatUsesAuthoritativeHomeCapabilities(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
-		req := tosunexecutor.Request{Metadata: map[string]any{
-			"tosun.resolved_api_key_model_info": &registry.ModelInfo{IsCompat: !enabled},
-			"tosun.resolved_home_model_info":    &registry.ModelInfo{IsCompat: enabled},
+		req := ayexecutor.Request{Metadata: map[string]any{
+			"ay.resolved_api_key_model_info": &registry.ModelInfo{IsCompat: !enabled},
+			"ay.resolved_home_model_info":    &registry.ModelInfo{IsCompat: enabled},
 		}}
 		if got := helps.APIKeyModelIsCompat(req); got != enabled {
 			t.Fatalf("Home compat=%v, got=%v", enabled, got)
@@ -464,14 +464,14 @@ func TestApplyRequestThinkingReconcilesClaudeOpenAICompatToolCallReasoning(t *te
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   tc.model,
 				Payload: []byte(tc.sourceBody),
 				Metadata: map[string]any{
-					"tosun.resolved_api_key_model_info": tc.modelInfo,
+					"ay.resolved_api_key_model_info": tc.modelInfo,
 				},
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				OriginalRequest: []byte(tc.sourceBody),
 			}
 
@@ -545,14 +545,14 @@ func TestApplyRequestThinkingDoc_GeminiToCodexNullBudgetPreservesDefault_Issue80
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   "gpt-5.1-codex",
 				Payload: []byte(tc.sourceBody),
 				Metadata: map[string]any{
-					"tosun.resolved_api_key_model_info": modelInfo,
+					"ay.resolved_api_key_model_info": modelInfo,
 				},
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				OriginalRequest: []byte(tc.sourceBody),
 			}
 			doc := ojson.NewDocString(tc.translated)

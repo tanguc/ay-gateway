@@ -6,7 +6,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 // ClaudeMessagesJSONToSSE adapts a native Messages response for the existing SSE

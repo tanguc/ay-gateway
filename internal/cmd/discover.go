@@ -14,8 +14,8 @@ import (
 	"unicode"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/discovery"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/discovery"
 	"gopkg.in/yaml.v3"
 )
 

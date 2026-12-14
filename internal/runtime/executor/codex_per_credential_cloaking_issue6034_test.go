@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func boolPtr(b bool) *bool {
@@ -28,11 +28,11 @@ func TestCodexV8HistoricalCloakingAliasAffectsBothAuthKinds(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			oauth := &tosunauth.Auth{Provider: "codex", Metadata: map[string]any{"access_token": "test-oauth"}}
+			oauth := &ayauth.Auth{Provider: "codex", Metadata: map[string]any{"access_token": "test-oauth"}}
 			if !isCodexCloakingDisabled(cfg, oauth) {
 				t.Fatal("OAuth setting was not applied")
 			}
-			key := &tosunauth.Auth{Provider: "codex", Attributes: map[string]string{"api_key": "test-key", "base_url": "https://example.invalid/v1"}}
+			key := &ayauth.Auth{Provider: "codex", Attributes: map[string]string{"api_key": "test-key", "base_url": "https://example.invalid/v1"}}
 			if isCodexCloakingDisabled(cfg, key) != tc.wantAPI {
 				t.Fatal("wrong API-key cloaking policy")
 			}
@@ -57,7 +57,7 @@ func TestCodexPerCredentialDisableCloaking_HTTP_ExplicitTrue(t *testing.T) {
 		},
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":                "custom-key",
@@ -97,7 +97,7 @@ func TestCodexPerCredentialDisableCloaking_HTTP_ExplicitFalseOverridesGlobalTrue
 		},
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":                "cloaked-key",
@@ -138,7 +138,7 @@ func TestCodexPerCredentialDisableCloaking_HTTP_FallbackToGlobal(t *testing.T) {
 		},
 	}
 
-	authNil := &tosunauth.Auth{
+	authNil := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":           "key-nil",
@@ -187,7 +187,7 @@ func TestCodexPerCredentialDisableCloaking_WebSocket_ExplicitTrue(t *testing.T) 
 		},
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":                "custom-key",
@@ -215,7 +215,7 @@ func TestCodexPerCredentialDisableCloaking_WebSocket_ExplicitFalseOverridesGloba
 		},
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":                "custom-key",
@@ -251,7 +251,7 @@ func TestCodexPerCredentialDisableCloaking_OAuthUnaffectedByAPIKeyOverride(t *te
 	}
 
 	// OAuth credential (does not match codex-api-key)
-	oauthAuth := &tosunauth.Auth{
+	oauthAuth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"auth_kind": "oauth",
@@ -292,7 +292,7 @@ func TestCodexPerCredentialDisableCloaking_ResolvedFromConfigWithoutAttribute(t 
 	}
 
 	// Auth object with only APIKey/BaseURL attributes (no pre-synthesized codex_disable_cloaking attribute)
-	authWithoutAttr := &tosunauth.Auth{
+	authWithoutAttr := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":           "lookup-key",

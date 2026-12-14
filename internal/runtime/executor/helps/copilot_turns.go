@@ -6,10 +6,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // CopilotTurnInput distinguishes real user turns from user envelopes carrying
@@ -234,11 +234,11 @@ type CopilotTurn struct {
 }
 
 // Both parent links and private replay data use the same account/caller/session namespace.
-func copilotSessionScope(authID string, opts tosunexecutor.Options) (uuid.UUID, bool) {
-	caller := metadataString(opts.Metadata, tosunexecutor.CallerScopeMetadataKey)
-	sessionID := metadataString(opts.Metadata, tosunexecutor.CanonicalSessionIDMetadataKey)
+func copilotSessionScope(authID string, opts ayexecutor.Options) (uuid.UUID, bool) {
+	caller := metadataString(opts.Metadata, ayexecutor.CallerScopeMetadataKey)
+	sessionID := metadataString(opts.Metadata, ayexecutor.CanonicalSessionIDMetadataKey)
 	if sessionID == "" {
-		sessionID = metadataString(opts.Metadata, tosunexecutor.ExecutionSessionMetadataKey)
+		sessionID = metadataString(opts.Metadata, ayexecutor.ExecutionSessionMetadataKey)
 	}
 	scope := uuid.NewSHA1(uuid.NameSpaceURL, []byte(authID+"\x00"+caller+"\x00"+sessionID))
 	if sessionID != "" {
@@ -250,7 +250,7 @@ func copilotSessionScope(authID string, opts tosunexecutor.Options) (uuid.UUID, 
 	return scope, false
 }
 
-func (c *CopilotTurnLinks) Resolve(authID string, input CopilotTurnInput, opts tosunexecutor.Options, format translator.Format, body ojson.Result) CopilotTurn {
+func (c *CopilotTurnLinks) Resolve(authID string, input CopilotTurnInput, opts ayexecutor.Options, format translator.Format, body ojson.Result) CopilotTurn {
 	scope, stable := copilotSessionScope(authID, opts)
 	if input.Initiator == "agent" {
 		path := "messages"

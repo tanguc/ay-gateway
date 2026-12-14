@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 	"gopkg.in/yaml.v3"
 )
 
@@ -408,7 +408,7 @@ func validTestPlugin(name string) pluginapi.Plugin {
 			Name:             name,
 			Version:          "1.0.0",
 			Author:           "test",
-			GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+			GitHubRepository: "https://github.com/tanguc/ay-gateway",
 		},
 		Capabilities: pluginapi.Capabilities{
 			UsagePlugin: testUsageCapability{},

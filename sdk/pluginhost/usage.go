@@ -3,8 +3,8 @@ package pluginhost
 import (
 	"context"
 
-	internalpluginhost "github.com/tanguc/tosun-gateway/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	internalpluginhost "github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 // ErrUsageDeliveryPending requires sender retry without relinquishing ownership.

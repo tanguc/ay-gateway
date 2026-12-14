@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type copilotStreamHooks struct{ before, after int }
@@ -59,12 +59,12 @@ func TestCopilotNativeStreamResponseHooks(t *testing.T) {
 					t.Cleanup(func() { translator.SetPluginHooks(nil) })
 					want = strings.Replace(want, `"original"`, `"delivered"`, 1)
 				}
-				ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(tc.frames)), Request: r}, nil
 				}))
 				auth := copilotTestAuth(t, "account", model, tc.endpoint)
-				req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(tc.request)}
-				res, err := NewCopilotExecutor(nil).ExecuteStream(ctx, auth, req, tosunexecutor.Options{SourceFormat: tc.format, Stream: true})
+				req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(tc.request)}
+				res, err := NewCopilotExecutor(nil).ExecuteStream(ctx, auth, req, ayexecutor.Options{SourceFormat: tc.format, Stream: true})
 				if err != nil {
 					t.Fatal(err)
 				}

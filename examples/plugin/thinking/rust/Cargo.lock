@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "tosun-thinking-rust"
+name = "ay-thinking-rust"
 version = "0.1.0"

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/misc"
 )
 
 // TokenStorage stores xAI OAuth credentials on disk.

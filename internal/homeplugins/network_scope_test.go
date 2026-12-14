@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	internalpluginstore "github.com/tanguc/tosun-gateway/internal/pluginstore"
-	sdkpluginstore "github.com/tanguc/tosun-gateway/sdk/pluginstore"
+	"github.com/tanguc/ay-gateway/internal/config"
+	internalpluginstore "github.com/tanguc/ay-gateway/internal/pluginstore"
+	sdkpluginstore "github.com/tanguc/ay-gateway/sdk/pluginstore"
 )
 
 type networkScopeDoer func(*http.Request) (*http.Response, error)

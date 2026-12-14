@@ -7,8 +7,8 @@ package translator
 import (
 	"context"
 
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // registry holds the default translator registry instance.

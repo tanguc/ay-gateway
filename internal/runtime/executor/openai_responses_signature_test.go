@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 var benchmarkSanitizeOpenAIResponsesReasoningOutput []byte
@@ -514,14 +514,14 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContent_StripsRouterSuffixOnNo
 	t.Cleanup(internalcache.ClearCodexReasoningReplayCache)
 	const sessionKey = "execution:test-channel-switch"
 	internalcache.CacheCodexReasoningReplayItem("o4-mini", sessionKey, []byte(`{"type":"reasoning","summary":[],"encrypted_content":"`+gptRouted+`"}`))
-	replayReq := tosunexecutor.Request{
+	replayReq := ayexecutor.Request{
 		Model:   "o4-mini",
 		Payload: []byte(`{"model":"o4-mini","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"next"}]}]}`),
 	}
-	replayOpts := tosunexecutor.Options{
+	replayOpts := ayexecutor.Options{
 		SourceFormat: "claude",
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "test-channel-switch",
+			ayexecutor.ExecutionSessionMetadataKey: "test-channel-switch",
 		},
 	}
 	injected, _, errReplay := applyCodexReasoningReplayCacheRequired(context.Background(), "claude", replayReq, replayOpts, replayReq.Payload)

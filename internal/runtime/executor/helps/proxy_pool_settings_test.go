@@ -4,7 +4,7 @@ import (
 	"sync"
 	"testing"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // These tests use the process-wide pool and must not run in parallel.
@@ -33,19 +33,19 @@ func TestProxyPoolSettingsAndConcurrentBuild(t *testing.T) {
 	}
 	wg.Wait()
 	for _, raw := range []string{"0s", "-1s"} {
-		zero := poolAuth("zero", &tosunauth.ProxyConnectionPoolOverride{IdleConnTimeout: raw})
+		zero := poolAuth("zero", &ayauth.ProxyConnectionPoolOverride{IdleConnTimeout: raw})
 		if got := pooledProxyTransport("direct", cfg, zero); got == nil || !got.DisableKeepAlives {
 			t.Fatalf("%s must disable keep-alives", raw)
 		}
 	}
 	for _, max := range []int{0, -1} {
 		val := max
-		capped := poolAuth("max", &tosunauth.ProxyConnectionPoolOverride{MaxIdleConnsPerHost: &val})
+		capped := poolAuth("max", &ayauth.ProxyConnectionPoolOverride{MaxIdleConnsPerHost: &val})
 		if got := pooledProxyTransport("direct", cfg, capped); got == nil || !got.DisableKeepAlives {
 			t.Fatalf("max %d must disable keep-alives", max)
 		}
 	}
-	invalid := poolAuth("invalid", &tosunauth.ProxyConnectionPoolOverride{IdleConnTimeout: "invalid"})
+	invalid := poolAuth("invalid", &ayauth.ProxyConnectionPoolOverride{IdleConnTimeout: "invalid"})
 	bad := pooledProxyTransport("direct", cfg, invalid)
 	if bad == nil || bad.IdleConnTimeout != proxyPoolDefaultIdleConnTimeout || pooledProxyTransport("direct", cfg, invalid) != bad {
 		t.Fatal("invalid duration must use cached default")

@@ -8,9 +8,9 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/client/grokbuild"
-	"github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/client/grokbuild"
+	"github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
 func TestModelsDispatchByGrokShellUserAgent(t *testing.T) {

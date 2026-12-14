@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/MoeForge/moego/json"
-	internalcopilot "github.com/tanguc/tosun-gateway/internal/auth/copilot"
+	internalcopilot "github.com/tanguc/ay-gateway/internal/auth/copilot"
 )
 
 // Provider identifies GitHub Copilot credentials.

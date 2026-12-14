@@ -12,15 +12,15 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/auth/antigravity"
-	"github.com/tanguc/tosun-gateway/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/internal/auth/devin"
-	"github.com/tanguc/tosun-gateway/internal/auth/kimi"
-	metaauth "github.com/tanguc/tosun-gateway/internal/auth/meta"
-	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/auth/antigravity"
+	"github.com/tanguc/ay-gateway/internal/auth/claude"
+	"github.com/tanguc/ay-gateway/internal/auth/devin"
+	"github.com/tanguc/ay-gateway/internal/auth/kimi"
+	metaauth "github.com/tanguc/ay-gateway/internal/auth/meta"
+	xaiauth "github.com/tanguc/ay-gateway/internal/auth/xai"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -1009,30 +1009,30 @@ type recordingRefreshVerifyExecutor struct {
 }
 
 func (e *recordingRefreshVerifyExecutor) Identifier() string { return "antigravity" }
-func (e *recordingRefreshVerifyExecutor) Execute(_ context.Context, _ *coreauth.Auth, req tosunexecutor.Request, _ tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *recordingRefreshVerifyExecutor) Execute(_ context.Context, _ *coreauth.Auth, req ayexecutor.Request, _ ayexecutor.Options) (ayexecutor.Response, error) {
 	e.calls++
 	e.lastModel = req.Model
 	if e.err != nil {
-		return tosunexecutor.Response{}, e.err
+		return ayexecutor.Response{}, e.err
 	}
-	return tosunexecutor.Response{Payload: []byte(`{"id":"resp_ok"}`)}, nil
+	return ayexecutor.Response{Payload: []byte(`{"id":"resp_ok"}`)}, nil
 }
-func (e *recordingRefreshVerifyExecutor) ExecuteStream(_ context.Context, _ *coreauth.Auth, req tosunexecutor.Request, _ tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *recordingRefreshVerifyExecutor) ExecuteStream(_ context.Context, _ *coreauth.Auth, req ayexecutor.Request, _ ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	e.calls++
 	e.lastModel = req.Model
 	if e.err != nil {
 		return nil, e.err
 	}
-	ch := make(chan tosunexecutor.StreamChunk, 1)
-	ch <- tosunexecutor.StreamChunk{Payload: []byte("data: {\"type\":\"response.completed\"}\n\n")}
+	ch := make(chan ayexecutor.StreamChunk, 1)
+	ch <- ayexecutor.StreamChunk{Payload: []byte("data: {\"type\":\"response.completed\"}\n\n")}
 	close(ch)
-	return &tosunexecutor.StreamResult{Chunks: ch}, nil
+	return &ayexecutor.StreamResult{Chunks: ch}, nil
 }
 func (e *recordingRefreshVerifyExecutor) Refresh(_ context.Context, auth *coreauth.Auth) (*coreauth.Auth, error) {
 	return auth, nil
 }
-func (e *recordingRefreshVerifyExecutor) CountTokens(context.Context, *coreauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (tosunexecutor.Response, error) {
-	return tosunexecutor.Response{}, nil
+func (e *recordingRefreshVerifyExecutor) CountTokens(context.Context, *coreauth.Auth, ayexecutor.Request, ayexecutor.Options) (ayexecutor.Response, error) {
+	return ayexecutor.Response{}, nil
 }
 func (e *recordingRefreshVerifyExecutor) HttpRequest(context.Context, *coreauth.Auth, *http.Request) (*http.Response, error) {
 	return nil, nil

@@ -7,10 +7,10 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	metaauth "github.com/tanguc/tosun-gateway/internal/auth/meta"
-	"github.com/tanguc/tosun-gateway/internal/browser"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	metaauth "github.com/tanguc/ay-gateway/internal/auth/meta"
+	"github.com/tanguc/ay-gateway/internal/browser"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // MetaAuthenticator implements the Meta Muse OAuth device-code flow.
@@ -36,7 +36,7 @@ func (MetaAuthenticator) RefreshLead() *time.Duration {
 // Login launches the OAuth device-code flow to obtain Meta tokens and persists them.
 func (a MetaAuthenticator) Login(ctx context.Context, cfg *config.Config, opts *LoginOptions) (*coreauth.Auth, error) {
 	if cfg == nil {
-		return nil, fmt.Errorf("tosun auth: configuration is required")
+		return nil, fmt.Errorf("ay auth: configuration is required")
 	}
 	if ctx == nil {
 		ctx = context.Background()

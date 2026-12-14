@@ -12,10 +12,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/httpfetch"
+	"github.com/tanguc/ay-gateway/internal/httpfetch"
 )
 
-const userAgent = "tosun-gateway"
+const userAgent = "ay-gateway"
 const maxPluginStoreRedirects = 10
 
 // HTTPDoer abstracts the HTTP client used to execute requests.

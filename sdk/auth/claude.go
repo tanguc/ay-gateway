@@ -7,14 +7,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/internal/browser"
+	"github.com/tanguc/ay-gateway/internal/auth/claude"
+	"github.com/tanguc/ay-gateway/internal/browser"
 	// legacy client removed
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/util"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // ClaudeAuthenticator implements the OAuth login flow for Anthropic Claude accounts.
@@ -37,7 +37,7 @@ func (a *ClaudeAuthenticator) RefreshLead() *time.Duration {
 
 func (a *ClaudeAuthenticator) Login(ctx context.Context, cfg *config.Config, opts *LoginOptions) (*coreauth.Auth, error) {
 	if cfg == nil {
-		return nil, fmt.Errorf("tosun auth: configuration is required")
+		return nil, fmt.Errorf("ay auth: configuration is required")
 	}
 	if ctx == nil {
 		ctx = context.Background()

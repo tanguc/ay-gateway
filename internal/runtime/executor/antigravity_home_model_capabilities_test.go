@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type antigravityHomeModelCapabilityDispatcher struct {
@@ -36,13 +36,13 @@ func (d *antigravityHomeModelCapabilityDispatcher) RPopAuth(context.Context, str
 			},
 			"user_defined": false,
 		},
-		"auth": tosunauth.Auth{
+		"auth": ayauth.Auth{
 			ID:       "home-antigravity-3.8-auth",
 			Provider: "antigravity",
-			Status:   tosunauth.StatusActive,
+			Status:   ayauth.StatusActive,
 			Attributes: map[string]string{
-				tosunauth.AttributeAuthKind: tosunauth.AuthKindOAuth,
-				"base_url":                  d.baseURL,
+				ayauth.AttributeAuthKind: ayauth.AuthKindOAuth,
+				"base_url":               d.baseURL,
 			},
 			Metadata: map[string]any{
 				"access_token": "token",
@@ -71,16 +71,16 @@ func TestAntigravityHomeModelThinkingLevelRemainsLevel(t *testing.T) {
 
 	cfg := &config.Config{RequestRetry: 1}
 	cfg.Home.Enabled = true
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(cfg)
 	manager.RegisterExecutor(NewAntigravityExecutor(cfg))
 	manager.PublishHomeDispatch(&antigravityHomeModelCapabilityDispatcher{baseURL: server.URL}, executionregistry.New(), 1)
 
 	payload := []byte(`{"model":"gemini-3.8-flash-high","reasoning_effort":"medium","messages":[{"role":"user","content":"hello"}]}`)
-	_, errExecute := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+	_, errExecute := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 		Model:   "gemini-3.8-flash-high",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAI,
 		ResponseFormat:  sdktranslator.FormatOpenAI,
 		OriginalRequest: payload,

@@ -8,17 +8,17 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func (e *CodexWebsocketsExecutor) prepareSessionInstructions(ctx context.Context, doc *ojson.Doc, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, sess *codexWebsocketSession, wsURL string, useSIWC bool) (helps.CodexInstructionTurn, error) {
+func (e *CodexWebsocketsExecutor) prepareSessionInstructions(ctx context.Context, doc *ojson.Doc, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, sess *codexWebsocketSession, wsURL string, useSIWC bool) (helps.CodexInstructionTurn, error) {
 	if sess == nil || opts.SourceFormat != sdktranslator.FormatOpenAIResponse {
 		return helps.PrepareCodexSessionInstructions(ctx, doc, req, opts, nil, nil, false)
 	}
@@ -30,12 +30,12 @@ func (e *CodexWebsocketsExecutor) prepareSessionInstructions(ctx context.Context
 	return helps.PrepareCodexSessionInstructions(ctx, doc, req, opts, &sess.sessionInstructions, conn, false)
 }
 
-func applyCodexPromptCacheHeaders(from sdktranslator.Format, req tosunexecutor.Request, rawJSON []byte) ([]byte, http.Header) {
+func applyCodexPromptCacheHeaders(from sdktranslator.Format, req ayexecutor.Request, rawJSON []byte) ([]byte, http.Header) {
 	body, headers, _ := applyCodexPromptCacheHeadersWithContext(context.Background(), from, req, rawJSON)
 	return body, headers
 }
 
-func applyCodexPromptCacheHeadersWithContext(ctx context.Context, from sdktranslator.Format, req tosunexecutor.Request, rawJSON []byte, headerSets ...http.Header) ([]byte, http.Header, error) {
+func applyCodexPromptCacheHeadersWithContext(ctx context.Context, from sdktranslator.Format, req ayexecutor.Request, rawJSON []byte, headerSets ...http.Header) ([]byte, http.Header, error) {
 	headers := http.Header{}
 	if len(rawJSON) == 0 {
 		return rawJSON, headers, nil
@@ -48,7 +48,7 @@ func applyCodexPromptCacheHeadersWithContext(ctx context.Context, from sdktransl
 	return doc.Bytes(), headers, nil
 }
 
-func applyCodexPromptCacheHeadersWithContextDoc(ctx context.Context, from sdktranslator.Format, req tosunexecutor.Request, doc *ojson.Doc, headerSets ...http.Header) (http.Header, bool, error) {
+func applyCodexPromptCacheHeadersWithContextDoc(ctx context.Context, from sdktranslator.Format, req ayexecutor.Request, doc *ojson.Doc, headerSets ...http.Header) (http.Header, bool, error) {
 	headers := http.Header{}
 	if doc == nil || doc.Len() == 0 {
 		return headers, false, nil
@@ -90,7 +90,7 @@ func applyCodexPromptCacheHeadersWithContextDoc(ctx context.Context, from sdktra
 	return headers, changed, nil
 }
 
-func applyCodexWebsocketHeaders(ctx context.Context, headers http.Header, auth *tosunauth.Auth, token string, cfg *config.Config, nativeRequest bool, clientHeaders ...http.Header) http.Header {
+func applyCodexWebsocketHeaders(ctx context.Context, headers http.Header, auth *ayauth.Auth, token string, cfg *config.Config, nativeRequest bool, clientHeaders ...http.Header) http.Header {
 	if headers == nil {
 		headers = http.Header{}
 	}
@@ -226,11 +226,11 @@ func codexSessionHeaderValue(headers http.Header) string {
 	return ""
 }
 
-func codexAuthUsesAPIKey(auth *tosunauth.Auth) bool {
+func codexAuthUsesAPIKey(auth *ayauth.Auth) bool {
 	if auth == nil {
 		return false
 	}
-	if auth.AuthKind() == tosunauth.AuthKindAPIKey {
+	if auth.AuthKind() == ayauth.AuthKindAPIKey {
 		return true
 	}
 	if auth.Attributes != nil {
@@ -344,7 +344,7 @@ func deleteHeaderCaseInsensitive(headers http.Header, key string) {
 	}
 }
 
-func codexHeaderDefaults(cfg *config.Config, auth *tosunauth.Auth) (string, string) {
+func codexHeaderDefaults(cfg *config.Config, auth *ayauth.Auth) (string, string) {
 	if cfg == nil || auth == nil || codexAuthUsesAPIKey(auth) {
 		return "", ""
 	}

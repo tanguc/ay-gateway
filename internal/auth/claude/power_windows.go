@@ -5,7 +5,7 @@ package claude
 import (
 	"context"
 
-	baseauth "github.com/tanguc/tosun-gateway/internal/auth"
+	baseauth "github.com/tanguc/ay-gateway/internal/auth"
 )
 
 // CheckClaudeWindowsReadiness checks whether Windows is ready for Claude OAuth renewal.

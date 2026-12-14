@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // TestAntigravityBuildRequestKeepsConnectionAlive guards the regression where the
@@ -23,7 +23,7 @@ import (
 // client omits the Connection header entirely.
 func TestAntigravityBuildRequestKeepsConnectionAlive(t *testing.T) {
 	e := &AntigravityExecutor{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-1"}}
 	payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`)
 
 	for _, stream := range []bool{false, true} {
@@ -72,7 +72,7 @@ func TestAntigravityExecuteStreamReusesUpstreamConnection(t *testing.T) {
 			},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "antigravity-keepalive-auth",
 		Provider:   "antigravity",
 		Attributes: map[string]string{"base_url": server.URL},
@@ -86,10 +86,10 @@ func TestAntigravityExecuteStreamReusesUpstreamConnection(t *testing.T) {
 	const requests = 6
 	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
 	for i := 0; i < requests; i++ {
-		result, errExecute := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+		result, errExecute := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-3.6-flash-high",
 			Payload: payload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatGemini,
 			ResponseFormat:  sdktranslator.FormatGemini,
 			Stream:          true,
@@ -152,7 +152,7 @@ func TestAntigravityCountTokensReusesUpstreamConnection(t *testing.T) {
 			},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "antigravity-counttokens-auth",
 		Provider:   "antigravity",
 		Attributes: map[string]string{"base_url": server.URL},
@@ -166,18 +166,18 @@ func TestAntigravityCountTokensReusesUpstreamConnection(t *testing.T) {
 	const requests = 4
 	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
 	for i := 0; i < requests; i++ {
-		ctx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
-		if _, errCount := exec.CountTokens(ctx, auth, tosunexecutor.Request{
+		ctx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
+		if _, errCount := exec.CountTokens(ctx, auth, ayexecutor.Request{
 			Model:   "gemini-3.6-flash-high",
 			Payload: payload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatGemini,
 			ResponseFormat:  sdktranslator.FormatGemini,
 			OriginalRequest: payload,
 		}); errCount != nil {
 			t.Fatalf("request %d: CountTokens() error = %v", i, errCount)
 		}
-		if !tosunexecutor.UpstreamAttempted(ctx) {
+		if !ayexecutor.UpstreamAttempted(ctx) {
 			t.Fatalf("request %d: CountTokens() did not mark the upstream attempt", i)
 		}
 	}
@@ -222,7 +222,7 @@ func TestAntigravityHTTPRequestReusesUpstreamConnection(t *testing.T) {
 			},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-http-request-auth",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -301,7 +301,7 @@ func TestAntigravityHTTPRequestConcurrentSessionsStayIsolated(t *testing.T) {
 	defer server.Close()
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-concurrent-sessions-auth",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -385,7 +385,7 @@ func TestAntigravityDefaultConfigDisablesPoolingAndClosesConnections(t *testing.
 
 	// Default config has ConnectionPool.Enabled = nil, which defaults to false (disabled)
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-default-short-auth",
 		Provider: "antigravity",
 		Metadata: map[string]any{

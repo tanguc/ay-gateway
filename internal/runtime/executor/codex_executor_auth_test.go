@@ -19,12 +19,12 @@ import (
 	"github.com/MoeForge/moego/json"
 
 	"github.com/gorilla/websocket"
-	codexauth "github.com/tanguc/tosun-gateway/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	fileauth "github.com/tanguc/tosun-gateway/sdk/auth"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	codexauth "github.com/tanguc/ay-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/config"
+	fileauth "github.com/tanguc/ay-gateway/sdk/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func makeTestCodexRefreshJWT(planType, accountID string) string {
@@ -130,7 +130,7 @@ func TestCodexExecutorRefresh_MissingPlanTypeDefaultsToFree(t *testing.T) {
 		PlanType:     "unknown",
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "test-codex-refresh",
 		Provider: "codex",
 		Storage:  storage,
@@ -173,7 +173,7 @@ func TestCodexExecutorRefresh_MissingPlanTypeDefaultsToFree(t *testing.T) {
 	tempDir := t.TempDir()
 	store := fileauth.NewFileTokenStore()
 	store.SetBaseDir(tempDir)
-	refreshed.Attributes[tosunauth.AttributePath] = filepath.Join(tempDir, "codex-refreshed.json")
+	refreshed.Attributes[ayauth.AttributePath] = filepath.Join(tempDir, "codex-refreshed.json")
 	savedPath, errSave := store.Save(ctx, refreshed)
 	if errSave != nil {
 		t.Fatalf("store.Save error: %v", errSave)
@@ -206,7 +206,7 @@ func TestCodexExecutorRefresh_ExtractsPlanTypeWhenPresent(t *testing.T) {
 		PlanType:     "free",
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "test-codex-refresh-team",
 		Provider: "codex",
 		Storage:  storage,
@@ -249,7 +249,7 @@ func TestCodexExecutorRefresh_ExtractsPlanTypeWhenPresent(t *testing.T) {
 	tempDir := t.TempDir()
 	store := fileauth.NewFileTokenStore()
 	store.SetBaseDir(tempDir)
-	refreshed.Attributes[tosunauth.AttributePath] = filepath.Join(tempDir, "codex-team-refreshed.json")
+	refreshed.Attributes[ayauth.AttributePath] = filepath.Join(tempDir, "codex-team-refreshed.json")
 	savedPath, errSave := store.Save(ctx, refreshed)
 	if errSave != nil {
 		t.Fatalf("store.Save error: %v", errSave)
@@ -282,7 +282,7 @@ func TestCodexExecutorRefresh_EmptyAttributesSnapshotIsolation(t *testing.T) {
 		RefreshToken: "old-refresh-token",
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "test-codex-empty-attrs",
 		Provider:   "codex",
 		Storage:    storage,
@@ -415,7 +415,7 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 
 	// 1. Only SIWC needs refresh (outer expires in 5 days, SIWC expires in 2 minutes)
 	*outerCount, *siwcCount = 0, 0
-	authSIWCOnly := &tosunauth.Auth{
+	authSIWCOnly := &ayauth.Auth{
 		ID:       "codex-siwc-only",
 		Provider: "codex",
 		ProxyURL: proxyURL,
@@ -453,7 +453,7 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 
 	// 2. Only outer needs refresh (outer expires in 2 hours, SIWC expires in 30 minutes)
 	*outerCount, *siwcCount = 0, 0
-	authOuterOnly := &tosunauth.Auth{
+	authOuterOnly := &ayauth.Auth{
 		ID:       "codex-outer-only",
 		Provider: "codex",
 		ProxyURL: proxyURL,
@@ -491,7 +491,7 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 
 	// 3. Both outer and SIWC need refresh simultaneously
 	*outerCount, *siwcCount = 0, 0
-	authBoth := &tosunauth.Auth{
+	authBoth := &ayauth.Auth{
 		ID:       "codex-both",
 		Provider: "codex",
 		ProxyURL: proxyURL,
@@ -530,7 +530,7 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 	// 4. Partial success when both need refresh and SIWC fails: outer rotated token must still be returned without error
 	*outerCount, *siwcCount = 0, 0
 	failSIWC = true
-	authPartial := &tosunauth.Auth{
+	authPartial := &ayauth.Auth{
 		ID:       "codex-partial",
 		Provider: "codex",
 		ProxyURL: proxyURL,
@@ -567,7 +567,7 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 	// a forced refresh or rejected SIWC access token must still refresh SIWC!
 	failSIWC = false
 	*outerCount, *siwcCount = 0, 0
-	authRejectedSIWC := &tosunauth.Auth{
+	authRejectedSIWC := &ayauth.Auth{
 		ID:                  "codex-rejected-siwc",
 		Provider:            "codex",
 		ProxyURL:            proxyURL,
@@ -602,7 +602,7 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 	*outerCount, *siwcCount = 0, 0
 	tmpDir := t.TempDir()
 	storagePath := tmpDir + "/codex-storage.json"
-	authWithStorage := &tosunauth.Auth{
+	authWithStorage := &ayauth.Auth{
 		ID:       "codex-with-storage",
 		Provider: "codex",
 		ProxyURL: proxyURL,
@@ -676,7 +676,7 @@ func TestCodexExecutorUseSIWCExecuteAndStream(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-siwc-req",
 		Provider: "codex",
 		Attributes: map[string]string{
@@ -714,10 +714,10 @@ func TestCodexExecutorUseSIWCExecuteAndStream(t *testing.T) {
 	reqPayload := []byte(`{"model":"gpt-5.4","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}],"max_output_tokens":1024,"temperature":0.7,"prompt_cache_retention":"24h","prompt_cache_options":{"ttl":"30m"},"prompt_cache_key":"sess-123"}`)
 	clientHeaders := http.Header{}
 	clientHeaders.Set("User-Agent", "curl/8.7.1")
-	_, errExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: reqPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Headers:      clientHeaders,
 	})
@@ -754,10 +754,10 @@ func TestCodexExecutorUseSIWCExecuteAndStream(t *testing.T) {
 	var customCfg config.Config
 	customCfg.Codex.SignInWithChatGPTIdentifier = "MyCustomSIWCAgent"
 	customExec := NewCodexExecutor(&customCfg)
-	_, errCustomExec := customExec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errCustomExec := customExec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: reqPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Headers:      clientHeaders,
 	})
@@ -791,10 +791,10 @@ func TestCodexExecutorUseSIWCExecuteAndStream(t *testing.T) {
 		},
 	}
 	streamExec := NewCodexExecutor(cfgWithRules)
-	sr, errStream := streamExec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	sr, errStream := streamExec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: reqPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	})
 	if errStream != nil {
@@ -842,7 +842,7 @@ func TestCodexWebsocketsExecutorUseSIWCExecuteAndStream(t *testing.T) {
 	}))
 	defer wsServer.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-siwc-ws",
 		Provider: "codex",
 		Attributes: map[string]string{
@@ -866,10 +866,10 @@ func TestCodexWebsocketsExecutorUseSIWCExecuteAndStream(t *testing.T) {
 	authDefaultURL := auth.Clone()
 	delete(authDefaultURL.Attributes, "base_url")
 	wsExecDefault := NewCodexWebsocketsExecutor(&config.Config{})
-	preparedDefault, errPrep := wsExecDefault.prepareCodexWebsocketStream(context.Background(), authDefaultURL, tosunexecutor.Request{
+	preparedDefault, errPrep := wsExecDefault.prepareCodexWebsocketStream(context.Background(), authDefaultURL, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","input":"hello"}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errPrep != nil {
 		t.Fatalf("prepareCodexWebsocketStream (default URL) error: %v", errPrep)
 	}
@@ -893,12 +893,12 @@ func TestCodexWebsocketsExecutorUseSIWCExecuteAndStream(t *testing.T) {
 	reqPayload := []byte(`{"model":"gpt-5.4","stream":true,"background":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}],"max_output_tokens":1024,"temperature":0.7,"prompt_cache_retention":"24h","prompt_cache_options":{"ttl":"30m"},"prompt_cache_key":"ws-sess-456"}`)
 	clientHeaders := http.Header{}
 	clientHeaders.Set("User-Agent", "curl/8.7.1")
-	wsCtx := tosunexecutor.WithDownstreamWebsocket(context.Background())
+	wsCtx := ayexecutor.WithDownstreamWebsocket(context.Background())
 
-	_, errExec := autoExec.Execute(wsCtx, auth, tosunexecutor.Request{
+	_, errExec := autoExec.Execute(wsCtx, auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: reqPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Headers:      clientHeaders,
 	})
@@ -943,10 +943,10 @@ func TestCodexWebsocketsExecutorUseSIWCExecuteAndStream(t *testing.T) {
 
 	// Stream over WebSocket with SIWC
 	gotFrame = nil
-	sr, errStream := autoExec.ExecuteStream(wsCtx, auth, tosunexecutor.Request{
+	sr, errStream := autoExec.ExecuteStream(wsCtx, auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: reqPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Headers:      clientHeaders,
 	})
@@ -970,16 +970,16 @@ func TestCodexWebsocketsExecutorUseSIWCExecuteAndStream(t *testing.T) {
 	// Missing SIWC token must fail closed on WebSocket Execute and ExecuteStream
 	authMissing := auth.Clone()
 	delete(authMissing.Metadata, "siwc")
-	if _, errMissingExec := autoExec.Execute(wsCtx, authMissing, tosunexecutor.Request{Model: "gpt-5.4", Payload: reqPayload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}); errMissingExec == nil {
+	if _, errMissingExec := autoExec.Execute(wsCtx, authMissing, ayexecutor.Request{Model: "gpt-5.4", Payload: reqPayload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}); errMissingExec == nil {
 		t.Fatal("expected WebSocket Execute to fail when use_siwc=true and siwc token is missing")
 	}
-	if _, errMissingStream := autoExec.ExecuteStream(wsCtx, authMissing, tosunexecutor.Request{Model: "gpt-5.4", Payload: reqPayload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}); errMissingStream == nil {
+	if _, errMissingStream := autoExec.ExecuteStream(wsCtx, authMissing, ayexecutor.Request{Model: "gpt-5.4", Payload: reqPayload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}); errMissingStream == nil {
 		t.Fatal("expected WebSocket ExecuteStream to fail when use_siwc=true and siwc token is missing")
 	}
 }
 
 func TestCodexExecutorUseSIWCFailsClosedWhenMissingSIWCToken(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-siwc-missing",
 		Provider: "codex",
 		Metadata: map[string]any{
@@ -996,17 +996,17 @@ func TestCodexExecutorUseSIWCFailsClosedWhenMissingSIWCToken(t *testing.T) {
 		t.Fatalf("codexCreds(use_siwc=true without siwc token) = (%q, %q), want (empty, %q)", tok, baseURL, defaultOpenAISIWCBaseURL)
 	}
 	executor := NewCodexExecutor(&config.Config{})
-	_, errExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","input":"hello"}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errExec == nil {
 		t.Fatal("expected Execute to fail when use_siwc=true and siwc access_token is missing")
 	}
-	_, errStream := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	_, errStream := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","input":"hello"}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 	if errStream == nil {
 		t.Fatal("expected ExecuteStream to fail when use_siwc=true and siwc access_token is missing")
 	}
@@ -1041,7 +1041,7 @@ func TestCodexExecutorUseSIWCImageRequestsBypassSIWCAndUseDirectImagesEndpoint(t
 	defer srv.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-siwc-img",
 		Provider: "codex",
 		Attributes: map[string]string{
@@ -1059,13 +1059,13 @@ func TestCodexExecutorUseSIWCImageRequestsBypassSIWCAndUseDirectImagesEndpoint(t
 		},
 	}
 
-	imgOpts := tosunexecutor.Options{
+	imgOpts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Headers:      http.Header{"User-Agent": []string{"Python-urllib/3.14"}},
 		Metadata:     map[string]any{"request_path": "/v1/images/generations"},
 	}
 	// Image requests must never use SIWC even for non-Codex client User-Agents; they must use the outer token and direct /images/generations endpoint.
-	_, errExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-image-2.6-sunburst",
 		Payload: []byte(`{"model":"gpt-image-2.6-sunburst","prompt":"a cute cat"}`),
 	}, imgOpts)
@@ -1082,7 +1082,7 @@ func TestCodexExecutorUseSIWCImageRequestsBypassSIWCAndUseDirectImagesEndpoint(t
 		t.Fatalf("Chatgpt-Account-Id = %q, want acct-img-1", gotHeaders.Get("Chatgpt-Account-Id"))
 	}
 
-	sr, errStream := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	sr, errStream := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-image-2.6-sunburst",
 		Payload: []byte(`{"model":"gpt-image-2.6-sunburst","prompt":"a cute cat","stream":true}`),
 	}, imgOpts)
@@ -1099,12 +1099,12 @@ func TestCodexExecutorUseSIWCImageRequestsBypassSIWCAndUseDirectImagesEndpoint(t
 	}
 
 	// /v1/images/edits with non-Codex UA must also bypass SIWC and hit /images/edits with outer token.
-	editOpts := tosunexecutor.Options{
+	editOpts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Headers:      http.Header{"User-Agent": []string{"Python-urllib/3.14"}, "Content-Type": []string{"application/json"}},
 		Metadata:     map[string]any{"request_path": "/v1/images/edits"},
 	}
-	_, errEdit := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errEdit := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-image-2.6-sunburst",
 		Payload: []byte(`{"model":"gpt-image-2.6-sunburst","prompt":"edit cat","images":[{"image_url":"https://example.com/cat.png"}]}`),
 	}, editOpts)
@@ -1121,7 +1121,7 @@ func TestCodexExecutorUseSIWCImageRequestsBypassSIWCAndUseDirectImagesEndpoint(t
 	// Missing outer token must fail closed on image requests even if SIWC token is present
 	authNoOuterToken := auth.Clone()
 	delete(authNoOuterToken.Metadata, "access_token")
-	if _, errMissing := executor.Execute(context.Background(), authNoOuterToken, tosunexecutor.Request{
+	if _, errMissing := executor.Execute(context.Background(), authNoOuterToken, ayexecutor.Request{
 		Model:   "gpt-image-2.6-sunburst",
 		Payload: []byte(`{"model":"gpt-image-2.6-sunburst","prompt":"a cute cat"}`),
 	}, imgOpts); errMissing == nil {
@@ -1141,7 +1141,7 @@ func TestCodexExecutorRefreshHomeModeRefreshesSIWCWhenOnlySIWCDue(t *testing.T) 
 	executor := NewCodexExecutor(cfg)
 
 	// Outer is valid for 5 days (not due), SIWC is due in 2m (< 5m lead)
-	authSIWCOnly := &tosunauth.Auth{
+	authSIWCOnly := &ayauth.Auth{
 		ID:       "codex-home-siwc-only",
 		Provider: "codex",
 		ProxyURL: proxyURL,
@@ -1190,11 +1190,11 @@ func TestCodexExecutorRefreshHomeModeRefreshesSIWCWhenOnlySIWCDue(t *testing.T) 
 		"refresh_token": "outer-home-ref-refreshed-new",
 		"last_refresh":  now.Format(time.RFC3339),
 	}
-	homeAuth := &tosunauth.Auth{
+	homeAuth := &ayauth.Auth{
 		ID:                "codex-home-outer.json",
 		FileName:          "codex-home-outer.json",
 		Provider:          "codex",
-		Attributes:        map[string]string{tosunauth.AttributePath: homeFile},
+		Attributes:        map[string]string{ayauth.AttributePath: homeFile},
 		Metadata:          homeAfter,
 		CodexRefreshPatch: codexauth.NewCredentialRefreshPatchWithDiskBaseline(homeDiskInitial, homeDiskInitial, homeAfter, true, false),
 	}
@@ -1238,12 +1238,12 @@ func TestCodexExecutorRefreshSerializesUnderFileLockAndSkipsAlreadyRotatedToken(
 	exec1 := NewCodexExecutor(&config.Config{AuthDir: tmpDir})
 	exec2 := NewCodexExecutor(&config.Config{AuthDir: tmpDir})
 
-	auth1 := &tosunauth.Auth{
+	auth1 := &ayauth.Auth{
 		ID:         "codex-shared.json",
 		FileName:   "codex-shared.json",
 		Provider:   "codex",
 		ProxyURL:   proxyURL,
-		Attributes: map[string]string{tosunauth.AttributePath: authPath},
+		Attributes: map[string]string{ayauth.AttributePath: authPath},
 		Metadata:   diskInitial,
 	}
 	auth2 := auth1.Clone()
@@ -1288,12 +1288,12 @@ func TestCodexExecutorRefreshSerializesUnderFileLockAndSkipsAlreadyRotatedToken(
 	if err := codexauth.WriteJSONFileAtomic(pathABC, diskVersionB); err != nil {
 		t.Fatalf("WriteJSONFileAtomic B: %v", err)
 	}
-	memVersionA := &tosunauth.Auth{
+	memVersionA := &ayauth.Auth{
 		ID:         "codex-abc.json",
 		FileName:   "codex-abc.json",
 		Provider:   "codex",
 		ProxyURL:   proxyURL,
-		Attributes: map[string]string{tosunauth.AttributePath: pathABC},
+		Attributes: map[string]string{ayauth.AttributePath: pathABC},
 		Metadata: map[string]any{
 			"type":          "codex",
 			"access_token":  "outer-A",
@@ -1337,7 +1337,7 @@ func TestCodexExecutorRefreshSerializesUnderFileLockAndSkipsAlreadyRotatedToken(
 		t.Fatalf("WriteFile corrupt: %v", err)
 	}
 	authCorrupt := memVersionA.Clone()
-	authCorrupt.Attributes = map[string]string{tosunauth.AttributePath: corruptPath}
+	authCorrupt.Attributes = map[string]string{ayauth.AttributePath: corruptPath}
 	if _, errCorrupt := exec1.Refresh(context.Background(), authCorrupt); errCorrupt == nil {
 		t.Fatal("expected error when credential file on disk contains corrupt JSON")
 	}
@@ -1346,7 +1346,7 @@ func TestCodexExecutorRefreshSerializesUnderFileLockAndSkipsAlreadyRotatedToken(
 	}
 }
 
-func assertCodexRefreshPatch(t *testing.T, before, refreshed *tosunauth.Auth, outer, siwc bool) {
+func assertCodexRefreshPatch(t *testing.T, before, refreshed *ayauth.Auth, outer, siwc bool) {
 	t.Helper()
 	if refreshed.CodexRefreshPatch == nil {
 		t.Fatal("refresh did not provide an explicit credential patch")
@@ -1408,7 +1408,7 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 			}))
 			defer upstream.Close()
 
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "codex-siwc-client-check",
 				Provider: "codex",
 				Attributes: map[string]string{
@@ -1445,10 +1445,10 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 			headers := http.Header{"User-Agent": []string{ua}}
 
 			// 1. HTTP Execute with Codex client UA must use outer non-SIWC credentials and rules.
-			_, errExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, errExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: reqPayload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Headers:      headers,
 			})
@@ -1478,10 +1478,10 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 			}
 
 			// 1b. Non-Codex client on the same credential must still use SIWC token and SIWC body rules.
-			_, errNonCodex := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, errNonCodex := executor.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: reqPayload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Headers:      http.Header{"User-Agent": []string{"curl/8.7.1"}},
 			})
@@ -1504,10 +1504,10 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 			// 2. HTTP ExecuteStream with Codex client UA (even when SIWC token is missing!).
 			authWithoutSIWCToken := auth.Clone()
 			delete(authWithoutSIWCToken.Metadata, "siwc")
-			sr, errStream := executor.ExecuteStream(context.Background(), authWithoutSIWCToken, tosunexecutor.Request{
+			sr, errStream := executor.ExecuteStream(context.Background(), authWithoutSIWCToken, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: reqPayload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Headers:      headers,
 			})
@@ -1521,10 +1521,10 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 			}
 
 			// 3. Compact with Codex client UA must use outer non-SIWC credentials and rules.
-			_, errCompact := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, errCompact := executor.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: []byte(`{"model":"gpt-5.4","temperature":0.5,"input":[{"type":"message","role":"user","content":"history"},{"type":"compaction_trigger"}]}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Alt:          "responses/compact",
 				Headers:      headers,
@@ -1561,20 +1561,20 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 					Request:    req,
 				}, nil
 			})
-			ctxRT := context.WithValue(context.Background(), "tosun.roundtripper", rt)
-			if _, errCodex := executor.Execute(ctxRT, authDefaultBase, tosunexecutor.Request{
+			ctxRT := context.WithValue(context.Background(), "ay.roundtripper", rt)
+			if _, errCodex := executor.Execute(ctxRT, authDefaultBase, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: []byte(`{"model":"gpt-5.4","input":[]}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Headers:      headers,
 			}); errCodex != nil {
 				t.Fatalf("Execute (default URL Codex client) error: %v", errCodex)
 			}
-			if _, errNonCodex := executor.Execute(ctxRT, authDefaultBase, tosunexecutor.Request{
+			if _, errNonCodex := executor.Execute(ctxRT, authDefaultBase, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: []byte(`{"model":"gpt-5.4","input":[]}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Headers:      http.Header{"User-Agent": []string{"curl/8.7.1"}},
 			}); errNonCodex != nil {
@@ -1592,10 +1592,10 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 
 			// 5. WebSocket prepare & execute with Codex client UA must use wss://chatgpt.com/backend-api/codex/responses and outer token.
 			wsExec := NewCodexWebsocketsExecutor(cfg)
-			preparedWS, errPrepWS := wsExec.prepareCodexWebsocketStream(context.Background(), authDefaultBase, tosunexecutor.Request{
+			preparedWS, errPrepWS := wsExec.prepareCodexWebsocketStream(context.Background(), authDefaultBase, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: reqPayload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Headers:      headers,
 			})
@@ -1639,14 +1639,14 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 			authWSReuse := auth.Clone()
 			authWSReuse.Attributes["base_url"] = wsSrv.URL
 			sessionMeta := map[string]any{
-				tosunexecutor.ExecutionSessionMetadataKey: "shared-ws-session-" + ua,
+				ayexecutor.ExecutionSessionMetadataKey: "shared-ws-session-" + ua,
 			}
-			wsCtx := tosunexecutor.WithDownstreamWebsocket(context.Background())
+			wsCtx := ayexecutor.WithDownstreamWebsocket(context.Background())
 			// First request: non-Codex client (curl) dials with SIWC token
-			if _, errWS1 := wsExec.Execute(wsCtx, authWSReuse, tosunexecutor.Request{
+			if _, errWS1 := wsExec.Execute(wsCtx, authWSReuse, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: reqPayload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Headers:      http.Header{"User-Agent": []string{"curl/8.7.1"}},
 				Metadata:     sessionMeta,
@@ -1654,10 +1654,10 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 				t.Fatalf("wsExec.Execute (non-Codex) error: %v", errWS1)
 			}
 			// Second request: Codex client on the same session must detach SIWC conn and dial with outer token
-			if _, errWS2 := wsExec.Execute(wsCtx, authWSReuse, tosunexecutor.Request{
+			if _, errWS2 := wsExec.Execute(wsCtx, authWSReuse, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: reqPayload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Headers:      headers,
 				Metadata:     sessionMeta,
@@ -1671,10 +1671,10 @@ func TestCodexExecutorCodexClientIgnoresUseSIWC(t *testing.T) {
 			// 6. Missing non-SIWC access_token on a use_siwc=true credential must fail closed (401) for Codex clients and never fall back to SIWC.
 			authMissingOuter := authDefaultBase.Clone()
 			delete(authMissingOuter.Metadata, "access_token")
-			if _, errMissingOuter := executor.Execute(ctxRT, authMissingOuter, tosunexecutor.Request{
+			if _, errMissingOuter := executor.Execute(ctxRT, authMissingOuter, ayexecutor.Request{
 				Model:   "gpt-5.4",
 				Payload: []byte(`{"model":"gpt-5.4","input":[]}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Headers:      headers,
 			}); errMissingOuter == nil {
@@ -1699,23 +1699,23 @@ func TestCodexExecutorForceRefreshRejectedRefreshTokenWithoutDiskRotation_Issue7
 	}
 
 	executor := NewCodexExecutor(&config.Config{AuthDir: tmpDir})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:                   "codex-dead.json",
 		FileName:             "codex-dead.json",
 		Provider:             "codex",
-		Status:               tosunauth.StatusError,
+		Status:               ayauth.StatusError,
 		Unavailable:          true,
 		RequiresSignIn:       true,
 		RejectedAccessToken:  "revoked-access-token",
 		RejectedRefreshToken: "revoked-refresh-token",
 		StatusMessage:        "unauthorized (refresh token invalid)",
-		RefreshError:         &tosunauth.Error{Code: "refresh_token_reused", Message: "refresh token was already used", HTTPStatus: http.StatusUnauthorized},
-		Attributes:           map[string]string{tosunauth.AttributePath: diskPath, tosunauth.AttributeSource: diskPath},
+		RefreshError:         &ayauth.Error{Code: "refresh_token_reused", Message: "refresh token was already used", HTTPStatus: http.StatusUnauthorized},
+		Attributes:           map[string]string{ayauth.AttributePath: diskPath, ayauth.AttributeSource: diskPath},
 		Metadata:             cloneSIWCMap(diskData),
 	}
 
 	// Forced refresh when disk file has NOT rotated and refresh_token matches RejectedRefreshToken must fail.
-	_, errRefresh := executor.Refresh(tosunauth.WithForceRefresh(context.Background()), auth.Clone())
+	_, errRefresh := executor.Refresh(ayauth.WithForceRefresh(context.Background()), auth.Clone())
 	if errRefresh == nil {
 		t.Fatal("expected forced Refresh on unchanged rejected refresh_token without disk rotation to return an error, got nil")
 	}
@@ -1800,7 +1800,7 @@ func TestCodexMockOAuthProxyPreservesBufferedClientHello(t *testing.T) {
 		installBufferedDial(t)
 
 		executor := NewCodexExecutor(&config.Config{AuthDir: t.TempDir()})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "codex-buffered-hello-single",
 			Provider: "codex",
 			ProxyURL: proxyURL,
@@ -1822,7 +1822,7 @@ func TestCodexMockOAuthProxyPreservesBufferedClientHello(t *testing.T) {
 		installBufferedDial(t)
 
 		executor := NewCodexExecutor(&config.Config{AuthDir: t.TempDir()})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "codex-buffered-hello-dual",
 			Provider: "codex",
 			ProxyURL: proxyURL,

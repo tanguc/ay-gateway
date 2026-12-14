@@ -17,10 +17,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func schedulerAndManagementTestPlugin(name string) pluginapi.Plugin {
@@ -29,7 +29,7 @@ func schedulerAndManagementTestPlugin(name string) pluginapi.Plugin {
 			Name:             name,
 			Version:          "1.0.0",
 			Author:           "test",
-			GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+			GitHubRepository: "https://github.com/tanguc/ay-gateway",
 		},
 		Capabilities: pluginapi.Capabilities{
 			Scheduler: schedulerFunc(func(context.Context, pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, error) {
@@ -946,7 +946,7 @@ func TestManagerExecuteHotReloadFromSingleTierToAcrossPriorities(t *testing.T) {
 
 	execErrCh := make(chan error, 1)
 	go func() {
-		_, errExec := manager.Execute(context.Background(), []string{"codex"}, tosunexecutor.Request{}, tosunexecutor.Options{})
+		_, errExec := manager.Execute(context.Background(), []string{"codex"}, ayexecutor.Request{}, ayexecutor.Options{})
 		execErrCh <- errExec
 	}()
 

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // CredentialFileName returns the filename used to persist Claude OAuth credentials.

@@ -5,8 +5,8 @@ import (
 	"context"
 
 	"github.com/MoeForge/moego/ojson"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 // ConvertCodexResponseToOpenAIResponses converts OpenAI Chat Completions streaming chunks

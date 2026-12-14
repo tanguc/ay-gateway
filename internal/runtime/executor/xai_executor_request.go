@@ -13,15 +13,15 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	xaiauth "github.com/tanguc/ay-gateway/internal/auth/xai"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type xaiPreparedRequest struct {
@@ -83,22 +83,22 @@ type xaiClientToolKey struct {
 	toolType  string
 }
 
-func resolveXAISignatureTargetModel(baseModel string, req tosunexecutor.Request, opts tosunexecutor.Options) string {
+func resolveXAISignatureTargetModel(baseModel string, req ayexecutor.Request, opts ayexecutor.Options) string {
 	if resolved := resolveResponsesSignatureTargetModel(baseModel, req, opts); signature.SignatureProviderFromModelName(resolved) == signature.SignatureProviderGrok {
 		return resolved
 	}
 	return "grok"
 }
 
-func (e *XAIExecutor) prepareResponsesRequest(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options, stream bool) (*xaiPreparedRequest, error) {
+func (e *XAIExecutor) prepareResponsesRequest(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options, stream bool) (*xaiPreparedRequest, error) {
 	return e.prepareResponsesRequestTo(ctx, req, opts, stream, sdktranslator.FormatCodex)
 }
 
-func (e *XAIExecutor) prepareResponsesRequestDoc(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options, stream bool) (*xaiPreparedRequest, error) {
+func (e *XAIExecutor) prepareResponsesRequestDoc(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options, stream bool) (*xaiPreparedRequest, error) {
 	return e.prepareResponsesRequestToDoc(ctx, req, opts, stream, sdktranslator.FormatCodex)
 }
 
-func (e *XAIExecutor) prepareResponsesRequestTo(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options, stream bool, to sdktranslator.Format) (*xaiPreparedRequest, error) {
+func (e *XAIExecutor) prepareResponsesRequestTo(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options, stream bool, to sdktranslator.Format) (*xaiPreparedRequest, error) {
 	prepared, err := e.prepareResponsesRequestToDoc(ctx, req, opts, stream, to)
 	if err != nil {
 		return nil, err
@@ -109,10 +109,10 @@ func (e *XAIExecutor) prepareResponsesRequestTo(ctx context.Context, req tosunex
 	return prepared, nil
 }
 
-func (e *XAIExecutor) prepareResponsesRequestToDoc(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options, stream bool, to sdktranslator.Format) (*xaiPreparedRequest, error) {
+func (e *XAIExecutor) prepareResponsesRequestToDoc(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options, stream bool, to sdktranslator.Format) (*xaiPreparedRequest, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	originalPayloadSource := req.Payload
 	if len(opts.OriginalRequest) > 0 {
 		originalPayloadSource = opts.OriginalRequest
@@ -235,7 +235,7 @@ func (e *XAIExecutor) prepareResponsesRequestToDoc(ctx context.Context, req tosu
 	}, nil
 }
 
-func (e *XAIExecutor) recordXAIRequest(ctx context.Context, auth *tosunauth.Auth, url string, headers http.Header, body []byte) {
+func (e *XAIExecutor) recordXAIRequest(ctx context.Context, auth *ayauth.Auth, url string, headers http.Header, body []byte) {
 	var authID, authLabel, authType, authValue string
 	if auth != nil {
 		authID = auth.ID
@@ -255,7 +255,7 @@ func (e *XAIExecutor) recordXAIRequest(ctx context.Context, auth *tosunauth.Auth
 	})
 }
 
-func xaiCreds(auth *tosunauth.Auth) (token, baseURL string) {
+func xaiCreds(auth *ayauth.Auth) (token, baseURL string) {
 	if auth == nil {
 		return "", ""
 	}
@@ -276,7 +276,7 @@ func xaiCreds(auth *tosunauth.Auth) (token, baseURL string) {
 
 // xaiUsingAPI reports whether this xAI auth should use the official API path
 // for HTTP chat and media. OAuth defaults to false to use Grok Build.
-func xaiUsingAPI(auth *tosunauth.Auth) bool {
+func xaiUsingAPI(auth *ayauth.Auth) bool {
 	if auth == nil {
 		return true
 	}
@@ -317,7 +317,7 @@ func xaiUsingAPI(auth *tosunauth.Auth) bool {
 // Websocket, compact, and speech intentionally do not use this helper:
 // cli-chat-proxy does not implement /responses/compact (404), websocket
 // upgrades (405), or /tts. Speech uses xaiSpeechRequestURL.
-func xaiChatBaseURL(auth *tosunauth.Auth) string {
+func xaiChatBaseURL(auth *ayauth.Auth) string {
 	_, baseURL := xaiCreds(auth)
 	if xaiUsingAPI(auth) {
 		if baseURL == "" {
@@ -335,7 +335,7 @@ func xaiChatBaseURL(auth *tosunauth.Auth) string {
 // Compact must stay on the official API (or an explicit non-CLI-proxy base_url).
 // Reusing xaiChatBaseURL would pin OAuth traffic to cli-chat-proxy, which returns
 // 404 for /responses/compact and then cools down the auth pool as not_found.
-func xaiCompactBaseURL(auth *tosunauth.Auth) string {
+func xaiCompactBaseURL(auth *ayauth.Auth) string {
 	_, baseURL := xaiCreds(auth)
 	if baseURL == "" || xaiIsCLIChatProxyBaseURL(baseURL) {
 		return xaiauth.DefaultAPIBaseURL
@@ -383,7 +383,7 @@ func ensureXAIUserAgent(r *http.Request, clientHeaders ...http.Header) {
 	misc.EnsureHeader(r.Header, util.ResolveClientHeaders(r, clientHeaders...), "User-Agent", xaiDefaultUserAgent())
 }
 
-func applyXAIHeaders(r *http.Request, auth *tosunauth.Auth, token string, stream bool, sessionID string, clientHeaders ...http.Header) {
+func applyXAIHeaders(r *http.Request, auth *ayauth.Auth, token string, stream bool, sessionID string, clientHeaders ...http.Header) {
 	applyXAIDefaultHeaders(r, token, stream, sessionID)
 	ensureXAIUserAgent(r, clientHeaders...)
 	applyXAICustomHeaders(r, auth, clientHeaders...)
@@ -407,7 +407,7 @@ func applyXAIDefaultHeaders(r *http.Request, token string, stream bool, sessionI
 	}
 }
 
-func applyXAICustomHeaders(r *http.Request, auth *tosunauth.Auth, clientHeaders ...http.Header) {
+func applyXAICustomHeaders(r *http.Request, auth *ayauth.Auth, clientHeaders ...http.Header) {
 	var attrs map[string]string
 	if auth != nil {
 		attrs = auth.Attributes
@@ -421,7 +421,7 @@ func applyXAICustomHeaders(r *http.Request, auth *tosunauth.Auth, clientHeaders 
 // User-Agent or falling back to the Grok workspace User-Agent). CLI chat-proxy
 // identity headers are only attached when using_api is false and the resolved
 // chat base URL is the official CLI chat-proxy endpoint.
-func applyXAIChatHeaders(r *http.Request, auth *tosunauth.Auth, token string, stream bool, sessionID string, clientHeaders ...http.Header) {
+func applyXAIChatHeaders(r *http.Request, auth *ayauth.Auth, token string, stream bool, sessionID string, clientHeaders ...http.Header) {
 	if xaiUsingAPI(auth) || !xaiIsCLIChatProxyBaseURL(xaiChatBaseURL(auth)) {
 		applyXAIHeaders(r, auth, token, stream, sessionID, clientHeaders...)
 		return
@@ -436,7 +436,7 @@ func applyXAIChatHeaders(r *http.Request, auth *tosunauth.Auth, token string, st
 	applyXAICustomHeaders(r, auth, clientHeaders...)
 }
 
-func xaiResolveComposerSessionID(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options, baseModel string) (string, error) {
+func xaiResolveComposerSessionID(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options, baseModel string) (string, error) {
 	if sessionID := xaiExecutionSessionID(req, opts); sessionID != "" {
 		return sessionID, nil
 	}
@@ -453,11 +453,11 @@ func xaiResolveComposerSessionID(ctx context.Context, req tosunexecutor.Request,
 	return uuid.NewString(), nil
 }
 
-func xaiExecutionSessionID(req tosunexecutor.Request, opts tosunexecutor.Options) string {
-	if value := xaiMetadataString(opts.Metadata, tosunexecutor.ExecutionSessionMetadataKey); value != "" {
+func xaiExecutionSessionID(req ayexecutor.Request, opts ayexecutor.Options) string {
+	if value := xaiMetadataString(opts.Metadata, ayexecutor.ExecutionSessionMetadataKey); value != "" {
 		return value
 	}
-	if value := xaiMetadataString(req.Metadata, tosunexecutor.ExecutionSessionMetadataKey); value != "" {
+	if value := xaiMetadataString(req.Metadata, ayexecutor.ExecutionSessionMetadataKey); value != "" {
 		return value
 	}
 	if promptCacheKey := ojson.GetBytesNoCopy(req.Payload, "prompt_cache_key"); promptCacheKey.Exists() {
@@ -472,12 +472,12 @@ func xaiRequiresIsolatedConversation(model string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), xaiComposerModelPrefix)
 }
 
-func xaiImageEndpointPath(opts tosunexecutor.Options) string {
+func xaiImageEndpointPath(opts ayexecutor.Options) string {
 	if opts.SourceFormat.String() != xaiImageHandlerType {
 		return ""
 	}
 
-	path := xaiMetadataString(opts.Metadata, tosunexecutor.RequestPathMetadataKey)
+	path := xaiMetadataString(opts.Metadata, ayexecutor.RequestPathMetadataKey)
 	if strings.HasSuffix(path, "/images/edits") {
 		return xaiImagesEditsPath
 	}
@@ -1146,25 +1146,25 @@ func normalizeXAIImageRefs(body []byte) []byte {
 	return doc.Bytes()
 }
 
-func xaiIsVideoRequest(opts tosunexecutor.Options) bool {
+func xaiIsVideoRequest(opts ayexecutor.Options) bool {
 	return opts.SourceFormat.String() == xaiVideoHandlerType
 }
 
-func xaiIsSpeechRequest(opts tosunexecutor.Options) bool {
+func xaiIsSpeechRequest(opts ayexecutor.Options) bool {
 	return opts.SourceFormat.String() == xaiSpeechHandlerType
 }
 
 // xaiSpeechRequestURL stays on the official API. cli-chat-proxy does not implement /tts,
 // and a 404 there would cool the OAuth auth down as not_found.
-func xaiSpeechRequestURL(auth *tosunauth.Auth) string {
+func xaiSpeechRequestURL(auth *ayauth.Auth) string {
 	return strings.TrimSuffix(xaiCompactBaseURL(auth), "/") + xaiTTSPath
 }
 
-func xaiVideoEndpointPath(opts tosunexecutor.Options) string {
+func xaiVideoEndpointPath(opts ayexecutor.Options) string {
 	if !xaiIsVideoRequest(opts) {
 		return ""
 	}
-	path := xaiMetadataString(opts.Metadata, tosunexecutor.RequestPathMetadataKey)
+	path := xaiMetadataString(opts.Metadata, ayexecutor.RequestPathMetadataKey)
 	if strings.HasSuffix(path, "/videos/edits") {
 		return xaiVideosEditsPath
 	}

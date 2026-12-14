@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestModelQuotaObservationPayloadOmitsUnsupportedProviders(t *testing.T) {

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/modelconfig"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/modelconfig"
 )
 
 func TestVertexOpenAPIModelSettingsChangeHashes(t *testing.T) {

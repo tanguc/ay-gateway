@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
 
 func TestVertexAccessTokenUsesCredentialProxyNotRequestProxy(t *testing.T) {
@@ -40,14 +40,14 @@ func TestVertexAccessTokenUsesCredentialProxyNotRequestProxy(t *testing.T) {
 	defer globalProxy.Close()
 
 	ctx, cancel := context.WithTimeout(
-		tosunexecutor.WithRequestProxyURL(context.Background(), requestProxy.URL),
+		ayexecutor.WithRequestProxyURL(context.Background(), requestProxy.URL),
 		3*time.Second,
 	)
 	defer cancel()
 	_, _ = vertexAccessToken(
 		ctx,
 		&config.Config{SDKConfig: sdkconfig.SDKConfig{ProxyURL: globalProxy.URL}},
-		&tosunauth.Auth{ProxyURL: authProxy.URL},
+		&ayauth.Auth{ProxyURL: authProxy.URL},
 		testVertexServiceAccountJSON(t, "https://oauth2.googleapis.com/token"),
 	)
 

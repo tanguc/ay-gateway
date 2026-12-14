@@ -7,7 +7,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/pluginstore"
+	"github.com/tanguc/ay-gateway/internal/pluginstore"
 )
 
 const (

@@ -14,6 +14,6 @@ Build:
 
 ```bash
 cd examples/plugin/frontend-auth-exclusive/go
-go build -buildmode=c-shared -o /tmp/tosun-frontend-auth-exclusive.dylib .
+go build -buildmode=c-shared -o /tmp/ay-frontend-auth-exclusive.dylib .
 ```
 

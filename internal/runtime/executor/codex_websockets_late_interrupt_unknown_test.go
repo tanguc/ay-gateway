@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // An unknown-id interrupt arriving after the upstream terminal event was
@@ -90,7 +90,7 @@ func TestInterruptExecutionSessionUnknownAfterTerminalDelivery(t *testing.T) {
 	// run its deferred teardown yet, but the client has already seen
 	// response.completed and now sends an unknown interrupt.
 	errInterrupt := exec.InterruptExecutionSession(context.Background(), sessionID, []byte(`{"type":"response.interrupt","response_id":"unknown"}`))
-	if !errors.Is(errInterrupt, tosunexecutor.ErrUpstreamWebsocketInterruptRejected) {
+	if !errors.Is(errInterrupt, ayexecutor.ErrUpstreamWebsocketInterruptRejected) {
 		t.Fatalf("unknown interrupt after completion = %v, want ErrUpstreamWebsocketInterruptRejected", errInterrupt)
 	}
 	// A transport-order barrier avoids sleeps or assumptions about whether

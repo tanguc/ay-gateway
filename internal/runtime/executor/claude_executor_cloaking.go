@@ -19,12 +19,12 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 
 	"github.com/gin-gonic/gin"
 )
@@ -57,7 +57,7 @@ func getWorkloadFromContext(ctx context.Context) string {
 // falling back to its stored metadata (the raw OAuth/token JSON). Returns
 // (cloakMode, strictMode, sensitiveWords, cacheUserID); an empty cloakMode means
 // the credential did not explicitly configure a mode.
-func getCloakConfigFromAuth(auth *tosunauth.Auth) (cloakMode string, strictMode bool, sensitiveWords []string, cacheUserID bool) {
+func getCloakConfigFromAuth(auth *ayauth.Auth) (cloakMode string, strictMode bool, sensitiveWords []string, cacheUserID bool) {
 	if auth == nil {
 		return "", false, nil, false
 	}
@@ -97,7 +97,7 @@ func getCloakConfigFromAuth(auth *tosunauth.Auth) (cloakMode string, strictMode 
 	return cloakMode, strictMode, sensitiveWords, cacheUserID
 }
 
-func getCloakReplacementsFromAuth(auth *tosunauth.Auth) map[string]string {
+func getCloakReplacementsFromAuth(auth *ayauth.Auth) map[string]string {
 	if auth == nil {
 		return nil
 	}
@@ -155,7 +155,7 @@ func sanitizeBlankPatternRules(in []config.SensitivePatternRule) []config.Sensit
 	return out
 }
 
-func getCloakPatternReplacementsFromAuth(auth *tosunauth.Auth) []config.SensitivePatternRule {
+func getCloakPatternReplacementsFromAuth(auth *ayauth.Auth) []config.SensitivePatternRule {
 	if auth == nil {
 		return nil
 	}
@@ -328,7 +328,7 @@ func generateBillingHeader(cchSigning bool, version, messageText, entrypoint, wo
 func resolveClaudeContinuityTags(
 	ctx context.Context,
 	cfg *config.Config,
-	auth *tosunauth.Auth,
+	auth *ayauth.Auth,
 	incomingHeaders http.Header,
 	payload []byte,
 	confirmedClaudeCode bool,
@@ -388,7 +388,7 @@ func resolveClaudeContinuityTags(
 func resolveClaudeContinuityTagsDoc(
 	ctx context.Context,
 	cfg *config.Config,
-	auth *tosunauth.Auth,
+	auth *ayauth.Auth,
 	incomingHeaders http.Header,
 	doc *ojson.Doc,
 	confirmedClaudeCode bool,
@@ -1959,16 +1959,16 @@ func claudeCodeLocalDate(now time.Time) string {
 	return fmt.Sprintf("%04d-%02d-%02d", year, int(month), day)
 }
 
-var claudeCodeCurrentTimeFunc func(cfg *config.Config, auth *tosunauth.Auth) time.Time
+var claudeCodeCurrentTimeFunc func(cfg *config.Config, auth *ayauth.Auth) time.Time
 
-func claudeCodeCurrentTime(cfg *config.Config, auth *tosunauth.Auth) time.Time {
+func claudeCodeCurrentTime(cfg *config.Config, auth *ayauth.Auth) time.Time {
 	if claudeCodeCurrentTimeFunc != nil {
 		return claudeCodeCurrentTimeFunc(cfg, auth)
 	}
 	return time.Now().In(claudeCodeTimezone(cfg, auth))
 }
 
-func claudeCodeTimezone(cfg *config.Config, auth *tosunauth.Auth) *time.Location {
+func claudeCodeTimezone(cfg *config.Config, auth *ayauth.Auth) *time.Location {
 	if timezone := claudeCredentialTimezone(auth); timezone != "" {
 		if location, errLocation := time.LoadLocation(timezone); errLocation == nil {
 			return location
@@ -1988,7 +1988,7 @@ func claudeCodeTimezone(cfg *config.Config, auth *tosunauth.Auth) *time.Location
 	return location
 }
 
-func claudeCredentialTimezone(auth *tosunauth.Auth) string {
+func claudeCredentialTimezone(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -2169,7 +2169,7 @@ func stripFirstUserClaudeCodeCurrentDateReminderDoc(doc *ojson.Doc) bool {
 // cannot rewrite the established conversation prefix.
 func resolveClaudeSessionPinnedDate(
 	cfg *config.Config,
-	auth *tosunauth.Auth,
+	auth *ayauth.Auth,
 	payload []byte,
 	continuityKey string,
 	sessionID string,
@@ -2195,7 +2195,7 @@ func resolveClaudeSessionPinnedDate(
 
 func resolveClaudeSessionPinnedDateDoc(
 	cfg *config.Config,
-	auth *tosunauth.Auth,
+	auth *ayauth.Auth,
 	doc *ojson.Doc,
 	continuityKey string,
 	sessionID string,
@@ -2561,8 +2561,8 @@ func uncloakClaudeCodePayloadDoc(doc *ojson.Doc, confirmedClaudeCode bool) bool 
 	return changed
 }
 
-func resolveClaudeWirePolicy(cfg *config.Config, auth *tosunauth.Auth, apiKey string, confirmedClaudeCode bool) (claudeWirePolicy, claudeCloakSettings) {
-	if auth != nil && auth.AuthKind() == tosunauth.AuthKindAPIKey {
+func resolveClaudeWirePolicy(cfg *config.Config, auth *ayauth.Auth, apiKey string, confirmedClaudeCode bool) (claudeWirePolicy, claudeCloakSettings) {
+	if auth != nil && auth.AuthKind() == ayauth.AuthKindAPIKey {
 		cfg = cfg.ForAPIKey()
 	}
 	cloakCfg := resolveClaudeKeyCloakConfig(cfg, auth)
@@ -2645,7 +2645,7 @@ func resolveClaudeWirePolicy(cfg *config.Config, auth *tosunauth.Auth, apiKey st
 func applyCloaking(
 	ctx context.Context,
 	cfg *config.Config,
-	auth *tosunauth.Auth,
+	auth *ayauth.Auth,
 	payload []byte,
 	apiKey string,
 	confirmedClaudeCode bool,
@@ -2657,7 +2657,7 @@ func applyCloaking(
 func applyCloakingInternal(
 	ctx context.Context,
 	cfg *config.Config,
-	auth *tosunauth.Auth,
+	auth *ayauth.Auth,
 	payload []byte,
 	apiKey string,
 	confirmedClaudeCode bool,
@@ -2679,7 +2679,7 @@ func applyCloakingInternal(
 func applyCloakingInternalDoc(
 	ctx context.Context,
 	cfg *config.Config,
-	auth *tosunauth.Auth,
+	auth *ayauth.Auth,
 	doc *ojson.Doc,
 	apiKey string,
 	confirmedClaudeCode bool,

@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // responsesMidSessionPayload is a Responses request whose developer item
@@ -24,7 +24,7 @@ func responsesMidSessionPayload(model string) []byte {
 		`{"role":"user","content":[{"type":"input_text","text":"go"}]}]}`)
 }
 
-func responsesPlacementAuth(attributes map[string]string) *tosunauth.Auth {
+func responsesPlacementAuth(attributes map[string]string) *ayauth.Auth {
 	auth := midSystemAuth()
 	for key, value := range attributes {
 		auth.Attributes[key] = value
@@ -32,19 +32,19 @@ func responsesPlacementAuth(attributes map[string]string) *tosunauth.Auth {
 	return auth
 }
 
-type responsesPlacementCall func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *tosunauth.Auth, model string, payload []byte) error
+type responsesPlacementCall func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *ayauth.Auth, model string, payload []byte) error
 
 var responsesPlacementCalls = map[string]responsesPlacementCall{
-	"execute": func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *tosunauth.Auth, model string, payload []byte) error {
+	"execute": func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *ayauth.Auth, model string, payload []byte) error {
 		t.Helper()
-		_, err := ex.Execute(ctx, auth, tosunexecutor.Request{Model: model, Payload: payload},
-			tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+		_, err := ex.Execute(ctx, auth, ayexecutor.Request{Model: model, Payload: payload},
+			ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 		return err
 	},
-	"stream": func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *tosunauth.Auth, model string, payload []byte) error {
+	"stream": func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *ayauth.Auth, model string, payload []byte) error {
 		t.Helper()
-		result, err := ex.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: model, Payload: payload},
-			tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+		result, err := ex.ExecuteStream(ctx, auth, ayexecutor.Request{Model: model, Payload: payload},
+			ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 		if err != nil {
 			return err
 		}
@@ -55,10 +55,10 @@ var responsesPlacementCalls = map[string]responsesPlacementCall{
 		}
 		return nil
 	},
-	"count_tokens": func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *tosunauth.Auth, model string, payload []byte) error {
+	"count_tokens": func(t *testing.T, ex *ClaudeExecutor, ctx context.Context, auth *ayauth.Auth, model string, payload []byte) error {
 		t.Helper()
-		_, err := ex.CountTokens(ctx, auth, tosunexecutor.Request{Model: model, Payload: payload},
-			tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+		_, err := ex.CountTokens(ctx, auth, ayexecutor.Request{Model: model, Payload: payload},
+			ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 		return err
 	},
 }
@@ -213,8 +213,8 @@ func TestResponsesMidSessionSystemItemLocalCountTokensKeepsTopLevel(t *testing.T
 		upstream := &midSystemUpstream{}
 		ex := NewClaudeExecutor(midSystemConfig())
 		auth := responsesPlacementAuth(attributes)
-		resp, err := ex.CountTokens(upstream.context(t, nil), auth, tosunexecutor.Request{Model: model, Payload: responsesMidSessionPayload(model)},
-			tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+		resp, err := ex.CountTokens(upstream.context(t, nil), auth, ayexecutor.Request{Model: model, Payload: responsesMidSessionPayload(model)},
+			ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 		if err != nil {
 			t.Fatalf("CountTokens(%v) error = %v, want a local estimate", attributes, err)
 		}

@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/util"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func testRewriteCodexOrphan(payload []byte, enabled bool) []byte {

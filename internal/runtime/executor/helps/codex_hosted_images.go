@@ -6,11 +6,11 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 const codexResponsesLiteHeaderName = "X-OpenAI-Internal-Codex-Responses-Lite"
@@ -39,7 +39,7 @@ func CodexResponsesLiteRequestDoc(doc *ojson.Doc, headers http.Header) bool {
 // CodexResponsesLiteRequestForAuthDoc reports whether the request uses the
 // Codex Responses-Lite protocol after resolving client_metadata, client
 // headers, credential header: attributes, and models.json override_header.
-func CodexResponsesLiteRequestForAuthDoc(doc *ojson.Doc, modelName string, auth *tosunauth.Auth, headers http.Header) bool {
+func CodexResponsesLiteRequestForAuthDoc(doc *ojson.Doc, modelName string, auth *ayauth.Auth, headers http.Header) bool {
 	if CodexResponsesLiteRequestDoc(doc, nil) {
 		return true
 	}
@@ -117,7 +117,7 @@ func ValidateCodexHostedImageGenerationDoc(doc *ojson.Doc, upstreamHeaders http.
 	if !codexRequestForcesImageGenerationDoc(doc) {
 		return nil
 	}
-	return tosunauth.NewRequestScopedError("Hosted image_generation cannot be forced on this Codex Responses-Lite route. Use /v1/images/generations or /v1/images/edits instead.", http.StatusBadRequest)
+	return ayauth.NewRequestScopedError("Hosted image_generation cannot be forced on this Codex Responses-Lite route. Use /v1/images/generations or /v1/images/edits instead.", http.StatusBadRequest)
 }
 
 func codexCollectDeclaredToolsDoc(doc *ojson.Doc) []ojson.Result {

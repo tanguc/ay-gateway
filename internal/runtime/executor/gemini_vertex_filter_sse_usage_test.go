@@ -10,10 +10,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestGeminiVertexStream_FilterSSEUsageMetadata(t *testing.T) {
@@ -61,7 +61,7 @@ func TestGeminiVertexStream_FilterSSEUsageMetadata(t *testing.T) {
 					defer server.Close()
 
 					ctx := context.Background()
-					auth := &tosunauth.Auth{ID: t.Name()}
+					auth := &ayauth.Auth{ID: t.Name()}
 					if provider == "api_key" {
 						auth.Attributes = map[string]string{"api_key": "test-key", "base_url": server.URL}
 					} else {
@@ -81,13 +81,13 @@ func TestGeminiVertexStream_FilterSSEUsageMetadata(t *testing.T) {
 						transport := http.DefaultTransport.(*http.Transport).Clone()
 						transport.Proxy = nil
 						t.Cleanup(transport.CloseIdleConnections)
-						ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+						ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 					}
 
-					result, errExecute := NewGeminiVertexExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+					result, errExecute := NewGeminiVertexExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 						Model:   "gemini-2.5-flash",
 						Payload: tc.payload,
-					}, tosunexecutor.Options{
+					}, ayexecutor.Options{
 						SourceFormat:   tc.sourceFormat,
 						ResponseFormat: tc.responseFormat,
 						Stream:         true,
@@ -221,7 +221,7 @@ func TestGeminiVertexStream_FilterSSEUsageMetadata_SplitTerminalWithoutTraceID(t
 					defer server.Close()
 
 					ctx := context.Background()
-					auth := &tosunauth.Auth{ID: t.Name()}
+					auth := &ayauth.Auth{ID: t.Name()}
 					if provider == "api_key" {
 						auth.Attributes = map[string]string{"api_key": "test-key", "base_url": server.URL}
 					} else {
@@ -241,13 +241,13 @@ func TestGeminiVertexStream_FilterSSEUsageMetadata_SplitTerminalWithoutTraceID(t
 						transport := http.DefaultTransport.(*http.Transport).Clone()
 						transport.Proxy = nil
 						t.Cleanup(transport.CloseIdleConnections)
-						ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+						ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 					}
 
-					result, errExecute := NewGeminiVertexExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+					result, errExecute := NewGeminiVertexExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 						Model:   "gemini-2.5-flash",
 						Payload: tc.payload,
-					}, tosunexecutor.Options{
+					}, ayexecutor.Options{
 						SourceFormat:   tc.sourceFormat,
 						ResponseFormat: tc.responseFormat,
 						Stream:         true,

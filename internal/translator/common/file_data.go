@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/misc"
 )
 
 // NormalizeOpenAIFileData returns the MIME type and raw base64 payload for OpenAI file content.

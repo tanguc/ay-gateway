@@ -20,13 +20,13 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -170,7 +170,7 @@ type antigravityTokenRefreshData struct {
 	TokenType    string `json:"token_type"`
 }
 
-func antigravityAuthHasCredits(auth *tosunauth.Auth) bool {
+func antigravityAuthHasCredits(auth *ayauth.Auth) bool {
 	ok, err := antigravityAuthHasCreditsRequired(context.Background(), auth)
 	if err != nil {
 		log.Errorf("antigravity executor: home kv credits check error: %v", err)
@@ -179,12 +179,12 @@ func antigravityAuthHasCredits(auth *tosunauth.Auth) bool {
 	return ok
 }
 
-func antigravityAuthHasCreditsRequired(ctx context.Context, auth *tosunauth.Auth) (bool, error) {
+func antigravityAuthHasCreditsRequired(ctx context.Context, auth *ayauth.Auth) (bool, error) {
 	if auth == nil || strings.TrimSpace(auth.ID) == "" {
 		return false, nil
 	}
 	authID := strings.TrimSpace(auth.ID)
-	if hint, ok, errHint := tosunauth.GetAntigravityCreditsHintForAuthRequired(ctx, auth); errHint != nil {
+	if hint, ok, errHint := ayauth.GetAntigravityCreditsHintForAuthRequired(ctx, auth); errHint != nil {
 		return false, errHint
 	} else if ok && hint.Known {
 		return hint.Available, nil
@@ -195,7 +195,7 @@ func antigravityAuthHasCreditsRequired(ctx context.Context, auth *tosunauth.Auth
 		if errClient != nil {
 			return false, errClient
 		}
-		raw, found, errBalance := client.KVGet(ctx, antigravityCreditsBalanceKey(authID, tosunauth.AntigravityCreditsScope(auth)))
+		raw, found, errBalance := client.KVGet(ctx, antigravityCreditsBalanceKey(authID, ayauth.AntigravityCreditsScope(auth)))
 		if errBalance != nil {
 			return false, errBalance
 		}
@@ -233,12 +233,12 @@ func antigravityCreditsAmountsAvailable(creditAmount, minAmount float64) bool {
 	return creditAmount > 0 && creditAmount >= minAmount
 }
 
-func antigravityCreditsBalanceAvailable(auth *tosunauth.Auth, bal antigravityCreditsBalance) bool {
+func antigravityCreditsBalanceAvailable(auth *ayauth.Auth, bal antigravityCreditsBalance) bool {
 	if auth == nil || !bal.Known {
 		return false
 	}
 	available := antigravityCreditsAmountsAvailable(bal.CreditAmount, bal.MinCreditAmount)
-	tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+	ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 		Known:           true,
 		Available:       available,
 		CreditAmount:    bal.CreditAmount,
@@ -374,11 +374,11 @@ func antigravityCreditsRetryEnabled(cfg *config.Config) bool {
 	return cfg != nil && cfg.QuotaExceeded.AntigravityCredits
 }
 
-func isAntigravityAuthDisabled(auth *tosunauth.Auth) bool {
-	return auth == nil || auth.Disabled || auth.Status == tosunauth.StatusDisabled
+func isAntigravityAuthDisabled(auth *ayauth.Auth) bool {
+	return auth == nil || auth.Disabled || auth.Status == ayauth.StatusDisabled
 }
 
-func clearAntigravityCreditsFailureKeyIfCurrent(auth *tosunauth.Auth, clearLocalBalance bool) {
+func clearAntigravityCreditsFailureKeyIfCurrent(auth *ayauth.Auth, clearLocalBalance bool) {
 	key, unlock, current := lockAntigravityCreditsScope(auth)
 	if !current {
 		return
@@ -390,7 +390,7 @@ func clearAntigravityCreditsFailureKeyIfCurrent(auth *tosunauth.Auth, clearLocal
 	}
 }
 
-func clearAntigravityCreditsFailureIfHomeHintNotUnavailable(ctx context.Context, client antigravityKVClient, auth *tosunauth.Auth, hintKey string) {
+func clearAntigravityCreditsFailureIfHomeHintNotUnavailable(ctx context.Context, client antigravityKVClient, auth *ayauth.Auth, hintKey string) {
 	rawLatest, foundLatest, errLatest := client.KVGet(ctx, hintKey)
 	if errLatest != nil {
 		// Transient read error: retain local failure state so a later call can retry.
@@ -401,7 +401,7 @@ func clearAntigravityCreditsFailureIfHomeHintNotUnavailable(ctx context.Context,
 		clearAntigravityCreditsFailureKeyIfCurrent(auth, false)
 		return
 	}
-	var latestHint tosunauth.AntigravityCreditsHint
+	var latestHint ayauth.AntigravityCreditsHint
 	if errUnmarshal := json.Unmarshal(rawLatest, &latestHint); errUnmarshal != nil {
 		log.Errorf("antigravity executor: home kv best-effort credits hint recheck unmarshal failed prefix=cpa:antigravity:*: %v", errUnmarshal)
 		return
@@ -411,7 +411,7 @@ func clearAntigravityCreditsFailureIfHomeHintNotUnavailable(ctx context.Context,
 	}
 }
 
-func clearAntigravityCreditsFailureStateHomeKV(auth *tosunauth.Auth, client antigravityKVClient, errClient error) {
+func clearAntigravityCreditsFailureStateHomeKV(auth *ayauth.Auth, client antigravityKVClient, errClient error) {
 	if errClient != nil || client == nil {
 		log.Errorf("antigravity executor: home kv best-effort credits failure clear failed prefix=cpa:antigravity:*: %v", errClient)
 		return
@@ -424,13 +424,13 @@ func clearAntigravityCreditsFailureStateHomeKV(auth *tosunauth.Auth, client anti
 	unlock()
 
 	ctx := context.Background()
-	hintKey := tosunauth.AntigravityCreditsHintKVKey(auth)
+	hintKey := ayauth.AntigravityCreditsHintKVKey(auth)
 	if hintKey == "" {
 		return
 	}
 	// Read balanceKey before hintKey (reverse of publish's hint-then-balance order)
 	// so we can never pair an older unavailable hint with a newer positive balance.
-	balanceKey := antigravityCreditsBalanceKey(strings.TrimSpace(auth.ID), tosunauth.AntigravityCreditsScope(auth))
+	balanceKey := antigravityCreditsBalanceKey(strings.TrimSpace(auth.ID), ayauth.AntigravityCreditsScope(auth))
 	rawBalance, foundBalance, errGetBalance := client.KVGet(ctx, balanceKey)
 	if errGetBalance != nil {
 		log.Errorf("antigravity executor: home kv best-effort credits balance get failed prefix=cpa:antigravity:*: %v", errGetBalance)
@@ -445,7 +445,7 @@ func clearAntigravityCreditsFailureStateHomeKV(auth *tosunauth.Auth, client anti
 		clearAntigravityCreditsFailureKeyIfCurrent(auth, false)
 		return
 	}
-	var hint tosunauth.AntigravityCreditsHint
+	var hint ayauth.AntigravityCreditsHint
 	if errUnmarshal := json.Unmarshal(rawHint, &hint); errUnmarshal != nil {
 		log.Errorf("antigravity executor: home kv best-effort credits hint unmarshal failed prefix=cpa:antigravity:*: %v", errUnmarshal)
 		return
@@ -455,12 +455,12 @@ func clearAntigravityCreditsFailureStateHomeKV(auth *tosunauth.Auth, client anti
 		clearAntigravityCreditsFailureKeyIfCurrent(auth, false)
 		return
 	}
-	if !hadFailure && tosunauth.IsAntigravityCreditsHintFresh(hint, now) {
+	if !hadFailure && ayauth.IsAntigravityCreditsHintFresh(hint, now) {
 		clearAntigravityCreditsFailureKeyIfCurrent(auth, false)
 		return
 	}
 
-	emptyHint := tosunauth.AntigravityCreditsHint{UpdatedAt: now}
+	emptyHint := ayauth.AntigravityCreditsHint{UpdatedAt: now}
 	rawEmptyHint, errMarshalEmpty := json.Marshal(emptyHint)
 	if errMarshalEmpty != nil {
 		log.Errorf("antigravity executor: home kv best-effort credits hint marshal failed prefix=cpa:antigravity:*: %v", errMarshalEmpty)
@@ -508,7 +508,7 @@ func clearAntigravityCreditsFailureStateHomeKV(auth *tosunauth.Auth, client anti
 	// intact so stale positive balances cannot resurrect.
 	guardHint := hint
 	if guardHint.UpdatedAt.IsZero() {
-		guardHint.UpdatedAt = now.Add(-tosunauth.AntigravityCreditsHintRefreshInterval - time.Second)
+		guardHint.UpdatedAt = now.Add(-ayauth.AntigravityCreditsHintRefreshInterval - time.Second)
 	} else {
 		guardHint.UpdatedAt = guardHint.UpdatedAt.Add(-time.Nanosecond)
 	}
@@ -558,7 +558,7 @@ func clearAntigravityCreditsFailureStateHomeKV(auth *tosunauth.Auth, client anti
 	}
 }
 
-func clearAntigravityCreditsFailureState(auth *tosunauth.Auth) {
+func clearAntigravityCreditsFailureState(auth *ayauth.Auth) {
 	if auth == nil || strings.TrimSpace(auth.ID) == "" {
 		return
 	}
@@ -572,11 +572,11 @@ func clearAntigravityCreditsFailureState(auth *tosunauth.Auth) {
 	}
 	defer unlock()
 	_, hadFailure := antigravityCreditsFailureByAuth.LoadAndDelete(key)
-	if tosunauth.ClearAntigravityCreditsUnavailableHintForAuthChecked(auth, hadFailure) {
+	if ayauth.ClearAntigravityCreditsUnavailableHintForAuthChecked(auth, hadFailure) {
 		antigravityCreditsBalanceByAuth.Delete(key)
 	}
 }
-func markAntigravityCreditsPermanentlyDisabled(auth *tosunauth.Auth) {
+func markAntigravityCreditsPermanentlyDisabled(auth *ayauth.Auth) {
 	if auth == nil || strings.TrimSpace(auth.ID) == "" || antigravityCoolingDisabled(auth, nil) {
 		return
 	}
@@ -596,7 +596,7 @@ func markAntigravityCreditsPermanentlyDisabled(auth *tosunauth.Auth) {
 		Known:           true,
 	}
 	storeAntigravityCreditsBalanceBestEffort(auth, bal)
-	tosunauth.SetAntigravityCreditsHintForAuth(auth, tosunauth.AntigravityCreditsHint{
+	ayauth.SetAntigravityCreditsHintForAuth(auth, ayauth.AntigravityCreditsHint{
 		Known:           true,
 		Available:       false,
 		CreditAmount:    0,
@@ -605,7 +605,7 @@ func markAntigravityCreditsPermanentlyDisabled(auth *tosunauth.Auth) {
 	})
 }
 
-func clearAntigravityCreditsPermanentlyDisabled(auth *tosunauth.Auth) {
+func clearAntigravityCreditsPermanentlyDisabled(auth *ayauth.Auth) {
 	if auth == nil || strings.TrimSpace(auth.ID) == "" {
 		return
 	}
@@ -700,7 +700,7 @@ func newAntigravityStatusErrWithHeaders(statusCode int, headers http.Header, bod
 			err.credentialScoped = true
 			err.tosAppealURL = violation.AppealURL
 			err.tosAppealURLText = violation.AppealURLText
-		} else if tosunauth.IsAntigravityValidationRequiredError(err) {
+		} else if ayauth.IsAntigravityValidationRequiredError(err) {
 			err.credentialScoped = true
 		}
 	}
@@ -711,11 +711,11 @@ func newAntigravityStatusErrWithHeaders(statusCode int, headers http.Header, bod
 // Antigravity 429 response (either HTTP status 429 or a mid-stream SSE 429
 // error frame): closing idle transports, recording short model cooldowns, and
 // permanently disabling credits on explicit balance exhaustion.
-func (e *AntigravityExecutor) applyAntigravity429State(ctx context.Context, auth *tosunauth.Auth, baseModel string, useCredits bool, headers http.Header, bodyBytes []byte) error {
+func (e *AntigravityExecutor) applyAntigravity429State(ctx context.Context, auth *ayauth.Auth, baseModel string, useCredits bool, headers http.Header, bodyBytes []byte) error {
 	return e.applyAntigravity429StateWithEvictAll(ctx, auth, baseModel, useCredits, headers, bodyBytes, false)
 }
 
-func (e *AntigravityExecutor) applyAntigravity429StateWithEvictAll(ctx context.Context, auth *tosunauth.Auth, baseModel string, useCredits bool, headers http.Header, bodyBytes []byte, evictAll bool) error {
+func (e *AntigravityExecutor) applyAntigravity429StateWithEvictAll(ctx context.Context, auth *ayauth.Auth, baseModel string, useCredits bool, headers http.Header, bodyBytes []byte, evictAll bool) error {
 	var cfg *config.Config
 	if e != nil {
 		cfg = e.cfg
@@ -749,7 +749,7 @@ func (e *AntigravityExecutor) applyAntigravity429StateWithEvictAll(ctx context.C
 // appeal metadata on the auth record are carried by the returned statusErr
 // (tos_violation code + Error.Metadata) through the conductor, since the
 // executor only sees a cloned auth. It is a no-op for non-TOS errors.
-func (e *AntigravityExecutor) applyAntigravityTOSState(cfg *config.Config, auth *tosunauth.Auth, body []byte) {
+func (e *AntigravityExecutor) applyAntigravityTOSState(cfg *config.Config, auth *ayauth.Auth, body []byte) {
 	violation := parseAntigravityTOSViolation(body)
 	if violation == nil || auth == nil {
 		return
@@ -766,7 +766,7 @@ func (e *AntigravityExecutor) applyAntigravityTOSState(cfg *config.Config, auth 
 // Antigravity 403 response: it evicts idle pooled transports so flagged
 // keep-alive sockets are not reused, and arms the optional pool-wide pause on
 // terminal TOS_VIOLATION.
-func (e *AntigravityExecutor) applyAntigravityForbiddenState(cfg *config.Config, auth *tosunauth.Auth, body []byte) {
+func (e *AntigravityExecutor) applyAntigravityForbiddenState(cfg *config.Config, auth *ayauth.Auth, body []byte) {
 	closeAntigravityAuthIdleTransports(auth)
 	if parseAntigravityTOSViolation(body) != nil {
 		e.applyAntigravityTOSState(cfg, auth, body)
@@ -787,7 +787,7 @@ func antigravityInBandErrorStatusCode(errorResult ojson.Result) int {
 // replay invalidation, 403 TOS/pool eviction, and 401 idle transport eviction.
 func (e *AntigravityExecutor) applyAntigravityUpstreamError(
 	ctx context.Context,
-	auth *tosunauth.Auth,
+	auth *ayauth.Auth,
 	upstreamModel string,
 	useCredits bool,
 	replayScope antigravityReasoningReplayScope,
@@ -816,7 +816,7 @@ func (e *AntigravityExecutor) applyAntigravityUpstreamError(
 	}
 	return newAntigravityStatusErrWithHeaders(statusCode, headers, body)
 }
-func (e *AntigravityExecutor) maybeRefreshAntigravityCreditsHint(ctx context.Context, auth *tosunauth.Auth, accessToken string) {
+func (e *AntigravityExecutor) maybeRefreshAntigravityCreditsHint(ctx context.Context, auth *ayauth.Auth, accessToken string) {
 	if e == nil || isAntigravityAuthDisabled(auth) || !antigravityCreditsRetryEnabled(e.cfg) || antigravityCoolingDisabled(auth, e.cfg) {
 		return
 	}
@@ -830,7 +830,7 @@ func (e *AntigravityExecutor) maybeRefreshAntigravityCreditsHint(ctx context.Con
 	if _, current := advanceAntigravityCreditsRefreshRegistry(auth, false); !current {
 		return
 	}
-	if hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(auth); ok && tosunauth.IsAntigravityCreditsHintFresh(hint, time.Now()) {
+	if hint, ok := ayauth.GetAntigravityCreditsHintForAuth(auth); ok && ayauth.IsAntigravityCreditsHintFresh(hint, time.Now()) {
 		return
 	}
 	if strings.TrimSpace(accessToken) == "" {
@@ -845,7 +845,7 @@ func (e *AntigravityExecutor) maybeRefreshAntigravityCreditsHint(ctx context.Con
 			log.Errorf("antigravity executor: home kv best-effort refresh lock failed prefix=cpa:antigravity:*: %v", errClient)
 			return
 		}
-		written, errSetNX := client.KVSetNX(context.Background(), antigravityCreditsRefreshLockKey(authID, tosunauth.AntigravityCreditsScope(auth)), []byte("1"), antigravityCreditsHintRefreshInterval)
+		written, errSetNX := client.KVSetNX(context.Background(), antigravityCreditsRefreshLockKey(authID, ayauth.AntigravityCreditsScope(auth)), []byte("1"), antigravityCreditsHintRefreshInterval)
 		if errSetNX != nil {
 			log.Errorf("antigravity executor: home kv best-effort refresh lock failed prefix=cpa:antigravity:*: %v", errSetNX)
 			return
@@ -860,7 +860,7 @@ func (e *AntigravityExecutor) maybeRefreshAntigravityCreditsHint(ctx context.Con
 	e.queueAntigravityCreditsRefresh(ctx, auth, accessToken, antigravityCreditsHintRefreshTimeout)
 }
 
-func advanceAntigravityCreditsRefreshRegistry(auth *tosunauth.Auth, ensureState bool) (*antigravityCreditsHintRefreshState, bool) {
+func advanceAntigravityCreditsRefreshRegistry(auth *ayauth.Auth, ensureState bool) (*antigravityCreditsHintRefreshState, bool) {
 	if auth == nil {
 		return nil, false
 	}
@@ -868,7 +868,7 @@ func advanceAntigravityCreditsRefreshRegistry(auth *tosunauth.Auth, ensureState 
 	if authID == "" {
 		return nil, false
 	}
-	refreshScope := tosunauth.AntigravityCreditsScope(auth)
+	refreshScope := ayauth.AntigravityCreditsScope(auth)
 	refreshKey := antigravityCreditsRefreshKeyForScope(authID, refreshScope)
 	registryValue, _ := antigravityCreditsRefreshRegistries.LoadOrStore(authID, &antigravityCreditsRefreshRegistry{})
 	registry, okRegistry := registryValue.(*antigravityCreditsRefreshRegistry)
@@ -943,7 +943,7 @@ func advanceAntigravityCreditsRefreshRegistry(auth *tosunauth.Auth, ensureState 
 	return state, true
 }
 
-func (e *AntigravityExecutor) queueAntigravityCreditsRefresh(ctx context.Context, auth *tosunauth.Auth, accessToken string, timeout time.Duration) {
+func (e *AntigravityExecutor) queueAntigravityCreditsRefresh(ctx context.Context, auth *ayauth.Auth, accessToken string, timeout time.Duration) {
 	if e == nil || isAntigravityAuthDisabled(auth) || !antigravityCreditsRetryEnabled(e.cfg) || (ctx != nil && ctx.Err() != nil) {
 		return
 	}
@@ -961,7 +961,7 @@ func (e *AntigravityExecutor) queueAntigravityCreditsRefresh(ctx context.Context
 	}
 	now := time.Now()
 	state.mu.Lock()
-	scope := tosunauth.AntigravityCreditsScope(auth)
+	scope := ayauth.AntigravityCreditsScope(auth)
 	if state.superseded || ctx.Err() != nil {
 		state.mu.Unlock()
 		return
@@ -1014,7 +1014,7 @@ func (e *AntigravityExecutor) queueAntigravityCreditsRefresh(ctx context.Context
 		// Optional post-refresh work still follows the caller's lifecycle, but a
 		// stalled upstream must not leak the goroutine or wedge state.task, so it
 		// runs under the bounded warm-hint budget instead of an unbounded cancel.
-		refreshCtx, cancelRefresh = context.WithTimeout(tosunexecutor.WithoutRequestProxyURL(lifecycle), antigravityCreditsHintRefreshTimeout)
+		refreshCtx, cancelRefresh = context.WithTimeout(ayexecutor.WithoutRequestProxyURL(lifecycle), antigravityCreditsHintRefreshTimeout)
 	}
 	task := &antigravityCreditsRefreshTask{
 		state:     state,
@@ -1048,11 +1048,11 @@ func (e *AntigravityExecutor) queueAntigravityCreditsRefresh(ctx context.Context
 	}()
 }
 
-func (e *AntigravityExecutor) updateAntigravityCreditsBalance(ctx context.Context, auth *tosunauth.Auth, accessToken string) {
+func (e *AntigravityExecutor) updateAntigravityCreditsBalance(ctx context.Context, auth *ayauth.Auth, accessToken string) {
 	e.updateAntigravityCreditsBalanceForTask(ctx, auth, accessToken, nil)
 }
 
-func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context.Context, auth *tosunauth.Auth, accessToken string, task *antigravityCreditsRefreshTask) {
+func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context.Context, auth *ayauth.Auth, accessToken string, task *antigravityCreditsRefreshTask) {
 	if e == nil || isAntigravityAuthDisabled(auth) || !antigravityCreditsRetryEnabled(e.cfg) || strings.TrimSpace(auth.ID) == "" {
 		return
 	}
@@ -1116,7 +1116,7 @@ func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context
 			defer state.mu.Unlock()
 			refreshKey := antigravityCreditsRefreshKeyForScope(authID, state.scope)
 			current, _ := antigravityCreditsHintRefreshByID.Load(refreshKey)
-			if state.superseded || current != state || state.task != task || state.registrationEpoch != auth.RegistrationEpoch || state.scope != tosunauth.AntigravityCreditsScope(auth) {
+			if state.superseded || current != state || state.task != task || state.registrationEpoch != auth.RegistrationEpoch || state.scope != ayauth.AntigravityCreditsScope(auth) {
 				return
 			}
 		}
@@ -1145,13 +1145,13 @@ func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context
 		return
 	}
 
-	publish := func(balance *antigravityCreditsBalance, hint tosunauth.AntigravityCreditsHint) {
+	publish := func(balance *antigravityCreditsBalance, hint ayauth.AntigravityCreditsHint) {
 		runIfCurrentTask(func() {
 			if balance != nil {
 				// Persist hint before balance so concurrent Home KV cleanup (which
 				// reads balance before hint) can never pair an older unavailable hint
 				// with a newer balance. Skip writing balance if persisting the hint fails.
-				if tosunauth.SetAntigravityCreditsHintForAuthBestEffort(auth, hint) {
+				if ayauth.SetAntigravityCreditsHintForAuthBestEffort(auth, hint) {
 					storeAntigravityCreditsBalanceBestEffort(auth, *balance)
 					if hint.Available {
 						clearAntigravityCreditsPermanentlyDisabled(auth)
@@ -1160,7 +1160,7 @@ func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context
 				return
 			}
 			deleteAntigravityCreditsBalanceBestEffort(auth)
-			tosunauth.SetAntigravityCreditsHintForAuth(auth, hint)
+			ayauth.SetAntigravityCreditsHintForAuth(auth, hint)
 		})
 	}
 	paidTierID := strings.Clone(strings.TrimSpace(ojson.GetBytesNoCopy(bodyBytes, "paidTier.id").String()))
@@ -1191,7 +1191,7 @@ func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context
 				PaidTierID:      paidTierID,
 				Known:           true,
 			}
-			publish(&bal, tosunauth.AntigravityCreditsHint{
+			publish(&bal, ayauth.AntigravityCreditsHint{
 				Known:           true,
 				Available:       antigravityCreditsAmountsAvailable(creditAmount, minAmount),
 				CreditAmount:    creditAmount,
@@ -1202,7 +1202,7 @@ func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context
 			return
 		}
 	}
-	publish(nil, tosunauth.AntigravityCreditsHint{
+	publish(nil, ayauth.AntigravityCreditsHint{
 		Known:      true,
 		Available:  false,
 		PaidTierID: paidTierID,
@@ -1210,10 +1210,10 @@ func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context
 	})
 }
 func antigravityShouldBypassShortCooldown(ctx context.Context, cfg *config.Config) bool {
-	return tosunauth.AntigravityCreditsRequested(ctx) && antigravityCreditsRetryEnabled(cfg)
+	return ayauth.AntigravityCreditsRequested(ctx) && antigravityCreditsRetryEnabled(cfg)
 }
 
-func antigravityShortCooldownKey(auth *tosunauth.Auth, modelName string) string {
+func antigravityShortCooldownKey(auth *ayauth.Auth, modelName string) string {
 	if auth == nil {
 		return ""
 	}
@@ -1222,7 +1222,7 @@ func antigravityShortCooldownKey(auth *tosunauth.Auth, modelName string) string 
 	if authID == "" || modelName == "" {
 		return ""
 	}
-	return authID + "|" + tosunauth.AntigravityCreditsScope(auth) + "|" + modelName + "|sc"
+	return authID + "|" + ayauth.AntigravityCreditsScope(auth) + "|" + modelName + "|sc"
 }
 
 func antigravityCreditsRefreshKeyForScope(authID, scope string) string {
@@ -1233,11 +1233,11 @@ func antigravityCreditsRefreshKeyForScope(authID, scope string) string {
 	return refreshKey
 }
 
-func antigravityCreditsRefreshKey(auth *tosunauth.Auth) string {
+func antigravityCreditsRefreshKey(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
-	return antigravityCreditsRefreshKeyForScope(auth.ID, tosunauth.AntigravityCreditsScope(auth))
+	return antigravityCreditsRefreshKeyForScope(auth.ID, ayauth.AntigravityCreditsScope(auth))
 }
 
 func newAntigravityCreditsCacheKey(authID, scope string) any {
@@ -1248,7 +1248,7 @@ func newAntigravityCreditsCacheKey(authID, scope string) any {
 	return antigravityCreditsCacheScope{authID: authID, scope: scope}
 }
 
-func lockAntigravityCreditsScope(auth *tosunauth.Auth) (any, func(), bool) {
+func lockAntigravityCreditsScope(auth *ayauth.Auth) (any, func(), bool) {
 	noop := func() {}
 	if auth == nil || strings.TrimSpace(auth.ID) == "" {
 		return nil, noop, false
@@ -1261,7 +1261,7 @@ func lockAntigravityCreditsScope(auth *tosunauth.Auth) (any, func(), bool) {
 		return lockAntigravityCreditsScope(auth)
 	}
 	state.mu.Lock()
-	scope := tosunauth.AntigravityCreditsScope(auth)
+	scope := ayauth.AntigravityCreditsScope(auth)
 	if state.scope != "" && state.scope != scope {
 		if state.registrationEpoch > auth.RegistrationEpoch || (state.registrationEpoch == auth.RegistrationEpoch && state.createdAt.After(auth.CreatedAt)) || (state.registrationEpoch == auth.RegistrationEpoch && state.createdAt.Equal(auth.CreatedAt) && state.updatedAt.After(auth.UpdatedAt)) {
 			state.mu.Unlock()
@@ -1310,7 +1310,7 @@ func antigravityCreditsRefreshLockKey(authID string, scope ...string) string {
 	return key + ":" + strings.ReplaceAll(scope[0], ":", "-")
 }
 
-func antigravityShortCooldownKVKey(auth *tosunauth.Auth, modelName string) string {
+func antigravityShortCooldownKVKey(auth *ayauth.Auth, modelName string) string {
 	if auth == nil {
 		return ""
 	}
@@ -1319,18 +1319,18 @@ func antigravityShortCooldownKVKey(auth *tosunauth.Auth, modelName string) strin
 	if authID == "" || modelName == "" {
 		return ""
 	}
-	scope := tosunauth.AntigravityCreditsScope(auth)
+	scope := ayauth.AntigravityCreditsScope(auth)
 	if scope != "" {
 		authID += ":" + strings.ReplaceAll(scope, ":", "-")
 	}
 	return "cpa:antigravity:short-cooldown:" + authID + ":" + homekv.HashKeyPart(modelName)
 }
 
-func antigravityCoolingDisabled(auth *tosunauth.Auth, cfg *config.Config) bool {
-	return tosunauth.QuotaCooldownDisabledForAuthWithConfig(auth, cfg)
+func antigravityCoolingDisabled(auth *ayauth.Auth, cfg *config.Config) bool {
+	return ayauth.QuotaCooldownDisabledForAuthWithConfig(auth, cfg)
 }
 
-func antigravityIsInShortCooldown(auth *tosunauth.Auth, modelName string, now time.Time) (bool, time.Duration) {
+func antigravityIsInShortCooldown(auth *ayauth.Auth, modelName string, now time.Time) (bool, time.Duration) {
 	inCooldown, remaining, errCooldown := antigravityIsInShortCooldownRequired(context.Background(), auth, modelName, now)
 	if errCooldown != nil {
 		log.Errorf("antigravity executor: home kv cooldown read error: %v", errCooldown)
@@ -1339,7 +1339,7 @@ func antigravityIsInShortCooldown(auth *tosunauth.Auth, modelName string, now ti
 	return inCooldown, remaining
 }
 
-func antigravityIsInShortCooldownRequired(ctx context.Context, auth *tosunauth.Auth, modelName string, now time.Time) (bool, time.Duration, error) {
+func antigravityIsInShortCooldownRequired(ctx context.Context, auth *ayauth.Auth, modelName string, now time.Time) (bool, time.Duration, error) {
 	if antigravityCoolingDisabled(auth, nil) {
 		return false, 0, nil
 	}
@@ -1396,13 +1396,13 @@ func antigravityIsInShortCooldownRequired(ctx context.Context, auth *tosunauth.A
 	return true, remaining, nil
 }
 
-func markAntigravityShortCooldown(auth *tosunauth.Auth, modelName string, now time.Time, duration time.Duration) {
+func markAntigravityShortCooldown(auth *ayauth.Auth, modelName string, now time.Time, duration time.Duration) {
 	if errMark := markAntigravityShortCooldownRequired(context.Background(), auth, modelName, now, duration); errMark != nil {
 		log.Errorf("antigravity executor: home kv cooldown write error: %v", errMark)
 	}
 }
 
-func markAntigravityShortCooldownRequired(ctx context.Context, auth *tosunauth.Auth, modelName string, now time.Time, duration time.Duration) error {
+func markAntigravityShortCooldownRequired(ctx context.Context, auth *ayauth.Auth, modelName string, now time.Time, duration time.Duration) error {
 	if antigravityCoolingDisabled(auth, nil) {
 		return nil
 	}
@@ -1439,7 +1439,7 @@ func markAntigravityShortCooldownRequired(ctx context.Context, auth *tosunauth.A
 	return nil
 }
 
-func storeAntigravityCreditsBalanceBestEffort(auth *tosunauth.Auth, bal antigravityCreditsBalance) {
+func storeAntigravityCreditsBalanceBestEffort(auth *ayauth.Auth, bal antigravityCreditsBalance) {
 	if auth == nil {
 		return
 	}
@@ -1464,7 +1464,7 @@ func storeAntigravityCreditsBalanceBestEffort(auth *tosunauth.Auth, bal antigrav
 			log.Errorf("antigravity executor: home kv best-effort credits balance set failed prefix=cpa:antigravity:*: %v", errMarshal)
 			return
 		}
-		if _, errSet := client.KVSet(context.Background(), antigravityCreditsBalanceKey(authID, tosunauth.AntigravityCreditsScope(auth)), raw, homekv.KVSetOptions{EX: 30 * time.Minute}); errSet != nil {
+		if _, errSet := client.KVSet(context.Background(), antigravityCreditsBalanceKey(authID, ayauth.AntigravityCreditsScope(auth)), raw, homekv.KVSetOptions{EX: 30 * time.Minute}); errSet != nil {
 			log.Errorf("antigravity executor: home kv best-effort credits balance set failed prefix=cpa:antigravity:*: %v", errSet)
 		}
 		return
@@ -1480,7 +1480,7 @@ func isClearedAntigravityCreditsBalancePayload(raw []byte) bool {
 	return bytes.Equal(bytes.TrimSpace(raw), antigravityClearedCreditsBalancePayload)
 }
 
-func deleteAntigravityCreditsBalanceHomeKVBestEffort(auth *tosunauth.Auth) {
+func deleteAntigravityCreditsBalanceHomeKVBestEffort(auth *ayauth.Auth) {
 	if auth == nil {
 		return
 	}
@@ -1493,13 +1493,13 @@ func deleteAntigravityCreditsBalanceHomeKVBestEffort(auth *tosunauth.Auth) {
 			log.Errorf("antigravity executor: home kv best-effort credits balance delete failed prefix=cpa:antigravity:*: %v", errClient)
 			return
 		}
-		if _, errDel := client.KVDel(context.Background(), antigravityCreditsBalanceKey(authID, tosunauth.AntigravityCreditsScope(auth))); errDel != nil {
+		if _, errDel := client.KVDel(context.Background(), antigravityCreditsBalanceKey(authID, ayauth.AntigravityCreditsScope(auth))); errDel != nil {
 			log.Errorf("antigravity executor: home kv best-effort credits balance delete failed prefix=cpa:antigravity:*: %v", errDel)
 		}
 	}
 }
 
-func deleteAntigravityCreditsBalanceBestEffort(auth *tosunauth.Auth) {
+func deleteAntigravityCreditsBalanceBestEffort(auth *ayauth.Auth) {
 	if auth == nil || strings.TrimSpace(auth.ID) == "" {
 		return
 	}
@@ -1548,7 +1548,7 @@ func antigravityTOSPauseWindow(cfg *config.Config) (time.Duration, bool) {
 	return window, true
 }
 
-func antigravityTOSPauseKey(auth *tosunauth.Auth) string {
+func antigravityTOSPauseKey(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -1559,7 +1559,7 @@ func antigravityTOSPauseKey(auth *tosunauth.Auth) string {
 // markAntigravityTOSPause records a pool-wide protective pause after the first
 // TOS_VIOLATION. Only the TOS path calls this; transient 429 quota errors must
 // never write or extend the pause.
-func markAntigravityTOSPause(cfg *config.Config, auth *tosunauth.Auth) {
+func markAntigravityTOSPause(cfg *config.Config, auth *ayauth.Auth) {
 	window, enabled := antigravityTOSPauseWindow(cfg)
 	if !enabled || window <= 0 {
 		return
@@ -1595,7 +1595,7 @@ func newAntigravityTOSPauseStatusErr() statusErr {
 // antigravityInTOSPause reports whether the Antigravity pool is currently under
 // a protective TOS pause. The check is provider-scoped (any Antigravity
 // credential) and ignores per-credential identity.
-func antigravityInTOSPause(cfg *config.Config, auth *tosunauth.Auth) bool {
+func antigravityInTOSPause(cfg *config.Config, auth *ayauth.Auth) bool {
 	_, enabled := antigravityTOSPauseWindow(cfg)
 	if !enabled {
 		return false

@@ -17,7 +17,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 const (
@@ -357,7 +357,7 @@ const loginSuccessHTML = `<!DOCTYPE html>
 <body>
     <div class="card">
         <h2>Authentication Complete</h2>
-        <p>You have successfully logged in to Devin via tosun-gateway.</p>
+        <p>You have successfully logged in to Devin via ay-gateway.</p>
         <p>You may safely close this window and return to your terminal.</p>
     </div>
 </body>

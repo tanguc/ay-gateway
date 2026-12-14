@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestPayloadReplacePaths(t *testing.T) {
@@ -884,7 +884,7 @@ func TestPayloadReplacePathsFinalizerRetries(t *testing.T) {
 	cfg := &config.Config{Payload: config.PayloadConfig{Replace: []config.PayloadReplaceRule{{
 		Models: []config.PayloadModelRule{{Name: "*"}}, Target: config.PayloadReplaceTarget{Paths: []string{"metadata.description"}}, Replacements: []config.PayloadReplacement{{"hero": "hero!"}},
 	}}}}
-	finalize := NewPayloadFinalizer(cfg, "custom", "model", "custom", "request", raw, tosunexecutor.Request{Model: "model"}, tosunexecutor.Options{})
+	finalize := NewPayloadFinalizer(cfg, "custom", "model", "custom", "request", raw, ayexecutor.Request{Model: "model"}, ayexecutor.Options{})
 	for attempt := 0; attempt < 3; attempt++ {
 		before := PayloadConfigEvaluationCount()
 		doc := ojson.NewDoc(append([]byte(nil), raw...))

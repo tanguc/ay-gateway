@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityCompactionTriggerStreamGemini(t *testing.T) {
@@ -41,7 +41,7 @@ func TestAntigravityCompactionTriggerStreamGemini(t *testing.T) {
 		Antigravity:  config.AntigravityConfig{},
 		RequestRetry: 1,
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-auth-test",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -64,10 +64,10 @@ func TestAntigravityCompactionTriggerStreamGemini(t *testing.T) {
 		]
 	}`)
 
-	streamResult, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -120,7 +120,7 @@ func TestAntigravityCompactionTriggerStreamClaude(t *testing.T) {
 		Antigravity:  config.AntigravityConfig{},
 		RequestRetry: 1,
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-auth-test",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -143,10 +143,10 @@ func TestAntigravityCompactionTriggerStreamClaude(t *testing.T) {
 		]
 	}`)
 
-	streamResult, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-sonnet-4-6",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -194,7 +194,7 @@ func TestAntigravityCompactionAltResponsesCompact(t *testing.T) {
 		Antigravity:  config.AntigravityConfig{},
 		RequestRetry: 1,
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-auth-test",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -215,10 +215,10 @@ func TestAntigravityCompactionAltResponsesCompact(t *testing.T) {
 		]
 	}`)
 
-	resp, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Alt:            "responses/compact",
@@ -244,7 +244,7 @@ func TestAntigravityCompactionRejectsIncompleteSummary(t *testing.T) {
 	defer server.Close()
 
 	executor := NewAntigravityExecutor(&config.Config{Antigravity: config.AntigravityConfig{}, RequestRetry: 1})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-auth-incomplete-test",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -258,7 +258,7 @@ func TestAntigravityCompactionRejectsIncompleteSummary(t *testing.T) {
 
 	for _, stream := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
-			options := tosunexecutor.Options{
+			options := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAIResponse,
 				ResponseFormat: sdktranslator.FormatOpenAIResponse,
 				Alt:            "responses/compact",
@@ -268,7 +268,7 @@ func TestAntigravityCompactionRejectsIncompleteSummary(t *testing.T) {
 			if stream {
 				options.Alt = ""
 				requestPayload = []byte(`{"model":"gemini-3.7-flash","input":[{"type":"message","role":"user","content":"context"},{"type":"compaction_trigger"}]}`)
-				result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{Model: "gemini-3.7-flash", Payload: requestPayload}, options)
+				result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{Model: "gemini-3.7-flash", Payload: requestPayload}, options)
 				if errExecute == nil {
 					for chunk := range result.Chunks {
 						if chunk.Err != nil {
@@ -281,7 +281,7 @@ func TestAntigravityCompactionRejectsIncompleteSummary(t *testing.T) {
 				}
 				return
 			}
-			if _, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{Model: "gemini-3.7-flash", Payload: requestPayload}, options); errExecute == nil {
+			if _, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{Model: "gemini-3.7-flash", Payload: requestPayload}, options); errExecute == nil {
 				t.Fatal("expected incomplete summary to be rejected")
 			}
 		})
@@ -296,7 +296,7 @@ func TestAntigravityCompactionPreservesSummaryUsageDetails(t *testing.T) {
 	defer server.Close()
 
 	executor := NewAntigravityExecutor(&config.Config{Antigravity: config.AntigravityConfig{}, RequestRetry: 1})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-auth-usage-test",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -310,7 +310,7 @@ func TestAntigravityCompactionPreservesSummaryUsageDetails(t *testing.T) {
 
 	for _, stream := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
-			options := tosunexecutor.Options{
+			options := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAIResponse,
 				ResponseFormat: sdktranslator.FormatOpenAIResponse,
 				Alt:            "responses/compact",
@@ -322,7 +322,7 @@ func TestAntigravityCompactionPreservesSummaryUsageDetails(t *testing.T) {
 			if stream {
 				options.Alt = ""
 				requestPayload = []byte(`{"model":"gemini-3.7-flash","input":[{"type":"message","role":"user","content":"context"},{"type":"compaction_trigger"}]}`)
-				result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{Model: "gemini-3.7-flash", Payload: requestPayload}, options)
+				result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{Model: "gemini-3.7-flash", Payload: requestPayload}, options)
 				if errExecute != nil {
 					t.Fatalf("ExecuteStream failed: %v", errExecute)
 				}
@@ -340,7 +340,7 @@ func TestAntigravityCompactionPreservesSummaryUsageDetails(t *testing.T) {
 				}
 				usagePath = "response.usage"
 			} else {
-				resp, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{Model: "gemini-3.7-flash", Payload: requestPayload}, options)
+				resp, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{Model: "gemini-3.7-flash", Payload: requestPayload}, options)
 				if errExecute != nil {
 					t.Fatalf("Execute failed: %v", errExecute)
 				}
@@ -378,7 +378,7 @@ func TestAntigravityCompactionReplayNextTurn(t *testing.T) {
 		Antigravity:  config.AntigravityConfig{},
 		RequestRetry: 1,
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-auth-test",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -400,10 +400,10 @@ func TestAntigravityCompactionReplayNextTurn(t *testing.T) {
 			{"type": "compaction_trigger"}
 		]
 	}`)
-	compactResp, errCompact := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	compactResp, errCompact := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: compactPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         false,
@@ -426,10 +426,10 @@ func TestAntigravityCompactionReplayNextTurn(t *testing.T) {
 		]
 	}`, capsule))
 
-	nextResp, errNext := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	nextResp, errNext := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: nextPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         false,
@@ -468,10 +468,10 @@ func TestAntigravityCompactionReplayNextTurn(t *testing.T) {
 			{"type": "message", "role": "user", "content": "next task"}
 		]
 	}`)
-	_, errCorrupted := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errCorrupted := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: corruptedPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         false,
@@ -498,7 +498,7 @@ func TestAntigravityCompactionSequentialCompactionPreservesContext(t *testing.T)
 		Antigravity:  config.AntigravityConfig{},
 		RequestRetry: 1,
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "antigravity-auth-test",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -519,10 +519,10 @@ func TestAntigravityCompactionSequentialCompactionPreservesContext(t *testing.T)
 			{"type": "compaction_trigger"}
 		]
 	}`)
-	resp1, err1 := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp1, err1 := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: compactPayload1,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         false,
@@ -544,10 +544,10 @@ func TestAntigravityCompactionSequentialCompactionPreservesContext(t *testing.T)
 		]
 	}`, capsule1))
 
-	streamResult, err2 := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, err2 := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: compactPayload2,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -579,10 +579,10 @@ func TestAntigravityCompactionSequentialCompactionPreservesContext(t *testing.T)
 			{"type": "compaction_trigger"}
 		]
 	}`)
-	_, errCorruptedTrigger := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	_, errCorruptedTrigger := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: corruptedWithTrigger,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,

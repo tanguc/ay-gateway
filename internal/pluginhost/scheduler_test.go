@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestHostPickAuthUsesHighestPrioritySchedulerOnly(t *testing.T) {
@@ -1080,14 +1080,14 @@ type stubSchedulerExecutor struct {
 
 func (e stubSchedulerExecutor) Identifier() string { return e.id }
 
-func (e stubSchedulerExecutor) Execute(_ context.Context, auth *coreauth.Auth, _ tosunexecutor.Request, _ tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e stubSchedulerExecutor) Execute(_ context.Context, auth *coreauth.Auth, _ ayexecutor.Request, _ ayexecutor.Options) (ayexecutor.Response, error) {
 	if e.lastAuthID != nil && auth != nil {
 		*e.lastAuthID = auth.ID
 	}
-	return tosunexecutor.Response{Payload: []byte(`{"ok":true}`)}, nil
+	return ayexecutor.Response{Payload: []byte(`{"ok":true}`)}, nil
 }
 
-func (e stubSchedulerExecutor) ExecuteStream(_ context.Context, _ *coreauth.Auth, _ tosunexecutor.Request, _ tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e stubSchedulerExecutor) ExecuteStream(_ context.Context, _ *coreauth.Auth, _ ayexecutor.Request, _ ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	return nil, errors.New("not implemented")
 }
 
@@ -1095,8 +1095,8 @@ func (e stubSchedulerExecutor) Refresh(_ context.Context, auth *coreauth.Auth) (
 	return auth, nil
 }
 
-func (e stubSchedulerExecutor) CountTokens(_ context.Context, _ *coreauth.Auth, _ tosunexecutor.Request, _ tosunexecutor.Options) (tosunexecutor.Response, error) {
-	return tosunexecutor.Response{}, nil
+func (e stubSchedulerExecutor) CountTokens(_ context.Context, _ *coreauth.Auth, _ ayexecutor.Request, _ ayexecutor.Options) (ayexecutor.Response, error) {
+	return ayexecutor.Response{}, nil
 }
 
 func (e stubSchedulerExecutor) HttpRequest(_ context.Context, _ *coreauth.Auth, _ *http.Request) (*http.Response, error) {
@@ -1166,7 +1166,7 @@ func TestManagerMultiNonAcrossSchedulersPromoteLowerTierOnHighestTierExclusion(t
 			t.Fatal("manager.PluginSchedulerWantsAcrossPriorities() = true, want false")
 		}
 
-		if _, errExec := manager.Execute(context.Background(), []string{"codex"}, tosunexecutor.Request{}, tosunexecutor.Options{}); errExec != nil {
+		if _, errExec := manager.Execute(context.Background(), []string{"codex"}, ayexecutor.Request{}, ayexecutor.Options{}); errExec != nil {
 			t.Fatalf("Execute() error = %v, want nil", errExec)
 		}
 		if !slices.Equal(firstSeen, []string{"codex-high-1"}) {
@@ -1235,7 +1235,7 @@ func TestManagerMultiNonAcrossSchedulersPromoteLowerTierOnHighestTierExclusion(t
 			}
 		}
 
-		if _, errExec := manager.Execute(context.Background(), []string{"antigravity", "claude"}, tosunexecutor.Request{}, tosunexecutor.Options{}); errExec != nil {
+		if _, errExec := manager.Execute(context.Background(), []string{"antigravity", "claude"}, ayexecutor.Request{}, ayexecutor.Options{}); errExec != nil {
 			t.Fatalf("Execute() error = %v, want nil", errExec)
 		}
 		if !slices.Equal(firstSeen, []string{"ag-high"}) {
@@ -1290,7 +1290,7 @@ func TestManagerMultiNonAcrossSchedulersPromoteLowerTierOnHighestTierExclusion(t
 			}
 		}
 
-		if _, errExec := manager.Execute(context.Background(), []string{"codex"}, tosunexecutor.Request{}, tosunexecutor.Options{}); errExec != nil {
+		if _, errExec := manager.Execute(context.Background(), []string{"codex"}, ayexecutor.Request{}, ayexecutor.Options{}); errExec != nil {
 			t.Fatalf("Execute() error = %v, want nil", errExec)
 		}
 		if executedAuthID != "codex-high-1" {

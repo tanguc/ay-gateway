@@ -10,16 +10,16 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/client/grokbuild"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/client/grokbuild"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	ctx = helps.WithCodexCommentaryPolicy(ctx, e.cfg)
 	if opts.Alt == "responses/compact" {
@@ -55,7 +55,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 	defer reporter.TrackFailure(ctx, &err)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	preserveNativeOutput := helps.IsNativeCodexRequest(req.Payload, opts)
 	isGrokClient := grokbuild.IsGrokClientContext(ctx, opts.Headers)
 	to := sdktranslator.FromString("codex")
@@ -115,7 +115,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 			}
 		}
 	} else {
-		applyCodexSIWCRequestBodyRulesDoc(doc, hasExplicitInstructions, tosunexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
+		applyCodexSIWCRequestBodyRulesDoc(doc, hasExplicitInstructions, ayexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
 	}
 	normalizeCodexParallelToolCallsDoc(doc, opts.Headers)
 	helps.NormalizeCodexToolSchemasDoc(doc)
@@ -423,9 +423,9 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 				emptyErr := statusErr{code: http.StatusBadGateway, msg: "upstream stream closed before first payload"}
 				helps.RecordAPIResponseError(ctx, e.cfg, emptyErr)
 				reporter.PublishFailure(ctx, emptyErr)
-				closedCh := make(chan tosunexecutor.StreamChunk)
+				closedCh := make(chan ayexecutor.StreamChunk)
 				close(closedCh)
-				return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: closedCh}, nil
+				return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: closedCh}, nil
 			}
 			streamErr := newCodexIncompleteStreamError()
 			helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
@@ -438,27 +438,27 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 	if bootstrapTerminalErr != nil || (immediateIncomplete && len(initialChunks) == 0) {
 		chanCapacity++
 	}
-	out := make(chan tosunexecutor.StreamChunk, chanCapacity)
+	out := make(chan ayexecutor.StreamChunk, chanCapacity)
 	for _, chunk := range bufferedChunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	for _, chunk := range initialChunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk, Incomplete: immediateIncomplete}
+		out <- ayexecutor.StreamChunk{Payload: chunk, Incomplete: immediateIncomplete}
 	}
 	if immediateIncomplete && len(initialChunks) == 0 {
-		out <- tosunexecutor.StreamChunk{Incomplete: true}
+		out <- ayexecutor.StreamChunk{Incomplete: true}
 	}
 	if bootstrapTerminalErr != nil {
 		// Buffered handshake payloads are flushed first so the conductor observes a committed
 		// stream and delivers this failure in-stream, exactly as the unbuffered path would.
-		out <- tosunexecutor.StreamChunk{Err: bootstrapTerminalErr}
+		out <- ayexecutor.StreamChunk{Err: bootstrapTerminalErr}
 		close(out)
-		return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+		return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 	}
 	if immediateTerminal {
 		closeBootstrapBody()
 		close(out)
-		return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+		return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 	}
 
 	emittedCount := 0
@@ -498,7 +498,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 						helps.RecordAPIResponseError(ctx, e.cfg, errClearReplay)
 						reporter.PublishFailure(ctx, errClearReplay)
 						select {
-						case out <- tosunexecutor.StreamChunk{Err: errClearReplay}:
+						case out <- ayexecutor.StreamChunk{Err: errClearReplay}:
 						case <-ctx.Done():
 						}
 						return
@@ -506,7 +506,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 					reporter.PublishFailure(ctx, streamErr)
 					select {
-					case out <- tosunexecutor.StreamChunk{Err: streamErr}:
+					case out <- ayexecutor.StreamChunk{Err: streamErr}:
 					case <-ctx.Done():
 					}
 					return
@@ -519,7 +519,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 					reporter.PublishFailure(ctx, streamErr)
 					select {
-					case out <- tosunexecutor.StreamChunk{Err: streamErr}:
+					case out <- ayexecutor.StreamChunk{Err: streamErr}:
 					case <-ctx.Done():
 					}
 					return
@@ -552,7 +552,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 			chunks := helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, req.Model, originalPayload, body, translatedLine, &param, claudeInputTokens)
 			for i := range chunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunks[i], Incomplete: isIncompleteEvent}:
+				case out <- ayexecutor.StreamChunk{Payload: chunks[i], Incomplete: isIncompleteEvent}:
 					if len(chunks[i]) > 0 {
 						emittedCount++
 					}
@@ -563,7 +563,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 			if terminalSuccess {
 				if isIncompleteEvent && len(chunks) == 0 {
 					select {
-					case out <- tosunexecutor.StreamChunk{Incomplete: true}:
+					case out <- ayexecutor.StreamChunk{Incomplete: true}:
 					case <-ctx.Done():
 					}
 				}
@@ -586,9 +586,9 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 		helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 		reporter.PublishFailure(ctx, streamErr)
 		select {
-		case out <- tosunexecutor.StreamChunk{Err: streamErr}:
+		case out <- ayexecutor.StreamChunk{Err: streamErr}:
 		case <-ctx.Done():
 		}
 	}()
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }

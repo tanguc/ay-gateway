@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	git "github.com/go-git/go-git/v6"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // TestFileNameStoresExposeBaseDirCapability pins the capability marker the
@@ -16,7 +16,7 @@ import (
 // is safe: every built-in backend resolves the save path from the record
 // name and must keep exposing SetBaseDir.
 func TestFileNameStoresExposeBaseDirCapability(t *testing.T) {
-	stores := map[string]tosunauth.Store{
+	stores := map[string]ayauth.Store{
 		"git":      &GitTokenStore{},
 		"postgres": &PostgresStore{},
 		"object":   &ObjectTokenStore{},
@@ -47,7 +47,7 @@ func TestGitTokenStoreSaveResolvesFromRecordFileName(t *testing.T) {
 
 	const emailFileName = "xai-user@example.com-0123456789abcdef.json"
 	const subjectFileName = "xai-sub-1-fedcba9876543210.json"
-	record := &tosunauth.Auth{
+	record := &ayauth.Auth{
 		ID:       subjectFileName,
 		FileName: subjectFileName,
 		Provider: "xai",
@@ -87,12 +87,12 @@ func TestRemoteStoresSaveResolvesFromRecordFileName(t *testing.T) {
 
 	tests := []struct {
 		name         string
-		build        func(authDir string, onRemoteWrite func(id string, data []byte) error) tosunauth.Store
+		build        func(authDir string, onRemoteWrite func(id string, data []byte) error) ayauth.Store
 		wantRemoteID string
 	}{
 		{
 			name: "postgres",
-			build: func(authDir string, onRemoteWrite func(id string, data []byte) error) tosunauth.Store {
+			build: func(authDir string, onRemoteWrite func(id string, data []byte) error) ayauth.Store {
 				return &PostgresStore{
 					authDir: authDir,
 					cfg:     PostgresStoreConfig{AuthTable: "auth_tokens"},
@@ -105,7 +105,7 @@ func TestRemoteStoresSaveResolvesFromRecordFileName(t *testing.T) {
 		},
 		{
 			name: "object",
-			build: func(authDir string, onRemoteWrite func(id string, data []byte) error) tosunauth.Store {
+			build: func(authDir string, onRemoteWrite func(id string, data []byte) error) ayauth.Store {
 				return &ObjectTokenStore{
 					authDir: authDir,
 					cfg:     ObjectStoreConfig{Bucket: "bucket"},
@@ -130,7 +130,7 @@ func TestRemoteStoresSaveResolvesFromRecordFileName(t *testing.T) {
 				return nil
 			})
 
-			record := &tosunauth.Auth{
+			record := &ayauth.Auth{
 				ID:       subjectFileName,
 				FileName: subjectFileName,
 				Provider: "xai",

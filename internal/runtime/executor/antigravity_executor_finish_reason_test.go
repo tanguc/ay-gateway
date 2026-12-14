@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // antigravityNoFinishReasonSSE mirrors a real upstream stream captured from
@@ -41,17 +41,17 @@ func collectAntigravityStream(t *testing.T, baseURL string, sourceFormat, respon
 		Antigravity:  config.AntigravityConfig{},
 		RequestRetry: 1,
 	})
-	result, errExecute := executor.ExecuteStream(context.Background(), &tosunauth.Auth{
+	result, errExecute := executor.ExecuteStream(context.Background(), &ayauth.Auth{
 		Metadata: map[string]any{
 			"access_token": "token-123",
 			"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
 			"project_id":   "project-1",
 		},
 		Attributes: map[string]string{"base_url": baseURL},
-	}, tosunexecutor.Request{
+	}, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: []byte(payload),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sourceFormat,
 		ResponseFormat: responseFormat,
 		Stream:         true,
@@ -94,17 +94,17 @@ func TestAntigravityStreamSurfacesTrailingBackendError(t *testing.T) {
 				Antigravity:  config.AntigravityConfig{},
 				RequestRetry: 1,
 			})
-			result, errExecute := executor.ExecuteStream(context.Background(), &tosunauth.Auth{
+			result, errExecute := executor.ExecuteStream(context.Background(), &ayauth.Auth{
 				Metadata: map[string]any{
 					"access_token": "token-123",
 					"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
 					"project_id":   "project-1",
 				},
 				Attributes: map[string]string{"base_url": server.URL},
-			}, tosunexecutor.Request{
+			}, ayexecutor.Request{
 				Model:   "gemini-3.7-flash",
 				Payload: []byte(`{"model":"gemini-3.7-flash","stream":true,"messages":[{"role":"user","content":"hello"}]}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   format,
 				ResponseFormat: format,
 				Stream:         true,
@@ -163,17 +163,17 @@ func TestAntigravityStreamDoesNotEmitClaudeMessageStopOnReadError(t *testing.T) 
 		Antigravity:  config.AntigravityConfig{},
 		RequestRetry: 1,
 	})
-	result, errExecute := executor.ExecuteStream(context.Background(), &tosunauth.Auth{
+	result, errExecute := executor.ExecuteStream(context.Background(), &ayauth.Auth{
 		Metadata: map[string]any{
 			"access_token": "token-123",
 			"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
 			"project_id":   "project-1",
 		},
 		Attributes: map[string]string{"base_url": server.URL},
-	}, tosunexecutor.Request{
+	}, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: []byte(`{"model":"gemini-3.7-flash","max_tokens":256,"stream":true,"messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         true,
@@ -223,17 +223,17 @@ func TestAntigravityStreamRejectsEmptyUpstreamStream(t *testing.T) {
 				Antigravity:  config.AntigravityConfig{},
 				RequestRetry: 1,
 			})
-			result, errExecute := executor.ExecuteStream(context.Background(), &tosunauth.Auth{
+			result, errExecute := executor.ExecuteStream(context.Background(), &ayauth.Auth{
 				Metadata: map[string]any{
 					"access_token": "token-123",
 					"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
 					"project_id":   "project-1",
 				},
 				Attributes: map[string]string{"base_url": server.URL},
-			}, tosunexecutor.Request{
+			}, ayexecutor.Request{
 				Model:   "gemini-3.7-flash",
 				Payload: []byte(tc.payload),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   tc.sourceFormat,
 				ResponseFormat: tc.responseFormat,
 				Stream:         true,
@@ -411,7 +411,7 @@ func TestAntigravityStreamCleanEOFWithoutFinishReasonCommitsReasoningReplay(t *t
 	exec := NewAntigravityExecutor(&config.Config{})
 	auth := newIssue7881TestAuth("auth-clean-eof-stream")
 
-	turn1Ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+	turn1Ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -419,14 +419,14 @@ func TestAntigravityStreamCleanEOFWithoutFinishReasonCommitsReasoningReplay(t *t
 		}, nil
 	}))
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         true,
 		Headers:        http.Header{"Session-Id": []string{sessionID}},
 	}
 	turn1Body := `{"model":"` + model + `","max_tokens":1024,"stream":true,"tools":[{"name":"bash","description":"run shell command","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}],"messages":[{"role":"user","content":"list files"}]}`
-	stream1, errStream1 := exec.ExecuteStream(turn1Ctx, auth, tosunexecutor.Request{
+	stream1, errStream1 := exec.ExecuteStream(turn1Ctx, auth, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(turn1Body),
 	}, opts)
@@ -463,7 +463,7 @@ func TestAntigravityStreamCleanEOFWithoutFinishReasonCommitsReasoningReplay(t *t
 	}
 
 	var capturedTurn2Request []byte
-	turn2Ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+	turn2Ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		raw, errRead := io.ReadAll(r.Body)
 		if errRead != nil {
 			return nil, errRead
@@ -478,7 +478,7 @@ func TestAntigravityStreamCleanEOFWithoutFinishReasonCommitsReasoningReplay(t *t
 	}))
 
 	turn2Body := `{"model":"` + model + `","max_tokens":1024,"stream":true,"tools":[{"name":"bash","description":"run shell command","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}],"messages":[{"role":"user","content":"list files"},{"role":"assistant","content":[{"type":"tool_use","id":"call_clean_eof_1","name":"bash","input":{"command":"ls"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_clean_eof_1","content":"README.md"}]}]}`
-	stream2, errStream2 := exec.ExecuteStream(turn2Ctx, auth, tosunexecutor.Request{
+	stream2, errStream2 := exec.ExecuteStream(turn2Ctx, auth, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(turn2Body),
 	}, opts)
@@ -518,7 +518,7 @@ func TestAntigravityExecuteClaudeNonStreamCleanEOFWithoutFinishReasonCommitsReas
 	exec := NewAntigravityExecutor(&config.Config{})
 	auth := newIssue7881TestAuth("auth-clean-eof-nonstream")
 
-	reqCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+	reqCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -526,14 +526,14 @@ func TestAntigravityExecuteClaudeNonStreamCleanEOFWithoutFinishReasonCommitsReas
 		}, nil
 	}))
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         false,
 		Headers:        http.Header{"Session-Id": []string{sessionID}},
 	}
 	reqBody := `{"model":"` + model + `","max_tokens":1024,"stream":false,"tools":[{"name":"bash","description":"run shell command","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}],"messages":[{"role":"user","content":"print working directory"}]}`
-	resp, errExec := exec.Execute(reqCtx, auth, tosunexecutor.Request{
+	resp, errExec := exec.Execute(reqCtx, auth, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(reqBody),
 	}, opts)
@@ -574,7 +574,7 @@ func TestAntigravityStreamCleanEOFIncompleteStreamingFunctionCallDoesNotCommitRe
 	exec := NewAntigravityExecutor(&config.Config{})
 	auth := newIssue7881TestAuth("auth-clean-eof-incomplete")
 
-	reqCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+	reqCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -582,14 +582,14 @@ func TestAntigravityStreamCleanEOFIncompleteStreamingFunctionCallDoesNotCommitRe
 		}, nil
 	}))
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         true,
 		Headers:        http.Header{"Session-Id": []string{sessionID}},
 	}
 	reqBody := `{"model":"` + model + `","max_tokens":1024,"stream":true,"tools":[{"name":"get_weather","description":"get weather","input_schema":{"type":"object","properties":{"city":{"type":"string"}}}}],"messages":[{"role":"user","content":"weather in NY"}]}`
-	stream, errStream := exec.ExecuteStream(reqCtx, auth, tosunexecutor.Request{
+	stream, errStream := exec.ExecuteStream(reqCtx, auth, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(reqBody),
 	}, opts)
@@ -640,7 +640,7 @@ func TestAntigravityExecuteClaudeNonStreamEmptyCandidatePreservesExistingReplayC
 	exec := NewAntigravityExecutor(&config.Config{})
 	auth := newIssue7881TestAuth("auth-empty-candidate")
 
-	reqCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+	reqCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -648,14 +648,14 @@ func TestAntigravityExecuteClaudeNonStreamEmptyCandidatePreservesExistingReplayC
 		}, nil
 	}))
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         false,
 		Headers:        http.Header{"Session-Id": []string{sessionID}},
 	}
 	reqBody := `{"model":"` + model + `","max_tokens":1024,"stream":false,"messages":[{"role":"user","content":"hello"}]}`
-	_, errExec := exec.Execute(reqCtx, auth, tosunexecutor.Request{
+	_, errExec := exec.Execute(reqCtx, auth, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(reqBody),
 	}, opts)
@@ -684,7 +684,7 @@ func TestAntigravityStreamCleanEOFWithTrailingIncompleteSSEFrameDoesNotCommitRep
 	exec := NewAntigravityExecutor(&config.Config{})
 	auth := newIssue7881TestAuth("auth-trailing-incomplete-stream")
 
-	reqCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+	reqCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -692,14 +692,14 @@ func TestAntigravityStreamCleanEOFWithTrailingIncompleteSSEFrameDoesNotCommitRep
 		}, nil
 	}))
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         true,
 		Headers:        http.Header{"Session-Id": []string{sessionID}},
 	}
 	reqBody := `{"model":"` + model + `","max_tokens":1024,"stream":true,"tools":[{"name":"bash","description":"run shell command","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}],"messages":[{"role":"user","content":"list files"}]}`
-	stream, errStream := exec.ExecuteStream(reqCtx, auth, tosunexecutor.Request{
+	stream, errStream := exec.ExecuteStream(reqCtx, auth, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(reqBody),
 	}, opts)
@@ -732,7 +732,7 @@ func TestAntigravityExecuteClaudeNonStreamCleanEOFWithTrailingIncompleteSSEFrame
 	exec := NewAntigravityExecutor(&config.Config{})
 	auth := newIssue7881TestAuth("auth-trailing-incomplete-nonstream")
 
-	reqCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+	reqCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
@@ -740,14 +740,14 @@ func TestAntigravityExecuteClaudeNonStreamCleanEOFWithTrailingIncompleteSSEFrame
 		}, nil
 	}))
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         false,
 		Headers:        http.Header{"Session-Id": []string{sessionID}},
 	}
 	reqBody := `{"model":"` + model + `","max_tokens":1024,"stream":false,"tools":[{"name":"bash","description":"run shell command","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}],"messages":[{"role":"user","content":"print working directory"}]}`
-	_, errExec := exec.Execute(reqCtx, auth, tosunexecutor.Request{
+	_, errExec := exec.Execute(reqCtx, auth, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(reqBody),
 	}, opts)

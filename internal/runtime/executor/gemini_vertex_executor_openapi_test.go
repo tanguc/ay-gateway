@@ -13,10 +13,10 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestGeminiVertexOpenAPI_ServiceAccount_Execute(t *testing.T) {
@@ -62,7 +62,7 @@ func TestGeminiVertexOpenAPI_ServiceAccount_Execute(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	ginCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", issue6258RedirectTransport{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", issue6258RedirectTransport{
 		target: targetURL,
 		base:   transport,
 	})
@@ -73,7 +73,7 @@ func TestGeminiVertexOpenAPI_ServiceAccount_Execute(t *testing.T) {
 		t.Fatal(errUnmarshal)
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "vertex-sa-openapi",
 		Provider: "vertex",
 		Metadata: map[string]any{
@@ -87,11 +87,11 @@ func TestGeminiVertexOpenAPI_ServiceAccount_Execute(t *testing.T) {
 	exec := NewGeminiVertexExecutor(&config.Config{
 		SDKConfig: config.SDKConfig{RequestLog: true},
 	})
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "deepseek-ai/deepseek-v4.1-flash-maas",
 		Payload: []byte(`{"model":"deepseek-ai/deepseek-v4.1-flash-maas","messages":[{"role":"user","content":"hello maas"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	}
@@ -168,7 +168,7 @@ func TestGeminiVertexOpenAPI_ModelNormalization_PublisherResourceAndExplicitOptI
 	transport.Proxy = nil
 	t.Cleanup(transport.CloseIdleConnections)
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", issue6258RedirectTransport{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", issue6258RedirectTransport{
 		target: targetURL,
 		base:   transport,
 	})
@@ -181,7 +181,7 @@ func TestGeminiVertexOpenAPI_ModelNormalization_PublisherResourceAndExplicitOptI
 	exec := NewGeminiVertexExecutor(&config.Config{})
 
 	// 1. publishers/<pub>/models/<id> normalizes to <pub>/<id>
-	saAuth := &tosunauth.Auth{
+	saAuth := &ayauth.Auth{
 		ID:       "vertex-sa-norm-1",
 		Provider: "vertex",
 		Metadata: map[string]any{
@@ -190,10 +190,10 @@ func TestGeminiVertexOpenAPI_ModelNormalization_PublisherResourceAndExplicitOptI
 			"service_account": sa,
 		},
 	}
-	_, errExec1 := exec.Execute(ctx, saAuth, tosunexecutor.Request{
+	_, errExec1 := exec.Execute(ctx, saAuth, ayexecutor.Request{
 		Model:   "publishers/deepseek-ai/models/deepseek-v4.1-flash-maas",
 		Payload: []byte(`{"model":"publishers/deepseek-ai/models/deepseek-v4.1-flash-maas","messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	})
@@ -202,7 +202,7 @@ func TestGeminiVertexOpenAPI_ModelNormalization_PublisherResourceAndExplicitOptI
 	}
 
 	// 2. Explicit openapi=true with bare model normalizes to google/<model>
-	explicitAuth := &tosunauth.Auth{
+	explicitAuth := &ayauth.Auth{
 		ID:       "vertex-sa-norm-2",
 		Provider: "vertex",
 		Metadata: map[string]any{
@@ -212,10 +212,10 @@ func TestGeminiVertexOpenAPI_ModelNormalization_PublisherResourceAndExplicitOptI
 			"service_account": sa,
 		},
 	}
-	_, errExec2 := exec.Execute(ctx, explicitAuth, tosunexecutor.Request{
+	_, errExec2 := exec.Execute(ctx, explicitAuth, ayexecutor.Request{
 		Model:   "gemini-2.5-pro",
 		Payload: []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	})
@@ -270,7 +270,7 @@ func TestGeminiVertexOpenAPI_ServiceAccount_ExecuteStream_AndOpenAPILocationOver
 	transport.Proxy = nil
 	t.Cleanup(transport.CloseIdleConnections)
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", issue6258RedirectTransport{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", issue6258RedirectTransport{
 		target: targetURL,
 		base:   transport,
 	})
@@ -280,7 +280,7 @@ func TestGeminiVertexOpenAPI_ServiceAccount_ExecuteStream_AndOpenAPILocationOver
 		t.Fatal(errUnmarshal)
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "vertex-sa-openapi-stream",
 		Provider: "vertex",
 		Metadata: map[string]any{
@@ -292,11 +292,11 @@ func TestGeminiVertexOpenAPI_ServiceAccount_ExecuteStream_AndOpenAPILocationOver
 	}
 
 	exec := NewGeminiVertexExecutor(&config.Config{})
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "qwen/qwen3-coder-480b-a35b-instruct-maas",
 		Payload: []byte(`{"model":"qwen/qwen3-coder-480b-a35b-instruct-maas","messages":[{"role":"user","content":"stream test"}],"stream":true}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 		Stream:         true,
@@ -370,7 +370,7 @@ func TestGeminiVertexOpenAPI_PayloadRulesOrdering(t *testing.T) {
 	transport.Proxy = nil
 	t.Cleanup(transport.CloseIdleConnections)
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", issue6258RedirectTransport{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", issue6258RedirectTransport{
 		target: targetURL,
 		base:   transport,
 	})
@@ -404,7 +404,7 @@ func TestGeminiVertexOpenAPI_PayloadRulesOrdering(t *testing.T) {
 			},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "vertex-sa-openapi-rules",
 		Provider: "vertex",
 		Metadata: map[string]any{
@@ -413,11 +413,11 @@ func TestGeminiVertexOpenAPI_PayloadRulesOrdering(t *testing.T) {
 			"service_account": sa,
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "deepseek-ai/deepseek-v4.1-flash-maas",
 		Payload: []byte(`{"model":"deepseek-ai/deepseek-v4.1-flash-maas","temperature":0.9,"top_p":0.8,"messages":[{"role":"user","content":"hi"}]}`),
 	}
-	_, errExecute := exec.Execute(ctx, auth, req, tosunexecutor.Options{
+	_, errExecute := exec.Execute(ctx, auth, req, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	})
@@ -425,7 +425,7 @@ func TestGeminiVertexOpenAPI_PayloadRulesOrdering(t *testing.T) {
 		t.Fatalf("Execute() error = %v", errExecute)
 	}
 
-	streamRes, errStream := exec.ExecuteStream(ctx, auth, req, tosunexecutor.Options{
+	streamRes, errStream := exec.ExecuteStream(ctx, auth, req, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 		Stream:         true,
@@ -483,7 +483,7 @@ func TestGeminiVertexOpenAPI_APIKey_ValidationAndThirdPartyRelay(t *testing.T) {
 
 	// 1. Static API key targeting official Google Vertex host is rejected for endpoints/openapi
 	for _, googleBase := range []string{"", "https://aiplatform.googleapis.com/v1/projects/proxy-test/locations/global"} {
-		googleKeyAuth := &tosunauth.Auth{
+		googleKeyAuth := &ayauth.Auth{
 			ID:       "vertex-apikey-google",
 			Provider: "vertex",
 			Attributes: map[string]string{
@@ -491,10 +491,10 @@ func TestGeminiVertexOpenAPI_APIKey_ValidationAndThirdPartyRelay(t *testing.T) {
 				"base_url": googleBase,
 			},
 		}
-		_, errGoogleKey := exec.Execute(context.Background(), googleKeyAuth, tosunexecutor.Request{
+		_, errGoogleKey := exec.Execute(context.Background(), googleKeyAuth, ayexecutor.Request{
 			Model:   "deepseek-ai/deepseek-v4.1-flash-maas",
 			Payload: []byte(`{"model":"deepseek-ai/deepseek-v4.1-flash-maas","messages":[{"role":"user","content":"hi"}]}`),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatOpenAI,
 			ResponseFormat: sdktranslator.FormatOpenAI,
 		})
@@ -504,7 +504,7 @@ func TestGeminiVertexOpenAPI_APIKey_ValidationAndThirdPartyRelay(t *testing.T) {
 	}
 
 	// 2. Third-party compatible gateway with custom base_url routes non-google publisher model to endpoints/openapi/chat/completions
-	customGatewayAuth := &tosunauth.Auth{
+	customGatewayAuth := &ayauth.Auth{
 		ID:       "vertex-apikey-custom-gateway",
 		Provider: "vertex",
 		Attributes: map[string]string{
@@ -512,10 +512,10 @@ func TestGeminiVertexOpenAPI_APIKey_ValidationAndThirdPartyRelay(t *testing.T) {
 			"base_url": server.URL + "/v1/projects/proxy-test/locations/global",
 		},
 	}
-	resp, errExecute := exec.Execute(context.Background(), customGatewayAuth, tosunexecutor.Request{
+	resp, errExecute := exec.Execute(context.Background(), customGatewayAuth, ayexecutor.Request{
 		Model:   "deepseek-ai/deepseek-v4.1-flash-maas",
 		Payload: []byte(`{"model":"deepseek-ai/deepseek-v4.1-flash-maas","messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	})
@@ -537,7 +537,7 @@ func TestGeminiVertexOpenAPI_APIKey_ValidationAndThirdPartyRelay(t *testing.T) {
 	}
 
 	// 3. google/ prefix on a relay base URL keeps native generateContent path
-	relayAuth := &tosunauth.Auth{
+	relayAuth := &ayauth.Auth{
 		ID:       "vertex-apikey-relay",
 		Provider: "vertex",
 		Attributes: map[string]string{
@@ -545,10 +545,10 @@ func TestGeminiVertexOpenAPI_APIKey_ValidationAndThirdPartyRelay(t *testing.T) {
 			"base_url": server.URL,
 		},
 	}
-	_, errRelay := exec.Execute(context.Background(), relayAuth, tosunexecutor.Request{
+	_, errRelay := exec.Execute(context.Background(), relayAuth, ayexecutor.Request{
 		Model:   "google/gemini-2.5-pro",
 		Payload: []byte(`{"model":"google/gemini-2.5-pro","messages":[{"role":"user","content":"hi relay"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	})
@@ -578,7 +578,7 @@ func TestGeminiVertexOpenAPI_CountTokens(t *testing.T) {
 		t.Fatal(errUnmarshal)
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "vertex-sa-openapi-count",
 		Provider: "vertex",
 		Metadata: map[string]any{
@@ -588,10 +588,10 @@ func TestGeminiVertexOpenAPI_CountTokens(t *testing.T) {
 		},
 	}
 	exec := NewGeminiVertexExecutor(&config.Config{})
-	resp, errCount := exec.CountTokens(context.Background(), auth, tosunexecutor.Request{
+	resp, errCount := exec.CountTokens(context.Background(), auth, ayexecutor.Request{
 		Model:   "deepseek-ai/deepseek-v4.1-flash-maas",
 		Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"count these tokens"}]}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 	})
@@ -661,7 +661,7 @@ func TestGeminiVertexOpenAPI_ExplicitOptIn_GeminiClientToolCallThoughtSignatureR
 	transport.Proxy = nil
 	t.Cleanup(transport.CloseIdleConnections)
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", issue6258RedirectTransport{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", issue6258RedirectTransport{
 		target: targetURL,
 		base:   transport,
 	})
@@ -671,7 +671,7 @@ func TestGeminiVertexOpenAPI_ExplicitOptIn_GeminiClientToolCallThoughtSignatureR
 		t.Fatal(errUnmarshal)
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "vertex-sa-openapi-sig",
 		Provider: "vertex",
 		Metadata: map[string]any{
@@ -682,13 +682,13 @@ func TestGeminiVertexOpenAPI_ExplicitOptIn_GeminiClientToolCallThoughtSignatureR
 		},
 	}
 	exec := NewGeminiVertexExecutor(&config.Config{})
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 	}
 
 	// Turn 1: Gemini generateContent request -> Vertex OpenAPI tool call response with thought_signature
-	turn1Resp, errTurn1 := exec.Execute(ctx, auth, tosunexecutor.Request{
+	turn1Resp, errTurn1 := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model: "gemini-3-pro",
 		Payload: []byte(`{
 			"contents":[{"role":"user","parts":[{"text":"weather in Paris?"}]}],
@@ -704,7 +704,7 @@ func TestGeminiVertexOpenAPI_ExplicitOptIn_GeminiClientToolCallThoughtSignatureR
 	}
 
 	// Turn 2: Gemini client replays the model functionCall part with thoughtSignature + functionResponse
-	_, errTurn2 := exec.Execute(ctx, auth, tosunexecutor.Request{
+	_, errTurn2 := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model: "gemini-3-pro",
 		Payload: []byte(`{
 			"contents":[
@@ -764,7 +764,7 @@ func TestGeminiVertexOpenAPI_ExplicitOptIn_GeminiClientStreamToolCallThoughtSign
 	transport.Proxy = nil
 	t.Cleanup(transport.CloseIdleConnections)
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", issue6258RedirectTransport{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", issue6258RedirectTransport{
 		target: targetURL,
 		base:   transport,
 	})
@@ -774,7 +774,7 @@ func TestGeminiVertexOpenAPI_ExplicitOptIn_GeminiClientStreamToolCallThoughtSign
 		t.Fatal(errUnmarshal)
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "vertex-sa-openapi-stream-sig",
 		Provider: "vertex",
 		Metadata: map[string]any{
@@ -785,13 +785,13 @@ func TestGeminiVertexOpenAPI_ExplicitOptIn_GeminiClientStreamToolCallThoughtSign
 		},
 	}
 	exec := NewGeminiVertexExecutor(&config.Config{})
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 		Stream:         true,
 	}
 
-	stream1, errStream1 := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	stream1, errStream1 := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model: "gemini-3-pro",
 		Payload: []byte(`{
 			"contents":[{"role":"user","parts":[{"text":"weather in Paris?"}]}],
@@ -823,7 +823,7 @@ func TestGeminiVertexOpenAPI_ExplicitOptIn_GeminiClientStreamToolCallThoughtSign
 		t.Fatalf("Turn 1 stream thoughtSignature = %q, want SIG_STREAM_OPENAPI", gotStreamSig)
 	}
 
-	stream2, errStream2 := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	stream2, errStream2 := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model: "gemini-3-pro",
 		Payload: []byte(`{
 			"contents":[
@@ -886,7 +886,7 @@ func TestGeminiVertexOpenAPI_PerModelOptInAndOverride(t *testing.T) {
 	transport.Proxy = nil
 	t.Cleanup(transport.CloseIdleConnections)
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", issue6258RedirectTransport{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", issue6258RedirectTransport{
 		target: targetURL,
 		base:   transport,
 	})
@@ -896,7 +896,7 @@ func TestGeminiVertexOpenAPI_PerModelOptInAndOverride(t *testing.T) {
 		t.Fatal(errUnmarshal)
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "vertex-sa-per-model-openapi",
 		Provider: "vertex",
 		Metadata: map[string]any{
@@ -911,12 +911,12 @@ func TestGeminiVertexOpenAPI_PerModelOptInAndOverride(t *testing.T) {
 	}
 
 	exec := NewGeminiVertexExecutor(&config.Config{})
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAI,
 		ResponseFormat:  sdktranslator.FormatOpenAI,
 		OriginalRequest: []byte(`{"model":"gemini-openapi","messages":[{"role":"user","content":"hi"}]}`),
 	}
-	if _, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+	if _, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "gemini-2.5-pro",
 		Payload: []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":"hi"}]}`),
 	}, opts); errExec != nil {
@@ -924,10 +924,10 @@ func TestGeminiVertexOpenAPI_PerModelOptInAndOverride(t *testing.T) {
 	}
 
 	// Same upstream model requested without the openapi-enabled alias stays on native generateContent
-	if _, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+	if _, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: []byte(`{"model":"gemini-2.5-flash","messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	}); errExec != nil {
@@ -935,10 +935,10 @@ func TestGeminiVertexOpenAPI_PerModelOptInAndOverride(t *testing.T) {
 	}
 
 	// Explicit per-model openapi: false overrides automatic slash detection
-	if _, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+	if _, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "deepseek-ai/deepseek-v4.1-flash-maas",
 		Payload: []byte(`{"model":"deepseek-ai/deepseek-v4.1-flash-maas","messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAI,
 		ResponseFormat:  sdktranslator.FormatOpenAI,
 		OriginalRequest: []byte(`{"model":"ds-native","messages":[{"role":"user","content":"hi"}]}`),

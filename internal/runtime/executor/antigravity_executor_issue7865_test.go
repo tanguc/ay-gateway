@@ -9,15 +9,15 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func newIssue7865TestAuth(id string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func newIssue7865TestAuth(id string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:       id,
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -29,12 +29,12 @@ func newIssue7865TestAuth(id string) *tosunauth.Auth {
 	}
 }
 
-func captureAntigravityCountTokensBody(t *testing.T, cfg *config.Config, authID string, req tosunexecutor.Request, opts tosunexecutor.Options) []byte {
+func captureAntigravityCountTokensBody(t *testing.T, cfg *config.Config, authID string, req ayexecutor.Request, opts ayexecutor.Options) []byte {
 	t.Helper()
 
 	var capturedBody []byte
 	var capturedPath string
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		capturedPath = r.URL.Path
 		body, errRead := io.ReadAll(r.Body)
 		if errRead != nil {
@@ -119,11 +119,11 @@ func TestAntigravityIssue7865_CountTokensPopulatesRequestModelAcrossFormats(t *t
 				t,
 				&config.Config{},
 				"issue7865-"+tc.format.String(),
-				tosunexecutor.Request{
+				ayexecutor.Request{
 					Model:   tc.model,
 					Payload: []byte(tc.payload),
 				},
-				tosunexecutor.Options{
+				ayexecutor.Options{
 					SourceFormat:   tc.format,
 					ResponseFormat: tc.format,
 				},
@@ -203,11 +203,11 @@ func TestAntigravityIssue7865_CountTokensPreservesExistingAndNormalizesModel(t *
 				t,
 				&config.Config{},
 				"issue7865-passthrough",
-				tosunexecutor.Request{
+				ayexecutor.Request{
 					Model:   tc.model,
 					Payload: []byte(tc.payload),
 				},
-				tosunexecutor.Options{
+				ayexecutor.Options{
 					SourceFormat:   antigravityFormat,
 					ResponseFormat: sdktranslator.FormatGemini,
 				},
@@ -250,11 +250,11 @@ func TestAntigravityIssue7865_CountTokensPayloadConfigFinalBarrier(t *testing.T)
 			t,
 			cfg,
 			"issue7865-barrier-override",
-			tosunexecutor.Request{
+			ayexecutor.Request{
 				Model:   "gemini-3-flash",
 				Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}],"stream":false}`),
 			},
-			tosunexecutor.Options{
+			ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatGemini,
 				ResponseFormat: sdktranslator.FormatGemini,
 			},
@@ -286,11 +286,11 @@ func TestAntigravityIssue7865_CountTokensPayloadConfigFinalBarrier(t *testing.T)
 			t,
 			cfg,
 			"issue7865-barrier-filter",
-			tosunexecutor.Request{
+			ayexecutor.Request{
 				Model:   "gemini-3-flash",
 				Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
 			},
-			tosunexecutor.Options{
+			ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatGemini,
 				ResponseFormat: sdktranslator.FormatGemini,
 			},

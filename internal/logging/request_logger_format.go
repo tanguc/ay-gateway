@@ -13,9 +13,9 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/buildinfo"
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/buildinfo"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 func (l *FileRequestLogger) writeNonStreamingLog(

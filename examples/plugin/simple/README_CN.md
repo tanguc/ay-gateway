@@ -2,7 +2,7 @@
 
 这是混合全部能力的完整骨架示例。单能力示例请查看 `../README_CN.md`。
 
-本目录是当前标准动态库插件 ABI 的参考骨架。ABI 与语言无关：宿主加载原生动态库，调用 `tosun_plugin_init`，然后通过稳定的 C 函数表交换 JSON 信封。
+本目录是当前标准动态库插件 ABI 的参考骨架。ABI 与语言无关：宿主加载原生动态库，调用 `ay_plugin_init`，然后通过稳定的 C 函数表交换 JSON 信封。
 
 本目录包含同一个混合能力示例的 Go、C、Rust 三种完整实现。Go 示例使用 `-buildmode=c-shared`，C 示例使用 CMake，Rust 示例使用 `cdylib` crate。
 
@@ -11,21 +11,21 @@
 每个插件必须导出：
 
 ```c
-int tosun_plugin_init(const tosun_host_api* host, tosun_plugin_api* plugin);
+int ay_plugin_init(const ay_host_api* host, ay_plugin_api* plugin);
 ```
 
-插件填充 `tosun_plugin_api`：
+插件填充 `ay_plugin_api`：
 
 ```c
-int call(char* method, uint8_t* request, size_t request_len, tosun_buffer* response);
+int call(char* method, uint8_t* request, size_t request_len, ay_buffer* response);
 void free_buffer(void* ptr, size_t len);
 void shutdown(void);
 ```
 
-宿主提供 `tosun_host_api`：
+宿主提供 `ay_host_api`：
 
 ```c
-int call(void* host_ctx, char* method, uint8_t* request, size_t request_len, tosun_buffer* response);
+int call(void* host_ctx, char* method, uint8_t* request, size_t request_len, ay_buffer* response);
 void free_buffer(void* ptr, size_t len);
 ```
 
@@ -105,8 +105,8 @@ macOS 手动构建 C：
 
 ```bash
 mkdir -p plugins/darwin/$(go env GOARCH)
-cmake -S examples/plugin/simple/c -B /tmp/tosun-simple-c-build -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=$PWD/plugins/darwin/$(go env GOARCH)
-cmake --build /tmp/tosun-simple-c-build
+cmake -S examples/plugin/simple/c -B /tmp/ay-simple-c-build -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=$PWD/plugins/darwin/$(go env GOARCH)
+cmake --build /tmp/ay-simple-c-build
 ```
 
 macOS 手动构建 Rust：
@@ -114,8 +114,8 @@ macOS 手动构建 Rust：
 ```bash
 mkdir -p plugins/darwin/$(go env GOARCH)
 cd examples/plugin/simple/rust
-CARGO_TARGET_DIR=/tmp/tosun-simple-rust-target cargo build --release --locked
-cp /tmp/tosun-simple-rust-target/release/libtosun_simple_rust.dylib ../../../../plugins/darwin/$(go env GOARCH)/simple-rust.dylib
+CARGO_TARGET_DIR=/tmp/ay-simple-rust-target cargo build --release --locked
+cp /tmp/ay-simple-rust-target/release/libay_simple_rust.dylib ../../../../plugins/darwin/$(go env GOARCH)/simple-rust.dylib
 ```
 
 Linux、FreeBSD 或 Windows 使用相同源码目录，平台扩展名以 `examples/plugin/Makefile` 的规则为准。

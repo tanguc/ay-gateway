@@ -4,11 +4,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/antigravity"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/gemini"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/interactions"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/antigravity"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/gemini"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/interactions"
 )
 
 func testGeminiLevelModel() *registry.ModelInfo {

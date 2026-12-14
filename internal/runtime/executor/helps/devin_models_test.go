@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
 func TestResolveDevinChatModelUID(t *testing.T) {

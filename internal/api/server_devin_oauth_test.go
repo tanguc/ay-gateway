@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	management "github.com/tanguc/tosun-gateway/internal/api/handlers/management"
+	management "github.com/tanguc/ay-gateway/internal/api/handlers/management"
 )
 
 func TestDevinOAuthRoutes(t *testing.T) {

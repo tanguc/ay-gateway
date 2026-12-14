@@ -14,17 +14,17 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	responsesclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/responses"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	sigcompat "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	aysession "github.com/tanguc/ay-gateway/sdk/ay/session"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // ClaudeExecutor handles Anthropic Claude over the messages API and keeps bounded
@@ -423,7 +423,7 @@ func (e *ClaudeExecutor) claudeAdvisorOwnerStore() *helps.ClaudeAdvisorOwnerStor
 	return e.advisorOwners
 }
 
-func claudeAdvisorCredentialOwner(auth *tosunauth.Auth, apiKey string) string {
+func claudeAdvisorCredentialOwner(auth *ayauth.Auth, apiKey string) string {
 	if identity := claudeDiagnosticsCredentialIdentity(auth); identity != "" {
 		return identity
 	}
@@ -433,7 +433,7 @@ func claudeAdvisorCredentialOwner(auth *tosunauth.Auth, apiKey string) string {
 	return ""
 }
 
-func (e *ClaudeExecutor) stripForeignClaudeAdvisorBlocksDoc(ctx context.Context, auth *tosunauth.Auth, apiKey string, doc *ojson.Doc) *helps.ClaudeAdvisorRequestState {
+func (e *ClaudeExecutor) stripForeignClaudeAdvisorBlocksDoc(ctx context.Context, auth *ayauth.Auth, apiKey string, doc *ojson.Doc) *helps.ClaudeAdvisorRequestState {
 	if e == nil || doc == nil {
 		return nil
 	}
@@ -453,7 +453,7 @@ func (e *ClaudeExecutor) stripForeignClaudeAdvisorBlocksDoc(ctx context.Context,
 	return state
 }
 
-func (e *ClaudeExecutor) prepareClaudeThreadBetas(ctx context.Context, request *http.Request, auth *tosunauth.Auth, body []byte, extraBetas []string, payloadBetasConfigured bool, incomingHeaders http.Header, uncloak bool, metadataSets ...map[string]any) (*helps.ClaudeThreadBetaRequest, error) {
+func (e *ClaudeExecutor) prepareClaudeThreadBetas(ctx context.Context, request *http.Request, auth *ayauth.Auth, body []byte, extraBetas []string, payloadBetasConfigured bool, incomingHeaders http.Header, uncloak bool, metadataSets ...map[string]any) (*helps.ClaudeThreadBetaRequest, error) {
 	if !ojson.GetBytesNoCopy(body, "thread").IsObject() {
 		return nil, nil
 	}
@@ -529,15 +529,15 @@ func (e *ClaudeExecutor) prepareClaudeThreadBetas(ctx context.Context, request *
 	}
 	selectedAuthID := ""
 	for _, metadata := range metadataSets {
-		if selectedAuthID = metadataString(metadata, tosunexecutor.SelectedAuthMetadataKey); selectedAuthID != "" {
+		if selectedAuthID = metadataString(metadata, ayexecutor.SelectedAuthMetadataKey); selectedAuthID != "" {
 			break
 		}
 	}
 	if auth != nil && auth.ID != "" && selectedAuthID == auth.ID && e.upstreamRequestLogProvider() == "claude" {
-		ownerScope := tosunsession.ClaudeThreadCallerScope(helps.APIKeyFromContext(ctx), metadataSets...)
+		ownerScope := aysession.ClaudeThreadCallerScope(helps.APIKeyFromContext(ctx), metadataSets...)
 		authID := strings.Clone(auth.ID)
 		state.OnCommit(func(messageID string) {
-			tosunsession.RememberClaudeThreadAuth(ownerScope, messageID, authID)
+			aysession.RememberClaudeThreadAuth(ownerScope, messageID, authID)
 		})
 	}
 	return state, nil
@@ -552,7 +552,7 @@ func (e ClaudeExecutor) WithConfig(cfg *config.Config) *ClaudeExecutor {
 
 func (e *ClaudeExecutor) Identifier() string { return "claude" }
 
-func (e *ClaudeExecutor) claudeWebSearchResultCacheScope(ctx context.Context, auth *tosunauth.Auth, from sdktranslator.Format, req tosunexecutor.Request, opts tosunexecutor.Options, originalPayload []byte) (string, time.Duration, int) {
+func (e *ClaudeExecutor) claudeWebSearchResultCacheScope(ctx context.Context, auth *ayauth.Auth, from sdktranslator.Format, req ayexecutor.Request, opts ayexecutor.Options, originalPayload []byte) (string, time.Duration, int) {
 	if e == nil || e.cfg == nil || !e.cfg.Client.Codex.WebSearchResultCache.Enabled {
 		return "", 0, 0
 	}
@@ -570,7 +570,7 @@ func (e *ClaudeExecutor) claudeWebSearchResultCacheScope(ctx context.Context, au
 	return sessionKey, cacheCfg.EffectiveTTL(), cacheCfg.EffectiveLimit()
 }
 
-func claudeWebSearchResultCacheCredentialScope(auth *tosunauth.Auth) string {
+func claudeWebSearchResultCacheCredentialScope(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -592,7 +592,7 @@ func claudeWebSearchResultCacheCredentialScope(auth *tosunauth.Auth) string {
 	return "claude:" + hex.EncodeToString(sum[:8])
 }
 
-var _ tosunauth.NativeToolSearchSupport = (*ClaudeExecutor)(nil)
+var _ ayauth.NativeToolSearchSupport = (*ClaudeExecutor)(nil)
 
 // SupportsNativeToolSearch reports whether a credential can receive Codex
 // tool_search as Anthropic native tool search (defer_loading tools and
@@ -601,11 +601,11 @@ var _ tosunauth.NativeToolSearchSupport = (*ClaudeExecutor)(nil)
 // enabled for it. Models that predate tool search never qualify, and nothing
 // qualifies while upstream.claude.tool-search is off. That switch is read from
 // the translator so the executor and the translator always agree on it.
-func (e *ClaudeExecutor) SupportsNativeToolSearch(auth *tosunauth.Auth, upstreamModel string) bool {
+func (e *ClaudeExecutor) SupportsNativeToolSearch(auth *ayauth.Auth, upstreamModel string) bool {
 	return e.supportsNativeToolSearch(responsesclaude.ClientToolSearchEnabled(), auth, upstreamModel)
 }
 
-func (e *ClaudeExecutor) supportsNativeToolSearch(toolSearch bool, auth *tosunauth.Auth, upstreamModel string) bool {
+func (e *ClaudeExecutor) supportsNativeToolSearch(toolSearch bool, auth *ayauth.Auth, upstreamModel string) bool {
 	if !toolSearch || helps.ClaudeModelLacksToolSearch(upstreamModel) {
 		return false
 	}
@@ -629,7 +629,7 @@ func (e *ClaudeExecutor) supportsNativeToolSearch(toolSearch bool, auth *tosunau
 // The returned context pins upstream.claude.tool-search for the rest of the
 // request, so this decision and the request and response translations agree
 // even if the configuration is reloaded mid-request.
-func (e *ClaudeExecutor) applyNativeToolSearchFallback(ctx context.Context, auth *tosunauth.Auth, from sdktranslator.Format, upstreamModel string, req tosunexecutor.Request, opts tosunexecutor.Options) (context.Context, tosunexecutor.Request, tosunexecutor.Options) {
+func (e *ClaudeExecutor) applyNativeToolSearchFallback(ctx context.Context, auth *ayauth.Auth, from sdktranslator.Format, upstreamModel string, req ayexecutor.Request, opts ayexecutor.Options) (context.Context, ayexecutor.Request, ayexecutor.Options) {
 	if from != sdktranslator.FormatOpenAIResponse {
 		return ctx, req, opts
 	}
@@ -660,7 +660,7 @@ func (e *ClaudeExecutor) applyNativeToolSearchFallback(ctx context.Context, auth
 // instruction and rebuild_mid_system_message folds the turns into the system
 // field, so both keep the top-level path, as does an uncloaked request, which
 // forwards the caller's betas unchanged.
-func (e *ClaudeExecutor) pinResponsesSystemItemPlacement(ctx context.Context, auth *tosunauth.Auth, from sdktranslator.Format, upstreamModel string, policy claudeWirePolicy, settings claudeCloakSettings) context.Context {
+func (e *ClaudeExecutor) pinResponsesSystemItemPlacement(ctx context.Context, auth *ayauth.Auth, from sdktranslator.Format, upstreamModel string, policy claudeWirePolicy, settings claudeCloakSettings) context.Context {
 	if from != sdktranslator.FormatOpenAIResponse {
 		return ctx
 	}
@@ -742,12 +742,12 @@ func setClaudeResponseModel(payload []byte, model string) ([]byte, bool) {
 }
 
 // PrepareRequest injects Claude credentials into the outgoing HTTP request.
-func (e *ClaudeExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *ClaudeExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	if req == nil {
 		return nil
 	}
 	apiKey, _ := claudeCreds(auth)
-	useAPIKey := auth != nil && (auth.AuthKind() == tosunauth.AuthKindAPIKey || (auth.Attributes != nil && strings.TrimSpace(auth.Attributes["api_key"]) != ""))
+	useAPIKey := auth != nil && (auth.AuthKind() == ayauth.AuthKindAPIKey || (auth.Attributes != nil && strings.TrimSpace(auth.Attributes["api_key"]) != ""))
 	isAnthropicBase := isAnthropicUpstreamURL(req.URL)
 	if strings.TrimSpace(apiKey) != "" {
 		if isAnthropicBase && useAPIKey {
@@ -770,7 +770,7 @@ func (e *ClaudeExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth)
 }
 
 // HttpRequest injects Claude credentials into the request and executes it.
-func (e *ClaudeExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *ClaudeExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("claude executor: request is nil")
 	}

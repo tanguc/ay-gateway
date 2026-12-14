@@ -9,9 +9,9 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 const (
@@ -148,7 +148,7 @@ func AppendCodexReasoningReplayItemsBestEffort(ctx context.Context, modelName, s
 				var errUnmarshal error
 				existing, errUnmarshal = unmarshalReasoningReplayRawJSONArray(existingRaw)
 				if errUnmarshal != nil {
-					log.Errorf("home kv best-effort codex reasoning replay append failed prefix=cpa:codex:* (please upgrade tosun-gateway): %v", errUnmarshal)
+					log.Errorf("home kv best-effort codex reasoning replay append failed prefix=cpa:codex:* (please upgrade ay-gateway): %v", errUnmarshal)
 					return false
 				}
 			}
@@ -270,7 +270,7 @@ func GetCodexReasoningReplayItemsRequired(ctx context.Context, modelName, sessio
 		}
 		homeItems, errUnmarshal := unmarshalReasoningReplayRawJSONArray(raw)
 		if errUnmarshal != nil {
-			log.Warnf("codex reasoning replay KV decode failed (please upgrade tosun-gateway): %v", errUnmarshal)
+			log.Warnf("codex reasoning replay KV decode failed (please upgrade ay-gateway): %v", errUnmarshal)
 			return nil, false, errUnmarshal
 		}
 		if _, errExpire := client.KVExpire(ctx, codexReasoningReplayKVKey(modelName, sessionKey), CodexReasoningReplayCacheTTL); errExpire != nil {

@@ -10,7 +10,7 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
 )
 
 type fakeAntigravityReasoningReplayKVClient struct {

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 // TestMaskSensitiveQueryMasksValue covers the related half of issue #6666:

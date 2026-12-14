@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestIssue5190StatelessTwoToolRounds(t *testing.T) {
@@ -57,12 +57,12 @@ func testIssue5190ToolRounds(t *testing.T, rule string) {
 				cfg.Payload.Filter = []config.PayloadFilterRule{{Models: models, Params: []string{"previous_interaction_id", "environment_id", "input"}}}
 			}
 			exec := NewGeminiInteractionsExecutor(cfg)
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: "gemini-interactions", Attributes: map[string]string{"api_key": "key", "base_url": server.URL}}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: "gemini-interactions", Attributes: map[string]string{"api_key": "key", "base_url": server.URL}}
 			messages := `{"role":"user","content":"read two files"}`
 			input := messages
-			opts := tosunexecutor.Options{SourceFormat: tc.format, ResponseFormat: tc.format, Metadata: map[string]any{tosunexecutor.CallerScopeMetadataKey: t.Name()}}
+			opts := ayexecutor.Options{SourceFormat: tc.format, ResponseFormat: tc.format, Metadata: map[string]any{ayexecutor.CallerScopeMetadataKey: t.Name()}}
 			for i := 0; i < 3; i++ {
-				req := tosunexecutor.Request{Model: "antigravity-preview-05-2026", Payload: []byte(`{"messages":[` + messages + `],"tools":[{"type":"function","function":{"name":"read_file","parameters":{"type":"object"}}}]}`)}
+				req := ayexecutor.Request{Model: "antigravity-preview-05-2026", Payload: []byte(`{"messages":[` + messages + `],"tools":[{"type":"function","function":{"name":"read_file","parameters":{"type":"object"}}}]}`)}
 				if tc.format == sdktranslator.FormatOpenAIResponse {
 					req.Payload = []byte(`{"input":[` + input + `],"tools":[{"type":"function","name":"read_file","parameters":{"type":"object"}}]}`)
 				}

@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
 func TestResolveCodexWebSearchTargetModelNeverUsesClaudeName(t *testing.T) {

@@ -1,5 +1,5 @@
 [package]
-name = "tosun-response-normalizer-rust"
+name = "ay-response-normalizer-rust"
 version = "0.1.0"
 edition = "2021"
 

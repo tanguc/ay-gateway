@@ -7,24 +7,24 @@ import (
 	"net/http"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/translator/common"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/translator/common"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func (e *CopilotExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ tosunexecutor.Response, err error) {
+func (e *CopilotExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ ayexecutor.Response, err error) {
 	prepared, err := e.prepare(ctx, auth, req, opts, false, false)
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	reporter := helps.NewExecutorUsageReporter(ctx, e, thinking.ParseSuffix(req.Model).ModelName, auth)
 	defer reporter.TrackFailure(ctx, &err)
 	resp, err := e.send(ctx, auth, opts, &prepared, reporter)
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	defer closeCopilotResponse(resp.Body)
 	const maxResponse = 64 << 20
@@ -37,18 +37,18 @@ func (e *CopilotExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req
 	helps.AppendAPIResponseChunk(ctx, e.cfg, logBody)
 	if err != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	if bodyTruncated || !ojson.ValidBytes(body) {
 		errInvalid := statusErr{code: http.StatusBadGateway, msg: "copilot: invalid upstream JSON response"}
 		helps.RecordAPIResponseError(ctx, e.cfg, errInvalid)
-		return tosunexecutor.Response{}, errInvalid
+		return ayexecutor.Response{}, errInvalid
 	}
 	if failure := copilotResponseError(body); failure != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, failure)
-		return tosunexecutor.Response{}, failure
+		return ayexecutor.Response{}, failure
 	}
-	format := tosunexecutor.ResponseFormatOrSource(opts)
+	format := ayexecutor.ResponseFormatOrSource(opts)
 	var state any
 	translatedBody := body
 	if prepared.route.Format == sdktranslator.FormatOpenAI && format != prepared.route.Format {
@@ -62,7 +62,7 @@ func (e *CopilotExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req
 	if len(out) == 0 || helps.ApplyPatchTranslationError(state) != nil {
 		errTranslate := statusErr{code: http.StatusBadGateway, msg: "copilot: unable to translate upstream response"}
 		helps.RecordAPIResponseError(ctx, e.cfg, errTranslate)
-		return tosunexecutor.Response{}, errTranslate
+		return ayexecutor.Response{}, errTranslate
 	}
 	if prepared.responsesCapture != nil {
 		prepared.responsesCapture.Observe(ojson.ParseBytes(body), ojson.GetBytesNoCopy(out, "content"))
@@ -80,10 +80,10 @@ func (e *CopilotExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req
 	} else {
 		reporter.Publish(ctx, helps.ParseOpenAIUsage(body))
 	}
-	return tosunexecutor.Response{Payload: out, Headers: resp.Header.Clone(), Incomplete: ojson.GetBytesNoCopy(body, "status").String() == "incomplete"}, nil
+	return ayexecutor.Response{Payload: out, Headers: resp.Header.Clone(), Incomplete: ojson.GetBytesNoCopy(body, "status").String() == "incomplete"}, nil
 }
 
-func (e *CopilotExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *CopilotExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	prepared, err := e.prepare(ctx, auth, req, opts, true, false)
 	if err != nil {
 		return nil, err
@@ -95,19 +95,19 @@ func (e *CopilotExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Aut
 		return nil, err
 	}
 	streamLogger := helps.BindAPIResponseStreamLogger(ctx, e.cfg)
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	go e.copilotStream(ctx, req, opts, prepared, resp.Body, reporter, streamLogger, out)
-	return &tosunexecutor.StreamResult{Headers: resp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: resp.Header.Clone(), Chunks: out}, nil
 }
 
-func (e *CopilotExecutor) copilotStream(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options, prepared copilotPreparedRequest, body io.ReadCloser, reporter *helps.UsageReporter, streamLogger *helps.APIResponseStreamLogger, out chan<- tosunexecutor.StreamChunk) {
+func (e *CopilotExecutor) copilotStream(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options, prepared copilotPreparedRequest, body io.ReadCloser, reporter *helps.UsageReporter, streamLogger *helps.APIResponseStreamLogger, out chan<- ayexecutor.StreamChunk) {
 	defer close(out)
 	defer closeCopilotResponse(body)
 	scanner := helps.NewCodexSSEScanner(ctx, body, 16<<20)
 	scanner.SetOnLine(func(rawLine []byte) {
 		streamLogger.AppendChunk(rawLine)
 	})
-	from, to := prepared.route.Format, tosunexecutor.ResponseFormatOrSource(opts)
+	from, to := prepared.route.Format, ayexecutor.ResponseFormatOrSource(opts)
 	var state any
 	var usage helps.StreamUsageBuffer
 	usage.SetRequestPayload(prepared.body)
@@ -120,7 +120,7 @@ func (e *CopilotExecutor) copilotStream(ctx context.Context, req tosunexecutor.R
 		_ = doc.Set("stream", true)
 		translationOriginal = doc.Bytes()
 	}
-	emit := func(chunk tosunexecutor.StreamChunk) bool {
+	emit := func(chunk ayexecutor.StreamChunk) bool {
 		select {
 		case <-ctx.Done():
 			return false
@@ -131,7 +131,7 @@ func (e *CopilotExecutor) copilotStream(ctx context.Context, req tosunexecutor.R
 	fail := func(err error) {
 		streamLogger.RecordError(err)
 		usage.PublishFailure(ctx, reporter, err)
-		emit(tosunexecutor.StreamChunk{Err: err})
+		emit(ayexecutor.StreamChunk{Err: err})
 	}
 	var signedBlocks *kimiThinkingReplayStreamAccumulator
 	if prepared.messagesCapture != nil {
@@ -243,7 +243,7 @@ func (e *CopilotExecutor) copilotStream(ctx context.Context, req tosunexecutor.R
 			e.turns.Observe(prepared.turn, from, ojson.ParseBytes(data))
 		}
 		for _, chunk := range chunks {
-			if len(chunk) > 0 && !bytes.Equal(bytes.TrimSpace(chunk), []byte("[DONE]")) && !emit(tosunexecutor.StreamChunk{Payload: chunk}) {
+			if len(chunk) > 0 && !bytes.Equal(bytes.TrimSpace(chunk), []byte("[DONE]")) && !emit(ayexecutor.StreamChunk{Payload: chunk}) {
 				return
 			}
 		}
@@ -259,7 +259,7 @@ func (e *CopilotExecutor) copilotStream(ctx context.Context, req tosunexecutor.R
 	if !terminal && ctx.Err() == nil && from == sdktranslator.FormatOpenAI && chatFinished {
 		if to != from {
 			for _, chunk := range prepared.responseTranslators.TranslateStream(ctx, from, to, req.Model, translationOriginal, prepared.body, []byte("data: [DONE]"), &state) {
-				if len(chunk) != 0 && !emit(tosunexecutor.StreamChunk{Payload: chunk}) {
+				if len(chunk) != 0 && !emit(ayexecutor.StreamChunk{Payload: chunk}) {
 					return
 				}
 			}

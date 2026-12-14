@@ -12,14 +12,14 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	tosunsession "github.com/tanguc/tosun-gateway/sdk/tosun/session"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	aysession "github.com/tanguc/ay-gateway/sdk/ay/session"
 )
 
 const (
 	claudeThreadBetaLimit  = 1024
-	claudeThreadBetaTTL    = tosunsession.ClaudeThreadStateTTL
+	claudeThreadBetaTTL    = aysession.ClaudeThreadStateTTL
 	claudeThreadEventLimit = 52_428_800
 )
 

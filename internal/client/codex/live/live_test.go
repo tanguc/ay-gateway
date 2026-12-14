@@ -14,11 +14,11 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
 type apiKeyFirstSelector struct{}

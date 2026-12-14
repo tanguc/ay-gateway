@@ -17,13 +17,13 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/httpwire"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/httpwire"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 	"golang.org/x/net/proxy"
 )
 
@@ -53,9 +53,9 @@ func (h *Host) newHTTPClientWithProxy(auth *coreauth.Auth, requestProxyURL strin
 
 func (c *hostHTTPClient) proxyContext(ctx context.Context) context.Context {
 	if c == nil {
-		return tosunexecutor.WithoutRequestProxyURL(ctx)
+		return ayexecutor.WithoutRequestProxyURL(ctx)
 	}
-	return tosunexecutor.WithRequestProxyURL(ctx, c.requestProxyURL)
+	return ayexecutor.WithRequestProxyURL(ctx, c.requestProxyURL)
 }
 
 func (c *hostHTTPClient) Do(ctx context.Context, req pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
@@ -166,7 +166,7 @@ func (c *hostHTTPClient) doHTTP(ctx context.Context, req pluginapi.HTTPRequest) 
 	if client == nil {
 		client = &http.Client{}
 	}
-	tosunexecutor.MarkUpstreamAttempt(ctx)
+	ayexecutor.MarkUpstreamAttempt(ctx)
 	resp, errDo := client.Do(httpReq)
 	if errDo != nil {
 		if cleanup != nil {
@@ -265,7 +265,7 @@ func (c *hostHTTPClient) newHTTPClientForRequest(ctx context.Context, cfg *confi
 
 	var ctxTransport *http.Transport
 	if ctx != nil {
-		if ctxRoundTripper, ok := ctx.Value("tosun.roundtripper").(http.RoundTripper); ok && ctxRoundTripper != nil {
+		if ctxRoundTripper, ok := ctx.Value("ay.roundtripper").(http.RoundTripper); ok && ctxRoundTripper != nil {
 			if t, ok := ctxRoundTripper.(*http.Transport); ok && t != nil {
 				ctxTransport = t
 			} else if baseTransport == nil {

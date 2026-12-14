@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityIssue7915ClaudeNonStreamPreservesFilterErrorAcrossTerminalFrame(t *testing.T) {
@@ -48,10 +48,10 @@ func TestAntigravityIssue7915ClaudeNonStreamPreservesFilterErrorAcrossTerminalFr
 			auth := newIssue7753AntigravityAuth("issue7915-filter-terminal-"+tc.name, server.URL)
 			t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-			resp, errExecute := exec.executeClaudeNonStream(context.Background(), auth, tosunexecutor.Request{
+			resp, errExecute := exec.executeClaudeNonStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "claude-sonnet-4-6",
 				Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatAntigravity,
 				ResponseFormat: sdktranslator.FormatClaude,
 			})

@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // TestClaudeExecutor_DirectMessagesOAuthDefaultsToCloak_Issue6120 verifies Option A for Issue #6120:
@@ -48,7 +48,7 @@ func TestClaudeExecutor_DirectMessagesOAuthDefaultsToCloak_Issue6120(t *testing.
 		}, nil
 	})
 
-	execCtx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	execCtx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	incoming := http.Header{
 		"User-Agent":     {"pi (linux; x64)"},
 		"Anthropic-Beta": {"caller-beta-2099-01-01"},
@@ -56,10 +56,10 @@ func TestClaudeExecutor_DirectMessagesOAuthDefaultsToCloak_Issue6120(t *testing.
 	authWithURL := directClaudeOAuthAuth()
 	authWithURL.Attributes["base_url"] = "https://api.anthropic.com"
 
-	_, errExec := NewClaudeExecutor(&config.Config{}).Execute(execCtx, authWithURL, tosunexecutor.Request{
+	_, errExec := NewClaudeExecutor(&config.Config{}).Execute(execCtx, authWithURL, ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers:      incoming,
 	})
@@ -101,7 +101,7 @@ func TestClaudeExecutor_DirectMessagesOAuthDefaultsToCloakStream_Issue6120(t *te
 		}, nil
 	})
 
-	execCtx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	execCtx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	incoming := http.Header{
 		"User-Agent":     {"pi (linux; x64)"},
 		"Anthropic-Beta": {"caller-beta-2099-01-01"},
@@ -110,10 +110,10 @@ func TestClaudeExecutor_DirectMessagesOAuthDefaultsToCloakStream_Issue6120(t *te
 	authWithURL.Attributes["base_url"] = "https://api.anthropic.com"
 	payload := []byte(`{"model":"claude-opus-5-5","system":[{"type":"text","text":"caller system"}],"messages":[{"role":"user","content":"hello"}]}`)
 
-	streamResp, errStream := NewClaudeExecutor(&config.Config{}).ExecuteStream(execCtx, authWithURL, tosunexecutor.Request{
+	streamResp, errStream := NewClaudeExecutor(&config.Config{}).ExecuteStream(execCtx, authWithURL, ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Headers:      incoming,
 	})

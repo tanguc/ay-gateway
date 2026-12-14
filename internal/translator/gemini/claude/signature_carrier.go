@@ -2,8 +2,8 @@ package claude
 
 import (
 	"github.com/MoeForge/moego/ojson"
-	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	sigcompat "github.com/tanguc/ay-gateway/internal/signature"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
 )
 
 const geminiClaudeUnsupportedSignatureTarget = "unsupported"

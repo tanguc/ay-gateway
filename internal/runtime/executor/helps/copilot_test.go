@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCopilotTurnInitiator(t *testing.T) {
@@ -39,7 +39,7 @@ func TestCopilotStreamedToolTurns(t *testing.T) {
 	} {
 		t.Run(tc.format.String(), func(t *testing.T) {
 			links := NewCopilotTurnLinks()
-			opts := tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "session", tosunexecutor.CallerScopeMetadataKey: "caller"}}
+			opts := ayexecutor.Options{Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "session", ayexecutor.CallerScopeMetadataKey: "caller"}}
 			first := links.Resolve("account", CopilotTurnInput{Initiator: "user"}, opts, tc.format, ojson.Result{})
 			links.Observe(first, tc.format, ojson.Parse(tc.event))
 			replay := ojson.Parse(tc.continuation)
@@ -58,7 +58,7 @@ func TestCopilotStreamedToolTurns(t *testing.T) {
 			if got := links.Resolve("account", CopilotTurnInput{Initiator: "agent"}, opts, tc.format, replay); got == first || got == next {
 				t.Fatal("an ambiguous upstream ID was linked to the wrong turn")
 			}
-			opts.Metadata[tosunexecutor.CallerScopeMetadataKey] = "another-caller"
+			opts.Metadata[ayexecutor.CallerScopeMetadataKey] = "another-caller"
 			if got := links.Resolve("account", CopilotTurnInput{Initiator: "agent"}, opts, tc.format, replay); got.session == first.session || got.interaction == first.interaction {
 				t.Fatal("caller scopes collided")
 			}
@@ -74,7 +74,7 @@ func TestCopilotClaudeImageRelayRequiresMatchingToolResult(t *testing.T) {
 	generated.RelayChatToolMedia(media)
 	relay := media.Get("messages.1").Raw
 	links := NewCopilotTurnLinks()
-	opts := tosunexecutor.Options{}
+	opts := ayexecutor.Options{}
 	first := links.Resolve("account", CopilotTurnInput{Initiator: "user"}, opts, translator.FormatOpenAI, ojson.Result{})
 	links.Observe(first, translator.FormatOpenAI, ojson.Parse(`{"choices":[{"message":{"tool_calls":[{"id":"call-a"},{"id":"call-b"}]}}]}`))
 	other := links.Resolve("account", CopilotTurnInput{Initiator: "user"}, opts, translator.FormatOpenAI, ojson.Result{})
@@ -113,7 +113,7 @@ func TestCopilotClaudeImageRelayRequiresMatchingToolResult(t *testing.T) {
 
 func TestCopilotRecycledToolIDsUseUserHistory(t *testing.T) {
 	links := NewCopilotTurnLinks()
-	opts := tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "session"}}
+	opts := ayexecutor.Options{Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "session"}}
 	format := translator.FormatOpenAI
 	call := `{"choices":[{"message":{"tool_calls":[{"id":"recycled"}]}}]}`
 	first := `{"role":"user","content":"again"}`
@@ -145,7 +145,7 @@ func TestCopilotRecycledToolIDsUseUserHistory(t *testing.T) {
 }
 
 func TestCopilotCLIHeadersUseAccountScopedSessionsAndFeatureBetas(t *testing.T) {
-	opts := tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.CanonicalSessionIDMetadataKey: "incoming-session"}}
+	opts := ayexecutor.Options{Metadata: map[string]any{ayexecutor.CanonicalSessionIDMetadataKey: "incoming-session"}}
 	route := copilot.Route{Format: translator.FormatClaude, AnthropicBetas: []string{"thinking-binding-controls-2026-08-01"}}
 	links := NewCopilotTurnLinks()
 	headers := make(http.Header)

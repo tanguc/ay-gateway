@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	applypatch "github.com/tanguc/ay-gateway/internal/client/codex/apply-patch"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/util"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // NormalizeApplyPatchResponsesRequest opts a non-Codex executor into the patch contract.

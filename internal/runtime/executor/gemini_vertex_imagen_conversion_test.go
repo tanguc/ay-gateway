@@ -11,10 +11,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestGeminiVertexImagenPathsUsePredictProtocol(t *testing.T) {
@@ -64,7 +64,7 @@ func TestGeminiVertexImagenPathsUsePredictProtocol(t *testing.T) {
 			defer server.Close()
 
 			ctx := context.Background()
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: "vertex"}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: "vertex"}
 			if tt.authMode == "api_key" {
 				auth.Attributes = map[string]string{"api_key": "test-key", "base_url": server.URL}
 			} else {
@@ -84,12 +84,12 @@ func TestGeminiVertexImagenPathsUsePredictProtocol(t *testing.T) {
 				transport := http.DefaultTransport.(*http.Transport).Clone()
 				transport.Proxy = nil
 				t.Cleanup(transport.CloseIdleConnections)
-				ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+				ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 			}
 
 			exec := NewGeminiVertexExecutor(&config.Config{})
-			req := tosunexecutor.Request{Model: "imagen-3.0-generate-002", Payload: []byte(tt.requestBody)}
-			opts := tosunexecutor.Options{
+			req := ayexecutor.Request{Model: "imagen-3.0-generate-002", Payload: []byte(tt.requestBody)}
+			opts := ayexecutor.Options{
 				Stream:          tt.stream,
 				SourceFormat:    tt.sourceFormat,
 				ResponseFormat:  tt.sourceFormat,
@@ -161,9 +161,9 @@ func TestGeminiVertexImagenPayloadRulesRemainFinal(t *testing.T) {
 	defer server.Close()
 
 	exec := NewGeminiVertexExecutor(cfg)
-	auth := &tosunauth.Auth{ID: t.Name(), Provider: "vertex", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "imagen-3.0-generate-002", Payload: []byte(requestBody)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini, ResponseFormat: sdktranslator.FormatGemini, OriginalRequest: []byte(requestBody)}
+	auth := &ayauth.Auth{ID: t.Name(), Provider: "vertex", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "imagen-3.0-generate-002", Payload: []byte(requestBody)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini, ResponseFormat: sdktranslator.FormatGemini, OriginalRequest: []byte(requestBody)}
 	if _, errExecute := exec.Execute(context.Background(), auth, req, opts); errExecute != nil {
 		t.Fatal(errExecute)
 	}

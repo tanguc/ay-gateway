@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
 )
 
 func TestGitRefreshJournalCoordinatesIndependentMirrors(t *testing.T) {

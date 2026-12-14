@@ -5,14 +5,14 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestEnsureClaudeCLIFingerprintIdentitySynthesizesStableSources(t *testing.T) {
 	t.Parallel()
 
-	auth := &tosunauth.Auth{}
+	auth := &ayauth.Auth{}
 	if err := EnsureClaudeCLIFingerprintIdentity(auth, "key-a", true); err != nil {
 		t.Fatalf("EnsureClaudeCLIFingerprintIdentity() error = %v", err)
 	}
@@ -61,13 +61,13 @@ func TestClaudeCLIAuthIdentitySeedPrefersStableAuthIdentity(t *testing.T) {
 
 	tests := []struct {
 		name string
-		auth *tosunauth.Auth
+		auth *ayauth.Auth
 		want string
 	}{
-		{name: "auth ID", auth: &tosunauth.Auth{ID: "kimi-auth"}, want: "auth-id|kimi-auth"},
-		{name: "auth index", auth: &tosunauth.Auth{Index: "kimi-index"}, want: "auth-index|kimi-index"},
-		{name: "auth file", auth: &tosunauth.Auth{FileName: "kimi.json"}, want: "auth-file|kimi.json"},
-		{name: "missing identity", auth: &tosunauth.Auth{}, want: ""},
+		{name: "auth ID", auth: &ayauth.Auth{ID: "kimi-auth"}, want: "auth-id|kimi-auth"},
+		{name: "auth index", auth: &ayauth.Auth{Index: "kimi-index"}, want: "auth-index|kimi-index"},
+		{name: "auth file", auth: &ayauth.Auth{FileName: "kimi.json"}, want: "auth-file|kimi.json"},
+		{name: "missing identity", auth: &ayauth.Auth{}, want: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -82,7 +82,7 @@ func TestClaudeCLIAuthIdentitySeedPrefersStableAuthIdentity(t *testing.T) {
 func TestPrepareClaudeCLIFingerprintAuthDoesNotMutateSharedMetadata(t *testing.T) {
 	t.Parallel()
 
-	shared := &tosunauth.Auth{
+	shared := &ayauth.Auth{
 		ID: "kimi-shared",
 		Metadata: map[string]any{
 			"access_token": "token-1",
@@ -107,7 +107,7 @@ func TestPrepareClaudeCLIFingerprintAuthDoesNotMutateSharedMetadata(t *testing.T
 }
 
 func TestPrepareClaudeCLIFingerprintAuthIsolatesUnlockedMetadataReaders(t *testing.T) {
-	shared := &tosunauth.Auth{
+	shared := &ayauth.Auth{
 		ID: "kimi-race",
 		Metadata: map[string]any{
 			"access_token":  "token-1",
@@ -143,7 +143,7 @@ func TestPrepareClaudeCLIFingerprintAuthIsolatesUnlockedMetadataReaders(t *testi
 func TestEnsureClaudeCLIFingerprintIdentityNoopWithoutSynthesize(t *testing.T) {
 	t.Parallel()
 
-	auth := &tosunauth.Auth{}
+	auth := &ayauth.Auth{}
 	if err := EnsureClaudeCLIFingerprintIdentity(auth, "key-a", false); err != nil {
 		t.Fatalf("EnsureClaudeCLIFingerprintIdentity() error = %v", err)
 	}
@@ -155,7 +155,7 @@ func TestEnsureClaudeCLIFingerprintIdentityNoopWithoutSynthesize(t *testing.T) {
 func TestEnsureClaudeCLIFingerprintIdentityPreservesExistingOAuthSources(t *testing.T) {
 	t.Parallel()
 
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		"account_uuid":                        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 		claudeauth.ClaudeDeviceIDsMetadataKey: []string{"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
 	}}

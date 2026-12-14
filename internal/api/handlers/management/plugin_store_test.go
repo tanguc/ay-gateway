@@ -19,8 +19,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/pluginstore"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/pluginstore"
 )
 
 func TestListPluginStoreMergesInstalledStatus(t *testing.T) {
@@ -237,7 +237,7 @@ func TestListPluginStoreEscapesRegistryStrings(t *testing.T) {
 					"description": "<img src=x onerror=alert(1)>",
 					"author": "\"attacker\"",
 					"version": "0.1.0",
-					"repository": "https://github.com/author-name/tosun-sample-provider-plugin",
+					"repository": "https://github.com/author-name/ay-sample-provider-plugin",
 					"logo": "<svg onload=alert(1)>",
 					"homepage": "https://example.com/?q=<x>",
 					"license": "<b>MIT</b>",
@@ -273,7 +273,7 @@ func TestListPluginStoreEscapesRegistryStrings(t *testing.T) {
 		entry.Description != html.EscapeString("<img src=x onerror=alert(1)>") ||
 		entry.Author != html.EscapeString(`"attacker"`) ||
 		entry.Version != "0.1.0" ||
-		entry.Repository != "https://github.com/author-name/tosun-sample-provider-plugin" ||
+		entry.Repository != "https://github.com/author-name/ay-sample-provider-plugin" ||
 		entry.Logo != html.EscapeString("<svg onload=alert(1)>") ||
 		entry.Homepage != html.EscapeString("https://example.com/?q=<x>") ||
 		entry.License != html.EscapeString("<b>MIT</b>") {
@@ -310,7 +310,7 @@ func TestListPluginStorePassesThroughLocales(t *testing.T) {
 					"description": "Adds sample provider support.",
 					"author": "author-name",
 					"version": "0.1.0",
-					"repository": "https://github.com/author-name/tosun-sample-provider-plugin",
+					"repository": "https://github.com/author-name/ay-sample-provider-plugin",
 					"tags": ["provider"],
 					"locales": {
 						"zh-CN": {
@@ -355,7 +355,7 @@ func TestListPluginStoreShowsLatestReleaseVersionAndCaches(t *testing.T) {
 
 	httpClient := &countingPluginStoreHTTPClient{responses: fakePluginStoreHTTPClient{
 		"https://registry.example/registry.json": registryJSON(t),
-		"https://api.github.com/repos/author-name/tosun-sample-provider-plugin/releases/latest": []byte(`{
+		"https://api.github.com/repos/author-name/ay-sample-provider-plugin/releases/latest": []byte(`{
 			"tag_name": "v0.2.0",
 			"assets": []
 		}`),
@@ -397,7 +397,7 @@ func TestListPluginStoreShowsLatestReleaseVersionAndCaches(t *testing.T) {
 			t.Fatalf("version = %q, want 0.2.0 from latest release tag", body.Plugins[0].Version)
 		}
 	}
-	releaseCalls := httpClient.count("https://api.github.com/repos/author-name/tosun-sample-provider-plugin/releases/latest")
+	releaseCalls := httpClient.count("https://api.github.com/repos/author-name/ay-sample-provider-plugin/releases/latest")
 	if releaseCalls != 1 {
 		t.Fatalf("latest release fetched %d times, want 1 (cached)", releaseCalls)
 	}
@@ -409,7 +409,7 @@ func TestListPluginStoreRefreshQueryBypassesCache(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	httpClient := &countingPluginStoreHTTPClient{responses: fakePluginStoreHTTPClient{
 		"https://registry.example/registry.json": registryJSON(t),
-		"https://api.github.com/repos/author-name/tosun-sample-provider-plugin/releases/latest": []byte(`{
+		"https://api.github.com/repos/author-name/ay-sample-provider-plugin/releases/latest": []byte(`{
 			"tag_name": "v0.1.0",
 			"assets": []
 		}`),
@@ -449,7 +449,7 @@ func TestListPluginStoreRefreshQueryBypassesCache(t *testing.T) {
 	}
 
 	httpClient.mu.Lock()
-	httpClient.responses["https://api.github.com/repos/author-name/tosun-sample-provider-plugin/releases/latest"] = []byte(`{
+	httpClient.responses["https://api.github.com/repos/author-name/ay-sample-provider-plugin/releases/latest"] = []byte(`{
 		"tag_name": "v0.2.0",
 		"assets": []
 	}`)
@@ -465,7 +465,7 @@ func TestListPluginStoreRefreshQueryBypassesCache(t *testing.T) {
 	if body.Plugins[0].Version != "0.2.0" || !body.Plugins[0].UpdateAvailable {
 		t.Fatalf("refresh=true plugin = %#v, want refreshed 0.2.0 with update_available=true", body.Plugins[0])
 	}
-	releaseCalls := httpClient.count("https://api.github.com/repos/author-name/tosun-sample-provider-plugin/releases/latest")
+	releaseCalls := httpClient.count("https://api.github.com/repos/author-name/ay-sample-provider-plugin/releases/latest")
 	if releaseCalls != 2 {
 		t.Fatalf("latest release fetched %d times, want 2", releaseCalls)
 	}
@@ -531,7 +531,7 @@ func TestListPluginStoreIncludesThirdPartySources(t *testing.T) {
 					"description": "Adds third-party provider support.",
 					"author": "community",
 					"version": "0.3.0",
-					"repository": "https://github.com/community/tosun-third-provider-plugin"
+					"repository": "https://github.com/community/ay-third-provider-plugin"
 				}]
 			}`),
 		},
@@ -646,10 +646,10 @@ func TestListPluginStoreMatchesInstalledStatusToManifestSource(t *testing.T) {
 		t.Fatalf("community entry = %#v, want different source without update", community)
 	}
 	httpClient := h.pluginStoreHTTPClient.(*countingPluginStoreHTTPClient)
-	if calls := httpClient.count("https://api.github.com/repos/author-name/tosun-sample-provider-plugin/releases/latest"); calls != 1 {
+	if calls := httpClient.count("https://api.github.com/repos/author-name/ay-sample-provider-plugin/releases/latest"); calls != 1 {
 		t.Fatalf("installed source release calls = %d, want 1", calls)
 	}
-	if calls := httpClient.count("https://api.github.com/repos/community/tosun-sample-provider-plugin/releases/latest"); calls != 0 {
+	if calls := httpClient.count("https://api.github.com/repos/community/ay-sample-provider-plugin/releases/latest"); calls != 0 {
 		t.Fatalf("different source release calls = %d, want 0", calls)
 	}
 }
@@ -830,7 +830,7 @@ func TestListPluginStoreReportsGitHubMetadataAuth(t *testing.T) {
 				Enabled: true,
 				Dir:     t.TempDir(),
 				StoreAuth: []pluginstore.AuthConfig{{
-					Match:    "https://api.github.com/repos/author-name/tosun-sample-provider-plugin/releases/",
+					Match:    "https://api.github.com/repos/author-name/ay-sample-provider-plugin/releases/",
 					ApplyTo:  []string{pluginstore.RequestKindMetadata},
 					Type:     pluginstore.AuthTypeBearer,
 					TokenEnv: "PLUGIN_STORE_TOKEN",
@@ -874,7 +874,7 @@ func TestInstallPluginFromStoreRejectsUnresolvedPluginsDir(t *testing.T) {
 	h := &Handler{
 		cfg: &config.Config{
 			Plugins: config.PluginsConfig{
-				Dir:     "~/.tosun-gateway/plugins",
+				Dir:     "~/.ay-gateway/plugins",
 				Configs: map[string]config.PluginInstanceConfig{},
 			},
 		},
@@ -916,13 +916,13 @@ func TestInstallPluginFromStoreWritesFileAndEnablesConfig(t *testing.T) {
 	cfg, errParse := config.ParseConfigBytes([]byte(`
 plugins:
   enabled: false
-  dir: "~/.tosun-gateway/plugins"
+  dir: "~/.ay-gateway/plugins"
 `))
 	if errParse != nil {
 		t.Fatalf("ParseConfigBytes() error = %v", errParse)
 	}
 	cfg.Plugins.Configs["sample-provider"] = pluginConfigFromYAML(t, "enabled: false\nmode: fast\n")
-	pluginsDir := filepath.Join(homeDir, ".tosun-gateway", "plugins")
+	pluginsDir := filepath.Join(homeDir, ".ay-gateway", "plugins")
 	archiveData := makeManagementPluginStoreZip(t, "sample-provider"+managementPluginExtension(runtime.GOOS), "library-data")
 	archiveName := "sample-provider_0.1.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".zip"
 	checksum := sha256.Sum256(archiveData)
@@ -932,7 +932,7 @@ plugins:
 		pluginStoreRegistryURL: "https://registry.example/registry.json",
 		pluginStoreHTTPClient: fakePluginStoreHTTPClient{
 			"https://registry.example/registry.json": registryJSON(t),
-			"https://api.github.com/repos/author-name/tosun-sample-provider-plugin/releases/latest": []byte(`{
+			"https://api.github.com/repos/author-name/ay-sample-provider-plugin/releases/latest": []byte(`{
 				"tag_name": "v0.1.0",
 				"assets": [
 					{"name": "` + archiveName + `", "browser_download_url": "https://downloads.example/` + archiveName + `"},
@@ -1149,7 +1149,7 @@ func TestInstallPluginFromStoreUsesRequestedThirdPartySource(t *testing.T) {
 		pluginStoreHTTPClient: fakePluginStoreHTTPClient{
 			pluginstore.DefaultRegistryURL:            registryJSON(t),
 			"https://community.example/registry.json": thirdPartySampleRegistryJSON(t),
-			"https://api.github.com/repos/community/tosun-sample-provider-plugin/releases/latest": []byte(`{
+			"https://api.github.com/repos/community/ay-sample-provider-plugin/releases/latest": []byte(`{
 				"tag_name": "v0.3.0",
 				"assets": [
 					{"name": "` + archiveName + `", "browser_download_url": "https://downloads.example/` + archiveName + `"},
@@ -1260,7 +1260,7 @@ func TestInstallPluginFromStoreOverwritesFilePreservesConfigAndReloads(t *testin
 		pluginStoreRegistryURL: "https://registry.example/registry.json",
 		pluginStoreHTTPClient: fakePluginStoreHTTPClient{
 			"https://registry.example/registry.json": registryJSON(t),
-			"https://api.github.com/repos/author-name/tosun-sample-provider-plugin/releases/latest": []byte(`{
+			"https://api.github.com/repos/author-name/ay-sample-provider-plugin/releases/latest": []byte(`{
 				"tag_name": "v0.1.0",
 				"assets": [
 					{"name": "` + archiveName + `", "browser_download_url": "https://downloads.example/` + archiveName + `"},
@@ -1421,7 +1421,7 @@ func registryJSON(t *testing.T) []byte {
 			"description": "Adds sample provider support.",
 			"author": "author-name",
 			"version": "0.1.0",
-			"repository": "https://github.com/author-name/tosun-sample-provider-plugin",
+			"repository": "https://github.com/author-name/ay-sample-provider-plugin",
 			"tags": ["provider"]
 		}]
 	}`)
@@ -1438,7 +1438,7 @@ func thirdPartySampleRegistryJSON(t *testing.T) []byte {
 			"description": "Adds sample provider support from a third-party source.",
 			"author": "community",
 			"version": "0.3.0",
-			"repository": "https://github.com/community/tosun-sample-provider-plugin"
+			"repository": "https://github.com/community/ay-sample-provider-plugin"
 		}]
 	}`)
 }
@@ -1514,7 +1514,7 @@ func testStoreManifest() pluginstore.Manifest {
 		Author:      "author-name",
 		Version:     "0.1.0",
 		ReleaseTag:  "v0.1.0",
-		Repository:  "https://github.com/author-name/tosun-sample-provider-plugin",
+		Repository:  "https://github.com/author-name/ay-sample-provider-plugin",
 		Install:     pluginstore.InstallPlan{Type: pluginstore.InstallTypeGitHubRelease},
 	}
 }
@@ -1528,7 +1528,7 @@ func pluginConfigWithStoreSource(t *testing.T, sourceID string, sourceURL string
 	if sourceURL != "" {
 		sourceFields += "  source-url: " + sourceURL + "\n"
 	}
-	return pluginConfigFromYAML(t, "enabled: true\nstore:\n  schema-version: 1\n  id: sample-provider\n  version: 0.0.1\n  release-tag: v0.0.1\n  repository: https://github.com/author-name/tosun-sample-provider-plugin\n"+sourceFields+"  install:\n    type: github-release\n")
+	return pluginConfigFromYAML(t, "enabled: true\nstore:\n  schema-version: 1\n  id: sample-provider\n  version: 0.0.1\n  release-tag: v0.0.1\n  repository: https://github.com/author-name/ay-sample-provider-plugin\n"+sourceFields+"  install:\n    type: github-release\n")
 }
 
 func pluginStoreManifestFromConfig(t *testing.T, item config.PluginInstanceConfig) pluginstore.Manifest {

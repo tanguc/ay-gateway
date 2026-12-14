@@ -10,10 +10,10 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexExecutorCacheHelper_OpenAIChatCompletions_StablePromptCacheKeyFromAPIKey(t *testing.T) {
@@ -24,7 +24,7 @@ func TestCodexExecutorCacheHelper_OpenAIChatCompletions_StablePromptCacheKeyFrom
 	ctx := context.WithValue(context.Background(), "gin", ginCtx)
 	executor := &CodexExecutor{}
 	rawJSON := []byte(`{"model":"gpt-5.3-codex","stream":true}`)
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.3-codex",
 		Payload: []byte(`{"model":"gpt-5.3-codex"}`),
 	}
@@ -40,7 +40,7 @@ func TestCodexExecutorCacheHelper_OpenAIChatCompletions_StablePromptCacheKeyFrom
 		t.Fatalf("read request body: %v", errRead)
 	}
 
-	expectedKey := uuid.NewSHA1(uuid.NameSpaceOID, []byte("tosun-gateway:codex:prompt-cache:test-api-key")).String()
+	expectedKey := uuid.NewSHA1(uuid.NameSpaceOID, []byte("ay-gateway:codex:prompt-cache:test-api-key")).String()
 	gotKey := ojson.GetBytes(body, "prompt_cache_key").String()
 	if gotKey != expectedKey {
 		t.Fatalf("prompt_cache_key = %q, want %q", gotKey, expectedKey)
@@ -73,10 +73,10 @@ func TestCodexExecutorCacheHelper_UsesDerivedSessionUUID(t *testing.T) {
 	t.Parallel()
 
 	executor := &CodexExecutor{}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:    "gpt-5.4",
 		Payload:  []byte(`{"model":"gpt-5.4","messages":[{"role":"user","content":"hello"}]}`),
-		Metadata: map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-root"},
+		Metadata: map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-root"},
 	}
 	expectedKey := helps.DerivedSessionUUID("codex", req.Metadata)
 
@@ -100,7 +100,7 @@ func TestCodexExecutorCacheHelper_ClaudeUsesClaudeCodeSessionID(t *testing.T) {
 	ctx := context.Background()
 	url := "https://example.com/responses"
 	rawJSON := []byte(`{"model":"gpt-5.4","stream":true}`)
-	firstReq := tosunexecutor.Request{
+	firstReq := ayexecutor.Request{
 		Model: "gpt-5.4-claude-cache-session",
 		Payload: []byte(`{
 			"model":"gpt-5.4",
@@ -108,7 +108,7 @@ func TestCodexExecutorCacheHelper_ClaudeUsesClaudeCodeSessionID(t *testing.T) {
 			"messages":[{"role":"user","content":[{"type":"text","text":"first"}]}]
 		}`),
 	}
-	secondReq := tosunexecutor.Request{
+	secondReq := ayexecutor.Request{
 		Model: "gpt-5.4-claude-cache-session",
 		Payload: []byte(`{
 			"model":"gpt-5.4",
@@ -152,7 +152,7 @@ func TestCodexExecutorCacheHelper_ClaudeUsesClaudeCodeSessionID(t *testing.T) {
 
 func TestCodexExecutorCacheHelper_ClaudeRejectsBareUserID(t *testing.T) {
 	executor := &CodexExecutor{}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.4-claude-cache-bare-user",
 		Payload: []byte(`{"model":"gpt-5.4","metadata":{"user_id":"same-user-across-chats"},"messages":[{"role":"user","content":[{"type":"text","text":"first"}]}]}`),
 	}
@@ -179,7 +179,7 @@ func TestCodexExecutorCacheHelper_ClaudeRejectsBareUserID(t *testing.T) {
 
 func TestApplyCodexHeadersUsesAccountHeaderForOAuth(t *testing.T) {
 	httpReq := httptest.NewRequest("POST", "https://example.com/responses", nil)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Metadata: map[string]any{"account_id": "acct-1"},
 	}
@@ -199,11 +199,11 @@ func TestCodexExecutorCacheHelper_ClaudeUsesSessionHeader(t *testing.T) {
 	ginCtx.Request.Header.Set(helps.ClaudeCodeSessionHeader, "cache-session-header")
 	ctx := context.WithValue(context.Background(), "gin", ginCtx)
 
-	firstReq := tosunexecutor.Request{
+	firstReq := ayexecutor.Request{
 		Model:   "gpt-5.4-claude-cache-header",
 		Payload: []byte(`{"model":"gpt-5.4","messages":[{"role":"user","content":[{"type":"text","text":"first"}]}]}`),
 	}
-	secondReq := tosunexecutor.Request{
+	secondReq := ayexecutor.Request{
 		Model:   "gpt-5.4-claude-cache-header",
 		Payload: []byte(`{"model":"gpt-5.4","messages":[{"role":"user","content":[{"type":"text","text":"next"}]}]}`),
 	}
@@ -240,7 +240,7 @@ func TestCodexExecutorCacheHelper_ClaudeUsesSessionHeader(t *testing.T) {
 func TestCodexExecutorCacheHelper_ClaudeAgentScopeUsesResolvedModelAcrossHTTPAndWebsocket(t *testing.T) {
 	executor := &CodexExecutor{}
 	url := "https://example.com/responses"
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "requested-alias-high",
 		Payload: []byte(`{"model":"requested-alias","messages":[{"role":"user","content":"hello"}]}`),
 	}

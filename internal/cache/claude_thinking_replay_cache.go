@@ -13,8 +13,8 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 const (

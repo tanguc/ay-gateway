@@ -6,8 +6,8 @@ on:
       - v*
 
 env:
-  APP_NAME: tosun-gateway
-  DOCKERHUB_REPO: tanguc/tosun-gateway
+  APP_NAME: ay-gateway
+  DOCKERHUB_REPO: tanguc/ay-gateway
 
 jobs:
   docker_amd64:

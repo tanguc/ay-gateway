@@ -14,13 +14,13 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/auth/antigravity"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
-	"github.com/tanguc/tosun-gateway/sdk/httptransport"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/auth/antigravity"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/httptransport"
 )
 
 const antigravityCredentialAcquisitionTimeout = 30 * time.Second
@@ -30,7 +30,7 @@ var antigravityInitialBaseTransport = antigravityBaseTransport
 var antigravityNow = time.Now
 
 // Refresh refreshes the authentication credentials using the refresh token.
-func (e *AntigravityExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *AntigravityExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if refreshed, handled, err := helps.RefreshAuthViaHome(ctx, e.cfg, auth); handled {
 		if err == nil {
 			rebindAntigravitySignatureGrantAfterHomeRefresh(auth, refreshed)
@@ -47,18 +47,18 @@ func (e *AntigravityExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth)
 	return updated, nil
 }
 
-func (e *AntigravityExecutor) ShouldPrepareRequestAuth(auth *tosunauth.Auth) bool {
+func (e *AntigravityExecutor) ShouldPrepareRequestAuth(auth *ayauth.Auth) bool {
 	if auth == nil {
 		return false
 	}
 	return antigravityProjectIDFromAuth(auth) == ""
 }
 
-func (e *AntigravityExecutor) ShouldPrepareHomePluginRequestAuth(auth *tosunauth.Auth) bool {
+func (e *AntigravityExecutor) ShouldPrepareHomePluginRequestAuth(auth *ayauth.Auth) bool {
 	return e.ShouldPrepareRequestAuth(auth) || (e.cfg != nil && e.cfg.Home.Enabled && antigravityNeedsAccessTokenRefresh(auth))
 }
 
-func antigravityNeedsAccessTokenRefresh(auth *tosunauth.Auth) bool {
+func antigravityNeedsAccessTokenRefresh(auth *ayauth.Auth) bool {
 	if auth == nil {
 		return false
 	}
@@ -79,10 +79,10 @@ func detachedAntigravityCredentialContext(ctx context.Context) context.Context {
 	if ctx == nil {
 		return context.Background()
 	}
-	return tosunexecutor.WithoutRequestProxyURL(context.WithoutCancel(ctx))
+	return ayexecutor.WithoutRequestProxyURL(context.WithoutCancel(ctx))
 }
 
-func (e *AntigravityExecutor) PrepareRequestAuth(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *AntigravityExecutor) PrepareRequestAuth(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if !e.ShouldPrepareHomePluginRequestAuth(auth) {
 		return nil, nil
 	}
@@ -109,7 +109,7 @@ func (e *AntigravityExecutor) PrepareRequestAuth(ctx context.Context, auth *tosu
 	if errProject != nil {
 		var upstreamErr *antigravity.HTTPStatusError
 		if errors.As(errProject, &upstreamErr) {
-			tosunauth.ReportHomeAuthPreparationFailure(ctx, updated, upstreamErr.StatusCode(), upstreamErr.ResponseBody())
+			ayauth.ReportHomeAuthPreparationFailure(ctx, updated, upstreamErr.StatusCode(), upstreamErr.ResponseBody())
 		}
 		if ctx != nil && ctx.Err() != nil && antigravityStatusCodeFromError(errProject) == 0 {
 			return nil, errProject
@@ -118,7 +118,7 @@ func (e *AntigravityExecutor) PrepareRequestAuth(ctx context.Context, auth *tosu
 		if preparedErr.tosViolation {
 			closeAntigravityAuthIdleTransports(updated)
 			e.applyAntigravityTOSState(e.cfg, updated, antigravityResponseBodyFromError(errProject))
-		} else if preparedErr.code == http.StatusForbidden && tosunauth.IsAntigravityValidationRequiredError(preparedErr) {
+		} else if preparedErr.code == http.StatusForbidden && ayauth.IsAntigravityValidationRequiredError(preparedErr) {
 			closeAntigravityAuthIdleTransports(updated)
 		}
 		return nil, preparedErr
@@ -138,12 +138,12 @@ func (e *AntigravityExecutor) PrepareRequestAuth(ctx context.Context, auth *tosu
 	return updated, nil
 }
 
-func (e *AntigravityExecutor) ensureAccessToken(ctx context.Context, auth *tosunauth.Auth) (string, *tosunauth.Auth, error) {
+func (e *AntigravityExecutor) ensureAccessToken(ctx context.Context, auth *ayauth.Auth) (string, *ayauth.Auth, error) {
 	token, updated, _, errToken := e.ensureAccessTokenWithOptions(ctx, auth, true)
 	return token, updated, errToken
 }
 
-func (e *AntigravityExecutor) ensureAccessTokenWithOptions(ctx context.Context, auth *tosunauth.Auth, discoverProject bool) (string, *tosunauth.Auth, bool, error) {
+func (e *AntigravityExecutor) ensureAccessTokenWithOptions(ctx context.Context, auth *ayauth.Auth, discoverProject bool) (string, *ayauth.Auth, bool, error) {
 	if auth == nil {
 		return "", nil, false, statusErr{code: http.StatusUnauthorized, msg: "missing auth", credentialScoped: true}
 	}
@@ -156,7 +156,7 @@ func (e *AntigravityExecutor) ensureAccessTokenWithOptions(ctx context.Context, 
 	}
 	var refreshedLocal bool
 	var refreshedViaHome bool
-	updated, errRefresh := tosunauth.RefreshExecutionAuth(ctx, auth, func(callCtx context.Context, latest *tosunauth.Auth) (*tosunauth.Auth, error) {
+	updated, errRefresh := ayauth.RefreshExecutionAuth(ctx, auth, func(callCtx context.Context, latest *ayauth.Auth) (*ayauth.Auth, error) {
 		if !antigravityNeedsAccessTokenRefresh(latest) {
 			return nil, nil
 		}
@@ -203,11 +203,11 @@ func (e *AntigravityExecutor) ensureAccessTokenWithOptions(ctx context.Context, 
 	return token, updated, refreshedLocal, nil
 }
 
-func (e *AntigravityExecutor) refreshToken(ctx context.Context, auth *tosunauth.Auth, requestCtx context.Context) (*tosunauth.Auth, error) {
+func (e *AntigravityExecutor) refreshToken(ctx context.Context, auth *ayauth.Auth, requestCtx context.Context) (*ayauth.Auth, error) {
 	return e.refreshTokenWithOptions(ctx, auth, requestCtx, true)
 }
 
-func (e *AntigravityExecutor) refreshTokenWithOptions(ctx context.Context, auth *tosunauth.Auth, requestCtx context.Context, discoverProject bool) (*tosunauth.Auth, error) {
+func (e *AntigravityExecutor) refreshTokenWithOptions(ctx context.Context, auth *ayauth.Auth, requestCtx context.Context, discoverProject bool) (*ayauth.Auth, error) {
 	if auth == nil {
 		return nil, statusErr{code: http.StatusUnauthorized, msg: "missing auth", credentialScoped: true}
 	}
@@ -218,7 +218,7 @@ func (e *AntigravityExecutor) refreshTokenWithOptions(ctx context.Context, auth 
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	ctx = tosunexecutor.WithoutRequestProxyURL(ctx)
+	ctx = ayexecutor.WithoutRequestProxyURL(ctx)
 	refreshToken = strings.TrimSpace(refreshToken)
 
 	result, errRefresh, _ := antigravityRefreshGroup.Do(refreshToken, func() (interface{}, error) {
@@ -233,7 +233,7 @@ func (e *AntigravityExecutor) refreshTokenWithOptions(ctx context.Context, auth 
 		// before the group call). Attribute it as an upstream attempt on THIS
 		// request's tracker so concurrent callers sharing the flight each record
 		// the upstream failure on their own tracker, not just the leader's.
-		tosunexecutor.MarkUpstreamAttempt(requestCtx)
+		ayexecutor.MarkUpstreamAttempt(requestCtx)
 		return auth, errRefresh
 	}
 	tokenResp, ok := result.(*antigravityTokenRefreshData)
@@ -264,7 +264,7 @@ func (e *AntigravityExecutor) refreshTokenWithOptions(ctx context.Context, auth 
 	return auth, nil
 }
 
-func prepareAntigravitySignatureGrantForRefresh(auth *tosunauth.Auth) string {
+func prepareAntigravitySignatureGrantForRefresh(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -278,7 +278,7 @@ func prepareAntigravitySignatureGrantForRefresh(auth *tosunauth.Auth) string {
 	return grantIdentity
 }
 
-func finalizeAntigravitySignatureGrantAfterRefresh(auth *tosunauth.Auth, grantIdentity string) {
+func finalizeAntigravitySignatureGrantAfterRefresh(auth *ayauth.Auth, grantIdentity string) {
 	if auth == nil {
 		return
 	}
@@ -296,7 +296,7 @@ func finalizeAntigravitySignatureGrantAfterRefresh(auth *tosunauth.Auth, grantId
 	}
 }
 
-func rebindAntigravitySignatureGrantAfterHomeRefresh(prev, next *tosunauth.Auth) {
+func rebindAntigravitySignatureGrantAfterHomeRefresh(prev, next *ayauth.Auth) {
 	if prev == nil || next == nil {
 		return
 	}
@@ -324,7 +324,7 @@ func rebindAntigravitySignatureGrantAfterHomeRefresh(prev, next *tosunauth.Auth)
 	next.Metadata[antigravitySignatureGrantBindingMetadataKey] = nextBinding
 }
 
-func sameAntigravityHomeRefreshGrant(prev, next *tosunauth.Auth) bool {
+func sameAntigravityHomeRefreshGrant(prev, next *ayauth.Auth) bool {
 	if prev == nil || next == nil {
 		return false
 	}
@@ -335,11 +335,11 @@ func sameAntigravityHomeRefreshGrant(prev, next *tosunauth.Auth) bool {
 	}
 	prevEnumScope := ""
 	if prev.Attributes != nil {
-		prevEnumScope = strings.TrimSpace(prev.Attributes[tosunauth.AntigravityModelEnumHomeScopeAttribute])
+		prevEnumScope = strings.TrimSpace(prev.Attributes[ayauth.AntigravityModelEnumHomeScopeAttribute])
 	}
 	nextEnumScope := ""
 	if next.Attributes != nil {
-		nextEnumScope = strings.TrimSpace(next.Attributes[tosunauth.AntigravityModelEnumHomeScopeAttribute])
+		nextEnumScope = strings.TrimSpace(next.Attributes[ayauth.AntigravityModelEnumHomeScopeAttribute])
 	}
 	if (prevEnumScope != "" || nextEnumScope != "") && prevEnumScope != nextEnumScope {
 		return false
@@ -393,7 +393,7 @@ func antigravityMetaFieldMatches(prevMeta, nextMeta map[string]any, key string, 
 	return prevVal == nextVal
 }
 
-func (e *AntigravityExecutor) refreshTokenSingleFlight(ctx context.Context, auth *tosunauth.Auth, refreshToken string) (*antigravityTokenRefreshData, error) {
+func (e *AntigravityExecutor) refreshTokenSingleFlight(ctx context.Context, auth *ayauth.Auth, refreshToken string) (*antigravityTokenRefreshData, error) {
 	form := url.Values{}
 	form.Set("client_id", antigravity.ClientID)
 	form.Set("client_secret", antigravity.ClientSecret)
@@ -451,7 +451,7 @@ func (e *AntigravityExecutor) refreshTokenSingleFlight(ctx context.Context, auth
 // is cloned into an isolated per-refresh transport whose cleanup closes idle
 // connections so distinct credentials never share a TCP/TLS connection and
 // one-off refreshes do not retain idle sockets.
-func newAntigravityOAuthHTTPClient(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth, timeout time.Duration) (clientOut *http.Client, cleanup func()) {
+func newAntigravityOAuthHTTPClient(ctx context.Context, cfg *config.Config, auth *ayauth.Auth, timeout time.Duration) (clientOut *http.Client, cleanup func()) {
 	cleanup = func() {}
 	defer func() { clientOut = httptransport.Decorate(ctx, clientOut) }()
 
@@ -509,7 +509,7 @@ func newAntigravityOAuthHTTPClient(ctx context.Context, cfg *config.Config, auth
 // closes idle sockets and cancels abandoned in-flight dials (such as a stalled
 // SOCKS5 handshake after net/http.Transport.getConn detaches req.Context())
 // without disturbing the credential's shared connection pool.
-func newAntigravityProjectDiscoveryHTTPClient(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth) (clientOut *http.Client, cleanup func()) {
+func newAntigravityProjectDiscoveryHTTPClient(ctx context.Context, cfg *config.Config, auth *ayauth.Auth) (clientOut *http.Client, cleanup func()) {
 	cleanup = func() {}
 	defer func() { clientOut = httptransport.Decorate(ctx, clientOut) }()
 
@@ -529,7 +529,7 @@ func newAntigravityProjectDiscoveryHTTPClient(ctx context.Context, cfg *config.C
 	return &clone, cleanup
 }
 
-func (e *AntigravityExecutor) ensureAntigravityProjectID(ctx context.Context, auth *tosunauth.Auth, accessToken string) error {
+func (e *AntigravityExecutor) ensureAntigravityProjectID(ctx context.Context, auth *ayauth.Auth, accessToken string) error {
 	if isAntigravityAuthDisabled(auth) {
 		return nil
 	}
@@ -553,7 +553,7 @@ func (e *AntigravityExecutor) ensureAntigravityProjectID(ctx context.Context, au
 	return nil
 }
 
-func (e *AntigravityExecutor) fetchAntigravityProjectID(ctx context.Context, auth *tosunauth.Auth, accessToken string) (string, error) {
+func (e *AntigravityExecutor) fetchAntigravityProjectID(ctx context.Context, auth *ayauth.Auth, accessToken string) (string, error) {
 	token := strings.TrimSpace(accessToken)
 	if token == "" {
 		token = metaStringValue(auth.Metadata, "access_token")
@@ -567,27 +567,27 @@ func (e *AntigravityExecutor) fetchAntigravityProjectID(ctx context.Context, aut
 	}
 	// Project discovery is required credential preparation, not a generation request.
 	// Exclude execution-scoped request proxy overrides while preserving caller cancellation.
-	acquisitionCtx, cancelAcquisition := context.WithTimeout(tosunexecutor.WithoutRequestProxyURL(ctx), antigravityCredentialAcquisitionTimeout)
+	acquisitionCtx, cancelAcquisition := context.WithTimeout(ayexecutor.WithoutRequestProxyURL(ctx), antigravityCredentialAcquisitionTimeout)
 	defer cancelAcquisition()
 	httpClient, cleanup := newAntigravityProjectDiscoveryHTTPClient(acquisitionCtx, e.cfg, auth)
 	defer cleanup()
 	tracedClient := helps.WithAntigravityHTTPClientTrace(httpClient, auth, "project_discovery")
 	projectID, errFetch := sdkAuth.FetchAntigravityProjectID(acquisitionCtx, token, tracedClient)
 	if errFetch != nil {
-		tosunexecutor.MarkUpstreamAttempt(ctx)
+		ayexecutor.MarkUpstreamAttempt(ctx)
 		return "", errFetch
 	}
 	return strings.TrimSpace(projectID), nil
 }
 
-func (e *AntigravityExecutor) projectIDForRequest(_ context.Context, auth *tosunauth.Auth, _ string) (string, error) {
+func (e *AntigravityExecutor) projectIDForRequest(_ context.Context, auth *ayauth.Auth, _ string) (string, error) {
 	if projectID := antigravityProjectIDFromAuth(auth); projectID != "" {
 		return projectID, nil
 	}
 	return "", missingAntigravityProjectIDError(nil)
 }
 
-func antigravityProjectIDFromAuth(auth *tosunauth.Auth) string {
+func antigravityProjectIDFromAuth(auth *ayauth.Auth) string {
 	if auth == nil || auth.Metadata == nil {
 		return ""
 	}
@@ -687,7 +687,7 @@ func missingAntigravityProjectIDError(cause error) statusErr {
 			ErrorCode() string
 		}
 		var ec errorCoder
-		if errors.As(cause, &ec) && ec != nil && strings.EqualFold(strings.TrimSpace(ec.ErrorCode()), tosunauth.ErrorCodeTransientTransport) {
+		if errors.As(cause, &ec) && ec != nil && strings.EqualFold(strings.TrimSpace(ec.ErrorCode()), ayauth.ErrorCodeTransientTransport) {
 			sErr.transientTransport = true
 		}
 	}
@@ -740,7 +740,7 @@ func isCauseCredentialScoped(cause error) bool {
 		ErrorCode() string
 	}
 	var ec errorCoder
-	if errors.As(cause, &ec) && ec != nil && strings.EqualFold(strings.TrimSpace(ec.ErrorCode()), tosunauth.ErrorCodeCredentialQuota) {
+	if errors.As(cause, &ec) && ec != nil && strings.EqualFold(strings.TrimSpace(ec.ErrorCode()), ayauth.ErrorCodeCredentialQuota) {
 		return true
 	}
 	return false
@@ -782,7 +782,7 @@ func preserveAntigravityCauseTOSMetadata(dst *statusErr, cause error, statusCode
 			}
 		}
 	}
-	var authErr *tosunauth.Error
+	var authErr *ayauth.Error
 	if errors.As(cause, &authErr) && authErr != nil {
 		if strings.EqualFold(strings.TrimSpace(authErr.Code), "tos_violation") {
 			dst.tosViolation = true

@@ -5,8 +5,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCompatibilityRequestPair(t *testing.T) {

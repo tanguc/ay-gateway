@@ -5,37 +5,37 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // APIKeyModelIsCompat reports whether the selected API-key model enables
 // compatibility handling for Claude thinking blocks.
-func APIKeyModelIsCompat(req tosunexecutor.Request) bool {
-	modelInfo, ok := tosunauth.ResolvedModelInfo(req)
+func APIKeyModelIsCompat(req ayexecutor.Request) bool {
+	modelInfo, ok := ayauth.ResolvedModelInfo(req)
 	return ok && modelInfo != nil && modelInfo.IsCompat
 }
 
 // ApplyRequestThinking preserves the registry lookup path unless the auth
 // manager bound authoritative model capabilities to this execution attempt.
-func ApplyRequestThinking(body []byte, req tosunexecutor.Request, opts tosunexecutor.Options, fromFormat, toFormat, provider string, normalizedUpdatesChanged ...bool) ([]byte, error) {
+func ApplyRequestThinking(body []byte, req ayexecutor.Request, opts ayexecutor.Options, fromFormat, toFormat, provider string, normalizedUpdatesChanged ...bool) ([]byte, error) {
 	return ApplyRequestThinkingWithModelInfo(body, req, opts, fromFormat, toFormat, provider, nil, normalizedUpdatesChanged...)
 }
 
 // ApplyRequestThinkingDoc applies request thinking onto doc in place, preserving
 // the registry lookup path unless the auth manager bound authoritative model
 // capabilities to this execution attempt.
-func ApplyRequestThinkingDoc(doc *ojson.Doc, req tosunexecutor.Request, opts tosunexecutor.Options, fromFormat, toFormat, providerKey string, PreserveConfigurationUpdates ...bool) error {
+func ApplyRequestThinkingDoc(doc *ojson.Doc, req ayexecutor.Request, opts ayexecutor.Options, fromFormat, toFormat, providerKey string, PreserveConfigurationUpdates ...bool) error {
 	return ApplyRequestThinkingWithModelInfoDoc(doc, req, opts, fromFormat, toFormat, providerKey, nil, PreserveConfigurationUpdates...)
 }
 
 // ApplyRequestThinkingWithModelInfo applies request thinking and falls back to
 // fallbackModelInfo when neither request metadata nor the global registry
 // resolves a model definition.
-func ApplyRequestThinkingWithModelInfo(body []byte, req tosunexecutor.Request, opts tosunexecutor.Options, fromFormat, toFormat, provider string, fallbackModelInfo *registry.ModelInfo, normalizedUpdatesChanged ...bool) ([]byte, error) {
+func ApplyRequestThinkingWithModelInfo(body []byte, req ayexecutor.Request, opts ayexecutor.Options, fromFormat, toFormat, provider string, fallbackModelInfo *registry.ModelInfo, normalizedUpdatesChanged ...bool) ([]byte, error) {
 	originalSource := opts.OriginalRequest
 	if len(originalSource) == 0 {
 		originalSource = req.Payload
@@ -47,7 +47,7 @@ func ApplyRequestThinkingWithModelInfo(body []byte, req tosunexecutor.Request, o
 	summaryConfig := translatedRequestSummaryConfig(body, req.Payload, originalSource, req.Model, fromFormat, toFormat)
 	var out []byte
 	var err error
-	if modelInfo, ok := tosunauth.ResolvedModelInfo(req); ok {
+	if modelInfo, ok := ayauth.ResolvedModelInfo(req); ok {
 		out, err = thinking.ApplyThinkingWithModelInfoAndSummary(body, source, req.Model, fromFormat, toFormat, provider, modelInfo, summaryConfig, normalizedUpdatesChanged...)
 	} else {
 		out, err = thinking.ApplyThinkingWithFallbackModelInfoAndSummary(body, source, req.Model, fromFormat, toFormat, provider, fallbackModelInfo, summaryConfig, normalizedUpdatesChanged...)
@@ -67,7 +67,7 @@ func ApplyRequestThinkingWithModelInfo(body []byte, req tosunexecutor.Request, o
 // ApplyRequestThinkingWithModelInfoDoc applies request thinking onto doc in place
 // and falls back to fallbackModelInfo when neither request metadata nor the global
 // registry resolves a model definition.
-func ApplyRequestThinkingWithModelInfoDoc(doc *ojson.Doc, req tosunexecutor.Request, opts tosunexecutor.Options, fromFormat, toFormat, provider string, fallbackModelInfo *registry.ModelInfo, normalizedUpdatesChanged ...bool) error {
+func ApplyRequestThinkingWithModelInfoDoc(doc *ojson.Doc, req ayexecutor.Request, opts ayexecutor.Options, fromFormat, toFormat, provider string, fallbackModelInfo *registry.ModelInfo, normalizedUpdatesChanged ...bool) error {
 	if doc == nil {
 		return nil
 	}
@@ -81,7 +81,7 @@ func ApplyRequestThinkingWithModelInfoDoc(doc *ojson.Doc, req tosunexecutor.Requ
 	}
 	summaryConfig := translatedRequestSummaryConfigDoc(sdktranslator.Default(), doc, req.Payload, originalSource, req.Model, fromFormat, toFormat)
 	var err error
-	if modelInfo, ok := tosunauth.ResolvedModelInfo(req); ok {
+	if modelInfo, ok := ayauth.ResolvedModelInfo(req); ok {
 		err = thinking.ApplyThinkingWithModelInfoAndSummaryDoc(doc, source, req.Model, fromFormat, toFormat, provider, modelInfo, summaryConfig, normalizedUpdatesChanged...)
 	} else {
 		err = thinking.ApplyThinkingWithFallbackModelInfoAndSummaryDoc(doc, source, req.Model, fromFormat, toFormat, provider, fallbackModelInfo, summaryConfig, normalizedUpdatesChanged...)
@@ -95,7 +95,7 @@ func ApplyRequestThinkingWithModelInfoDoc(doc *ojson.Doc, req tosunexecutor.Requ
 	return nil
 }
 
-func shouldReconcileClaudeOpenAICompatToolCallReasoning(req tosunexecutor.Request, fromFormat, toFormat string) bool {
+func shouldReconcileClaudeOpenAICompatToolCallReasoning(req ayexecutor.Request, fromFormat, toFormat string) bool {
 	return APIKeyModelIsCompat(req) &&
 		strings.EqualFold(strings.TrimSpace(fromFormat), "claude") &&
 		strings.EqualFold(strings.TrimSpace(toFormat), "openai")

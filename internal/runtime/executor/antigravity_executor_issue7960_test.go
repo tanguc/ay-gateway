@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/signature/signaturetest"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/signature/signaturetest"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravitySignatureCacheDoesNotCrossCredentials(t *testing.T) {
@@ -41,8 +41,8 @@ func TestAntigravitySignatureCacheDoesNotCrossCredentials(t *testing.T) {
 			defer server.Close()
 
 			executor := NewAntigravityExecutor(&config.Config{})
-			auth := func(id, project, token string) *tosunauth.Auth {
-				return &tosunauth.Auth{
+			auth := func(id, project, token string) *ayauth.Auth {
+				return &ayauth.Auth{
 					ID: id,
 					Metadata: map[string]any{
 						"access_token": token,
@@ -52,14 +52,14 @@ func TestAntigravitySignatureCacheDoesNotCrossCredentials(t *testing.T) {
 					Attributes: map[string]string{"base_url": server.URL},
 				}
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         stream,
 			}
-			execute := func(auth *tosunauth.Auth, payload []byte) {
+			execute := func(auth *ayauth.Auth, payload []byte) {
 				t.Helper()
-				req := tosunexecutor.Request{Model: model, Payload: payload}
+				req := ayexecutor.Request{Model: model, Payload: payload}
 				if !stream {
 					if _, errExecute := executor.Execute(t.Context(), auth, req, opts); errExecute != nil {
 						t.Fatalf("Execute() error = %v", errExecute)
@@ -99,8 +99,8 @@ func TestAntigravitySignatureCacheDoesNotCrossCredentials(t *testing.T) {
 }
 
 func TestAntigravitySignatureCacheScopeUsesCredentialIdentity(t *testing.T) {
-	sharedProject := func(refreshToken string) *tosunauth.Auth {
-		return &tosunauth.Auth{Metadata: map[string]any{
+	sharedProject := func(refreshToken string) *ayauth.Auth {
+		return &ayauth.Auth{Metadata: map[string]any{
 			"project_id":    "shared-project",
 			"refresh_token": refreshToken,
 		}}
@@ -111,8 +111,8 @@ func TestAntigravitySignatureCacheScopeUsesCredentialIdentity(t *testing.T) {
 		t.Fatal("credentials in the same project shared a signature cache scope")
 	}
 
-	sameID := func(token string) *tosunauth.Auth {
-		return &tosunauth.Auth{ID: "same-record", Metadata: map[string]any{
+	sameID := func(token string) *ayauth.Auth {
+		return &ayauth.Auth{ID: "same-record", Metadata: map[string]any{
 			"project_id":    "shared-project",
 			"refresh_token": token,
 		}}
@@ -148,7 +148,7 @@ func TestAntigravitySignatureCacheScopeUsesCredentialIdentity(t *testing.T) {
 	if afterRefreshGrant := antigravitySignatureCacheScope(refreshed); afterRefreshGrant != beforeRefresh {
 		t.Fatalf("adopted grant rotation changed scope: before=%q after=%q", beforeRefresh, afterRefreshGrant)
 	}
-	if scope := antigravitySignatureCacheScope(&tosunauth.Auth{Metadata: map[string]any{"project_id": "shared-project"}}); scope != "" {
+	if scope := antigravitySignatureCacheScope(&ayauth.Auth{Metadata: map[string]any{"project_id": "shared-project"}}); scope != "" {
 		t.Fatalf("anonymous credential scope = %q, want empty", scope)
 	}
 }

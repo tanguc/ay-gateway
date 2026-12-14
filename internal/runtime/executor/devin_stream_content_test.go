@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -30,7 +30,7 @@ func TestDevinStreamEmitsContentBeforeThinkingCloses(t *testing.T) {
 			// Each checkpoint runs synchronously when the executor requests the next
 			// frame, after all output for the previous frame has been enqueued.
 			// EOS is unavailable until every pre-EOS assertion has run.
-			out := make(chan tosunexecutor.StreamChunk, 64)
+			out := make(chan ayexecutor.StreamChunk, 64)
 			var content []string
 			var thinking strings.Builder
 			drain := func() {
@@ -100,8 +100,8 @@ func TestDevinStreamEmitsContentBeforeThinkingCloses(t *testing.T) {
 			if format == sdktranslator.FormatOpenAIResponse {
 				original = []byte(`{"model":"devin/swe-2","stream":true,"input":"hi"}`)
 			}
-			opts := tosunexecutor.Options{SourceFormat: format, OriginalRequest: original}
-			req := tosunexecutor.Request{
+			opts := ayexecutor.Options{SourceFormat: format, OriginalRequest: original}
+			req := ayexecutor.Request{
 				Model:   "devin/swe-2",
 				Payload: sdktranslator.TranslateRequest(format, sdktranslator.FormatInteractions, "devin/swe-2", original, true),
 			}
@@ -123,7 +123,7 @@ func devinContentTestFrame(field protowire.Number, text string) []byte {
 	return helps.WrapConnectEnvelope(protowire.AppendString(frame, text))
 }
 
-func devinContentTestEvents(out <-chan tosunexecutor.StreamChunk) ([]ojson.Result, []error) {
+func devinContentTestEvents(out <-chan ayexecutor.StreamChunk) ([]ojson.Result, []error) {
 	var events []ojson.Result
 	var errs []error
 	for len(out) > 0 {
@@ -156,7 +156,7 @@ func TestDevinStreamContentLateSignatures(t *testing.T) {
 					name = string(format) + "/split/" + ending
 				}
 				t.Run(name, func(t *testing.T) {
-					out := make(chan tosunexecutor.StreamChunk, 64)
+					out := make(chan ayexecutor.StreamChunk, 64)
 					var prefix bytes.Buffer
 					prefix.Write(devinContentTestFrame(9, "planning"))
 					tailSignature := signature
@@ -203,7 +203,7 @@ func TestDevinStreamContentLateSignatures(t *testing.T) {
 						suffix.Write([]byte{0, 0}) // Incomplete frame header causes io.ErrUnexpectedEOF.
 					}
 					e := &DevinExecutor{}
-					e.streamDevinFrames(context.Background(), io.MultiReader(&prefix, checkpoint, &suffix), tosunexecutor.Request{Model: "devin/swe-2"}, tosunexecutor.Options{SourceFormat: format}, "swe-2-high", format, nil, out)
+					e.streamDevinFrames(context.Background(), io.MultiReader(&prefix, checkpoint, &suffix), ayexecutor.Request{Model: "devin/swe-2"}, ayexecutor.Options{SourceFormat: format}, "swe-2-high", format, nil, out)
 					remaining, errs := devinContentTestEvents(out)
 					events = append(events, remaining...)
 					if !checkpointReached {
@@ -284,7 +284,7 @@ func TestDevinStreamContentDoesNotOvertakeQueuedTool(t *testing.T) {
 			}
 			frames.Write(devinContentTestFrame(6, string(tool)))
 			frames.Write(devinContentTestFrame(3, "甲"))
-			out := make(chan tosunexecutor.StreamChunk, 64)
+			out := make(chan ayexecutor.StreamChunk, 64)
 			checkpointReached := false
 			checkpoint := devinContentCheckpointReader(func(_ []byte) (int, error) {
 				checkpointReached = true
@@ -303,7 +303,7 @@ func TestDevinStreamContentDoesNotOvertakeQueuedTool(t *testing.T) {
 			tail.Write(devinContentTestFrame(10, "CAQS-late-tool-signature"))
 			tail.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 			e := &DevinExecutor{}
-			e.streamDevinFrames(context.Background(), io.MultiReader(&frames, checkpoint, &tail), tosunexecutor.Request{Model: "devin/swe-2"}, tosunexecutor.Options{SourceFormat: format}, "swe-2-high", format, nil, out)
+			e.streamDevinFrames(context.Background(), io.MultiReader(&frames, checkpoint, &tail), ayexecutor.Request{Model: "devin/swe-2"}, ayexecutor.Options{SourceFormat: format}, "swe-2-high", format, nil, out)
 			events, errs := devinContentTestEvents(out)
 			if !checkpointReached || len(errs) > 0 {
 				t.Fatalf("checkpoint = %v, errors = %v", checkpointReached, errs)
@@ -351,8 +351,8 @@ func TestDevinGPTReasoningRoundTrip(t *testing.T) {
 		// Preserve a second distinct thought, even without an intervening user turn.
 		_ = next.SetRaw("input.2", strings.Replace(item.Raw, "rs_first", "rs_second", 1))
 		body := next.Bytes()
-		auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "test-key"}}
-		_, _, payload, err := e.prepareDevinHTTPRequest(ctx, auth, tosunexecutor.Request{Model: model, Payload: body}, tosunexecutor.Options{SourceFormat: format, OriginalRequest: body})
+		auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "test-key"}}
+		_, _, payload, err := e.prepareDevinHTTPRequest(ctx, auth, ayexecutor.Request{Model: model, Payload: body}, ayexecutor.Options{SourceFormat: format, OriginalRequest: body})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -384,8 +384,8 @@ func TestDevinGPTReasoningRoundTrip(t *testing.T) {
 		{"stream_content_first_no_summary", devinContentTestFrame(3, "answer")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out := make(chan tosunexecutor.StreamChunk, 64)
-			e.streamDevinFrames(ctx, io.MultiReader(bytes.NewReader(tc.first), bytes.NewReader(frames.Bytes())), tosunexecutor.Request{Model: model}, tosunexecutor.Options{SourceFormat: format}, model, format, nil, out)
+			out := make(chan ayexecutor.StreamChunk, 64)
+			e.streamDevinFrames(ctx, io.MultiReader(bytes.NewReader(tc.first), bytes.NewReader(frames.Bytes())), ayexecutor.Request{Model: model}, ayexecutor.Options{SourceFormat: format}, model, format, nil, out)
 			events, errs := devinContentTestEvents(out)
 			if len(errs) > 0 {
 				t.Fatal(errs)
@@ -439,14 +439,14 @@ func TestDevinGeminiThoughtSignatureRoundTrip(t *testing.T) {
 	frames.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte("{}")))
 	e := NewDevinExecutor(&config.Config{})
 	ctx := t.Context()
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "test-key"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "test-key"}}
 	// One model turn with two parallel tool calls shares a single signature.
 	replay := func(t *testing.T, reasoning string) (ojson.Result, []byte) {
 		t.Helper()
 		next := ojson.NewDocString(`{"input":[{"type":"message","role":"user","content":"go"},{},{"type":"function_call","call_id":"a","name":"run","arguments":"{}"},{"type":"function_call","call_id":"b","name":"run","arguments":"{}"},{"type":"function_call_output","call_id":"a","output":"ok"},{"type":"function_call_output","call_id":"b","output":"ok"}]}`)
 		_ = next.SetRaw("input.1", reasoning)
 		body := next.Bytes()
-		_, _, payload, errPrep := e.prepareDevinHTTPRequest(ctx, auth, tosunexecutor.Request{Model: model, Payload: body}, tosunexecutor.Options{SourceFormat: format, OriginalRequest: body})
+		_, _, payload, errPrep := e.prepareDevinHTTPRequest(ctx, auth, ayexecutor.Request{Model: model, Payload: body}, ayexecutor.Options{SourceFormat: format, OriginalRequest: body})
 		if errPrep != nil {
 			t.Fatal(errPrep)
 		}
@@ -484,8 +484,8 @@ func TestDevinGeminiThoughtSignatureRoundTrip(t *testing.T) {
 		{"stream_content_first_no_summary", devinContentTestFrame(3, "answer")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out := make(chan tosunexecutor.StreamChunk, 64)
-			e.streamDevinFrames(ctx, io.MultiReader(bytes.NewReader(tc.first), bytes.NewReader(frames.Bytes())), tosunexecutor.Request{Model: model}, tosunexecutor.Options{SourceFormat: format}, model, format, nil, out)
+			out := make(chan ayexecutor.StreamChunk, 64)
+			e.streamDevinFrames(ctx, io.MultiReader(bytes.NewReader(tc.first), bytes.NewReader(frames.Bytes())), ayexecutor.Request{Model: model}, ayexecutor.Options{SourceFormat: format}, model, format, nil, out)
 			events, errs := devinContentTestEvents(out)
 			if len(errs) > 0 {
 				t.Fatal(errs)

@@ -17,11 +17,11 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/wstunnel"
-	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/wstunnel"
+	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
+	"github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func newTestTunnelAPIServer(t *testing.T, cfg *config.Config, opts ...ServerOption) *Server {

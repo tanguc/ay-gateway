@@ -49,7 +49,7 @@ func TestExportCopilotModels(t *testing.T) {
 				t.Fatal(err)
 			}
 			exchanges, fetches := 0, 0
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", modelTransport(func(req *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", modelTransport(func(req *http.Request) (*http.Response, error) {
 				payload := response
 				status := http.StatusOK
 				switch req.URL.Path {

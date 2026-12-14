@@ -1,6 +1,6 @@
 # Scheduler Plugin
 
-This plugin demonstrates the tosun-gateway C ABI scheduler capability from Go.
+This plugin demonstrates the ay-gateway C ABI scheduler capability from Go.
 
 It implements:
 
@@ -45,6 +45,6 @@ From this directory:
 
 ```bash
 cd go
-go build -buildmode=c-shared -o /tmp/tosun-scheduler-plugin.so .
-rm -f /tmp/tosun-scheduler-plugin.so /tmp/tosun-scheduler-plugin.h
+go build -buildmode=c-shared -o /tmp/ay-scheduler-plugin.so .
+rm -f /tmp/ay-scheduler-plugin.so /tmp/ay-scheduler-plugin.h
 ```

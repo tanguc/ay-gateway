@@ -17,11 +17,11 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func enabledPluginConfigs(ids ...string) map[string]config.PluginInstanceConfig {
@@ -79,7 +79,7 @@ func TestHostApplyConfig_DisabledGlobalDoesNotResolvePluginsDir(t *testing.T) {
 	disabledCfg, errParseConfig := config.ParseConfigBytes([]byte(`
 plugins:
   enabled: false
-  dir: "~/.tosun-gateway/plugins"
+  dir: "~/.ay-gateway/plugins"
 `))
 	if errParseConfig != nil {
 		t.Fatalf("ParseConfigBytes() error = %v", errParseConfig)
@@ -495,7 +495,7 @@ func TestHostApplyConfigRegistersInterceptorOnlyPlugin(t *testing.T) {
 				Name:             "alpha",
 				Version:          "1.0.0",
 				Author:           "test",
-				GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+				GitHubRepository: "https://github.com/tanguc/ay-gateway",
 			},
 			Capabilities: pluginapi.Capabilities{
 				RequestInterceptor: requestInterceptorFunc(func(ctx context.Context, req pluginapi.RequestInterceptRequest) (pluginapi.RequestInterceptResponse, error) {
@@ -528,7 +528,7 @@ func TestHostApplyConfigDispatchesInterceptorRPCMethods(t *testing.T) {
 				Name:             "alpha",
 				Version:          "1.0.0",
 				Author:           "test",
-				GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+				GitHubRepository: "https://github.com/tanguc/ay-gateway",
 			},
 			Capabilities: pluginapi.Capabilities{
 				RequestInterceptor: requestInterceptorFunc(func(ctx context.Context, req pluginapi.RequestInterceptRequest) (pluginapi.RequestInterceptResponse, error) {
@@ -2686,7 +2686,7 @@ func TestHostApplyConfig_InvalidMetadataOrNoCapabilitiesSkipped(t *testing.T) {
 			Name:             "no-caps",
 			Version:          "1.0.0",
 			Author:           "test",
-			GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+			GitHubRepository: "https://github.com/tanguc/ay-gateway",
 		}}
 	}
 	h := NewForTest(loader)

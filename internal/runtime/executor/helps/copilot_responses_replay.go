@@ -6,8 +6,8 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/translator/common"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/translator/common"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // Keep Responses item boundaries and opaque history server-side across lossy conversions.
@@ -26,7 +26,7 @@ type CopilotResponsesCapture struct {
 	itemCount int
 }
 
-func responsesSeed(authID string, opts tosunexecutor.Options, model, instructions, previous string) uuid.UUID {
+func responsesSeed(authID string, opts ayexecutor.Options, model, instructions, previous string) uuid.UUID {
 	seed := copilotReplaySeed(authID, opts, model)
 	if seed == uuid.Nil || previous != "" {
 		return uuid.Nil
@@ -34,7 +34,7 @@ func responsesSeed(authID string, opts tosunexecutor.Options, model, instruction
 	return uuid.NewSHA1(seed, []byte(instructions))
 }
 
-func (c *CopilotTurnLinks) NewResponsesCapture(authID string, opts tosunexecutor.Options, wire ojson.Result) *CopilotResponsesCapture {
+func (c *CopilotTurnLinks) NewResponsesCapture(authID string, opts ayexecutor.Options, wire ojson.Result) *CopilotResponsesCapture {
 	prefix := responsesSeed(authID, opts, wire.Get("model").String(), wire.Get("instructions").Raw, wire.Get("previous_response_id").String())
 	if prefix == uuid.Nil || !wire.Get("input").IsArray() {
 		return nil
@@ -168,7 +168,7 @@ func (c *CopilotResponsesCapture) Observe(event, visibleClaudeBlocks ojson.Resul
 
 // For Messages, bind both the translated wire prefix and the inbound transcript.
 // Return a capture at the resulting prefix for a subsequent Responses reply.
-func (c *CopilotTurnLinks) RestoreResponsesReplay(doc *ojson.Doc, authID string, opts tosunexecutor.Options, claude ojson.Result) (*CopilotResponsesCapture, bool) {
+func (c *CopilotTurnLinks) RestoreResponsesReplay(doc *ojson.Doc, authID string, opts ayexecutor.Options, claude ojson.Result) (*CopilotResponsesCapture, bool) {
 	prefix := responsesSeed(authID, opts, doc.Get("model").String(), doc.Get("instructions").Raw, doc.Get("previous_response_id").String())
 	if prefix == uuid.Nil || !doc.Get("input").IsArray() || claude.Exists() && doc.Get("conversation").Exists() {
 		return nil, false

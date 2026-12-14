@@ -1,6 +1,6 @@
 package util
 
-import "github.com/tanguc/tosun-gateway/internal/githubauth"
+import "github.com/tanguc/ay-gateway/internal/githubauth"
 
 // ResolveGitHubToken returns the GitHub API token in priority order:
 // 1. server.github-token

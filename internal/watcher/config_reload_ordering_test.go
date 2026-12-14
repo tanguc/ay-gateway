@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func newIssue6631ConfigFile(t *testing.T) (configPath, authDir string) {

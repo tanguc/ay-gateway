@@ -12,16 +12,16 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if errExpand := expandClaudeResponsesCompaction(&req, &opts); errExpand != nil {
 		return nil, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
@@ -54,7 +54,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 	}
 	from := opts.SourceFormat
 	ctx, req, opts = e.applyNativeToolSearchFallback(ctx, auth, from, upstreamModel, req, opts)
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("claude")
 	var replayScope claudeThinkingReplayScope
 	if claudeThinkingReplayEnabled(auth, req, opts) {
@@ -356,7 +356,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 		}
 		return nil, wrapClaudeFastRequestError(fastRequest, httpResp.StatusCode, err)
 	}
-	out := make(chan tosunexecutor.StreamChunk, 1)
+	out := make(chan ayexecutor.StreamChunk, 1)
 	go func() {
 		defer close(out)
 		defer func() {
@@ -372,7 +372,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 				helps.RecordAPIResponseError(ctx, e.cfg, cancelErr)
 				streamUsage.PublishFailure(ctx, reporter, cancelErr)
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: cancelErr}:
+				case out <- ayexecutor.StreamChunk{Err: cancelErr}:
 				default:
 				}
 				return true
@@ -393,7 +393,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 			helps.RecordAPIResponseError(ctx, e.cfg, errResponse)
 			streamUsage.PublishFailure(ctx, reporter, errResponse)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errResponse}:
+			case out <- ayexecutor.StreamChunk{Err: errResponse}:
 			case <-ctx.Done():
 			}
 		}
@@ -419,7 +419,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 				cloned := bytes.Clone(event.Bytes())
 				event.Reset()
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: cloned}:
+				case out <- ayexecutor.StreamChunk{Payload: cloned}:
 					return true
 				case <-ctx.Done():
 					return false
@@ -469,7 +469,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 					helps.RecordAPIResponseError(ctx, e.cfg, errScan)
 					streamUsage.PublishFailure(ctx, reporter, errScan)
 					select {
-					case out <- tosunexecutor.StreamChunk{Err: errScan}:
+					case out <- ayexecutor.StreamChunk{Err: errScan}:
 					case <-ctx.Done():
 					}
 					return
@@ -529,7 +529,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 			helps.RecordApplyPatchStreamFailure(ctx, param, reporter, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
 			for i := range chunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunks[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: chunks[i]}:
 				case <-ctx.Done():
 					if eventBuf.Len() > 0 {
 						observeClaudeSSEEvent(eventBuf.Bytes(), &upstreamMessageID, &upstreamCompleted, &upstreamStreamErr)
@@ -573,7 +573,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 				helps.RecordAPIResponseError(ctx, e.cfg, errScan)
 				streamUsage.PublishFailure(ctx, reporter, errScan)
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: errScan}:
+				case out <- ayexecutor.StreamChunk{Err: errScan}:
 				case <-ctx.Done():
 				}
 				return
@@ -584,7 +584,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 			e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, upstreamMessageID)
 		}
 	}()
-	result := &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}
+	result := &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}
 	if replayScope.valid() {
 		result = wrapClaudeThinkingReplayStream(ctx, result, replayScope)
 	}

@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/signature/signaturetest"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/signature/signaturetest"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityExecutorCAQSTwoTurnReplay(t *testing.T) {
@@ -57,11 +57,11 @@ func TestAntigravityExecutorCAQSTwoTurnReplay(t *testing.T) {
 					}))
 					defer server.Close()
 					executor := NewAntigravityExecutor(&config.Config{})
-					auth := &tosunauth.Auth{ID: "caqs-replay-" + t.Name(), Metadata: map[string]any{"access_token": "test-token", "expired": time.Now().Add(time.Hour).Format(time.RFC3339), "project_id": "test-project"}, Attributes: map[string]string{"base_url": server.URL}}
-					opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, ResponseFormat: sdktranslator.FormatClaude, Stream: streaming}
+					auth := &ayauth.Auth{ID: "caqs-replay-" + t.Name(), Metadata: map[string]any{"access_token": "test-token", "expired": time.Now().Add(time.Hour).Format(time.RFC3339), "project_id": "test-project"}, Attributes: map[string]string{"base_url": server.URL}}
+					opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, ResponseFormat: sdktranslator.FormatClaude, Stream: streaming}
 					call := func(payload []byte) []byte {
 						t.Helper()
-						req := tosunexecutor.Request{Model: model, Payload: payload}
+						req := ayexecutor.Request{Model: model, Payload: payload}
 						if !streaming {
 							res, errExecute := executor.Execute(context.Background(), auth, req, opts)
 							if errExecute != nil {

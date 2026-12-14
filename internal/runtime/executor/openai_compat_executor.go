@@ -20,14 +20,14 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -36,7 +36,7 @@ const (
 	openAICompatImagesEditsPath             = "/images/edits"
 	openAICompatDefaultImageEndpoint        = openAICompatImagesGenerationsPath
 	openAICompatMultipartMemory       int64 = 32 << 20
-	openAICompatDefaultUserAgent            = "tosun-gateway-openai-compat"
+	openAICompatDefaultUserAgent            = "ay-gateway-openai-compat"
 )
 
 func ensureOpenAICompatUserAgent(r *http.Request, clientHeaders ...http.Header) {
@@ -59,7 +59,7 @@ func NewOpenAICompatExecutor(provider string, cfg *config.Config) *OpenAICompatE
 	return &OpenAICompatExecutor{provider: provider, cfg: cfg}
 }
 
-// Identifier implements tosunauth.ProviderExecutor.
+// Identifier implements ayauth.ProviderExecutor.
 func (e *OpenAICompatExecutor) Identifier() string { return e.provider }
 
 // UsesConfig reports whether the executor is bound to the provided config snapshot.
@@ -68,7 +68,7 @@ func (e *OpenAICompatExecutor) UsesConfig(cfg *config.Config) bool {
 }
 
 // PrepareRequest injects OpenAI-compatible credentials into the outgoing HTTP request.
-func (e *OpenAICompatExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *OpenAICompatExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	if req == nil {
 		return nil
 	}
@@ -86,7 +86,7 @@ func (e *OpenAICompatExecutor) PrepareRequest(req *http.Request, auth *tosunauth
 }
 
 // HttpRequest injects OpenAI-compatible credentials into the request and executes it.
-func (e *OpenAICompatExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *OpenAICompatExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("openai compat executor: request is nil")
 	}
@@ -101,7 +101,7 @@ func (e *OpenAICompatExecutor) HttpRequest(ctx context.Context, auth *tosunauth.
 	return httpClient.Do(httpReq)
 }
 
-func (e *OpenAICompatExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *OpenAICompatExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if endpointPath := openAICompatImageEndpointPath(opts); endpointPath != "" {
 		return e.executeImages(ctx, auth, req, opts, endpointPath)
@@ -111,7 +111,7 @@ func (e *OpenAICompatExecutor) Execute(ctx context.Context, auth *tosunauth.Auth
 	return e.executeWithCredentials(ctx, auth, req, opts, baseURL, apiKey, compat)
 }
 
-func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (resp tosunexecutor.Response, err error) {
+func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (resp ayexecutor.Response, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.SourceFormat == sdktranslator.FormatOpenAIResponse {
 		if opts.Alt == "responses/compact" {
@@ -139,7 +139,7 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth 
 	}
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("openai")
 	endpoint := "/chat/completions"
 	if opts.Alt == "responses/compact" {
@@ -252,17 +252,17 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth 
 	var param any
 	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, body, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	reporter.Publish(ctx, helps.ParseOpenAIUsage(body))
 	if responseFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	resp = tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
 	return resp, nil
 }
 
-func (e *OpenAICompatExecutor) executeImages(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, endpointPath string) (resp tosunexecutor.Response, err error) {
+func (e *OpenAICompatExecutor) executeImages(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, endpointPath string) (resp ayexecutor.Response, err error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
@@ -352,11 +352,11 @@ func (e *OpenAICompatExecutor) executeImages(ctx context.Context, auth *tosunaut
 	reporter.ObserveResponseModel(body)
 	reporter.Publish(ctx, helps.ParseOpenAIImageUsage(payload, body, contentType))
 	reporter.EnsurePublished(ctx)
-	resp = tosunexecutor.Response{Payload: body, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: body, Headers: httpResp.Header.Clone()}
 	return resp, nil
 }
 
-func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if endpointPath := openAICompatImageEndpointPath(opts); endpointPath != "" {
 		return e.executeImagesStream(ctx, auth, req, opts, endpointPath)
@@ -366,7 +366,7 @@ func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *tosunaut
 	return e.executeStreamWithCredentials(ctx, auth, req, opts, baseURL, apiKey, compat)
 }
 
-func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (_ *tosunexecutor.StreamResult, err error) {
+func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (_ *ayexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.SourceFormat == sdktranslator.FormatOpenAIResponse && opts.Alt != "responses/compact" {
 		if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, e.Identifier()); errExpand != nil {
@@ -388,7 +388,7 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 	}
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("openai")
 	originalPayloadSource := req.Payload
 	if len(opts.OriginalRequest) > 0 {
@@ -486,7 +486,7 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 		err = newOpenAICompatStatusError(httpResp.StatusCode, httpResp.Header, b)
 		return nil, err
 	}
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	go func() {
 		defer close(out)
 		defer func() {
@@ -530,7 +530,7 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 				reporter.PublishFailure(ctx, loggedErr)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: streamErr}:
+			case out <- ayexecutor.StreamChunk{Err: streamErr}:
 			case <-ctx.Done():
 			}
 			streamFailed = true
@@ -587,7 +587,7 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 			helps.RecordApplyPatchStreamFailure(ctx, param, reporter, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
 			for i := range chunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunks[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: chunks[i]}:
 					if openAICompatChunkIsTerminal(responseFormat, chunks[i]) {
 						terminalDelivered = true
 					}
@@ -647,7 +647,7 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 			finalChunks := helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, []byte("data: [DONE]"), &param, claudeInputTokens)
 			for _, finalChunk := range finalChunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: finalChunk}:
+				case out <- ayexecutor.StreamChunk{Payload: finalChunk}:
 				case <-ctx.Done():
 					streamAborted = true
 				}
@@ -671,7 +671,7 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 				reporter.PublishFailure(ctx, errScan)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errScan}:
+			case out <- ayexecutor.StreamChunk{Err: errScan}:
 			case <-ctx.Done():
 			}
 		} else if !seenDone && !terminalDelivered {
@@ -689,7 +689,7 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 					}
 				}
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: streamErr}:
+				case out <- ayexecutor.StreamChunk{Err: streamErr}:
 				case <-ctx.Done():
 				}
 				return
@@ -700,7 +700,7 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 			helps.RecordApplyPatchStreamFailure(ctx, param, reporter, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
 			for i := range chunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunks[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: chunks[i]}:
 				case <-ctx.Done():
 					streamAborted = true
 					return
@@ -711,10 +711,10 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 		streamUsage.Publish(ctx, reporter)
 		reporter.EnsurePublished(ctx)
 	}()
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
-func (e *OpenAICompatExecutor) executeImagesStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, endpointPath string) (_ *tosunexecutor.StreamResult, err error) {
+func (e *OpenAICompatExecutor) executeImagesStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, endpointPath string) (_ *ayexecutor.StreamResult, err error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
@@ -798,7 +798,7 @@ func (e *OpenAICompatExecutor) executeImagesStream(ctx context.Context, auth *to
 		return nil, statusErr{code: httpResp.StatusCode, msg: string(body)}
 	}
 
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	go func() {
 		defer close(out)
 		var streamUsage helps.StreamUsageBuffer
@@ -832,7 +832,7 @@ func (e *OpenAICompatExecutor) executeImagesStream(ctx context.Context, auth *to
 				observer.Feed(chunk)
 				usageObserver.Feed(chunk)
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunk}:
+				case out <- ayexecutor.StreamChunk{Payload: chunk}:
 					if detail, okDetail := streamUsage.Detail(); okDetail && detail.ImageCount != nil && *detail.ImageCount >= requestedImages {
 						streamCompleted = true
 					}
@@ -853,7 +853,7 @@ func (e *OpenAICompatExecutor) executeImagesStream(ctx context.Context, auth *to
 						reporter.PublishFailure(ctx, errRead)
 					}
 					select {
-					case out <- tosunexecutor.StreamChunk{Err: errRead}:
+					case out <- ayexecutor.StreamChunk{Err: errRead}:
 					case <-ctx.Done():
 					}
 				} else if ctx.Err() == nil {
@@ -863,11 +863,11 @@ func (e *OpenAICompatExecutor) executeImagesStream(ctx context.Context, auth *to
 			}
 		}
 	}()
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
-func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompaction(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (tosunexecutor.Response, error) {
-	var resp tosunexecutor.Response
+func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompaction(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (ayexecutor.Response, error) {
+	var resp ayexecutor.Response
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryPayload := helps.PrepareAntigravityCompactionSummaryPayload(helps.ResponsesCompactionSourcePayload(req, opts), baseModel)
 	summaryReq := req
@@ -887,13 +887,13 @@ func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompaction(ctx contex
 	if errBuild != nil {
 		return resp, statusErr{code: http.StatusBadGateway, msg: errBuild.Error()}
 	}
-	return tosunexecutor.Response{
+	return ayexecutor.Response{
 		Payload: respPayload,
 		Headers: summaryResp.Headers,
 	}, nil
 }
 
-func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompactionStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (*tosunexecutor.StreamResult, error) {
+func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompactionStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (*ayexecutor.StreamResult, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryResp, errSummary := e.executeOpenAICompatResponsesCompaction(ctx, auth, req, opts, baseURL, apiKey, compat)
 	if errSummary != nil {
@@ -903,9 +903,9 @@ func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompactionStream(ctx 
 	if errChunks != nil {
 		return nil, statusErr{code: http.StatusBadGateway, msg: errChunks.Error()}
 	}
-	out := make(chan tosunexecutor.StreamChunk, len(chunks))
+	out := make(chan ayexecutor.StreamChunk, len(chunks))
 	for _, chunk := range chunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	close(out)
 
@@ -914,24 +914,24 @@ func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompactionStream(ctx 
 		headers = make(http.Header)
 	}
 	headers.Set("Content-Type", "text/event-stream")
-	return &tosunexecutor.StreamResult{Headers: headers, Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: headers, Chunks: out}, nil
 }
 
-func (e *OpenAICompatExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *OpenAICompatExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	if opts.SourceFormat == sdktranslator.FormatOpenAIResponse && opts.Alt != "responses/compact" {
 		if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, e.Identifier()); errExpand != nil {
-			return tosunexecutor.Response{}, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
+			return ayexecutor.Response{}, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
 		}
 	}
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("openai")
 	isCompat := helps.APIKeyModelIsCompat(req)
 	translated, updatesChanged, err := helps.TranslateRequestWithAPIKeyModelCompatibilityAndUpdateIntent(ctx, opts.Headers, e.cfg, from, to, baseModel, req.Payload, false, isCompat)
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	originalTranslatedForPayload := append([]byte(nil), translated...)
 	if len(opts.OriginalRequest) > 0 {
@@ -942,7 +942,7 @@ func (e *OpenAICompatExecutor) CountTokens(ctx context.Context, auth *tosunauth.
 
 	doc := ojson.NewDoc(translated)
 	if err = helps.ApplyRequestThinkingDoc(doc, req, opts, from.String(), to.String(), e.Identifier(), updatesChanged); err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 
 	ctxWithFinalizer := helps.WithPayloadFinalizer(ctx, helps.NewPayloadFinalizer(e.cfg, e.Identifier(), baseModel, to.String(), "", originalTranslatedForPayload, req, opts))
@@ -950,23 +950,23 @@ func (e *OpenAICompatExecutor) CountTokens(ctx context.Context, auth *tosunauth.
 	translated = doc.Bytes()
 	enc, err := helps.TokenizerForModel(modelForCounting)
 	if err != nil {
-		return tosunexecutor.Response{}, fmt.Errorf("openai compat executor: tokenizer init failed: %w", err)
+		return ayexecutor.Response{}, fmt.Errorf("openai compat executor: tokenizer init failed: %w", err)
 	}
 
 	count, err := helps.CountOpenAIChatTokens(enc, translated)
 	if err != nil {
-		return tosunexecutor.Response{}, fmt.Errorf("openai compat executor: token counting failed: %w", err)
+		return ayexecutor.Response{}, fmt.Errorf("openai compat executor: token counting failed: %w", err)
 	}
 
 	usageJSON := helps.BuildOpenAIUsageJSON(count)
 	translatedUsage := sdktranslator.TranslateTokenCount(ctx, to, responseFormat, count, usageJSON)
-	return tosunexecutor.Response{Payload: translatedUsage}, nil
+	return ayexecutor.Response{Payload: translatedUsage}, nil
 }
 
 // Refresh is a no-op for API-key based compatibility providers.
 // OAuth-style credentials with a refresh token cannot be rotated here; callers
 // that need plugin/Home refresh must bind a refresh-capable executor instead.
-func (e *OpenAICompatExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *OpenAICompatExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	log.Debugf("openai compat executor: refresh called")
 	if refreshed, handled, err := helps.RefreshAuthViaHome(ctx, e.cfg, auth); handled {
 		return refreshed, err
@@ -984,7 +984,7 @@ func (e *OpenAICompatExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth
 	return auth, nil
 }
 
-func openAICompatAuthHasRefreshToken(auth *tosunauth.Auth) bool {
+func openAICompatAuthHasRefreshToken(auth *ayauth.Auth) bool {
 	if auth == nil || auth.Metadata == nil {
 		return false
 	}
@@ -1062,7 +1062,7 @@ func openAICompatRequestedImageCount(payload []byte, contentType string) int64 {
 	return 1
 }
 
-func openAICompatImageEndpointPath(opts tosunexecutor.Options) string {
+func openAICompatImageEndpointPath(opts ayexecutor.Options) string {
 	if opts.SourceFormat.String() != openAICompatImageHandlerType {
 		return ""
 	}
@@ -1181,11 +1181,11 @@ func rewriteOpenAICompatImagesMultipartPayload(payload []byte, model string, bou
 	return body.Bytes(), writer.FormDataContentType(), nil
 }
 
-func (e *OpenAICompatExecutor) applyPromptCacheKey(ctx context.Context, auth *tosunauth.Auth, from sdktranslator.Format, baseModel string, req tosunexecutor.Request, opts tosunexecutor.Options, translated []byte) ([]byte, error) {
+func (e *OpenAICompatExecutor) applyPromptCacheKey(ctx context.Context, auth *ayauth.Auth, from sdktranslator.Format, baseModel string, req ayexecutor.Request, opts ayexecutor.Options, translated []byte) ([]byte, error) {
 	return e.applyPromptCacheKeyWithCompat(ctx, auth, e.resolveCompatConfig(auth, req), from, baseModel, req, opts, translated)
 }
 
-func (e *OpenAICompatExecutor) applyPromptCacheKeyWithCompat(ctx context.Context, auth *tosunauth.Auth, compat *config.OpenAICompatibility, from sdktranslator.Format, baseModel string, req tosunexecutor.Request, opts tosunexecutor.Options, translated []byte) ([]byte, error) {
+func (e *OpenAICompatExecutor) applyPromptCacheKeyWithCompat(ctx context.Context, auth *ayauth.Auth, compat *config.OpenAICompatibility, from sdktranslator.Format, baseModel string, req ayexecutor.Request, opts ayexecutor.Options, translated []byte) ([]byte, error) {
 	if compat == nil || !compat.SupportPromptCacheKey {
 		return translated, nil
 	}
@@ -1196,7 +1196,7 @@ func (e *OpenAICompatExecutor) applyPromptCacheKeyWithCompat(ctx context.Context
 	return doc.Bytes(), nil
 }
 
-func (e *OpenAICompatExecutor) applyPromptCacheKeyWithCompatDoc(ctx context.Context, auth *tosunauth.Auth, compat *config.OpenAICompatibility, from sdktranslator.Format, baseModel string, req tosunexecutor.Request, opts tosunexecutor.Options, doc *ojson.Doc) error {
+func (e *OpenAICompatExecutor) applyPromptCacheKeyWithCompatDoc(ctx context.Context, auth *ayauth.Auth, compat *config.OpenAICompatibility, from sdktranslator.Format, baseModel string, req ayexecutor.Request, opts ayexecutor.Options, doc *ojson.Doc) error {
 	if doc == nil || compat == nil || !compat.SupportPromptCacheKey {
 		return nil
 	}
@@ -1236,7 +1236,7 @@ func (e *OpenAICompatExecutor) applyPromptCacheKeyWithCompatDoc(ctx context.Cont
 		provider = strings.TrimSpace(compat.Name)
 	}
 	identity := strings.Join([]string{
-		"tosun-gateway:openai-compat:prompt-cache",
+		"ay-gateway:openai-compat:prompt-cache",
 		strings.ToLower(provider),
 		strings.ToLower(modelName),
 		strings.ToLower(strings.TrimSpace(from.String())),
@@ -1247,7 +1247,7 @@ func (e *OpenAICompatExecutor) applyPromptCacheKeyWithCompatDoc(ctx context.Cont
 	return nil
 }
 
-func (e *OpenAICompatExecutor) resolveCredentials(auth *tosunauth.Auth) (baseURL, apiKey string) {
+func (e *OpenAICompatExecutor) resolveCredentials(auth *ayauth.Auth) (baseURL, apiKey string) {
 	if auth == nil {
 		return "", ""
 	}
@@ -1258,7 +1258,7 @@ func (e *OpenAICompatExecutor) resolveCredentials(auth *tosunauth.Auth) (baseURL
 	return
 }
 
-func (e *OpenAICompatExecutor) resolveCompatConfig(auth *tosunauth.Auth, req tosunexecutor.Request) *config.OpenAICompatibility {
+func (e *OpenAICompatExecutor) resolveCompatConfig(auth *ayauth.Auth, req ayexecutor.Request) *config.OpenAICompatibility {
 	if auth == nil || e.cfg == nil {
 		return nil
 	}
@@ -1281,7 +1281,7 @@ func (e *OpenAICompatExecutor) resolveCompatConfig(auth *tosunauth.Auth, req tos
 				present = true
 			}
 		}
-		if model, ok := tosunauth.ResolvedHomeModelOptions(req); ok {
+		if model, ok := ayauth.ResolvedHomeModelOptions(req); ok {
 			options.Models = []config.OpenAICompatibilityModel{model}
 			present = true
 		}
@@ -1293,7 +1293,7 @@ func (e *OpenAICompatExecutor) resolveCompatConfig(auth *tosunauth.Auth, req tos
 			}
 		}
 	}
-	if auth.AuthSourceKind() == tosunauth.AuthSourceConfig && auth.Attributes != nil {
+	if auth.AuthSourceKind() == ayauth.AuthSourceConfig && auth.Attributes != nil {
 		if rawIndex := strings.TrimSpace(auth.Attributes["config_index"]); rawIndex != "" {
 			configIndex, errIndex := strconv.Atoi(rawIndex)
 			if errIndex == nil && configIndex >= 0 && configIndex < len(e.cfg.OpenAICompatibility) {
@@ -1448,7 +1448,7 @@ func (e statusErr) ErrorCode() string {
 		return "tos_violation"
 	}
 	if e.transientTransport {
-		return tosunauth.ErrorCodeTransientTransport
+		return ayauth.ErrorCodeTransientTransport
 	}
 	return ""
 }

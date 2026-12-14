@@ -16,14 +16,14 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -160,12 +160,12 @@ func applyPatchTestWireField(data []byte, target protowire.Number) []byte {
 }
 
 // Use a real downstream socket, not ResponseRecorder, to prove flush reaches a client.
-func newApplyPatchTestGateway(t *testing.T, exec tosunauth.ProviderExecutor, auth *tosunauth.Auth) *httptest.Server {
+func newApplyPatchTestGateway(t *testing.T, exec ayauth.ProviderExecutor, auth *ayauth.Auth) *httptest.Server {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.RegisterExecutor(exec)
-	auth.Status = tosunauth.StatusActive
+	auth.Status = ayauth.StatusActive
 	if _, errRegister := manager.Register(t.Context(), auth); errRegister != nil {
 		t.Fatal(errRegister)
 	}
@@ -233,7 +233,7 @@ func TestApplyPatchBridgeLiveHTTPPreviewMatrix(t *testing.T) {
 			} else if tc.provider == "devin" {
 				exec = NewDevinExecutor(&config.Config{})
 			}
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": upstream.URL}}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": upstream.URL}}
 			if tc.provider == "claude-oauth" {
 				auth.Attributes["api_key"] = "sk-ant-oat-test"
 				auth.Metadata = map[string]any{"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}
@@ -384,7 +384,7 @@ func (s *applyPatchTestLifecycle) assert(t *testing.T) {
 	}
 }
 
-func newApplyPatchCompatTestExecutor(t *testing.T, reply string) (*OpenAICompatExecutor, *tosunauth.Auth, <-chan []byte) {
+func newApplyPatchCompatTestExecutor(t *testing.T, reply string) (*OpenAICompatExecutor, *ayauth.Auth, <-chan []byte) {
 	t.Helper()
 	bodies := make(chan []byte, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -402,7 +402,7 @@ func newApplyPatchCompatTestExecutor(t *testing.T, reply string) (*OpenAICompatE
 		_, _ = io.WriteString(w, reply)
 	}))
 	t.Cleanup(server.Close)
-	return NewOpenAICompatExecutor("custom-compat", &config.Config{}), &tosunauth.Auth{Provider: "custom-compat", Attributes: map[string]string{"base_url": server.URL + "/v1", "api_key": "test"}}, bodies
+	return NewOpenAICompatExecutor("custom-compat", &config.Config{}), &ayauth.Auth{Provider: "custom-compat", Attributes: map[string]string{"base_url": server.URL + "/v1", "api_key": "test"}}, bodies
 }
 
 func applyPatchTestChatReply(arguments string) string {
@@ -414,7 +414,7 @@ func TestApplyPatchBridgeInvalidArgumentsReturnsBadGateway(t *testing.T) {
 		t.Run(args, func(t *testing.T) {
 			exec, auth, _ := newApplyPatchCompatTestExecutor(t, applyPatchTestChatReply(args))
 			payload := applyPatchTestRequest()
-			response, errExecute := exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: payload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload})
+			response, errExecute := exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: payload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload})
 			var status interface{ StatusCode() int }
 			if errExecute == nil || !errors.As(errExecute, &status) || status.StatusCode() != http.StatusBadGateway || len(response.Payload) != 0 {
 				t.Fatalf("expected empty gateway error, got %s %v", response.Payload, errExecute)
@@ -427,7 +427,7 @@ func TestApplyPatchBridgeInvalidArgumentsReturnsBadGateway(t *testing.T) {
 func TestApplyPatchBridgeHistoryRoundTrip(t *testing.T) {
 	exec, auth, bodies := newApplyPatchCompatTestExecutor(t, applyPatchTestChatReply(applyPatchTestPartial+applyPatchTestRemainder))
 	payload := applyPatchTestRequest()
-	response, errExecute := exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: payload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload})
+	response, errExecute := exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: payload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload})
 	if errExecute != nil {
 		t.Fatal(errExecute)
 	}
@@ -440,7 +440,7 @@ func TestApplyPatchBridgeHistoryRoundTrip(t *testing.T) {
 	if errSetRawBytes != nil {
 		t.Fatal(errSetRawBytes)
 	}
-	_, errExecute = exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: next}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: next})
+	_, errExecute = exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: next}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: next})
 	if errExecute != nil {
 		t.Fatal(errExecute)
 	}
@@ -458,7 +458,7 @@ func TestApplyPatchBridgeTruncatedStreamDoesNotComplete(t *testing.T) {
 	first, _ := applyPatchTestFrames("chat", "apply_patch")
 	exec, auth, _ := newApplyPatchCompatTestExecutor(t, first)
 	payload := applyPatchTestRequest()
-	result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: payload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload, Stream: true})
+	result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: payload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload, Stream: true})
 	if errExecuteStream != nil {
 		t.Fatal(errExecuteStream)
 	}
@@ -474,7 +474,7 @@ func TestApplyPatchBridgeOrdinaryFunctionControl(t *testing.T) {
 			if source == sdktranslator.FormatOpenAIResponse {
 				payload = []byte(`{"model":"test","input":"edit","tools":[{"type":"function","name":"apply_patch","parameters":{"type":"object","properties":{"input":{"type":"string"},"extra":{"type":"integer"}}}}]}`)
 			}
-			response, errExecute := exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: payload}, tosunexecutor.Options{SourceFormat: source, OriginalRequest: payload})
+			response, errExecute := exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: payload}, ayexecutor.Options{SourceFormat: source, OriginalRequest: payload})
 			if errExecute != nil {
 				t.Fatal(errExecute)
 			}
@@ -509,7 +509,7 @@ func TestApplyPatchBridgeKimiReusedClientControls(t *testing.T) {
 			_, auth, bodies := newApplyPatchCompatTestExecutor(t, reply)
 			auth.Provider = "kimi"
 			exec := NewKimiExecutor(&config.Config{}).ForAPIKey()
-			response, errExecute := exec.Execute(t.Context(), auth, tosunexecutor.Request{Model: "kimi-k2.5", Payload: payload}, tosunexecutor.Options{SourceFormat: source, OriginalRequest: payload})
+			response, errExecute := exec.Execute(t.Context(), auth, ayexecutor.Request{Model: "kimi-k2.5", Payload: payload}, ayexecutor.Options{SourceFormat: source, OriginalRequest: payload})
 			if errExecute != nil {
 				t.Fatal(errExecute)
 			}
@@ -533,7 +533,7 @@ func TestApplyPatchBridgeKimiReusedClientControls(t *testing.T) {
 	}
 }
 
-func applyPatchTestPreviewChunks(t *testing.T, chunks <-chan tosunexecutor.StreamChunk, unblock func()) []byte {
+func applyPatchTestPreviewChunks(t *testing.T, chunks <-chan ayexecutor.StreamChunk, unblock func()) []byte {
 	t.Helper()
 	var lifecycle applyPatchTestLifecycle
 	var output []byte
@@ -610,7 +610,7 @@ func TestApplyPatchBridgeLiveWebsocketPreview(t *testing.T) {
 			}))
 			defer server.Close()
 			defer unblock()
-			var exec tosunauth.ProviderExecutor
+			var exec ayauth.ProviderExecutor
 			if native {
 				codex := NewCodexWebsocketsExecutor(&config.Config{Codex: config.CodexConfig{DisableCodexCloaking: true}})
 				codex.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
@@ -620,15 +620,15 @@ func TestApplyPatchBridgeLiveWebsocketPreview(t *testing.T) {
 				xai.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 				exec = xai
 			}
-			ctx, cancel := context.WithCancel(tosunexecutor.WithDownstreamWebsocket(t.Context()))
+			ctx, cancel := context.WithCancel(ayexecutor.WithDownstreamWebsocket(t.Context()))
 			defer cancel()
 			payload := applyPatchTestRequest()
-			auth := &tosunauth.Auth{ID: t.Name(), Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "websockets": "true"}}
+			auth := &ayauth.Auth{ID: t.Name(), Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "websockets": "true"}}
 			model := "grok-4"
 			if native {
 				model = "gpt-5.6-sol"
 			}
-			result, errExecuteStream := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: model, Payload: payload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload, Stream: true, Headers: http.Header{codexResponsesLiteHeader: {"true"}}})
+			result, errExecuteStream := exec.ExecuteStream(ctx, auth, ayexecutor.Request{Model: model, Payload: payload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload, Stream: true, Headers: http.Header{codexResponsesLiteHeader: {"true"}}})
 			if errExecuteStream != nil {
 				t.Fatal(errExecuteStream)
 			}
@@ -660,7 +660,7 @@ func TestApplyPatchBridgeOrdinaryFunctionStreamControl(t *testing.T) {
 			if source == sdktranslator.FormatOpenAIResponse {
 				payload = []byte(`{"input":"edit","tools":[{"type":"function","name":"apply_patch","parameters":{"type":"object","properties":{"extra":{"type":"integer"}}}}]}`)
 			}
-			result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: payload}, tosunexecutor.Options{SourceFormat: source, OriginalRequest: payload, Stream: true})
+			result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: payload}, ayexecutor.Options{SourceFormat: source, OriginalRequest: payload, Stream: true})
 			if errExecuteStream != nil {
 				t.Fatal(errExecuteStream)
 			}
@@ -695,7 +695,7 @@ func TestApplyPatchBridgeInvalidStreamArguments(t *testing.T) {
 			reply := strings.ReplaceAll(task6ProviderFixture("custom-compat", "stream", "apply_patch"), fmt.Sprintf("%q", `{"input":7,"secret":"RAW_SECRET"}`), fmt.Sprintf("%q", args))
 			exec, auth, _ := newApplyPatchCompatTestExecutor(t, reply)
 			payload := applyPatchTestRequest()
-			result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, tosunexecutor.Request{Model: "test", Payload: payload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload, Stream: true})
+			result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, ayexecutor.Request{Model: "test", Payload: payload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: payload, Stream: true})
 			if errExecuteStream != nil {
 				t.Fatal(errExecuteStream)
 			}

@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestCodexImagePayloadCompatibility(t *testing.T) {
@@ -35,7 +35,7 @@ func TestCodexImagePayloadCompatibility(t *testing.T) {
 		filters          []string
 		exist            []string
 		headers          http.Header
-		auth             *tosunauth.Auth
+		auth             *ayauth.Auth
 		passthrough      bool
 		wantTypes        []string
 		wantEffort       string
@@ -127,12 +127,12 @@ func TestCodexImagePayloadCompatibility(t *testing.T) {
 		},
 		{
 			name: "credential_lite_header_is_respected",
-			auth: &tosunauth.Auth{Attributes: map[string]string{"header:" + codexResponsesLiteHeaderName: "true"}},
+			auth: &ayauth.Auth{Attributes: map[string]string{"header:" + codexResponsesLiteHeaderName: "true"}},
 		},
 		{
 			name:      "credential_override_can_disable_client_lite_header",
 			headers:   http.Header{http.CanonicalHeaderKey(codexResponsesLiteHeaderName): []string{"true"}},
-			auth:      &tosunauth.Auth{Attributes: map[string]string{"header:" + codexResponsesLiteHeaderName: "false"}},
+			auth:      &ayauth.Auth{Attributes: map[string]string{"header:" + codexResponsesLiteHeaderName: "false"}},
 			wantTypes: []string{"image_generation"},
 		},
 		{
@@ -189,9 +189,9 @@ func TestCodexImagePayloadCompatibility(t *testing.T) {
 				}
 				callbacks := 0
 				finalize := NewPayloadFinalizer(cfg, executor, "gpt-6-astra", "codex", "", []byte(source),
-					tosunexecutor.Request{Model: "gpt-6-astra"}, tosunexecutor.Options{
+					ayexecutor.Request{Model: "gpt-6-astra"}, ayexecutor.Options{
 						Headers:  tc.headers,
-						Metadata: map[string]any{tosunexecutor.FinalizedResponseFormatCallbackMetadataKey: func(string) { callbacks++ }},
+						Metadata: map[string]any{ayexecutor.FinalizedResponseFormatCallbackMetadataKey: func(string) { callbacks++ }},
 					}, tc.auth)
 				before := PayloadConfigEvaluationCount()
 				var doc *ojson.Doc

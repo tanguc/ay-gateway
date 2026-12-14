@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/signature/signaturetest"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/signature/signaturetest"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestConvertClaudeRequestToAntigravityScopesRecoveredSignature(t *testing.T) {

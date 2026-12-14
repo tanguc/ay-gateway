@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestAntigravityCreditsStateDoesNotCrossRegistrationEpochHomeKV(t *testing.T) {
@@ -13,7 +13,7 @@ func TestAntigravityCreditsStateDoesNotCrossRegistrationEpochHomeKV(t *testing.T
 	t.Cleanup(resetAntigravityCreditsRetryState)
 
 	createdAt := time.Now().Add(-time.Hour)
-	oldAuth := &tosunauth.Auth{ID: "antigravity-issue7795-home-reuse.json", Provider: "antigravity", CreatedAt: createdAt, UpdatedAt: createdAt, Metadata: map[string]any{"email": "old@example.com"}, Attributes: map[string]string{}}
+	oldAuth := &ayauth.Auth{ID: "antigravity-issue7795-home-reuse.json", Provider: "antigravity", CreatedAt: createdAt, UpdatedAt: createdAt, Metadata: map[string]any{"email": "old@example.com"}, Attributes: map[string]string{}}
 	newAuth := oldAuth.Clone()
 	newAuth.UpdatedAt = createdAt.Add(time.Minute)
 	newAuth.Metadata = map[string]any{"email": "new@example.com"}
@@ -32,11 +32,11 @@ func TestAntigravityCreditsStateDoesNotCrossRegistrationEpochHomeKV(t *testing.T
 	if oldHasCredits {
 		t.Fatal("old auth did not read the exhausted balance written to Home KV")
 	}
-	tosunauth.SetAntigravityCreditsHintForAuth(oldAuth, tosunauth.AntigravityCreditsHint{Known: true, Available: false})
+	ayauth.SetAntigravityCreditsHintForAuth(oldAuth, ayauth.AntigravityCreditsHint{Known: true, Available: false})
 	if errMark := markAntigravityShortCooldownRequired(context.Background(), oldAuth, "gemini-3-flash", time.Now(), 2*time.Minute); errMark != nil {
 		t.Fatalf("markAntigravityShortCooldownRequired() error = %v", errMark)
 	}
-	if hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(oldAuth); !ok || !hint.Known || hint.Available {
+	if hint, ok := ayauth.GetAntigravityCreditsHintForAuth(oldAuth); !ok || !hint.Known || hint.Available {
 		t.Fatalf("old auth did not read its Home KV hint: hint=%#v ok=%v", hint, ok)
 	}
 
@@ -47,7 +47,7 @@ func TestAntigravityCreditsStateDoesNotCrossRegistrationEpochHomeKV(t *testing.T
 	if inCooldown {
 		t.Error("replacement auth inherited Home KV short cooldown")
 	}
-	if hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(newAuth); ok && hint.Known {
+	if hint, ok := ayauth.GetAntigravityCreditsHintForAuth(newAuth); ok && hint.Known {
 		t.Errorf("replacement auth inherited Home KV hint: %+v", hint)
 	}
 	hasCredits, errCredits := antigravityAuthHasCreditsRequired(context.Background(), newAuth)
@@ -58,7 +58,7 @@ func TestAntigravityCreditsStateDoesNotCrossRegistrationEpochHomeKV(t *testing.T
 		t.Error("replacement auth inherited Home KV exhausted credits balance")
 	}
 	storeAntigravityCreditsBalanceBestEffort(oldAuth, balance)
-	tosunauth.SetAntigravityCreditsHintForAuth(oldAuth, tosunauth.AntigravityCreditsHint{Known: true, Available: false})
+	ayauth.SetAntigravityCreditsHintForAuth(oldAuth, ayauth.AntigravityCreditsHint{Known: true, Available: false})
 	hasCredits, errCredits = antigravityAuthHasCreditsRequired(context.Background(), newAuth)
 	if errCredits != nil {
 		t.Fatalf("antigravityAuthHasCreditsRequired() after stale write error = %v", errCredits)
@@ -66,13 +66,13 @@ func TestAntigravityCreditsStateDoesNotCrossRegistrationEpochHomeKV(t *testing.T
 	if !hasCredits {
 		t.Error("stale balance or hint write changed replacement auth state")
 	}
-	if oldKey := antigravityCreditsBalanceKey(oldAuth.ID, tosunauth.AntigravityCreditsScope(oldAuth)); oldKey == antigravityCreditsBalanceKey(newAuth.ID, tosunauth.AntigravityCreditsScope(newAuth)) {
+	if oldKey := antigravityCreditsBalanceKey(oldAuth.ID, ayauth.AntigravityCreditsScope(oldAuth)); oldKey == antigravityCreditsBalanceKey(newAuth.ID, ayauth.AntigravityCreditsScope(newAuth)) {
 		t.Fatalf("Home KV balance keys collide across epochs: %s", oldKey)
 	}
 	if oldKey := antigravityShortCooldownKVKey(oldAuth, "gemini-3-flash"); oldKey == antigravityShortCooldownKVKey(newAuth, "gemini-3-flash") {
 		t.Fatalf("Home KV cooldown keys collide across epochs: %s", oldKey)
 	}
-	if oldKey := antigravityCreditsRefreshLockKey(oldAuth.ID, tosunauth.AntigravityCreditsScope(oldAuth)); oldKey == antigravityCreditsRefreshLockKey(newAuth.ID, tosunauth.AntigravityCreditsScope(newAuth)) {
+	if oldKey := antigravityCreditsRefreshLockKey(oldAuth.ID, ayauth.AntigravityCreditsScope(oldAuth)); oldKey == antigravityCreditsRefreshLockKey(newAuth.ID, ayauth.AntigravityCreditsScope(newAuth)) {
 		t.Fatalf("Home KV refresh lock keys collide across epochs: %s", oldKey)
 	}
 }

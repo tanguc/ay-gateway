@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityIssue7991ExecuteClaudeNonStreamRejectsHTTP200WithoutSSEJSON(t *testing.T) {
@@ -74,11 +74,11 @@ func TestAntigravityIssue7991ExecuteClaudeNonStreamRejectsHTTP200WithoutSSEJSON(
 			t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 			markAntigravityCreditsPermanentlyDisabled(auth)
 
-			ctx := tosunauth.WithAntigravityCredits(context.Background())
-			resp, errExecute := exec.Execute(ctx, auth, tosunexecutor.Request{
+			ctx := ayauth.WithAntigravityCredits(context.Background())
+			resp, errExecute := exec.Execute(ctx, auth, ayexecutor.Request{
 				Model:   tc.model,
 				Payload: issue7513RequestPayload(tc.format, tc.model, false),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   tc.format,
 				ResponseFormat: tc.format,
 			})
@@ -104,8 +104,8 @@ func TestAntigravityIssue7991ExecuteClaudeNonStreamRejectsHTTP200WithoutSSEJSON(
 			if !errors.As(errExecute, &statusError) || statusError.StatusCode() != http.StatusBadGateway {
 				t.Fatalf("Execute() error = %v (%T), want 502 status error", errExecute, errExecute)
 			}
-			if statusError.ErrorCode() != tosunauth.ErrorCodeTransientTransport {
-				t.Fatalf("Execute() error code = %q, want %q", statusError.ErrorCode(), tosunauth.ErrorCodeTransientTransport)
+			if statusError.ErrorCode() != ayauth.ErrorCodeTransientTransport {
+				t.Fatalf("Execute() error code = %q, want %q", statusError.ErrorCode(), ayauth.ErrorCodeTransientTransport)
 			}
 			if tc.format == sdktranslator.FormatClaude {
 				errMsg := errExecute.Error()
@@ -136,11 +136,11 @@ func TestAntigravityIssue7991ExecuteClaudeNonStreamPreservesValidSSEWithoutFinis
 	t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 	markAntigravityCreditsPermanentlyDisabled(auth)
 
-	ctx := tosunauth.WithAntigravityCredits(context.Background())
-	resp, errExecute := exec.Execute(ctx, auth, tosunexecutor.Request{
+	ctx := ayauth.WithAntigravityCredits(context.Background())
+	resp, errExecute := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "claude-sonnet-4-6",
 		Payload: issue7513RequestPayload(sdktranslator.FormatClaude, "claude-sonnet-4-6", false),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 	})

@@ -9,9 +9,9 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/auth/vertex"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/auth/vertex"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // ImportVertexCredential handles uploading a Vertex service account JSON and saving it as an auth record.

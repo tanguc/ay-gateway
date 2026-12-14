@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
-	"github.com/tanguc/tosun-gateway/sdk/pluginabi"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
+	"github.com/tanguc/ay-gateway/sdk/pluginabi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestRPCCapabilitiesIncludeFrontendAuthProviderExclusive(t *testing.T) {
@@ -209,7 +209,7 @@ func (c *shortFrontendAuthOmitBodyClient) Call(ctx context.Context, method strin
 		if _, errCall := c.inner.Call(ctx, method, request); errCall != nil {
 			return nil, errCall
 		}
-		return []byte(`{"ok":true,"result":{"schema_version":7,"metadata":{"Name":"auth-wire","Version":"1.0.0","Author":"test","GitHubRepository":"https://github.com/tanguc/tosun-gateway"},"capabilities":{"frontend_auth_provider":true,"frontend_auth_omit_body":true}}}`), nil
+		return []byte(`{"ok":true,"result":{"schema_version":7,"metadata":{"Name":"auth-wire","Version":"1.0.0","Author":"test","GitHubRepository":"https://github.com/tanguc/ay-gateway"},"capabilities":{"frontend_auth_provider":true,"frontend_auth_omit_body":true}}}`), nil
 	}
 	return c.inner.Call(ctx, method, request)
 }
@@ -505,7 +505,7 @@ func TestRPCAuthIdentifierEntriesAndMetadataFallback(t *testing.T) {
 				Name:             "OMC ZCode OAuth",
 				Version:          "1.0.0",
 				Author:           "test",
-				GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+				GitHubRepository: "https://github.com/tanguc/ay-gateway",
 				Logo:             "https://default.example/zcode.svg",
 			},
 			Capabilities: pluginapi.Capabilities{
@@ -559,7 +559,7 @@ func TestRPCAuthIdentifierEntriesAndMetadataFallback(t *testing.T) {
 					Name:             "OMC ZCode OAuth",
 					Version:          "1.0.0",
 					Author:           "test",
-					GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+					GitHubRepository: "https://github.com/tanguc/ay-gateway",
 					Logo:             "https://default.example/zcode.svg",
 				},
 				Capabilities: rpcCapabilities{
@@ -629,7 +629,7 @@ func TestRPCModelRouteUsesAdapter(t *testing.T) {
 				Name:             "router",
 				Version:          "1.0.0",
 				Author:           "test",
-				GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+				GitHubRepository: "https://github.com/tanguc/ay-gateway",
 			},
 			Capabilities: pluginapi.Capabilities{
 				ModelRouter: modelRouterFunc(func(ctx context.Context, req pluginapi.ModelRouteRequest) (pluginapi.ModelRouteResponse, error) {
@@ -699,7 +699,7 @@ func TestRPCSchedulerPickUsesAdapter(t *testing.T) {
 				Name:             "scheduler",
 				Version:          "1.0.0",
 				Author:           "test",
-				GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+				GitHubRepository: "https://github.com/tanguc/ay-gateway",
 			},
 			Capabilities: pluginapi.Capabilities{
 				Scheduler: schedulerFunc(func(ctx context.Context, req pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, error) {
@@ -1125,7 +1125,7 @@ func (c *recordingRawPatchClient) Call(_ context.Context, method string, request
 				Name:             "Timezone Patcher",
 				Version:          "1.0.0",
 				Author:           "test",
-				GitHubRepository: "https://github.com/tanguc/tosun-gateway",
+				GitHubRepository: "https://github.com/tanguc/ay-gateway",
 			},
 			SchemaVersion: c.schemaVersion,
 			Capabilities: rpcCapabilities{

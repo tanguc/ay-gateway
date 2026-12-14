@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "tosun-request-translator-rust"
+name = "ay-request-translator-rust"
 version = "0.1.0"

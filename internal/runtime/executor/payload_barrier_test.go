@@ -10,12 +10,12 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestPayloadBarrierCodexImageFilter(t *testing.T) {
@@ -60,13 +60,13 @@ func TestPayloadBarrierCodexImageFilter(t *testing.T) {
 					}))
 					defer server.Close()
 					cfg := &config.Config{Payload: config.PayloadConfig{Filter: []config.PayloadFilterRule{{Models: []config.PayloadModelRule{{Name: "gpt-5.4"}, {Name: "gpt-6-astra"}}, Params: []string{`tools.#(type=="image_generation")#`, "instructions", "prompt_cache_key"}}}}}
-					var executor tosunauth.ProviderExecutor = NewCodexExecutor(cfg)
+					var executor ayauth.ProviderExecutor = NewCodexExecutor(cfg)
 					if transport == "websocket" {
 						executor = NewCodexWebsocketsExecutor(cfg)
 					}
-					auth := &tosunauth.Auth{ID: t.Name(), Provider: "codex", Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "plan_type": "pro"}}
-					req := tosunexecutor.Request{Model: model, Payload: []byte(`{"input":"hello","prompt_cache_key":"injected-cache"}`)}
-					opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+					auth := &ayauth.Auth{ID: t.Name(), Provider: "codex", Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "plan_type": "pro"}}
+					req := ayexecutor.Request{Model: model, Payload: []byte(`{"input":"hello","prompt_cache_key":"injected-cache"}`)}
+					opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 					if stream {
 						result, errStream := executor.ExecuteStream(context.Background(), auth, req, opts)
 						if errStream != nil {
@@ -100,11 +100,11 @@ func TestPayloadBarrierAntigravityRebuiltAttempts(t *testing.T) {
 		Override: []config.PayloadRule{{Models: []config.PayloadModelRule{{Name: "gemini-*"}}, Params: map[string]any{"generationConfig.maxOutputTokens": 123, "toolConfig.functionCallingConfig.mode": "CUSTOM"}}},
 		Filter:   []config.PayloadFilterRule{{Models: []config.PayloadModelRule{{Name: "gemini-*"}}, Params: []string{"sessionId", "contents.0"}}},
 	}}
-	req := tosunexecutor.Request{Model: "gemini-3.1-pro-preview"}
+	req := ayexecutor.Request{Model: "gemini-3.1-pro-preview"}
 	body := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"first"}]},{"role":"user","parts":[{"text":"second"}]}]}}`)
-	ctx := helps.WithPayloadFinalizer(context.Background(), helps.NewPayloadFinalizer(cfg, "antigravity", req.Model, "antigravity", "request", body, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini}))
+	ctx := helps.WithPayloadFinalizer(context.Background(), helps.NewPayloadFinalizer(cfg, "antigravity", req.Model, "antigravity", "request", body, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini}))
 	executor := NewAntigravityExecutor(cfg)
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "project-test"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "project-test"}}
 	for attempt := 0; attempt < 2; attempt++ {
 		request, errBuild := executor.buildRequest(ctx, auth, "token", req.Model, body, attempt == 1, "", "https://example.invalid", "injected-session")
 		if errBuild != nil {
@@ -136,7 +136,7 @@ func TestPayloadBarrierAIStudio(t *testing.T) {
 	}}
 	executor := NewAIStudioExecutor(cfg, "aistudio", nil)
 	for _, stream := range []bool{false, true} {
-		body, _, errTranslate := executor.translateRequest(context.Background(), tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(`{"contents":[{"role":"model","parts":[{"text":"hi"}]}]}`)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini}, stream)
+		body, _, errTranslate := executor.translateRequest(context.Background(), ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(`{"contents":[{"role":"model","parts":[{"text":"hi"}]}]}`)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini}, stream)
 		if errTranslate != nil {
 			t.Fatal(errTranslate)
 		}
@@ -151,9 +151,9 @@ func TestPayloadBarrierXAIWebsocketRetry(t *testing.T) {
 		Override: []config.PayloadRule{{Models: []config.PayloadModelRule{{Name: "*"}}, Params: map[string]any{"store": false, "instructions": "configured"}}},
 		Filter:   []config.PayloadFilterRule{{Models: []config.PayloadModelRule{{Name: "*"}}, Params: []string{"input.0", "previous_response_id"}}},
 	}}
-	req := tosunexecutor.Request{Model: "grok-4.3"}
+	req := ayexecutor.Request{Model: "grok-4.3"}
 	body := []byte(`{"previous_response_id":"previous","input":[{"content":"first"},{"content":"second"}]}`)
-	finalize := helps.NewPayloadFinalizer(cfg, "xai", req.Model, "codex", "", body, req, tosunexecutor.Options{})
+	finalize := helps.NewPayloadFinalizer(cfg, "xai", req.Model, "codex", "", body, req, ayexecutor.Options{})
 	doc := ojson.NewDoc(body)
 	normalizeXAIWebsocketRequestDoc(doc)
 	finalize.FinalizeDoc(doc)
@@ -236,11 +236,11 @@ func TestPayloadBarrierEffectiveServiceTierUsageAfterOverride(t *testing.T) {
 				auth.ID = authID
 				executor := NewCodexExecutor(cfg)
 				ctx := usage.WithServiceTier(context.Background(), usage.AutoServiceTier)
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   "gpt-6-astra",
 					Payload: []byte(`{"model":"gpt-6-astra","messages":[{"role":"user","content":"hi"}]}`),
 				}
-				opts := tosunexecutor.Options{
+				opts := ayexecutor.Options{
 					SourceFormat: sdktranslator.FormatOpenAI,
 					Stream:       stream,
 				}
@@ -294,18 +294,18 @@ func TestPayloadBarrierEffectiveServiceTierUsageAfterOverride(t *testing.T) {
 				}
 				usage.RegisterPlugin(plugin)
 
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID:         authID,
 					Provider:   "openai-compatibility",
 					Attributes: map[string]string{"base_url": server.URL, "api_key": "sk-test"},
 				}
 				executor := NewOpenAICompatExecutor("openai-compatibility", cfg)
 				ctx := usage.WithServiceTier(context.Background(), usage.AutoServiceTier)
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   "gpt-5.4",
 					Payload: []byte(`{"model":"gpt-5.4","messages":[{"role":"user","content":"hi"}]}`),
 				}
-				opts := tosunexecutor.Options{
+				opts := ayexecutor.Options{
 					SourceFormat: sdktranslator.FormatOpenAI,
 					Stream:       stream,
 				}
@@ -359,17 +359,17 @@ func TestPayloadBarrierEffectiveServiceTierUsageAfterOverride(t *testing.T) {
 				}
 				usage.RegisterPlugin(plugin)
 
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID:         authID,
 					Provider:   "xai",
 					Attributes: map[string]string{"base_url": server.URL},
 					Metadata:   map[string]any{"access_token": "xai-token"},
 				}
 				ctx := usage.WithServiceTier(context.Background(), usage.AutoServiceTier)
-				_, errExec := executor.Execute(ctx, auth, tosunexecutor.Request{
+				_, errExec := executor.Execute(ctx, auth, ayexecutor.Request{
 					Model:   "grok-imagine-video",
 					Payload: []byte(tc.payload),
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat: sdktranslator.FromString("openai-video"),
 				})
 				if errExec != nil {
@@ -411,15 +411,15 @@ func TestPayloadBarrierEffectiveServiceTierUsageAfterOverride(t *testing.T) {
 				}
 				usage.RegisterPlugin(plugin)
 
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID:         authID,
 					Provider:   "devin",
 					Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL},
 				}
 				ctx := usage.WithServiceTier(context.Background(), usage.AutoServiceTier)
 				payload := []byte(`{"model":"devin/swe-2","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`)
-				req := tosunexecutor.Request{Model: "devin/swe-2", Payload: payload}
-				opts := tosunexecutor.Options{
+				req := ayexecutor.Request{Model: "devin/swe-2", Payload: payload}
+				opts := ayexecutor.Options{
 					SourceFormat:    sdktranslator.FormatClaude,
 					OriginalRequest: payload,
 					Stream:          stream,
@@ -480,8 +480,8 @@ func TestPayloadBarrierMultiExecutorSingleDocConsistency(t *testing.T) {
 	t.Run("codex cacheHelperDoc applies FinalizePayloadDoc as final barrier", func(t *testing.T) {
 		exec := NewCodexExecutor(cfg)
 		raw := []byte(`{"model":"gpt-5","filtered_out":"drop_me","input":[{"type":"message","role":"user","id":"item_1","content":[{"type":"input_text","text":"hi"}]}]}`)
-		req := tosunexecutor.Request{Model: "gpt-5", Payload: raw}
-		opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+		req := ayexecutor.Request{Model: "gpt-5", Payload: raw}
+		opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 		reqCtx := helps.WithPayloadFinalizer(ctx, helps.NewPayloadFinalizer(cfg, exec.Identifier(), "gpt-5", "codex", "", raw, req, opts))
 
 		doc := ojson.NewDoc(bytes.Clone(raw))
@@ -500,8 +500,8 @@ func TestPayloadBarrierMultiExecutorSingleDocConsistency(t *testing.T) {
 	t.Run("xai prepared request doc applies FinalizeDoc as final barrier", func(t *testing.T) {
 		exec := NewXAIExecutor(cfg)
 		raw := []byte(`{"model":"grok-4","filtered_out":"drop_me","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}]}`)
-		req := tosunexecutor.Request{Model: "grok-4", Payload: raw}
-		opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+		req := ayexecutor.Request{Model: "grok-4", Payload: raw}
+		opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 		prepared, errPrep := exec.prepareResponsesRequest(ctx, req, opts, true)
 		if errPrep != nil {
 			t.Fatalf("prepareResponsesRequest error: %v", errPrep)

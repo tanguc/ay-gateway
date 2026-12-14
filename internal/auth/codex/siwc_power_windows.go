@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	baseauth "github.com/tanguc/tosun-gateway/internal/auth"
+	baseauth "github.com/tanguc/ay-gateway/internal/auth"
 )
 
 // CheckCodexWindowsReadiness checks whether Windows is ready for Codex/SIWC OAuth renewal.

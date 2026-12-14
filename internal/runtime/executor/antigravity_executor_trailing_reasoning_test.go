@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // issue6530EffectiveContents models the assumed upstream view of
@@ -115,8 +115,8 @@ func TestAntigravityDropsTrailingStructuredReasoningTurn(t *testing.T) {
 			executor := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
 			auth := testAntigravityAuth(server.URL)
 			auth.Metadata["project_id"] = "project-1"
-			req := tosunexecutor.Request{Model: tt.model, Payload: issue6530Payload(tt.model, tt.stream, tt.prefix, tt.summary, tt.content)}
-			opts := tosunexecutor.Options{
+			req := ayexecutor.Request{Model: tt.model, Payload: issue6530Payload(tt.model, tt.stream, tt.prefix, tt.summary, tt.content)}
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAIResponse,
 				ResponseFormat: sdktranslator.FormatOpenAIResponse,
 				Stream:         tt.stream,

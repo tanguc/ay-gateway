@@ -11,14 +11,14 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func enableIssue7881LocalKV(t *testing.T) {
@@ -41,8 +41,8 @@ func enableIssue7881LocalKV(t *testing.T) {
 	})
 }
 
-func newIssue7881TestAuth(id string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func newIssue7881TestAuth(id string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:       id,
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -116,7 +116,7 @@ func TestAntigravityIssue7881_ExecuteStreamCommitsReplayOnDisconnectAfterTermina
 			ctx1, cancel1 := context.WithCancel(context.Background())
 			defer cancel1()
 
-			turn1Ctx := context.WithValue(ctx1, "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+			turn1Ctx := context.WithValue(ctx1, "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 				body := &issue7881StepStreamBody{
 					chunk: []byte(terminalSSE),
 					onSecondRd: func() error {
@@ -133,13 +133,13 @@ func TestAntigravityIssue7881_ExecuteStreamCommitsReplayOnDisconnectAfterTermina
 				}, nil
 			}))
 
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
 				Headers:        http.Header{"Session-Id": []string{sessionID}},
 			}
-			stream1, errStream1 := exec.ExecuteStream(turn1Ctx, auth, tosunexecutor.Request{
+			stream1, errStream1 := exec.ExecuteStream(turn1Ctx, auth, ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(turn1Body),
 			}, opts)
@@ -163,7 +163,7 @@ func TestAntigravityIssue7881_ExecuteStreamCommitsReplayOnDisconnectAfterTermina
 			// Turn 2 omits client-side thinking/signature blocks and must recover
 			// the thoughtSignature from KV replay cache committed on Turn 1.
 			var capturedTurn2Request []byte
-			turn2Ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			turn2Ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 				raw, errRead := io.ReadAll(r.Body)
 				if errRead != nil {
 					return nil, errRead
@@ -178,7 +178,7 @@ func TestAntigravityIssue7881_ExecuteStreamCommitsReplayOnDisconnectAfterTermina
 			}))
 
 			turn2Body := `{"model":"` + model + `","max_tokens":1024,"stream":true,"tools":[{"name":"lookup","description":"lookup key","input_schema":{"type":"object","properties":{"key":{"type":"string"}}}}],"messages":[{"role":"user","content":"hello"},{"role":"assistant","content":[{"type":"tool_use","id":"call_issue7881","name":"lookup","input":{"key":"value"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_issue7881","content":"found"}]}]}`
-			stream2, errStream2 := exec.ExecuteStream(turn2Ctx, auth, tosunexecutor.Request{
+			stream2, errStream2 := exec.ExecuteStream(turn2Ctx, auth, ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(turn2Body),
 			}, opts)
@@ -271,7 +271,7 @@ func TestAntigravityIssue7881_ExecuteStreamMidStreamCancelDoesNotCommitReplay(t 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	streamCtx := context.WithValue(ctx, "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+	streamCtx := context.WithValue(ctx, "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 		body := &issue7881StepStreamBody{
 			chunk: []byte(partialSSE),
 			onSecondRd: func() error {
@@ -286,13 +286,13 @@ func TestAntigravityIssue7881_ExecuteStreamMidStreamCancelDoesNotCommitReplay(t 
 		}, nil
 	}))
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         true,
 		Headers:        http.Header{"Session-Id": []string{sessionID}},
 	}
-	stream, errStream := exec.ExecuteStream(streamCtx, auth, tosunexecutor.Request{
+	stream, errStream := exec.ExecuteStream(streamCtx, auth, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(reqBody),
 	}, opts)
@@ -329,7 +329,7 @@ func TestAntigravityIssue7881_ExecuteStreamUpstreamCanceledWithLiveCallerCtxDoes
 	// Caller context stays live while the upstream body returns context.Canceled
 	// after the terminal chunk; the stream surfaces a read error to downstream
 	// and must not commit replay state.
-	streamCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
+	streamCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(_ *http.Request) (*http.Response, error) {
 		body := &issue7881StepStreamBody{
 			chunk: []byte(terminalSSE),
 			onSecondRd: func() error {
@@ -343,13 +343,13 @@ func TestAntigravityIssue7881_ExecuteStreamUpstreamCanceledWithLiveCallerCtxDoes
 		}, nil
 	}))
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         true,
 		Headers:        http.Header{"Session-Id": []string{sessionID}},
 	}
-	stream, errStream := exec.ExecuteStream(streamCtx, auth, tosunexecutor.Request{
+	stream, errStream := exec.ExecuteStream(streamCtx, auth, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(reqBody),
 	}, opts)

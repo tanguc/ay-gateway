@@ -9,7 +9,7 @@ package pluginhost
 typedef struct {
 	void* ptr;
 	size_t len;
-} tosun_buffer;
+} ay_buffer;
 */
 import "C"
 
@@ -17,11 +17,11 @@ import (
 	"context"
 	"unsafe"
 
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
 )
 
-//export tosunHostCall
-func tosunHostCall(hostCtx unsafe.Pointer, method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.tosun_buffer) C.int {
+//export ayHostCall
+func ayHostCall(hostCtx unsafe.Pointer, method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.ay_buffer) C.int {
 	if response != nil {
 		response.ptr = nil
 		response.len = 0
@@ -59,8 +59,8 @@ func tosunHostCall(hostCtx unsafe.Pointer, method *C.char, request *C.uint8_t, r
 	return 0
 }
 
-//export tosunHostFree
-func tosunHostFree(ptr unsafe.Pointer, len C.size_t) {
+//export ayHostFree
+func ayHostFree(ptr unsafe.Pointer, len C.size_t) {
 	if ptr != nil {
 		C.free(ptr)
 	}

@@ -8,10 +8,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	x "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tr "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/config"
+	x "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	tr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Business bodies captured from the official CLI runtime, with a fixed clock.

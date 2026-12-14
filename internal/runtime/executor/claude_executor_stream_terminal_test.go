@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type captureClaudeUsagePlugin struct {
@@ -81,7 +81,7 @@ func TestClaudeExecutor_ExecuteStream_Translated_ClientDisconnectAfterTerminalEv
 	})
 
 	exec := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "key-123",
 			"base_url": server.URL,
@@ -92,10 +92,10 @@ func TestClaudeExecutor_ExecuteStream_Translated_ClientDisconnectAfterTerminalEv
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 	})
@@ -177,7 +177,7 @@ func TestClaudeExecutor_ExecuteStream_Passthrough_ClientDisconnectAfterTerminalE
 	})
 
 	exec := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "key-123",
 			"base_url": server.URL,
@@ -188,10 +188,10 @@ func TestClaudeExecutor_ExecuteStream_Passthrough_ClientDisconnectAfterTerminalE
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "claude-opus-5",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatClaude,
 	})
@@ -303,7 +303,7 @@ func TestClaudeExecutor_ExecuteStream_DoesNotDrainOrReuseUpstreamConnectionAfter
 	}
 
 	exec := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "key-no-drain",
 			"base_url": server.URL,
@@ -312,12 +312,12 @@ func TestClaudeExecutor_ExecuteStream_DoesNotDrainOrReuseUpstreamConnectionAfter
 	payload := []byte(`{"model":"claude-opus-5","messages":[{"role":"user","content":"hi"}],"stream":true}`)
 
 	for i := 0; i < 2; i++ {
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 		ctx = httptrace.WithClientTrace(ctx, trace)
-		result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+		result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 			Model:   "claude-opus-5",
 			Payload: payload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatClaude,
 			ResponseFormat: sdktranslator.FormatClaude,
 		})

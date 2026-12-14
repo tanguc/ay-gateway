@@ -1,4 +1,4 @@
-// Package config provides configuration management for the tosun-gateway server.
+// Package config provides configuration management for the ay-gateway server.
 // It handles loading and parsing YAML configuration files, and provides structured
 // access to application settings including server port, authentication directory,
 // debug settings, proxy configuration, and API keys.

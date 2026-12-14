@@ -10,38 +10,38 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-const claudeReplayResolvedModelInfoKey = "tosun.resolved_api_key_model_info"
+const claudeReplayResolvedModelInfoKey = "ay.resolved_api_key_model_info"
 
-func claudeReplayTestAuth(baseURL string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func claudeReplayTestAuth(baseURL string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:       "claude-replay-auth",
 		Provider: "claude",
 		Attributes: map[string]string{
-			tosunauth.AttributeAPIKey:   "key-claude-replay",
-			tosunauth.AttributeAuthKind: tosunauth.AuthKindAPIKey,
-			"base_url":                  baseURL,
+			ayauth.AttributeAPIKey:   "key-claude-replay",
+			ayauth.AttributeAuthKind: ayauth.AuthKindAPIKey,
+			"base_url":               baseURL,
 		},
 	}
 }
 
-func claudeReplayTestRequest(payload []byte, sessionID string, isCompat bool, source sdktranslator.Format) (tosunexecutor.Request, tosunexecutor.Options) {
-	return tosunexecutor.Request{
+func claudeReplayTestRequest(payload []byte, sessionID string, isCompat bool, source sdktranslator.Format) (ayexecutor.Request, ayexecutor.Options) {
+	return ayexecutor.Request{
 		Model:   "claude-synthetic-4772",
 		Payload: payload,
 		Metadata: map[string]any{
 			claudeReplayResolvedModelInfoKey: &registry.ModelInfo{IsCompat: isCompat},
 		},
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: source,
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: sessionID,
+			ayexecutor.ExecutionSessionMetadataKey: sessionID,
 		},
 	}
 }
@@ -52,9 +52,9 @@ func TestClaudeThinkingReplayEnabledRequiresCompatClaudeAPIKey(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		auth       *tosunauth.Auth
-		request    tosunexecutor.Request
-		options    tosunexecutor.Options
+		auth       *ayauth.Auth
+		request    ayexecutor.Request
+		options    ayexecutor.Options
 		wantEnable bool
 	}{
 		{
@@ -67,7 +67,7 @@ func TestClaudeThinkingReplayEnabledRequiresCompatClaudeAPIKey(t *testing.T) {
 		{
 			name: "non compat model",
 			auth: baseAuth,
-			request: func() tosunexecutor.Request {
+			request: func() ayexecutor.Request {
 				request, _ := claudeReplayTestRequest([]byte(`{"messages":[]}`), "scope-non-compat", false, sdktranslator.FormatClaude)
 				return request
 			}(),
@@ -76,10 +76,10 @@ func TestClaudeThinkingReplayEnabledRequiresCompatClaudeAPIKey(t *testing.T) {
 		},
 		{
 			name: "OAuth credential",
-			auth: func() *tosunauth.Auth {
+			auth: func() *ayauth.Auth {
 				auth := baseAuth.Clone()
-				auth.Attributes[tosunauth.AttributeAuthKind] = tosunauth.AuthKindOAuth
-				auth.Attributes[tosunauth.AttributeAPIKey] = "sk-ant-oat-replay"
+				auth.Attributes[ayauth.AttributeAuthKind] = ayauth.AuthKindOAuth
+				auth.Attributes[ayauth.AttributeAPIKey] = "sk-ant-oat-replay"
 				return auth
 			}(),
 			request:    baseRequest,
@@ -88,7 +88,7 @@ func TestClaudeThinkingReplayEnabledRequiresCompatClaudeAPIKey(t *testing.T) {
 		},
 		{
 			name: "other provider",
-			auth: func() *tosunauth.Auth {
+			auth: func() *ayauth.Auth {
 				auth := baseAuth.Clone()
 				auth.Provider = "kimi"
 				return auth
@@ -101,7 +101,7 @@ func TestClaudeThinkingReplayEnabledRequiresCompatClaudeAPIKey(t *testing.T) {
 			name:    "OpenAI source format",
 			auth:    baseAuth,
 			request: baseRequest,
-			options: func() tosunexecutor.Options {
+			options: func() ayexecutor.Options {
 				options := baseOptions
 				options.SourceFormat = sdktranslator.FormatOpenAI
 				return options

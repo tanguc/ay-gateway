@@ -6,22 +6,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/wsrelay"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/wsrelay"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.T) {
 	t.Run("zero_output_candidate_shell_fails", func(t *testing.T) {
 		exec := NewAIStudioExecutor(&config.Config{}, "aistudio", nil)
-		req := tosunexecutor.Request{
+		req := ayexecutor.Request{
 			Model:   "gemini-2.5-pro",
 			Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			Stream:       true,
 			SourceFormat: sdktranslator.FormatGemini,
 		}
@@ -29,7 +29,7 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 			toFormat: sdktranslator.FormatGemini,
 			payload:  req.Payload,
 		}
-		reporter := helps.NewUsageReporter(t.Context(), "aistudio", req.Model, &tosunauth.Auth{ID: "test-auth", Provider: "aistudio"})
+		reporter := helps.NewUsageReporter(t.Context(), "aistudio", req.Model, &ayauth.Auth{ID: "test-auth", Provider: "aistudio"})
 
 		wsStream := make(chan wsrelay.StreamEvent, 2)
 		wsStream <- wsrelay.StreamEvent{
@@ -53,18 +53,18 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 		if gotErr == nil {
 			t.Fatal("expected zero-output error when wsStream closes without StreamEnd, got nil")
 		}
-		if sc, ok := gotErr.(tosunexecutor.StatusError); !ok || sc.StatusCode() != http.StatusBadGateway {
+		if sc, ok := gotErr.(ayexecutor.StatusError); !ok || sc.StatusCode() != http.StatusBadGateway {
 			t.Fatalf("expected 502 StatusError, got %T (%v)", gotErr, gotErr)
 		}
 	})
 
 	t.Run("unterminated_zero_output_candidate_shell_fails", func(t *testing.T) {
 		exec := NewAIStudioExecutor(&config.Config{}, "aistudio", nil)
-		req := tosunexecutor.Request{
+		req := ayexecutor.Request{
 			Model:   "gemini-2.5-pro",
 			Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			Stream:       true,
 			SourceFormat: sdktranslator.FormatGemini,
 		}
@@ -72,7 +72,7 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 			toFormat: sdktranslator.FormatGemini,
 			payload:  req.Payload,
 		}
-		reporter := helps.NewUsageReporter(t.Context(), "aistudio", req.Model, &tosunauth.Auth{ID: "test-auth", Provider: "aistudio"})
+		reporter := helps.NewUsageReporter(t.Context(), "aistudio", req.Model, &ayauth.Auth{ID: "test-auth", Provider: "aistudio"})
 
 		wsStream := make(chan wsrelay.StreamEvent, 2)
 		wsStream <- wsrelay.StreamEvent{
@@ -96,18 +96,18 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 		if gotErr == nil {
 			t.Fatal("expected zero-output error for unterminated candidate shell when wsStream closes without StreamEnd, got nil")
 		}
-		if sc, ok := gotErr.(tosunexecutor.StatusError); !ok || sc.StatusCode() != http.StatusBadGateway {
+		if sc, ok := gotErr.(ayexecutor.StatusError); !ok || sc.StatusCode() != http.StatusBadGateway {
 			t.Fatalf("expected 502 StatusError, got %T (%v)", gotErr, gotErr)
 		}
 	})
 
 	t.Run("non_candidate_shell_flushed_on_eof", func(t *testing.T) {
 		exec := NewAIStudioExecutor(&config.Config{}, "aistudio", nil)
-		req := tosunexecutor.Request{
+		req := ayexecutor.Request{
 			Model:   "gemini-2.5-pro",
 			Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			Stream:       true,
 			SourceFormat: sdktranslator.FormatGemini,
 		}
@@ -115,7 +115,7 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 			toFormat: sdktranslator.FormatGemini,
 			payload:  req.Payload,
 		}
-		reporter := helps.NewUsageReporter(t.Context(), "aistudio", req.Model, &tosunauth.Auth{ID: "test-auth", Provider: "aistudio"})
+		reporter := helps.NewUsageReporter(t.Context(), "aistudio", req.Model, &ayauth.Auth{ID: "test-auth", Provider: "aistudio"})
 
 		wsStream := make(chan wsrelay.StreamEvent, 2)
 		wsStream <- wsrelay.StreamEvent{
@@ -147,11 +147,11 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 
 	t.Run("unterminated_non_candidate_shell_flushed_on_eof", func(t *testing.T) {
 		exec := NewAIStudioExecutor(&config.Config{}, "aistudio", nil)
-		req := tosunexecutor.Request{
+		req := ayexecutor.Request{
 			Model:   "gemini-2.5-pro",
 			Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			Stream:       true,
 			SourceFormat: sdktranslator.FormatGemini,
 		}
@@ -159,7 +159,7 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 			toFormat: sdktranslator.FormatGemini,
 			payload:  req.Payload,
 		}
-		reporter := helps.NewUsageReporter(t.Context(), "aistudio", req.Model, &tosunauth.Auth{ID: "test-auth", Provider: "aistudio"})
+		reporter := helps.NewUsageReporter(t.Context(), "aistudio", req.Model, &ayauth.Auth{ID: "test-auth", Provider: "aistudio"})
 
 		wsStream := make(chan wsrelay.StreamEvent, 2)
 		wsStream <- wsrelay.StreamEvent{
@@ -215,12 +215,12 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
 				exec := NewAIStudioExecutor(&config.Config{}, "aistudio", nil)
-				auth := &tosunauth.Auth{ID: "aistudio-eof-shell-" + tc.name, Provider: "aistudio"}
-				req := tosunexecutor.Request{
+				auth := &ayauth.Auth{ID: "aistudio-eof-shell-" + tc.name, Provider: "aistudio"}
+				req := ayexecutor.Request{
 					Model:   "gemini-2.5-pro",
 					Payload: tc.reqPayload,
 				}
-				opts := tosunexecutor.Options{
+				opts := ayexecutor.Options{
 					SourceFormat:   tc.responseFormat,
 					ResponseFormat: tc.responseFormat,
 					Stream:         true,
@@ -257,12 +257,12 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 
 	t.Run("claude_post_commit_abnormal_finish_emits_error_then_fails", func(t *testing.T) {
 		exec := NewAIStudioExecutor(&config.Config{}, "aistudio", nil)
-		auth := &tosunauth.Auth{ID: "aistudio-eof-claude-malformed", Provider: "aistudio"}
-		req := tosunexecutor.Request{
+		auth := &ayauth.Auth{ID: "aistudio-eof-claude-malformed", Provider: "aistudio"}
+		req := ayexecutor.Request{
 			Model:   "gemini-2.5-pro",
 			Payload: []byte(`{"model":"gemini-2.5-pro","max_tokens":1024,"messages":[{"role":"user","content":"hi"}]}`),
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatClaude,
 			ResponseFormat: sdktranslator.FormatClaude,
 			Stream:         true,
@@ -308,18 +308,18 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 		if gotErr == nil {
 			t.Fatal("expected 502 error on post-commit abnormal finish EOF, got nil")
 		}
-		if sc, ok := gotErr.(tosunexecutor.StatusError); !ok || sc.StatusCode() != http.StatusBadGateway {
+		if sc, ok := gotErr.(ayexecutor.StatusError); !ok || sc.StatusCode() != http.StatusBadGateway {
 			t.Fatalf("expected 502 StatusError, got %T (%v)", gotErr, gotErr)
 		}
 	})
 
 	t.Run("canceled_context_skips_eof_finalization", func(t *testing.T) {
 		exec := NewAIStudioExecutor(&config.Config{}, "aistudio", nil)
-		req := tosunexecutor.Request{
+		req := ayexecutor.Request{
 			Model:   "gemini-2.5-pro",
 			Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
 		}
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			Stream:       true,
 			SourceFormat: sdktranslator.FormatGemini,
 		}
@@ -328,7 +328,7 @@ func TestAIStudioStreamCloseWithoutStreamEndFinalizesZeroOutputGuard(t *testing.
 			payload:  req.Payload,
 		}
 		ctx, cancel := context.WithCancel(t.Context())
-		reporter := helps.NewUsageReporter(ctx, "aistudio", req.Model, &tosunauth.Auth{ID: "test-auth", Provider: "aistudio"})
+		reporter := helps.NewUsageReporter(ctx, "aistudio", req.Model, &ayauth.Auth{ID: "test-auth", Provider: "aistudio"})
 
 		wsStream := make(chan wsrelay.StreamEvent, 2)
 		wsStream <- wsrelay.StreamEvent{

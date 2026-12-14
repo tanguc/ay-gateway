@@ -9,11 +9,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -99,9 +99,9 @@ func TestDevinApplyPatchRejectionCarriesLogDiagnostic(t *testing.T) {
 				}))
 				defer server.Close()
 				exec := NewDevinExecutor(&config.Config{})
-				auth := &tosunauth.Auth{ID: "devin-patch-diagnostic", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-				req := tosunexecutor.Request{Model: "devin/swe-2", Payload: []byte(task6PatchRequest)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
+				auth := &ayauth.Auth{ID: "devin-patch-diagnostic", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				req := ayexecutor.Request{Model: "devin/swe-2", Payload: []byte(task6PatchRequest)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
 
 				var errPatch error
 				if stream {
@@ -232,9 +232,9 @@ func TestDevinApplyPatchRecoversCompleteBarePatchFromInvalidJSONStr(t *testing.T
 				}))
 				defer server.Close()
 				exec := NewDevinExecutor(&config.Config{})
-				auth := &tosunauth.Auth{ID: "devin-bare-patch-ok", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-				req := tosunexecutor.Request{Model: "devin/swe-2", Payload: []byte(tc.requestJSON)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
+				auth := &ayauth.Auth{ID: "devin-bare-patch-ok", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				req := ayexecutor.Request{Model: "devin/swe-2", Payload: []byte(tc.requestJSON)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
 
 				if !stream {
 					resp, errExecute := exec.Execute(t.Context(), auth, req, opts)
@@ -376,9 +376,9 @@ func TestDevinApplyPatchBarePatchRecoveryFailsClosedOnMalformedOrTruncated(t *te
 				}))
 				defer server.Close()
 				exec := NewDevinExecutor(&config.Config{})
-				auth := &tosunauth.Auth{ID: "devin-bare-fail-closed", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-				req := tosunexecutor.Request{Model: "devin/swe-2", Payload: []byte(task6PatchRequest)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
+				auth := &ayauth.Auth{ID: "devin-bare-fail-closed", Provider: "devin", Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				req := ayexecutor.Request{Model: "devin/swe-2", Payload: []byte(task6PatchRequest)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
 
 				if stream {
 					result, errExecuteStream := exec.ExecuteStream(t.Context(), auth, req, opts)

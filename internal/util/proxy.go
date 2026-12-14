@@ -1,4 +1,4 @@
-// Package util provides utility functions for the tosun-gateway server.
+// Package util provides utility functions for the ay-gateway server.
 // It includes helper functions for proxy configuration, HTTP client setup,
 // log level management, and other common operations used across the application.
 package util
@@ -7,8 +7,8 @@ import (
 	"net/http"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/sdk/config"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
+	"github.com/tanguc/ay-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 // SetProxy configures the provided HTTP client with proxy settings from the configuration.

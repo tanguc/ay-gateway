@@ -20,17 +20,17 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	antigravityclaude "github.com/tanguc/tosun-gateway/internal/translator/antigravity/claude"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	"github.com/tanguc/tosun-gateway/sdk/httptransport"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	antigravityclaude "github.com/tanguc/ay-gateway/internal/translator/antigravity/claude"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/httptransport"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -42,7 +42,7 @@ const (
 	antigravityGeneratePath                = "/v1internal:generateContent"
 	antigravityAuthType                    = "antigravity"
 	antigravityRequestTokenSafetyWindow    = 5 * time.Minute
-	antigravityCreditsHintRefreshInterval  = tosunauth.AntigravityCreditsHintRefreshInterval
+	antigravityCreditsHintRefreshInterval  = ayauth.AntigravityCreditsHintRefreshInterval
 	antigravityCreditsHintRefreshTimeout   = 5 * time.Second
 	antigravityShortQuotaCooldownThreshold = 5 * time.Minute
 	antigravityInstantRetryThreshold       = 3 * time.Second
@@ -252,7 +252,7 @@ func AntigravityTransportsLen() int {
 }
 
 // closeAntigravityAuthIdleTransports closes and removes all idle connections for the given auth.
-func closeAntigravityAuthIdleTransports(auth *tosunauth.Auth) {
+func closeAntigravityAuthIdleTransports(auth *ayauth.Auth) {
 	if auth == nil {
 		return
 	}
@@ -372,7 +372,7 @@ func applyAntigravityPoolLimits(transport *http.Transport, cfgs ...*config.Confi
 // antigravityHTTP11Transport returns the HTTP/1.1 pool shared by every request that
 // uses the same credential and the same base transport. The base is either the
 // process default or a transport provided through the request context.
-func antigravityHTTP11Transport(auth *tosunauth.Auth, base *http.Transport, cfgs ...*config.Config) *http.Transport {
+func antigravityHTTP11Transport(auth *ayauth.Auth, base *http.Transport, cfgs ...*config.Config) *http.Transport {
 	if base == nil {
 		return nil
 	}
@@ -406,7 +406,7 @@ func antigravityHTTP11Transport(auth *tosunauth.Auth, base *http.Transport, cfgs
 // one proxy setting, or nil when the proxy setting cannot be turned into a
 // transport. Keying on the normalized proxy string rather than on a prebuilt
 // transport keeps one pool per credential and proxy instead of one per request.
-func antigravityProxiedHTTP11Transport(auth *tosunauth.Auth, proxyURL string, cfgs ...*config.Config) *http.Transport {
+func antigravityProxiedHTTP11Transport(auth *ayauth.Auth, proxyURL string, cfgs ...*config.Config) *http.Transport {
 	proxyURL = strings.TrimSpace(proxyURL)
 	if proxyURL == "" {
 		return nil
@@ -449,7 +449,7 @@ func antigravityProxiedHTTP11Transport(auth *tosunauth.Auth, proxyURL string, cf
 // tests, plugins or SDK embedders, fall back to another stable marker so they neither
 // share a pool with an unrelated OAuth identity nor allocate a fresh pool on every
 // request.
-func antigravityTransportScope(auth *tosunauth.Auth) string {
+func antigravityTransportScope(auth *ayauth.Auth) string {
 	if auth == nil {
 		return antigravityAnonymousTransportScope
 	}
@@ -459,9 +459,9 @@ func antigravityTransportScope(auth *tosunauth.Auth) string {
 	if id := strings.TrimSpace(auth.ID); id != "" {
 		identity = "id:" + id
 	} else if auth.Attributes != nil {
-		if path := strings.TrimSpace(auth.Attributes[tosunauth.AttributePath]); path != "" {
+		if path := strings.TrimSpace(auth.Attributes[ayauth.AttributePath]); path != "" {
 			identity = "path:" + path
-		} else if source := strings.TrimSpace(auth.Attributes[tosunauth.AttributeSource]); source != "" {
+		} else if source := strings.TrimSpace(auth.Attributes[ayauth.AttributeSource]); source != "" {
 			identity = "source:" + source
 		}
 	}
@@ -480,7 +480,7 @@ func antigravityTransportScope(auth *tosunauth.Auth) string {
 	return antigravityAnonymousTransportScope
 }
 
-func antigravityTransportCredentialScope(auth *tosunauth.Auth) string {
+func antigravityTransportCredentialScope(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -509,7 +509,7 @@ func antigravityCredentialScope(prefix, secret string) string {
 // negotiates TLS 1.3 without advertising an ALPN protocol and therefore never uses h2.
 // The underlying Transport is always shared so keep-alive connections survive across
 // requests instead of forcing a fresh TCP + TLS handshake every time.
-func newAntigravityHTTPClient(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth, timeout time.Duration) (clientOut *http.Client) {
+func newAntigravityHTTPClient(ctx context.Context, cfg *config.Config, auth *ayauth.Auth, timeout time.Duration) (clientOut *http.Client) {
 	defer func() { clientOut = httptransport.Decorate(ctx, clientOut) }()
 	// Native Antigravity reuses one transport across requests. Opt into a
 	// credential-scoped proxy transport only here so other providers keep their
@@ -547,8 +547,8 @@ func newAntigravityHTTPClient(ctx context.Context, cfg *config.Config, auth *tos
 	return client
 }
 
-func antigravityProxyURL(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth) string {
-	if proxyURL := tosunexecutor.RequestProxyURL(ctx); proxyURL != "" {
+func antigravityProxyURL(ctx context.Context, cfg *config.Config, auth *ayauth.Auth) string {
+	if proxyURL := ayexecutor.RequestProxyURL(ctx); proxyURL != "" {
 		return proxyURL
 	}
 	if auth != nil {
@@ -1002,7 +1002,7 @@ func shouldResolveAntigravityWebSearchGroundingURLs(from sdktranslator.Format, o
 	}
 }
 
-func (e *AntigravityExecutor) resolveWebSearchGroundingURLs(ctx context.Context, auth *tosunauth.Auth, from sdktranslator.Format, originalRequestRawJSON, requestRawJSON, responseRawJSON []byte) []byte {
+func (e *AntigravityExecutor) resolveWebSearchGroundingURLs(ctx context.Context, auth *ayauth.Auth, from sdktranslator.Format, originalRequestRawJSON, requestRawJSON, responseRawJSON []byte) []byte {
 	if !shouldResolveAntigravityWebSearchGroundingURLs(from, originalRequestRawJSON, requestRawJSON) {
 		return responseRawJSON
 	}
@@ -1052,12 +1052,12 @@ func logAntigravitySignatureStrip(before, after int, stage, reason string) {
 func (e *AntigravityExecutor) Identifier() string { return antigravityAuthType }
 
 // PrepareRequest injects Antigravity credentials into the outgoing HTTP request.
-func (e *AntigravityExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *AntigravityExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	_, errPrepare := e.prepareRequestWithAuth(req, auth)
 	return errPrepare
 }
 
-func (e *AntigravityExecutor) prepareRequestWithAuth(req *http.Request, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *AntigravityExecutor) prepareRequestWithAuth(req *http.Request, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if req == nil {
 		return auth, nil
 	}
@@ -1079,7 +1079,7 @@ func (e *AntigravityExecutor) prepareRequestWithAuth(req *http.Request, auth *to
 // It uses a whitelist approach: all incoming headers are stripped and only
 // the minimum set required by the Antigravity protocol (plus per-credential
 // custom header:* attributes) is explicitly set.
-func (e *AntigravityExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *AntigravityExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("antigravity executor: request is nil")
 	}

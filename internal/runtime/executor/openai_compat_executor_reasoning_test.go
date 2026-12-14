@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/modelconfig"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/modelconfig"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestOpenAICompatExecutorClampsChatThinkingBudget(t *testing.T) {
@@ -69,15 +69,15 @@ func TestOpenAICompatExecutorClampsChatThinkingBudget(t *testing.T) {
 					support.Levels = append(support.Levels, "max")
 				}
 				executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-				auth := &tosunauth.Auth{Provider: "openai-compatibility", Attributes: map[string]string{"base_url": server.URL + "/v1"}}
-				req := tosunexecutor.Request{
+				auth := &ayauth.Auth{Provider: "openai-compatibility", Attributes: map[string]string{"base_url": server.URL + "/v1"}}
+				req := ayexecutor.Request{
 					Model:   model + tt.suffix,
 					Payload: []byte(tt.body),
 					Metadata: map[string]any{
-						"tosun.resolved_api_key_model_info": modelconfig.ResolveModelInfo(model, "openai-compatibility", support),
+						"ay.resolved_api_key_model_info": modelconfig.ResolveModelInfo(model, "openai-compatibility", support),
 					},
 				}
-				opts := tosunexecutor.Options{SourceFormat: tt.from, Stream: stream}
+				opts := ayexecutor.Options{SourceFormat: tt.from, Stream: stream}
 				if stream {
 					result, errStream := executor.ExecuteStream(t.Context(), auth, req, opts)
 					if errStream != nil {
@@ -115,21 +115,21 @@ func TestOpenAICompatExecutorUsesCompatibleClaudeTranslation(t *testing.T) {
 	defer server.Close()
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"base_url": server.URL,
 			"api_key":  "test-key",
 		},
 	}
-	request := tosunexecutor.Request{
+	request := ayexecutor.Request{
 		Model:   "deepseek-v4-flash",
 		Payload: []byte(`{"model":"deepseek-v4-flash","messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"prior reasoning","signature":""},{"type":"tool_use","id":"call_1","name":"Read","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":"ok"}]}]}`),
 		Metadata: map[string]any{
-			"tosun.resolved_api_key_model_info": &registry.ModelInfo{IsCompat: true},
+			"ay.resolved_api_key_model_info": &registry.ModelInfo{IsCompat: true},
 		},
 	}
-	options := tosunexecutor.Options{
+	options := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatClaude,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	}
@@ -226,18 +226,18 @@ func TestOpenAICompatExecutorAddsPlaceholderReasoningForToolCallsWithoutThinking
 				t.Cleanup(server.Close)
 
 				executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{Payload: tt.payloadCfg})
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					Provider: "openai-compatibility",
 					Attributes: map[string]string{
 						"base_url": server.URL,
 						"api_key":  "test-key",
 					},
 				}
-				request := tosunexecutor.Request{
+				request := ayexecutor.Request{
 					Model:   tt.reqModel,
 					Payload: []byte(tt.reqPayload),
 					Metadata: map[string]any{
-						"tosun.resolved_api_key_model_info": &registry.ModelInfo{
+						"ay.resolved_api_key_model_info": &registry.ModelInfo{
 							IsCompat: true,
 							Thinking: &registry.ThinkingSupport{
 								Levels:      []string{"none", "low", "medium", "high"},
@@ -246,7 +246,7 @@ func TestOpenAICompatExecutorAddsPlaceholderReasoningForToolCallsWithoutThinking
 						},
 					},
 				}
-				options := tosunexecutor.Options{
+				options := ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatClaude,
 					ResponseFormat: sdktranslator.FormatOpenAI,
 					Stream:         stream,
@@ -325,18 +325,18 @@ func TestOpenAICompatExecutorClaudeStandaloneEffortFinalPayload(t *testing.T) {
 				t.Cleanup(server.Close)
 
 				executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{Payload: tt.payload})
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					Provider: "openai-compatibility",
 					Attributes: map[string]string{
 						"base_url": server.URL,
 						"api_key":  "test-key",
 					},
 				}
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   "custom-openai",
 					Payload: []byte(`{"model":"custom-openai","max_tokens":16,"output_config":{"effort":"high"},"messages":[{"role":"user","content":"hi"}]}`),
 				}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
 				if stream {
 					result, errStream := executor.ExecuteStream(context.Background(), auth, req, opts)
 					if errStream != nil {

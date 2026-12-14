@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/wsrelay"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/wsrelay"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func assertZeroOutputTransientTransportError(t *testing.T, label string, err error) {
@@ -29,13 +29,13 @@ func assertZeroOutputTransientTransportError(t *testing.T, label string, err err
 		t.Fatalf("%s: StatusCode() = %v (err=%T %v), want 502", label, sc, err, err)
 	}
 	var ec interface{ ErrorCode() string }
-	if !errors.As(err, &ec) || ec.ErrorCode() != tosunauth.ErrorCodeTransientTransport {
+	if !errors.As(err, &ec) || ec.ErrorCode() != ayauth.ErrorCodeTransientTransport {
 		t.Fatalf("%s: ErrorCode() = %q (err=%T %v), want %q", label, func() string {
 			if ec == nil {
 				return ""
 			}
 			return ec.ErrorCode()
-		}(), err, err, tosunauth.ErrorCodeTransientTransport)
+		}(), err, err, ayauth.ErrorCodeTransientTransport)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 		defer server.Close()
 
 		exec := NewAntigravityExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "ag-issue7571-unit",
 			Provider: "antigravity",
 			Metadata: map[string]any{
@@ -77,20 +77,20 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 		}
 
 		// 1. Standard non-stream Execute path.
-		_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-4-hydrogen",
 			Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-hydrogen", false),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatGemini,
 			ResponseFormat: sdktranslator.FormatGemini,
 		})
 		assertZeroOutputTransientTransportError(t, "antigravity.Execute", errExec)
 
 		// 2. Claude-family non-stream executeClaudeNonStream path (gemini-3-pro + FormatClaude).
-		_, errClaudeExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errClaudeExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-3-pro",
 			Payload: issue7513RequestPayload(sdktranslator.FormatClaude, "gemini-3-pro", false),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatClaude,
 			ResponseFormat: sdktranslator.FormatClaude,
 		})
@@ -107,10 +107,10 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 			{name: "stream_post_thought_claude", mode: "post_thought", format: sdktranslator.FormatClaude},
 		} {
 			mode = streamCase.mode
-			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "gemini-4-hydrogen",
 				Payload: issue7513RequestPayload(streamCase.format, "gemini-4-hydrogen", true),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   streamCase.format,
 				ResponseFormat: streamCase.format,
 				Stream:         true,
@@ -149,19 +149,19 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 
 			ctx, exec, auth := issue7513GeminiOrVertexExecutor(t, provider, server.URL, "issue7571-"+provider)
 
-			_, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+			_, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 				Model:   "gemini-4-argon",
 				Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-argon", false),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatGemini,
 				ResponseFormat: sdktranslator.FormatGemini,
 			})
 			assertZeroOutputTransientTransportError(t, provider+".Execute", errExec)
 
-			streamRes, errStream := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+			streamRes, errStream := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 				Model:   "gemini-4-argon",
 				Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-argon", true),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatGemini,
 				ResponseFormat: sdktranslator.FormatGemini,
 				Stream:         true,
@@ -243,21 +243,21 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 		}()
 
 		exec := NewAIStudioExecutor(&config.Config{}, "aistudio", relay)
-		auth := &tosunauth.Auth{ID: authID, Provider: "aistudio"}
+		auth := &ayauth.Auth{ID: authID, Provider: "aistudio"}
 
-		_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-4-argon",
 			Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-argon", false),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatGemini,
 			ResponseFormat: sdktranslator.FormatGemini,
 		})
 		assertZeroOutputTransientTransportError(t, "aistudio.Execute", errExec)
 
-		streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+		streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-4-argon",
 			Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-argon", true),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatGemini,
 			ResponseFormat: sdktranslator.FormatGemini,
 			Stream:         true,
@@ -287,14 +287,14 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 		defer server.Close()
 
 		cfg := &config.Config{}
-		manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+		manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 		manager.RegisterExecutor(NewAntigravityExecutor(cfg))
 
 		model := "gemini-4-hydrogen-issue7571-mgr"
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "ag-issue7571-mgr",
 			Provider: "antigravity",
-			Status:   tosunauth.StatusActive,
+			Status:   ayauth.StatusActive,
 			Metadata: map[string]any{
 				"access_token": "token-ag",
 				"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
@@ -310,10 +310,10 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 			registry.GetGlobalRegistry().UnregisterClient(auth.ID)
 		})
 
-		_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+		_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 			Model:   model,
 			Payload: issue7513RequestPayload(sdktranslator.FormatGemini, model, false),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatGemini,
 			ResponseFormat: sdktranslator.FormatGemini,
 		})
@@ -361,14 +361,14 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 			defer server.Close()
 
 			exec := NewAntigravityExecutor(&config.Config{})
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.RegisterExecutor(exec)
 
 			model := "gemini-4-hydrogen"
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "ag-issue7571-grounding",
 				Provider: "antigravity",
-				Status:   tosunauth.StatusActive,
+				Status:   ayauth.StatusActive,
 				Metadata: map[string]any{
 					"access_token": "token-ag",
 					"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
@@ -386,10 +386,10 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 
 			// Non-stream via manager (standard + Claude-family executeClaudeNonStream).
 			for _, m := range []string{model, "gemini-3-pro"} {
-				_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+				_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 					Model:   m,
 					Payload: issue7513RequestPayload(sdktranslator.FormatClaude, m, false),
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatClaude,
 					ResponseFormat: sdktranslator.FormatClaude,
 				})
@@ -397,10 +397,10 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 			}
 
 			// Stream via manager.
-			streamRes, errStream := manager.ExecuteStream(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+			streamRes, errStream := manager.ExecuteStream(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 				Model:   model,
 				Payload: issue7513RequestPayload(sdktranslator.FormatClaude, model, true),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -441,9 +441,9 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 				defer server.Close()
 
 				ctx, exec, auth := issue7513GeminiOrVertexExecutor(t, provider, server.URL, "issue7571-grounding-"+provider)
-				manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+				manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 				manager.RegisterExecutor(exec)
-				auth.Status = tosunauth.StatusActive
+				auth.Status = ayauth.StatusActive
 				if _, errReg := manager.Register(ctx, auth); errReg != nil {
 					t.Fatalf("Register() error = %v", errReg)
 				}
@@ -452,19 +452,19 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 					registry.GetGlobalRegistry().UnregisterClient(auth.ID)
 				})
 
-				_, errExec := manager.Execute(ctx, []string{auth.Provider}, tosunexecutor.Request{
+				_, errExec := manager.Execute(ctx, []string{auth.Provider}, ayexecutor.Request{
 					Model:   "gemini-4-argon",
 					Payload: issue7513RequestPayload(sdktranslator.FormatClaude, "gemini-4-argon", false),
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatClaude,
 					ResponseFormat: sdktranslator.FormatClaude,
 				})
 				assertZeroOutputTransientTransportError(t, provider+".grounding.Execute", errExec)
 
-				streamRes, errStream := manager.ExecuteStream(ctx, []string{auth.Provider}, tosunexecutor.Request{
+				streamRes, errStream := manager.ExecuteStream(ctx, []string{auth.Provider}, ayexecutor.Request{
 					Model:   "gemini-4-argon",
 					Payload: issue7513RequestPayload(sdktranslator.FormatClaude, "gemini-4-argon", true),
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatClaude,
 					ResponseFormat: sdktranslator.FormatClaude,
 					Stream:         true,
@@ -550,9 +550,9 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 			}()
 
 			exec := NewAIStudioExecutor(&config.Config{}, "aistudio", relay)
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.RegisterExecutor(exec)
-			auth := &tosunauth.Auth{ID: authID, Provider: "aistudio", Status: tosunauth.StatusActive}
+			auth := &ayauth.Auth{ID: authID, Provider: "aistudio", Status: ayauth.StatusActive}
 			if _, errReg := manager.Register(context.Background(), auth); errReg != nil {
 				t.Fatalf("Register() error = %v", errReg)
 			}
@@ -561,19 +561,19 @@ func TestIssue7571_GeminiFamilyZeroOutputCarriesTransientTransportAndSkipsCooldo
 				registry.GetGlobalRegistry().UnregisterClient(auth.ID)
 			})
 
-			_, errExec := manager.Execute(context.Background(), []string{"aistudio"}, tosunexecutor.Request{
+			_, errExec := manager.Execute(context.Background(), []string{"aistudio"}, ayexecutor.Request{
 				Model:   "gemini-4-argon",
 				Payload: issue7513RequestPayload(sdktranslator.FormatClaude, "gemini-4-argon", false),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 			})
 			assertZeroOutputTransientTransportError(t, "aistudio.grounding.Execute", errExec)
 
-			streamRes, errStream := manager.ExecuteStream(context.Background(), []string{"aistudio"}, tosunexecutor.Request{
+			streamRes, errStream := manager.ExecuteStream(context.Background(), []string{"aistudio"}, ayexecutor.Request{
 				Model:   "gemini-4-argon",
 				Payload: issue7513RequestPayload(sdktranslator.FormatClaude, "gemini-4-argon", true),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"golang.org/x/sync/singleflight"
 )
 

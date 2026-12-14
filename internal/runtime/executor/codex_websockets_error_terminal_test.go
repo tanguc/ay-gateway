@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // Failure events terminate responses too, in the shapes duplex attribution
@@ -120,7 +120,7 @@ func TestInterruptExecutionSessionErrorTerminalShapes(t *testing.T) {
 	}
 	wantRejected := func(payload, what string) {
 		t.Helper()
-		if errInterrupt := interrupt(payload); !errors.Is(errInterrupt, tosunexecutor.ErrUpstreamWebsocketInterruptRejected) {
+		if errInterrupt := interrupt(payload); !errors.Is(errInterrupt, ayexecutor.ErrUpstreamWebsocketInterruptRejected) {
 			t.Fatalf("%s = %v, want ErrUpstreamWebsocketInterruptRejected", what, errInterrupt)
 		}
 	}

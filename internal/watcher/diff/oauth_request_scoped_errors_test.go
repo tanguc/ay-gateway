@@ -3,7 +3,7 @@ package diff
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func TestSummarizeOAuthRequestScopedErrors_NormalizesKeys(t *testing.T) {

@@ -25,7 +25,7 @@ import (
 	"github.com/go-git/go-git/v6/plumbing/object"
 	"github.com/go-git/go-git/v6/storage"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func gitTreeAt(repo *git.Repository, oid plumbing.Hash) (*object.Tree, error) {
@@ -259,7 +259,7 @@ func gitRefHash(repo *git.Repository, name plumbing.ReferenceName) (plumbing.Has
 }
 
 func gitSyncedRef(branch plumbing.ReferenceName) plumbing.ReferenceName {
-	return plumbing.ReferenceName("refs/tosun/synced/" + branch.Short())
+	return plumbing.ReferenceName("refs/ay/synced/" + branch.Short())
 }
 
 func recordGitSync(repo *git.Repository, branch plumbing.ReferenceName, oid plumbing.Hash) error {

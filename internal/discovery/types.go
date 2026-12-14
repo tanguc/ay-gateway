@@ -1,5 +1,5 @@
 // Package discovery provides local network mDNS / DNS-SD service advertising
-// and discovery capabilities for tosun-gateway (CPA).
+// and discovery capabilities for ay-gateway (CPA).
 package discovery
 
 import (
@@ -38,8 +38,8 @@ const (
 	SubtypeCountTokens = "_count-tokens"
 	// SubtypeSearch identifies agentic web/code search.
 	SubtypeSearch = "_search"
-	// ProductCPA is the product identifier for tosun-gateway.
-	ProductCPA = "tosun-gateway"
+	// ProductCPA is the product identifier for ay-gateway.
+	ProductCPA = "ay-gateway"
 )
 
 // ServiceSpec describes a service to be advertised on the local network.

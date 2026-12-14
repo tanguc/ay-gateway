@@ -11,10 +11,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/session"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/session"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -113,10 +113,10 @@ func (s *codexSessionInstructionStore) load(ctx context.Context, key, candidate 
 	return candidate, nil
 }
 
-func codexInstructionKey(req tosunexecutor.Request, opts tosunexecutor.Options) string {
-	caller, _ := opts.Metadata[tosunexecutor.CallerScopeMetadataKey].(string)
+func codexInstructionKey(req ayexecutor.Request, opts ayexecutor.Options) string {
+	caller, _ := opts.Metadata[ayexecutor.CallerScopeMetadataKey].(string)
 	if caller == "" {
-		caller, _ = req.Metadata[tosunexecutor.CallerScopeMetadataKey].(string)
+		caller, _ = req.Metadata[ayexecutor.CallerScopeMetadataKey].(string)
 	}
 	caller = strings.TrimSpace(caller)
 	if caller == "" || len(caller) > 256 {
@@ -211,7 +211,7 @@ func codexInstructionFieldsUnique(root ojson.Result, fields ...string) bool {
 
 // PrepareCodexSessionInstructions runs after built-in payload transformations and
 // before payload rules. A nil chain means the consumer has no upstream WS proof.
-func PrepareCodexSessionInstructions(ctx context.Context, doc *ojson.Doc, req tosunexecutor.Request, opts tosunexecutor.Options, chain *CodexInstructionChain, conn *websocket.Conn, summary bool) (CodexInstructionTurn, error) {
+func PrepareCodexSessionInstructions(ctx context.Context, doc *ojson.Doc, req ayexecutor.Request, opts ayexecutor.Options, chain *CodexInstructionChain, conn *websocket.Conn, summary bool) (CodexInstructionTurn, error) {
 	var turn CodexInstructionTurn
 	if opts.SourceFormat != sdktranslator.FormatOpenAIResponse {
 		return turn, nil
@@ -276,7 +276,7 @@ func PrepareCodexSessionInstructions(ctx context.Context, doc *ojson.Doc, req to
 	}
 	turn.managed = true
 	value := raw.Get("instructions")
-	if inherited := tosunexecutor.InheritedWebsocketInstructions(ctx); inherited != "" && value.Raw == inherited {
+	if inherited := ayexecutor.InheritedWebsocketInstructions(ctx); inherited != "" && value.Raw == inherited {
 		value = ojson.Result{}
 	}
 	if value.Exists() && value.Type != ojson.Null && (value.Type != ojson.String || len(value.String()) > codexSessionInstructionMaxBytes) {
@@ -333,7 +333,7 @@ func codexSessionInstructionPayload() error {
 }
 
 func codexSessionInstructionsReplay() error {
-	return &tosunexecutor.UpstreamWebsocketTurnError{FullContextRequired: true}
+	return &ayexecutor.UpstreamWebsocketTurnError{FullContextRequired: true}
 }
 
 func codexSessionInstructionPrefix(item ojson.Result, digest string) bool {
@@ -397,7 +397,7 @@ func (t CodexInstructionTurn) LogBody(body []byte) []byte {
 
 func (t CodexInstructionTurn) Managed() bool { return t.managed }
 
-func (t CodexInstructionTurn) AllowsControl(body []byte, req tosunexecutor.Request, opts tosunexecutor.Options) bool {
+func (t CodexInstructionTurn) AllowsControl(body []byte, req ayexecutor.Request, opts ayexecutor.Options) bool {
 	return codexInstructionFieldsUnique(ojson.GetBytesNoCopy(body, "@this"), "type", "previous_response_id") &&
 		(!t.managed || (t.key != "" && t.key == codexInstructionKey(req, opts)))
 }

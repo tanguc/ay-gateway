@@ -3,18 +3,18 @@ package executor
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // API key credentials are scoped per request with ForAPIKey, which copies the
-// executor by value (see executorForAuth in sdk/tosun/auth). Thread
+// executor by value (see executorForAuth in sdk/ay/auth). Thread
 // continuation aliases saved by one request must be visible to the next one,
 // so every scoped copy has to share one alias store.
 func TestClaudeOAuthToolAliasStoreIsSharedAcrossForAPIKeyCopies(t *testing.T) {
 	createBody := []byte(`{"thread":{"type":"create"}}`)
 	continuationBody := []byte(`{"thread":{"type":"continue","previous_message_id":"msg-shared"}}`)
-	cases := map[string]tosunauth.APIKeyConfigExecutor{
+	cases := map[string]ayauth.APIKeyConfigExecutor{
 		"claude": NewClaudeExecutor(&config.Config{}),
 		"kimi":   NewKimiExecutor(&config.Config{}),
 	}
@@ -37,7 +37,7 @@ func TestClaudeOAuthToolAliasStoreIsSharedAcrossForAPIKeyCopies(t *testing.T) {
 	}
 }
 
-func claudeExecutorForAliasTest(t *testing.T, scoped tosunauth.ProviderExecutor) *ClaudeExecutor {
+func claudeExecutorForAliasTest(t *testing.T, scoped ayauth.ProviderExecutor) *ClaudeExecutor {
 	t.Helper()
 	switch executor := scoped.(type) {
 	case *ClaudeExecutor:

@@ -1,5 +1,5 @@
 [package]
-name = "tosun-response-translator-rust"
+name = "ay-response-translator-rust"
 version = "0.1.0"
 edition = "2021"
 

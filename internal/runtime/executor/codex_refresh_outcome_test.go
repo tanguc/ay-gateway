@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	codexauth "github.com/tanguc/tosun-gateway/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	codexauth "github.com/tanguc/ay-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestCodexUnknownRefreshSurvivesForcedRefreshAndFileAlias(t *testing.T) {
@@ -37,9 +37,9 @@ func TestCodexUnknownRefreshSurvivesForcedRefreshAndFileAlias(t *testing.T) {
 	})
 	t.Cleanup(func() { http.DefaultTransport = original })
 	for _, filename := range []string{path, alias} {
-		manager := tosunauth.NewManager(nil, nil, nil)
+		manager := ayauth.NewManager(nil, nil, nil)
 		manager.RegisterExecutor(NewCodexExecutor(&config.Config{}))
-		auth := &tosunauth.Auth{ID: filename, FileName: filename, Provider: "codex", Status: tosunauth.StatusActive, Attributes: map[string]string{tosunauth.AttributePath: filename}, Metadata: map[string]any{"access_token": "valid", "refresh_token": "alias-grant", "expired": "2099-01-01T00:00:00Z"}}
+		auth := &ayauth.Auth{ID: filename, FileName: filename, Provider: "codex", Status: ayauth.StatusActive, Attributes: map[string]string{ayauth.AttributePath: filename}, Metadata: map[string]any{"access_token": "valid", "refresh_token": "alias-grant", "expired": "2099-01-01T00:00:00Z"}}
 		if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
 			t.Fatal(errRegister)
 		}
@@ -106,14 +106,14 @@ func TestCodexExecutorPreSendRefreshFailureRecoversOnLaterAttempt(t *testing.T) 
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 
 	cfg := &config.Config{AuthDir: dir}
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.RegisterExecutor(NewCodexExecutor(cfg))
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "codex.json",
 		FileName:   "codex.json",
 		Provider:   "codex",
-		Status:     tosunauth.StatusActive,
-		Attributes: map[string]string{tosunauth.AttributePath: path},
+		Status:     ayauth.StatusActive,
+		Attributes: map[string]string{ayauth.AttributePath: path},
 		Metadata: map[string]any{
 			"type":          "codex",
 			"access_token":  "valid-access",

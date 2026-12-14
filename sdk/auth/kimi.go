@@ -7,10 +7,10 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/auth/kimi"
-	"github.com/tanguc/tosun-gateway/internal/browser"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/auth/kimi"
+	"github.com/tanguc/ay-gateway/internal/browser"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // kimiRefreshLead is the duration before token expiry when refresh should occur.
@@ -57,7 +57,7 @@ func (KimiAuthenticator) RefreshLead() *time.Duration {
 // Login initiates the Kimi device flow authentication.
 func (a KimiAuthenticator) Login(ctx context.Context, cfg *config.Config, opts *LoginOptions) (*coreauth.Auth, error) {
 	if cfg == nil {
-		return nil, fmt.Errorf("tosun auth: configuration is required")
+		return nil, fmt.Errorf("ay auth: configuration is required")
 	}
 	if opts == nil {
 		opts = &LoginOptions{}

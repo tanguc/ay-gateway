@@ -5,11 +5,11 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type claudeDiagnosticsRequestState struct {
@@ -18,12 +18,12 @@ type claudeDiagnosticsRequestState struct {
 	promptID string
 }
 
-func injectClaudeDiagnostics(body []byte, auth *tosunauth.Auth, sessionID string) ([]byte, claudeDiagnosticsRequestState) {
+func injectClaudeDiagnostics(body []byte, auth *ayauth.Auth, sessionID string) ([]byte, claudeDiagnosticsRequestState) {
 	key, sequence, previousMessageID, _, promptID := helps.BeginClaudeContinuity(claudeDiagnosticsCredentialIdentity(auth), sessionID, false, "")
 	return injectClaudeDiagnosticsWithState(body, key, sequence, previousMessageID, promptID)
 }
 
-func injectClaudeDiagnosticsDoc(doc *ojson.Doc, auth *tosunauth.Auth, sessionID string) claudeDiagnosticsRequestState {
+func injectClaudeDiagnosticsDoc(doc *ojson.Doc, auth *ayauth.Auth, sessionID string) claudeDiagnosticsRequestState {
 	key, sequence, previousMessageID, _, promptID := helps.BeginClaudeContinuity(claudeDiagnosticsCredentialIdentity(auth), sessionID, false, "")
 	return injectClaudeDiagnosticsWithStateDoc(doc, key, sequence, previousMessageID, promptID)
 }
@@ -92,7 +92,7 @@ func commitClaudeDiagnostics(state claudeDiagnosticsRequestState, messageID stri
 	commitClaudeContinuity(state, messageID, "")
 }
 
-func claudeDiagnosticsCredentialIdentity(auth *tosunauth.Auth) string {
+func claudeDiagnosticsCredentialIdentity(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}

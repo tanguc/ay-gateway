@@ -12,10 +12,10 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 type codexWebsocketSessionStore struct {
@@ -71,7 +71,7 @@ type codexWebsocketSession struct {
 	hasConnCfg                bool
 	multiAgentV2OptimizedConn *websocket.Conn
 	lifecycleBindMu           sync.Mutex
-	lifecycle                 tosunexecutor.ExecutionLifecycle
+	lifecycle                 ayexecutor.ExecutionLifecycle
 	lifecycleModel            string
 
 	writeMu sync.Mutex
@@ -444,12 +444,12 @@ func (s *codexWebsocketSession) configureConn(conn *websocket.Conn) {
 	})
 }
 
-func (s *codexWebsocketSession) bindExecutionLifecycle(opts tosunexecutor.Options, conn *websocket.Conn, closer *websocketConnectionCloser, model string) error {
+func (s *codexWebsocketSession) bindExecutionLifecycle(opts ayexecutor.Options, conn *websocket.Conn, closer *websocketConnectionCloser, model string) error {
 	if closer == nil {
 		return fmt.Errorf("codex websockets executor: websocket connection closer is nil")
 	}
 	if s == nil {
-		return tosunexecutor.BindExecutionResource(opts, closer)
+		return ayexecutor.BindExecutionResource(opts, closer)
 	}
 	lifecycle := opts.ExecutionLifecycle
 	if lifecycle == nil || conn == nil {
@@ -493,7 +493,7 @@ func (s *codexWebsocketSession) bindExecutionLifecycle(opts tosunexecutor.Option
 	return nil
 }
 
-func (s *codexWebsocketSession) closeBoundConnection(conn *websocket.Conn, closer *websocketConnectionCloser, lifecycle tosunexecutor.ExecutionLifecycle) error {
+func (s *codexWebsocketSession) closeBoundConnection(conn *websocket.Conn, closer *websocketConnectionCloser, lifecycle ayexecutor.ExecutionLifecycle) error {
 	if s == nil || conn == nil {
 		return nil
 	}
@@ -503,7 +503,7 @@ func (s *codexWebsocketSession) closeBoundConnection(conn *websocket.Conn, close
 	return errClose
 }
 
-func (s *codexWebsocketSession) detachConnection(conn *websocket.Conn, lifecycle tosunexecutor.ExecutionLifecycle) *websocketConnectionCloser {
+func (s *codexWebsocketSession) detachConnection(conn *websocket.Conn, lifecycle ayexecutor.ExecutionLifecycle) *websocketConnectionCloser {
 	if s == nil || conn == nil {
 		return nil
 	}
@@ -592,7 +592,7 @@ func websocketSessionTargetMatches(sess *codexWebsocketSession, authID string, w
 		strings.TrimSpace(sess.proxyURL) == strings.TrimSpace(proxyURL)
 }
 
-func codexWebsocketRequestUsesSIWC(ctx context.Context, auth *tosunauth.Auth, headers http.Header, explicitUseSIWC ...bool) bool {
+func codexWebsocketRequestUsesSIWC(ctx context.Context, auth *ayauth.Auth, headers http.Header, explicitUseSIWC ...bool) bool {
 	if len(explicitUseSIWC) > 0 {
 		return explicitUseSIWC[0]
 	}
@@ -610,7 +610,7 @@ func codexWebsocketRequestUsesSIWC(ctx context.Context, auth *tosunauth.Auth, he
 	return codexUseSIWCForRequest(ctx, auth, headers)
 }
 
-func detachMismatchedWebsocketSessionConn(sess *codexWebsocketSession, authID string, wsURL string, proxyURL string, useSIWC ...bool) (*websocket.Conn, *websocketConnectionCloser, string, string, tosunexecutor.ExecutionLifecycle) {
+func detachMismatchedWebsocketSessionConn(sess *codexWebsocketSession, authID string, wsURL string, proxyURL string, useSIWC ...bool) (*websocket.Conn, *websocketConnectionCloser, string, string, ayexecutor.ExecutionLifecycle) {
 	if sess == nil {
 		return nil, nil, "", "", nil
 	}
@@ -735,7 +735,7 @@ func (s *codexWebsocketSession) notifyUpstreamDisconnect(err error) {
 	if s == nil {
 		return
 	}
-	if tosunexecutor.IsUpstreamWebsocketTurnError(err) {
+	if ayexecutor.IsUpstreamWebsocketTurnError(err) {
 		// The active turn reports it; an idle loss ends no turn and keeps the downstream socket.
 		return
 	}
@@ -751,11 +751,11 @@ func (s *codexWebsocketSession) notifyUpstreamDisconnect(err error) {
 	})
 }
 
-func executionSessionIDFromOptions(opts tosunexecutor.Options) string {
+func executionSessionIDFromOptions(opts ayexecutor.Options) string {
 	if len(opts.Metadata) == 0 {
 		return ""
 	}
-	raw, ok := opts.Metadata[tosunexecutor.ExecutionSessionMetadataKey]
+	raw, ok := opts.Metadata[ayexecutor.ExecutionSessionMetadataKey]
 	if !ok || raw == nil {
 		return ""
 	}
@@ -805,11 +805,11 @@ func (e *CodexWebsocketsExecutor) UpstreamDisconnectChan(sessionID string) <-cha
 	return sess.upstreamDisconnectCh
 }
 
-func (e *CodexWebsocketsExecutor) ensureUpstreamConn(ctx context.Context, auth *tosunauth.Auth, sess *codexWebsocketSession, authID string, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
+func (e *CodexWebsocketsExecutor) ensureUpstreamConn(ctx context.Context, auth *ayauth.Auth, sess *codexWebsocketSession, authID string, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
 	return e.ensureUpstreamConnWithSIWC(ctx, auth, sess, authID, wsURL, headers, codexWebsocketRequestUsesSIWC(ctx, auth, headers))
 }
 
-func (e *CodexWebsocketsExecutor) ensureUpstreamConnWithSIWC(ctx context.Context, auth *tosunauth.Auth, sess *codexWebsocketSession, authID string, wsURL string, headers http.Header, useSIWC bool) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
+func (e *CodexWebsocketsExecutor) ensureUpstreamConnWithSIWC(ctx context.Context, auth *ayauth.Auth, sess *codexWebsocketSession, authID string, wsURL string, headers http.Header, useSIWC bool) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
 	if sess == nil {
 		conn, closer, resp, err := e.dialCodexWebsocket(ctx, auth, wsURL, headers)
 		if conn != nil {
@@ -847,7 +847,7 @@ func (e *CodexWebsocketsExecutor) ensureUpstreamConnWithSIWC(ctx context.Context
 		logCodexWebsocketConnectedWithReused(sess, sess.sessionID, authID, wsURL, true)
 		return conn, closer, nil, nil
 	}
-	if errLoss := tosunexecutor.WebsocketInputLossError(ctx); errLoss != nil {
+	if errLoss := ayexecutor.WebsocketInputLossError(ctx); errLoss != nil {
 		return nil, nil, nil, errLoss
 	}
 
@@ -905,7 +905,7 @@ func (e *CodexWebsocketsExecutor) readUpstreamLoop(sess *codexWebsocketSession, 
 				e.invalidateUpstreamConn(sess, conn, "upstream_disconnected", errRead)
 			}
 			invalidated := false
-			if tosunexecutor.IsUpstreamWebsocketTurnError(errRead) {
+			if ayexecutor.IsUpstreamWebsocketTurnError(errRead) {
 				// Drop the dead connection before the turn error is visible, so the next
 				// create reconnects instead of writing to it.
 				invalidate()
@@ -1110,8 +1110,8 @@ func (e *CodexWebsocketsExecutor) invalidateUpstreamConnWithNotify(sess *codexWe
 	if sess.readerConn == conn {
 		sess.readerConn = nil
 	}
-	if tosunexecutor.IsUpstreamWebsocketTurnError(err) {
-		tosunexecutor.NotifyWebsocketInputLoss(turnContext)
+	if ayexecutor.IsUpstreamWebsocketTurnError(err) {
+		ayexecutor.NotifyWebsocketInputLoss(turnContext)
 	}
 	sess.connMu.Unlock()
 
@@ -1126,7 +1126,7 @@ func (e *CodexWebsocketsExecutor) invalidateUpstreamConnWithNotify(sess *codexWe
 		}
 	}
 	if lifecycle != nil {
-		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && tosunexecutor.IsUpstreamWebsocketTurnError(err) {
+		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && ayexecutor.IsUpstreamWebsocketTurnError(err) {
 			// The lost turn's attempt must survive to deliver its error to the client.
 			owner.EndWebsocketTurn(turnContext, reason)
 		} else {
@@ -1145,7 +1145,7 @@ func (e *CodexWebsocketsExecutor) sessionStore() *codexWebsocketSessionStore {
 	return globalCodexWebsocketSessionStore
 }
 
-func (e *CodexWebsocketsExecutor) SharesExecutionSessionsWith(other tosunauth.ProviderExecutor) bool {
+func (e *CodexWebsocketsExecutor) SharesExecutionSessionsWith(other ayauth.ProviderExecutor) bool {
 	if e == nil || other == nil {
 		return false
 	}
@@ -1178,7 +1178,7 @@ func (e *CodexWebsocketsExecutor) CloseExecutionSession(sessionID string) {
 	if sessionID == "" {
 		return
 	}
-	if sessionID == tosunauth.CloseAllExecutionSessionsID {
+	if sessionID == ayauth.CloseAllExecutionSessionsID {
 		e.closeAllExecutionSessions("executor_shutdown")
 		return
 	}

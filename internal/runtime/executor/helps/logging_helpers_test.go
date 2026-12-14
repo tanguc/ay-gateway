@@ -13,9 +13,9 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestRequestLoggingDoesNotMarkUpstreamAttempt(t *testing.T) {
@@ -38,9 +38,9 @@ func TestRequestLoggingDoesNotMarkUpstreamAttempt(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			ctx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+			ctx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 			test.record(ctx)
-			if tosunexecutor.UpstreamAttempted(ctx) {
+			if ayexecutor.UpstreamAttempted(ctx) {
 				t.Fatal("request logging marked an upstream attempt before transport")
 			}
 		})

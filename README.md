@@ -1,15 +1,15 @@
-# tosun-gateway
+# ay-gateway
 
-tosun-gateway is one local endpoint for your AI subscriptions and API keys. It serves
+ay-gateway is one local endpoint for your AI subscriptions and API keys. It serves
 OpenAI-, Anthropic- and Gemini-compatible APIs, so Claude Code, Codex, OpenAI SDKs and other
 agents can use any account you have signed in or configured. It picks a credential per
 request, rotates between accounts and cools down an account that hits a rate limit.
 
-## The tosun stack
-- [tosun-gateway](https://github.com/tanguc/tosun-gateway): one local endpoint for all your AI providers
-- [tosun-bar](https://github.com/tanguc/tosun-bar): menu bar usage and quotas across every account
-- [tosun-logbook](https://github.com/tanguc/tosun-logbook): durable archive of every request and response
-- [tosun-bulkhead](https://github.com/tanguc/tosun-bulkhead): keeps one set of accounts sealed off from another inside a gateway
+## The ay stack
+- [ay-gateway](https://github.com/tanguc/ay-gateway): one local endpoint for all your AI providers
+- [aybar](https://github.com/tanguc/aybar): menu bar usage and quotas across every account
+- [ay-logbook](https://github.com/tanguc/ay-logbook): durable archive of every request and response
+- [ay-bulkhead](https://github.com/tanguc/ay-bulkhead): keeps one set of accounts sealed off from another inside a gateway
 
 ## Client APIs
 
@@ -34,7 +34,7 @@ Sign in with an account (OAuth or device code), with the login flag shown:
 | OpenAI Codex (ChatGPT subscription) | `-codex-login`, or `-codex-device-login` on a headless machine |
 | xAI Grok | `-xai-login` |
 | GitHub Copilot | `-copilot-login`, with `-copilot-host acme.ghe.com` for a GHE.com tenant |
-| Google Antigravity | `-antigravity-login` (needs `TOSUN_ANTIGRAVITY_CLIENT_ID` and `TOSUN_ANTIGRAVITY_CLIENT_SECRET`) |
+| Google Antigravity | `-antigravity-login` (needs `AY_ANTIGRAVITY_CLIENT_ID` and `AY_ANTIGRAVITY_CLIENT_SECRET`) |
 | Kimi | `-kimi-login` (kimi.com) or `-kimi-ai-login` (kimi.ai) |
 | Devin | `-devin-login` |
 | Meta Muse | `-meta-login` |
@@ -59,9 +59,9 @@ and its own proxy. `config.example.yaml` documents every field.
 Build from source. You need Go (version in `go.mod`) and a C toolchain if you want plugins.
 
 ```sh
-git clone git@github.com:tanguc/tosun-gateway.git
-cd tosun-gateway
-go build -o tosun-gateway ./cmd/server
+git clone git@github.com:tanguc/ay-gateway.git
+cd ay-gateway
+go build -o ay-gateway ./cmd/server
 ```
 
 Create a config from the example and set at least the client keys:
@@ -72,15 +72,15 @@ cp config.example.yaml config.yaml
 
 - `access.api-keys`: the keys your clients send. Replace the placeholders.
 - `server.host`: set `127.0.0.1` to listen on this machine only.
-- `oauth.auth-dir`: where signed-in credentials are stored. Default `~/.tosun-gateway`.
+- `oauth.auth-dir`: where signed-in credentials are stored. Default `~/.ay-gateway`.
 - `management.secret-key`: set it to enable the management API. Leave it empty to disable it.
 
 Sign in to the accounts you want to use, then start the server:
 
 ```sh
-./tosun-gateway -config config.yaml -claude-login
-./tosun-gateway -config config.yaml -codex-login
-./tosun-gateway -config config.yaml
+./ay-gateway -config config.yaml -claude-login
+./ay-gateway -config config.yaml -codex-login
+./ay-gateway -config config.yaml
 ```
 
 Point a client at it. Claude Code:
@@ -96,7 +96,7 @@ OpenAI SDKs and Codex use `http://127.0.0.1:8317/v1` as the base URL with the sa
 a Codex backend.
 
 Other useful flags: `-tui` opens a terminal management UI, `-login-proxy` routes an OAuth login
-through a proxy, `-local-model` uses the embedded model catalogs. Run `./tosun-gateway -h` for
+through a proxy, `-local-model` uses the embedded model catalogs. Run `./ay-gateway -h` for
 the full list.
 
 A Dockerfile and `docker-compose.yml` are included. The compose file mounts `config.yaml`,
@@ -105,13 +105,13 @@ the auth directory, logs and plugins.
 ## Plugins
 
 Plugins are shared libraries loaded at startup. A plugin exports one C entry point,
-`tosun_plugin_init`, and talks to the host through the ABI in `sdk/pluginabi`. Plugins can add
+`ay_plugin_init`, and talks to the host through the ABI in `sdk/pluginabi`. Plugins can add
 executors, auth providers, request and response translators, schedulers, management routes and
 CLI commands. Enable them with `plugins.enabled` and `plugins.dir` in the config.
 
 - [examples/plugin](examples/plugin/README.md): C, Go and Rust examples for each capability
-- [tosun-logbook](https://github.com/tanguc/tosun-logbook): records every request and response
-- [tosun-bulkhead](https://github.com/tanguc/tosun-bulkhead): seals one set of accounts off from another
+- [ay-logbook](https://github.com/tanguc/ay-logbook): records every request and response
+- [ay-bulkhead](https://github.com/tanguc/ay-bulkhead): seals one set of accounts off from another
 
 ## Management API
 
@@ -130,8 +130,8 @@ More docs:
 
 ## Versioning
 
-tosun-gateway follows semantic versioning, starting at 0.1.0. The Go module path is
-`github.com/tanguc/tosun-gateway`. Release builds set the version with
+ay-gateway follows semantic versioning, starting at 0.1.0. The Go module path is
+`github.com/tanguc/ay-gateway`. Release builds set the version with
 `-ldflags "-X main.Version=<version>"`; the binary prints it at startup and with `-h`.
 
 ## License

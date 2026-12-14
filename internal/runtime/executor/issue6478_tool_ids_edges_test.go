@@ -11,11 +11,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestIssue6478_DevinReservedPrefixStatelessFragmentedRoundTrip(t *testing.T) {
@@ -40,7 +40,7 @@ func TestIssue6478_DevinReservedPrefixStatelessFragmentedRoundTrip(t *testing.T)
 		}
 	}))
 	defer server.Close()
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 	var idsByMode [][]string
 	for _, stream := range []bool{false, true} {
 		name := "Execute"
@@ -50,8 +50,8 @@ func TestIssue6478_DevinReservedPrefixStatelessFragmentedRoundTrip(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			executor := NewDevinExecutor(&config.Config{})
 			payload := []byte(`{"model":"devin/swe-2","messages":[{"role":"user","content":"tools"}]}`)
-			req := tosunexecutor.Request{Model: "devin/swe-2", Payload: payload}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: payload, Stream: stream}
+			req := ayexecutor.Request{Model: "devin/swe-2", Payload: payload}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: payload, Stream: stream}
 			var ids, arguments []string
 			if stream {
 				result, errStream := executor.ExecuteStream(t.Context(), auth, req, opts)
@@ -195,9 +195,9 @@ func TestIssue6478_ClaudeUpstreamCountTokensRepairBeforePayload(t *testing.T) {
 			}
 			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"input_tokens":12}`)), Request: req}, nil
 		})
-		ctx := context.WithValue(t.Context(), "tosun.roundtripper", http.RoundTripper(transport))
-		auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "test"}}
-		_, errCount := NewClaudeExecutor(cfg).CountTokens(ctx, auth, tosunexecutor.Request{Model: "claude-opus-5", Payload: issue6478History(ids)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude})
+		ctx := context.WithValue(t.Context(), "ay.roundtripper", http.RoundTripper(transport))
+		auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "test"}}
+		_, errCount := NewClaudeExecutor(cfg).CountTokens(ctx, auth, ayexecutor.Request{Model: "claude-opus-5", Payload: issue6478History(ids)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude})
 		if errCount != nil {
 			t.Fatal(errCount)
 		}
@@ -228,7 +228,7 @@ func TestIssue6478_ClaudeUpstreamCountTokensRepairBeforePayload(t *testing.T) {
 
 func TestIssue6478_DevinDoesNotDecodeOrdinaryNativeIDs(t *testing.T) {
 	ids := []string{"call_1", "cpa_tid_v1_Y2FsbF8x", "cpa_tid_v1_not_base64!", "cpa_tid_v1_"}
-	httpReq, _, body, errPrepare := NewDevinExecutor(&config.Config{}).prepareDevinHTTPRequest(t.Context(), &tosunauth.Auth{Attributes: map[string]string{"api_key": "test"}}, tosunexecutor.Request{Model: "devin/swe-2", Payload: issue6478History(ids)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude})
+	httpReq, _, body, errPrepare := NewDevinExecutor(&config.Config{}).prepareDevinHTTPRequest(t.Context(), &ayauth.Auth{Attributes: map[string]string{"api_key": "test"}}, ayexecutor.Request{Model: "devin/swe-2", Payload: issue6478History(ids)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude})
 	if errPrepare != nil {
 		t.Fatal(errPrepare)
 	}

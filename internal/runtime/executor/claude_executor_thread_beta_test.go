@@ -10,12 +10,12 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Changing thinking or safeguards between turns must not change the wire beta
@@ -24,7 +24,7 @@ func TestClaudeThreadBetasRemainStable(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		for _, callerBetas := range []bool{false, true} {
 			t.Run(fmt.Sprintf("stream=%v/caller-betas=%v", stream, callerBetas), func(t *testing.T) {
-				auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-beta"}}
+				auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-beta"}}
 				headers := http.Header{}
 				if callerBetas {
 					headers.Set("Anthropic-Beta", "message-threads-2026-08-12,effort-2025-11-24")
@@ -54,15 +54,15 @@ func TestClaudeThreadBetasRemainStable(t *testing.T) {
 					}
 					return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage(id)), nil
 				})
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 				executor := NewClaudeExecutor(&config.Config{})
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: headers}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: headers}
 				bodies := []string{
 					`{"model":"claude-opus-5","max_tokens":2048,"thread":{"type":"create"},"thinking":{"type":"enabled","budget_tokens":1024},"safeguards":{},"messages":[{"role":"user","content":"first"}]}`,
 					`{"model":"claude-opus-5","max_tokens":2048,"thread":{"type":"continue","previous_message_id":"msg_thread_1"},"thinking":{"type":"disabled"},"messages":[{"role":"user","content":"second"}]}`,
 				}
 				for turn, body := range bodies {
-					request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(body)}
+					request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(body)}
 					if stream {
 						result, errStream := executor.ExecuteStream(ctx, auth, request, opts)
 						if errStream != nil {
@@ -97,7 +97,7 @@ func TestClaudeThreadFirstTurnKeepsDeclaredCapabilities(t *testing.T) {
 				t.Fatal(errRequest)
 			}
 			incoming := http.Header{"Anthropic-Beta": []string{betas}}
-			auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-thread-declarations"}}
+			auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-thread-declarations"}}
 			if errHeaders := applyClaudeHeaders(req, auth, "key-thread-declarations", false, nil, body, nil, incoming, confirmed); errHeaders != nil {
 				t.Fatal(errHeaders)
 			}
@@ -124,7 +124,7 @@ func TestClaudeThreadFirstTurnKeepsRequiredBetas(t *testing.T) {
 				t.Fatal(errRequest)
 			}
 			incoming := http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}
-			auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-thread-required"}}
+			auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-thread-required"}}
 			if errHeaders := applyClaudeHeaders(req, auth, "key-thread-required", false, nil, body, nil, incoming, false); errHeaders != nil {
 				t.Fatal(errHeaders)
 			}
@@ -146,11 +146,11 @@ func TestClaudeThreadOrdinaryRefusalCanContinue(t *testing.T) {
 				}
 				return claudeThreadTestResponse(req, http.StatusOK, "application/json", strings.ReplaceAll(claudeThreadTestMessage(fmt.Sprintf("msg_thread_%d", calls)), "end_turn", "refusal")), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			executor := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-refusal"}}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}}
-			request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
+			auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-refusal"}}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12"}}}
+			request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
 			if stream {
 				result, errStream := executor.ExecuteStream(ctx, auth, request, opts)
 				if errStream != nil {
@@ -218,17 +218,17 @@ func TestClaudeThreadStreamPublishesStateBeforeCompletion(t *testing.T) {
 				}
 				return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_2")), nil
 			})
-			ctx, cancel := context.WithCancel(context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport)))
+			ctx, cancel := context.WithCancel(context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport)))
 			defer cancel()
 			executor := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-timing"}}
+			auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-timing"}}
 			if test.oauth {
 				auth.Attributes["api_key"] = "sk-ant-oat-thread-timing"
 				auth.Metadata = map[string]any{"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}
 			}
 			headers := http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12,effort-2025-11-24"}}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, ResponseFormat: test.format, Headers: headers}
-			request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","max_tokens":2048,"thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, ResponseFormat: test.format, Headers: headers}
+			request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","max_tokens":2048,"thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
 			result, errStream := executor.ExecuteStream(ctx, auth, request, opts)
 			if errStream != nil {
 				t.Fatal(errStream)
@@ -291,11 +291,11 @@ func TestClaudeThreadBetasSharedAcrossScopedCopiesAndIsolated(t *testing.T) {
 				}
 				return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_1")), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			registered := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{ID: "credential-a", Attributes: map[string]string{"api_key": "key-scoped-thread", "base_url": "https://gateway.example.com", "header:Anthropic-Beta": "gateway-thread-beta"}}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Metadata: map[string]any{tosunexecutor.CallerScopeMetadataKey: "caller-a"}}
-			request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
+			auth := &ayauth.Auth{ID: "credential-a", Attributes: map[string]string{"api_key": "key-scoped-thread", "base_url": "https://gateway.example.com", "header:Anthropic-Beta": "gateway-thread-beta"}}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Metadata: map[string]any{ayexecutor.CallerScopeMetadataKey: "caller-a"}}
+			request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
 			first := registered.ForAPIKey()
 			if stream {
 				result, errStream := first.ExecuteStream(ctx, auth, request, opts)
@@ -320,14 +320,14 @@ func TestClaudeThreadBetasSharedAcrossScopedCopiesAndIsolated(t *testing.T) {
 				otherOpts := opts
 				switch isolated {
 				case "caller":
-					otherOpts.Metadata = map[string]any{tosunexecutor.CallerScopeMetadataKey: "caller-b"}
+					otherOpts.Metadata = map[string]any{ayexecutor.CallerScopeMetadataKey: "caller-b"}
 				case "credential":
 					otherAuth.ID = "credential-b"
 				case "upstream":
 					otherAuth.Attributes["base_url"] = "https://other.example.com"
 				}
 				_, errExecute := second.Execute(ctx, otherAuth, request, otherOpts)
-				var requestErr tosunexecutor.RequestScopedError
+				var requestErr ayexecutor.RequestScopedError
 				if errExecute == nil || !errors.As(errExecute, &requestErr) || !requestErr.IsRequestScoped() {
 					t.Errorf("%s isolation error = %v, want request-scoped missing Thread", isolated, errExecute)
 				}
@@ -347,15 +347,15 @@ func TestClaudeThreadRejectsChangedBetaPolicy(t *testing.T) {
 				calls++
 				return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_1")), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			initial := &config.Config{}
 			if strings.HasPrefix(operation, "payload") {
 				initial.Payload.Override = []config.PayloadRule{{Models: []config.PayloadModelRule{{Name: "claude-opus-5"}}, Params: map[string]any{"betas": []string{"payload-a-2099-01-01"}}}}
 			}
 			executor := NewClaudeExecutor(initial)
-			auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-policy"}}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12,effort-2025-11-24"}}}
-			request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
+			auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-policy"}}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{"message-threads-2026-08-12,effort-2025-11-24"}}}
+			request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
 			if _, errExecute := executor.Execute(ctx, auth, request, opts); errExecute != nil {
 				t.Fatal(errExecute)
 			}
@@ -373,7 +373,7 @@ func TestClaudeThreadRejectsChangedBetaPolicy(t *testing.T) {
 			}
 			request.Payload = []byte(`{"model":"claude-opus-5","thread":{"type":"continue","previous_message_id":"msg_thread_1"},"messages":[{"role":"user","content":"second"}]}`)
 			_, errExecute := executor.WithConfig(cfg).Execute(ctx, auth, request, opts)
-			var requestErr tosunexecutor.RequestScopedError
+			var requestErr ayexecutor.RequestScopedError
 			if errExecute == nil || !errors.As(errExecute, &requestErr) || !requestErr.IsRequestScoped() {
 				t.Fatalf("changed beta policy error = %v, want request-scoped replay requirement", errExecute)
 			}
@@ -413,11 +413,11 @@ func TestClaudeThreadCallerProfileSurvivesMissingCache(t *testing.T) {
 				}
 				return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage(fmt.Sprintf("msg_thread_%d", calls))), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			executor := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-cold-cache"}}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{callerBetas}}}
-			request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{` + initialFields + `"model":"claude-opus-5","thread":{"type":"create"},"thinking":{"type":"disabled"},"messages":[{"role":"user","content":"first"}]}`)}
+			auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-cold-cache"}}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: http.Header{"Anthropic-Beta": []string{callerBetas}}}
+			request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{` + initialFields + `"model":"claude-opus-5","thread":{"type":"create"},"thinking":{"type":"disabled"},"messages":[{"role":"user","content":"first"}]}`)}
 			if _, errExecute := executor.Execute(ctx, auth, request, opts); errExecute != nil {
 				t.Fatal(errExecute)
 			}
@@ -431,7 +431,7 @@ func TestClaudeThreadCallerProfileSurvivesMissingCache(t *testing.T) {
 				executor = NewClaudeExecutor(&config.Config{})
 			} else {
 				otherOpts := opts
-				otherOpts.Metadata = map[string]any{tosunexecutor.CallerScopeMetadataKey: "other-caller"}
+				otherOpts.Metadata = map[string]any{ayexecutor.CallerScopeMetadataKey: "other-caller"}
 				for range 1024 {
 					if _, errExecute := executor.Execute(ctx, auth, request, otherOpts); errExecute != nil {
 						t.Fatal(errExecute)
@@ -465,10 +465,10 @@ func TestClaudeThreadNativeOAuthResumesWithoutCache(t *testing.T) {
 				}
 				return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_1")), nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			auth := claudeNativeHelperOAuthAuth("")
 			headers := claudeNativeHelperHeaders("claude-code-20250219,interleaved-thinking-2025-05-14,message-threads-2026-08-12,advanced-tool-use-2025-11-20,effort-2025-11-24,advisor-tool-2026-03-01", "gzip, deflate, br, zstd")
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: headers}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Headers: headers}
 			for turn := range 2 {
 				doc := ojson.NewDocString(`{"model":"claude-opus-5","max_tokens":2048,"thread":{"type":"create"},"messages":[{"role":"user","content":"hello"}]}`)
 				if errSet := doc.Set("betas", []string{"context-1m-2025-08-07"}); errSet != nil {
@@ -485,7 +485,7 @@ func TestClaudeThreadNativeOAuthResumesWithoutCache(t *testing.T) {
 						t.Fatal(errSet)
 					}
 				}
-				request := tosunexecutor.Request{Model: "claude-opus-5", Payload: doc.Bytes()}
+				request := ayexecutor.Request{Model: "claude-opus-5", Payload: doc.Bytes()}
 				// A new executor on each turn models a restart with no cached state.
 				executor := NewClaudeExecutor(&config.Config{})
 				if stream {
@@ -515,11 +515,11 @@ func TestClaudeThreadSnapshotCannotUndoUncloak(t *testing.T) {
 		calls++
 		return claudeThreadTestResponse(req, http.StatusOK, "application/json", claudeThreadTestMessage("msg_thread_1")), nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-uncloak", "cloak_mode": "always"}}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
-	request := tosunexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
+	auth := &ayauth.Auth{ID: t.Name(), Attributes: map[string]string{"api_key": "key-thread-uncloak", "cloak_mode": "always"}}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	request := ayexecutor.Request{Model: "claude-opus-5", Payload: []byte(`{"model":"claude-opus-5","thread":{"type":"create"},"messages":[{"role":"user","content":"first"}]}`)}
 	if _, errExecute := executor.Execute(ctx, auth, request, opts); errExecute != nil {
 		t.Fatal(errExecute)
 	}

@@ -12,7 +12,7 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
 )
 
 // RefreshClaim requires S3 conditional creation, not a last-writer-wins upload.

@@ -24,8 +24,8 @@ import (
 	"github.com/go-git/go-git/v6/storage/filesystem/dotgit"
 
 	log "github.com/sirupsen/logrus"
-	runtimeconfig "github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	runtimeconfig "github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 const (
@@ -309,12 +309,12 @@ func shouldAdvanceGitBranch(repo *git.Repository, branch plumbing.ReferenceName,
 }
 
 // Save persists token storage and metadata to the resolved auth file path.
-func (s *GitTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (string, error) {
+func (s *GitTokenStore) Save(ctx context.Context, auth *ayauth.Auth) (string, error) {
 	if auth == nil {
 		return "", fmt.Errorf("auth filestore: auth is nil")
 	}
-	tosunauth.NormalizeCredentialMetadata(auth.Metadata)
-	if errWeight := tosunauth.ValidateAuthWeight(auth); errWeight != nil {
+	ayauth.NormalizeCredentialMetadata(auth.Metadata)
+	if errWeight := ayauth.ValidateAuthWeight(auth); errWeight != nil {
 		return "", fmt.Errorf("auth filestore: %w", errWeight)
 	}
 
@@ -332,7 +332,7 @@ func (s *GitTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (string,
 	// Runtime updates must not recreate a disabled credential whose source file
 	// was deliberately removed. Login and migration callers explicitly mark the
 	// save when creating a missing disabled credential is intentional.
-	if auth.Disabled && !tosunauth.HasAuthCreationIntent(ctx) {
+	if auth.Disabled && !ayauth.HasAuthCreationIntent(ctx) {
 		if _, statErr := os.Stat(path); os.IsNotExist(statErr) {
 			return "", nil
 		}
@@ -349,7 +349,7 @@ func (s *GitTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (string,
 		return "", fmt.Errorf("auth filestore: create dir failed: %w", err)
 	}
 
-	if handled, errCodex := tosunauth.PersistCodexAuthFile(ctx, path, auth); handled {
+	if handled, errCodex := ayauth.PersistCodexAuthFile(ctx, path, auth); handled {
 		if errCodex != nil {
 			return "", errCodex
 		}
@@ -395,8 +395,8 @@ func (s *GitTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (string,
 	if auth.Attributes == nil {
 		auth.Attributes = make(map[string]string)
 	}
-	auth.Attributes[tosunauth.AttributePath] = path
-	auth.Attributes[tosunauth.AttributeSourceBackend] = tosunauth.AuthSourceGit
+	auth.Attributes[ayauth.AttributePath] = path
+	auth.Attributes[ayauth.AttributeSourceBackend] = ayauth.AuthSourceGit
 
 	if strings.TrimSpace(auth.FileName) == "" {
 		auth.FileName = auth.ID
@@ -414,7 +414,7 @@ func (s *GitTokenStore) Save(ctx context.Context, auth *tosunauth.Auth) (string,
 }
 
 // List enumerates all auth JSON files under the configured directory.
-func (s *GitTokenStore) List(_ context.Context) ([]*tosunauth.Auth, error) {
+func (s *GitTokenStore) List(_ context.Context) ([]*ayauth.Auth, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -425,7 +425,7 @@ func (s *GitTokenStore) List(_ context.Context) ([]*tosunauth.Auth, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("auth filestore: directory not configured")
 	}
-	entries := make([]*tosunauth.Auth, 0)
+	entries := make([]*ayauth.Auth, 0)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -603,7 +603,7 @@ func (s *GitTokenStore) resolveDeletePath(id string) (string, error) {
 	return filepath.Join(dir, id), nil
 }
 
-func (s *GitTokenStore) readAuthFile(path, baseDir string) (*tosunauth.Auth, error) {
+func (s *GitTokenStore) readAuthFile(path, baseDir string) (*ayauth.Auth, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read file: %w", err)
@@ -615,8 +615,8 @@ func (s *GitTokenStore) readAuthFile(path, baseDir string) (*tosunauth.Auth, err
 	if err = json.Unmarshal(data, &metadata); err != nil {
 		return nil, fmt.Errorf("unmarshal auth json: %w", err)
 	}
-	tosunauth.NormalizeCredentialMetadata(metadata)
-	if errWeight := tosunauth.ValidateAuthWeight(&tosunauth.Auth{Metadata: metadata}); errWeight != nil {
+	ayauth.NormalizeCredentialMetadata(metadata)
+	if errWeight := ayauth.ValidateAuthWeight(&ayauth.Auth{Metadata: metadata}); errWeight != nil {
 		return nil, errWeight
 	}
 	provider, _ := metadata["type"].(string)
@@ -628,15 +628,15 @@ func (s *GitTokenStore) readAuthFile(path, baseDir string) (*tosunauth.Auth, err
 		return nil, fmt.Errorf("stat file: %w", err)
 	}
 	id := s.idFor(path, baseDir)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       id,
 		Provider: provider,
 		FileName: id,
 		Label:    s.labelFor(metadata),
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Attributes: map[string]string{
-			tosunauth.AttributePath:          path,
-			tosunauth.AttributeSourceBackend: tosunauth.AuthSourceGit,
+			ayauth.AttributePath:          path,
+			ayauth.AttributeSourceBackend: ayauth.AuthSourceGit,
 		},
 		Metadata:         metadata,
 		CreatedAt:        info.ModTime(),
@@ -647,10 +647,10 @@ func (s *GitTokenStore) readAuthFile(path, baseDir string) (*tosunauth.Auth, err
 	if email, ok := metadata["email"].(string); ok && email != "" {
 		auth.Attributes["email"] = email
 	}
-	tosunauth.ApplyCustomHeadersFromMetadata(auth)
+	ayauth.ApplyCustomHeadersFromMetadata(auth)
 	if disabled, ok := metadata["disabled"].(bool); ok && disabled {
 		auth.Disabled = true
-		auth.Status = tosunauth.StatusDisabled
+		auth.Status = ayauth.StatusDisabled
 	}
 	return auth, nil
 }
@@ -666,7 +666,7 @@ func (s *GitTokenStore) idFor(path, baseDir string) string {
 	return rel
 }
 
-func (s *GitTokenStore) resolveAuthPath(auth *tosunauth.Auth) (string, error) {
+func (s *GitTokenStore) resolveAuthPath(auth *ayauth.Auth) (string, error) {
 	if auth == nil {
 		return "", fmt.Errorf("auth filestore: auth is nil")
 	}
@@ -1483,7 +1483,7 @@ func (s *GitTokenStore) commitAndPushSnapshotLocked(ctx context.Context, message
 	if strings.TrimSpace(message) == "" {
 		message = "Update auth store"
 	}
-	signature := &object.Signature{Name: "tosun-gateway", Email: "tosun@local", When: time.Now()}
+	signature := &object.Signature{Name: "ay-gateway", Email: "ay@local", When: time.Now()}
 	commitOID, errCommit := worktree.Commit(message, &git.CommitOptions{Author: signature, Committer: signature})
 	if errors.Is(errCommit, git.ErrEmptyCommit) {
 		if upload == nil {

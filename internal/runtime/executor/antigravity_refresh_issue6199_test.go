@@ -12,8 +12,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func newIssue6199AntigravityCreditsExecutor() *AntigravityExecutor {
@@ -23,15 +23,15 @@ func newIssue6199AntigravityCreditsExecutor() *AntigravityExecutor {
 }
 
 type issue6199AntigravityRefreshResult struct {
-	auth *tosunauth.Auth
+	auth *ayauth.Auth
 	err  error
 }
 
-func issue6199AntigravityAuth(id, refreshToken string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func issue6199AntigravityAuth(id, refreshToken string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:       id,
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"access_token":  "expired-access",
 			"refresh_token": refreshToken,
@@ -76,8 +76,8 @@ func TestIssue6199AntigravitySharedOAuthHasIndependentAcquisitionDeadline(t *tes
 		callerDeadline := time.Now().Add(time.Hour)
 		callerCtx, cancelCaller := context.WithDeadline(context.Background(), callerDeadline)
 		defer cancelCaller()
-		callerCtx = context.WithValue(callerCtx, "tosun.roundtripper", transport)
-		followerCtx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+		callerCtx = context.WithValue(callerCtx, "ay.roundtripper", transport)
+		followerCtx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 		executor := &AntigravityExecutor{}
 		results := make(chan issue6199AntigravityRefreshResult, 2)
 		refreshToken := t.Name() + "-shared-refresh"
@@ -155,9 +155,9 @@ func TestIssue6199AntigravityRefreshPublishesTokenWithoutWaitingForCredits(t *te
 				return nil, fmt.Errorf("unexpected intercepted request: %s", req.URL)
 			}
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 		executor := newIssue6199AntigravityCreditsExecutor()
-		manager := tosunauth.NewManager(nil, nil, nil)
+		manager := ayauth.NewManager(nil, nil, nil)
 		manager.RegisterExecutor(executor)
 		auth := issue6199AntigravityAuth("issue6199-credits", t.Name()+"-refresh")
 		if _, errRegister := manager.Register(ctx, auth); errRegister != nil {
@@ -206,7 +206,7 @@ func TestIssue6199AntigravityProjectAcquisitionHasDeadline(t *testing.T) {
 		}
 		return issue6199AntigravityJSONResponse(req, `{"cloudaicompanionProject":"acquired-project"}`), nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 	executor := &AntigravityExecutor{}
 	updated, errPrepare := executor.PrepareRequestAuth(ctx, auth)
 	if errPrepare != nil || updated == nil || antigravityProjectIDFromAuth(updated) != "acquired-project" {
@@ -232,7 +232,7 @@ func TestIssue6199AntigravityOptionalCreditsRefreshIsDeduplicatedAcrossRefreshes
 				return nil, fmt.Errorf("unexpected intercepted request: %s", req.URL)
 			}
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 		executor := newIssue6199AntigravityCreditsExecutor()
 		auth := issue6199AntigravityAuth(t.Name(), t.Name()+"-refresh")
 		t.Cleanup(func() {
@@ -261,7 +261,7 @@ func TestIssue6199AntigravityOptionalCreditsRefreshIsDeduplicatedAcrossRefreshes
 	})
 }
 
-func issue6199RefreshForCreditsLifecycle(t *testing.T, executor *AntigravityExecutor, ctx context.Context, auth *tosunauth.Auth) *tosunauth.Auth {
+func issue6199RefreshForCreditsLifecycle(t *testing.T, executor *AntigravityExecutor, ctx context.Context, auth *ayauth.Auth) *ayauth.Auth {
 	t.Helper()
 	results := make(chan issue6199AntigravityRefreshResult, 1)
 	go func() {
@@ -299,14 +299,14 @@ func issue6199CreditsBalanceResponse(req *http.Request, amount float64) *http.Re
 	return issue6199AntigravityJSONResponse(req, body)
 }
 
-func issue6199AssertCreditsBalance(t *testing.T, auth *tosunauth.Auth, amount float64) {
+func issue6199AssertCreditsBalance(t *testing.T, auth *ayauth.Auth, amount float64) {
 	t.Helper()
-	value, found := antigravityCreditsBalanceByAuth.Load(newAntigravityCreditsCacheKey(auth.ID, tosunauth.AntigravityCreditsScope(auth)))
+	value, found := antigravityCreditsBalanceByAuth.Load(newAntigravityCreditsCacheKey(auth.ID, ayauth.AntigravityCreditsScope(auth)))
 	balance, valid := value.(antigravityCreditsBalance)
 	if !found || !valid || !balance.Known || balance.CreditAmount != amount {
 		t.Errorf("published credits balance = %#v, want known balance %g", value, amount)
 	}
-	hint, known := tosunauth.GetAntigravityCreditsHint(auth.ID, auth.RegistrationEpoch)
+	hint, known := ayauth.GetAntigravityCreditsHint(auth.ID, auth.RegistrationEpoch)
 	if !known || !hint.Known || !hint.Available || hint.CreditAmount != amount {
 		t.Errorf("published credits hint = %#v (found=%t), want available balance %g", hint, known, amount)
 	}
@@ -353,7 +353,7 @@ func TestIssue6199AntigravityCreditsRecoverAfterLifecycleCancellation(t *testing
 				return nil, fmt.Errorf("unexpected intercepted request: %s", req.URL)
 			}
 		})
-		ctx, cancelLifecycle := context.WithCancel(context.WithValue(context.Background(), "tosun.roundtripper", oldTransport))
+		ctx, cancelLifecycle := context.WithCancel(context.WithValue(context.Background(), "ay.roundtripper", oldTransport))
 		defer cancelLifecycle()
 		executor := newIssue6199AntigravityCreditsExecutor()
 		updated := issue6199RefreshForCreditsLifecycle(t, executor, ctx, auth)
@@ -389,7 +389,7 @@ func TestIssue6199AntigravityCreditsRecoverAfterLifecycleCancellation(t *testing
 				return nil, fmt.Errorf("unexpected intercepted request: %s", req.URL)
 			}
 		})
-		newCtx := context.WithValue(context.Background(), "tosun.roundtripper", healthyTransport)
+		newCtx := context.WithValue(context.Background(), "ay.roundtripper", healthyTransport)
 		issue6199RefreshForCreditsLifecycle(t, executor, newCtx, updated.Clone())
 		if healthyCalls != 1 {
 			t.Errorf("healthy same-ID same-epoch credits requests = %d, want 1 after lifecycle cancellation", healthyCalls)
@@ -424,7 +424,7 @@ func TestIssue6199AntigravityCreditsReplaceOldRegistrationEpoch(t *testing.T) {
 				return nil, fmt.Errorf("unexpected intercepted request: %s", req.URL)
 			}
 		})
-		oldCtx, cancelLifecycle := context.WithCancel(context.WithValue(context.Background(), "tosun.roundtripper", oldTransport))
+		oldCtx, cancelLifecycle := context.WithCancel(context.WithValue(context.Background(), "ay.roundtripper", oldTransport))
 		defer cancelLifecycle()
 		executor := newIssue6199AntigravityCreditsExecutor()
 		updated := issue6199RefreshForCreditsLifecycle(t, executor, oldCtx, auth)
@@ -446,7 +446,7 @@ func TestIssue6199AntigravityCreditsReplaceOldRegistrationEpoch(t *testing.T) {
 		})
 		replacement := updated.Clone()
 		replacement.RegistrationEpoch++
-		newCtx := context.WithValue(context.Background(), "tosun.roundtripper", healthyTransport)
+		newCtx := context.WithValue(context.Background(), "ay.roundtripper", healthyTransport)
 		issue6199RefreshForCreditsLifecycle(t, executor, newCtx, replacement)
 		if !errors.Is(oldRequest.Err(), context.Canceled) {
 			t.Errorf("old credits context after registration replacement = %v, want context.Canceled", oldRequest.Err())
@@ -488,7 +488,7 @@ func TestIssue6199AntigravityCanceledCreditsCannotOverwriteReplacementBalance(t 
 				return nil, fmt.Errorf("unexpected intercepted request: %s", req.URL)
 			}
 		})
-		oldCtx, cancelLifecycle := context.WithCancel(context.WithValue(context.Background(), "tosun.roundtripper", oldTransport))
+		oldCtx, cancelLifecycle := context.WithCancel(context.WithValue(context.Background(), "ay.roundtripper", oldTransport))
 		defer cancelLifecycle()
 		executor := newIssue6199AntigravityCreditsExecutor()
 		updated := issue6199RefreshForCreditsLifecycle(t, executor, oldCtx, auth)
@@ -507,7 +507,7 @@ func TestIssue6199AntigravityCanceledCreditsCannotOverwriteReplacementBalance(t 
 		})
 		replacement := updated.Clone()
 		replacement.RegistrationEpoch++
-		newCtx := context.WithValue(context.Background(), "tosun.roundtripper", healthyTransport)
+		newCtx := context.WithValue(context.Background(), "ay.roundtripper", healthyTransport)
 		// Commit through the real balance updater to isolate publication from admission.
 		executor.updateAntigravityCreditsBalance(newCtx, replacement, "replacement-access")
 		if healthyCalls != 1 {
@@ -549,7 +549,7 @@ func TestIssue6199AntigravityCanceledCreditsRetryWithoutOldThrottle(t *testing.T
 				return nil, fmt.Errorf("unexpected intercepted request: %s", req.URL)
 			}
 		})
-		oldCtx, cancelLifecycle := context.WithCancel(context.WithValue(context.Background(), "tosun.roundtripper", transport))
+		oldCtx, cancelLifecycle := context.WithCancel(context.WithValue(context.Background(), "ay.roundtripper", transport))
 		defer cancelLifecycle()
 		executor := newIssue6199AntigravityCreditsExecutor()
 		updated := issue6199RefreshForCreditsLifecycle(t, executor, oldCtx, auth)
@@ -558,7 +558,7 @@ func TestIssue6199AntigravityCanceledCreditsRetryWithoutOldThrottle(t *testing.T
 		}
 		cancelLifecycle()
 		synctest.Wait()
-		newCtx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+		newCtx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 		// No clock advancement: cancellation must not retain the old task's throttle.
 		issue6199RefreshForCreditsLifecycle(t, executor, newCtx, updated.Clone())
 		if healthyCalls != 1 {
@@ -587,7 +587,7 @@ func TestIssue6199AntigravityOlderEpochCannotReplaceCompletedCredits(t *testing.
 			}
 		}
 		newCalls := 0
-		newCtx := context.WithValue(context.Background(), "tosun.roundtripper", makeTransport(900, &newCalls))
+		newCtx := context.WithValue(context.Background(), "ay.roundtripper", makeTransport(900, &newCalls))
 		executor := newIssue6199AntigravityCreditsExecutor()
 		updated := issue6199RefreshForCreditsLifecycle(t, executor, newCtx, auth)
 		if newCalls != 1 {
@@ -600,7 +600,7 @@ func TestIssue6199AntigravityOlderEpochCannotReplaceCompletedCredits(t *testing.
 		stale := updated.Clone()
 		stale.RegistrationEpoch--
 		oldCalls := 0
-		oldCtx := context.WithValue(context.Background(), "tosun.roundtripper", makeTransport(10, &oldCalls))
+		oldCtx := context.WithValue(context.Background(), "ay.roundtripper", makeTransport(10, &oldCalls))
 		issue6199RefreshForCreditsLifecycle(t, executor, oldCtx, stale)
 		if oldCalls != 0 {
 			t.Errorf("older epoch credits requests after throttle elapsed = %d, want 0", oldCalls)

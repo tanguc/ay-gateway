@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityIssue7920_CountTokensSurfacesHTTP200InBandError(t *testing.T) {
@@ -29,10 +29,10 @@ func TestAntigravityIssue7920_CountTokensSurfacesHTTP200InBandError(t *testing.T
 	auth := newIssue7882Auth("issue7920-count-tokens-200-tos", server.URL)
 	t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-	_, errCount := exec.CountTokens(context.Background(), auth, tosunexecutor.Request{
+	_, errCount := exec.CountTokens(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3-flash",
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatAntigravity,
 		ResponseFormat: sdktranslator.FormatAntigravity,
 	})
@@ -104,10 +104,10 @@ func TestAntigravityIssue7920_CountTokensAppliesHTTP200InBandErrorBookkeeping(t 
 			auth := newIssue7882Auth("issue7920-count-tokens-"+tc.name, server.URL)
 			t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-			_, errCount := exec.CountTokens(context.Background(), auth, tosunexecutor.Request{
+			_, errCount := exec.CountTokens(context.Background(), auth, ayexecutor.Request{
 				Model:   "gemini-3-flash",
 				Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatAntigravity,
 				ResponseFormat: sdktranslator.FormatAntigravity,
 			})

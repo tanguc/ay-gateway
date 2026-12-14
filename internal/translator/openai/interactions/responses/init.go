@@ -3,11 +3,11 @@ package responses
 import (
 	"context"
 
-	. "github.com/tanguc/tosun-gateway/internal/constant"
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/translator/translator"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	. "github.com/tanguc/ay-gateway/internal/constant"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/translator/translator"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func init() {

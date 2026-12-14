@@ -7,7 +7,7 @@ type EmailRequiredError struct {
 
 func (e *EmailRequiredError) Error() string {
 	if e == nil || e.Prompt == "" {
-		return "tosun auth: email is required"
+		return "ay auth: email is required"
 	}
 	return e.Prompt
 }

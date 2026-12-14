@@ -9,11 +9,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type openAICompatTTFTRoundTripFunc func(*http.Request) (*http.Response, error)
@@ -101,17 +101,17 @@ func TestOpenAICompatExecutorStreamTTFTWaitsForEffectiveToken(t *testing.T) {
 						Request:    req,
 					}, nil
 				})
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 				ctx = coreusage.WithRequestedModelAlias(ctx, alias)
 				executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-				auth := &tosunauth.Auth{Attributes: map[string]string{"base_url": "http://example.invalid/v1"}}
+				auth := &ayauth.Auth{Attributes: map[string]string{"base_url": "http://example.invalid/v1"}}
 				payload := []byte(`{"model":"glm-5.3-flash-unc","messages":[{"role":"user","content":"hello"}]}`)
 				if tt.format == sdktranslator.FormatOpenAIResponse {
 					payload = []byte(`{"model":"glm-5.3-flash-unc","input":"hello","tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"query":{"type":"string"}}}}]}`)
 				}
-				result, errExecute := executor.ExecuteStream(ctx, auth, tosunexecutor.Request{
+				result, errExecute := executor.ExecuteStream(ctx, auth, ayexecutor.Request{
 					Model: "glm-5.3-flash-unc", Payload: payload,
-				}, tosunexecutor.Options{SourceFormat: tt.format, Stream: true})
+				}, ayexecutor.Options{SourceFormat: tt.format, Stream: true})
 				if errExecute != nil {
 					t.Fatalf("ExecuteStream: %v", errExecute)
 				}
@@ -156,13 +156,13 @@ func TestOpenAICompatExecutorStreamTTFTErrorFallback(t *testing.T) {
 				Request:    req,
 			}, nil
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 		ctx = coreusage.WithRequestedModelAlias(ctx, alias)
 		executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-		auth := &tosunauth.Auth{Attributes: map[string]string{"base_url": "http://example.invalid/v1"}}
-		_, errExecute := executor.ExecuteStream(ctx, auth, tosunexecutor.Request{
+		auth := &ayauth.Auth{Attributes: map[string]string{"base_url": "http://example.invalid/v1"}}
+		_, errExecute := executor.ExecuteStream(ctx, auth, ayexecutor.Request{
 			Model: "glm-5.3-flash-unc", Payload: []byte(`{"model":"glm-5.3-flash-unc","messages":[{"role":"user","content":"hello"}]}`),
-		}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Stream: true})
+		}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Stream: true})
 		if errExecute == nil {
 			t.Fatal("expected rate limit error")
 		}

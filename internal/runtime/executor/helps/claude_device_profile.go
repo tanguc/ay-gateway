@@ -14,9 +14,9 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/regexp"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 const (
@@ -340,7 +340,7 @@ func firstNonEmptyHeader(headers http.Header, name, fallback string) string {
 	return fallback
 }
 
-func claudeDeviceProfileScopeKey(auth *tosunauth.Auth, apiKey string) string {
+func claudeDeviceProfileScopeKey(auth *ayauth.Auth, apiKey string) string {
 	switch {
 	case auth != nil && strings.TrimSpace(auth.ID) != "":
 		return "auth:" + strings.TrimSpace(auth.ID)
@@ -369,7 +369,7 @@ func claudeDeviceProfileSubclientScope(profile ClaudeDeviceProfile, configs ...*
 	return "other"
 }
 
-func claudeDeviceProfileScopedKey(auth *tosunauth.Auth, apiKey string, profile ClaudeDeviceProfile, configs ...*config.Config) string {
+func claudeDeviceProfileScopedKey(auth *ayauth.Auth, apiKey string, profile ClaudeDeviceProfile, configs ...*config.Config) string {
 	key := claudeDeviceProfileScopeKey(auth, apiKey)
 	if subclient := claudeDeviceProfileSubclientScope(profile, configs...); subclient != "" {
 		key += "|subclient:" + subclient
@@ -377,16 +377,16 @@ func claudeDeviceProfileScopedKey(auth *tosunauth.Auth, apiKey string, profile C
 	return key
 }
 
-func claudeDeviceProfileCacheKey(auth *tosunauth.Auth, apiKey string, profile ClaudeDeviceProfile, configs ...*config.Config) string {
+func claudeDeviceProfileCacheKey(auth *ayauth.Auth, apiKey string, profile ClaudeDeviceProfile, configs ...*config.Config) string {
 	sum := sha256.Sum256([]byte(claudeDeviceProfileScopedKey(auth, apiKey, profile, configs...)))
 	return hex.EncodeToString(sum[:])
 }
 
-func claudeDeviceProfileKVKey(auth *tosunauth.Auth, apiKey string, profile ClaudeDeviceProfile, configs ...*config.Config) string {
+func claudeDeviceProfileKVKey(auth *ayauth.Auth, apiKey string, profile ClaudeDeviceProfile, configs ...*config.Config) string {
 	return "cpa:claude:device-profile:" + homekv.HashKeyPart(claudeDeviceProfileScopedKey(auth, apiKey, profile, configs...))
 }
 
-func claudeDeviceProfileLockKVKey(auth *tosunauth.Auth, apiKey string, profile ClaudeDeviceProfile, configs ...*config.Config) string {
+func claudeDeviceProfileLockKVKey(auth *ayauth.Auth, apiKey string, profile ClaudeDeviceProfile, configs ...*config.Config) string {
 	return "cpa:claude:device-profile-lock:" + homekv.HashKeyPart(claudeDeviceProfileScopedKey(auth, apiKey, profile, configs...))
 }
 
@@ -411,7 +411,7 @@ func purgeExpiredClaudeDeviceProfiles() {
 	claudeDeviceProfileCacheMu.Unlock()
 }
 
-func ResolveClaudeDeviceProfile(auth *tosunauth.Auth, apiKey string, headers http.Header, cfg *config.Config) ClaudeDeviceProfile {
+func ResolveClaudeDeviceProfile(auth *ayauth.Auth, apiKey string, headers http.Header, cfg *config.Config) ClaudeDeviceProfile {
 	profile, errProfile := ResolveClaudeDeviceProfileRequired(context.Background(), auth, apiKey, headers, cfg)
 	if errProfile != nil {
 		return defaultClaudeDeviceProfile(cfg)
@@ -420,7 +420,7 @@ func ResolveClaudeDeviceProfile(auth *tosunauth.Auth, apiKey string, headers htt
 }
 
 // ResolveClaudeDeviceProfileRequired resolves a stable Claude Code device profile for request-time paths.
-func ResolveClaudeDeviceProfileRequired(ctx context.Context, auth *tosunauth.Auth, apiKey string, headers http.Header, cfg *config.Config) (ClaudeDeviceProfile, error) {
+func ResolveClaudeDeviceProfileRequired(ctx context.Context, auth *ayauth.Auth, apiKey string, headers http.Header, cfg *config.Config) (ClaudeDeviceProfile, error) {
 	client, homeMode, errClient := currentClaudeDeviceProfileKVClient()
 	if homeMode {
 		if errClient != nil {
@@ -431,7 +431,7 @@ func ResolveClaudeDeviceProfileRequired(ctx context.Context, auth *tosunauth.Aut
 	return resolveClaudeDeviceProfileLocal(auth, apiKey, headers, cfg), nil
 }
 
-func resolveClaudeDeviceProfileLocal(auth *tosunauth.Auth, apiKey string, headers http.Header, cfg *config.Config) ClaudeDeviceProfile {
+func resolveClaudeDeviceProfileLocal(auth *ayauth.Auth, apiKey string, headers http.Header, cfg *config.Config) ClaudeDeviceProfile {
 	claudeDeviceProfileCacheCleanupOnce.Do(startClaudeDeviceProfileCacheCleanup)
 
 	now := time.Now()
@@ -496,7 +496,7 @@ func resolveClaudeDeviceProfileLocal(auth *tosunauth.Auth, apiKey string, header
 	return baseline
 }
 
-func resolveClaudeDeviceProfileHome(ctx context.Context, client claudeDeviceProfileKVClient, auth *tosunauth.Auth, apiKey string, headers http.Header, cfg *config.Config) (ClaudeDeviceProfile, error) {
+func resolveClaudeDeviceProfileHome(ctx context.Context, client claudeDeviceProfileKVClient, auth *ayauth.Auth, apiKey string, headers http.Header, cfg *config.Config) (ClaudeDeviceProfile, error) {
 	baseline := defaultClaudeDeviceProfile(cfg)
 	candidate, hasCandidate := extractClaudeDeviceProfile(headers, cfg)
 	if hasCandidate {

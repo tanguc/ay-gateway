@@ -12,7 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
 )
 
 const (

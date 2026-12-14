@@ -1,6 +1,6 @@
 package executor
 
-import "github.com/tanguc/tosun-gateway/internal/config"
+import "github.com/tanguc/ay-gateway/internal/config"
 
 // CodexExecutor is a stateless executor for Codex (OpenAI Responses API entrypoint).
 // If api_key is unavailable on auth, it falls back to legacy via ClientAdapter.

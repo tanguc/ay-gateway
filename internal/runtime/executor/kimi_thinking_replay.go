@@ -11,12 +11,12 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type kimiThinkingReplayScope struct {
@@ -44,7 +44,7 @@ func kimiThinkingReplayModelFamily(model string) string {
 	}
 }
 
-func kimiThinkingReplayScopeFromRequest(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options) kimiThinkingReplayScope {
+func kimiThinkingReplayScopeFromRequest(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options) kimiThinkingReplayScope {
 	sessionKey := codexReasoningReplaySessionKey(ctx, sdktranslator.FormatClaude, req, opts, req.Payload)
 	sessionKey = xaiReasoningReplayIsolateSessionKey(ctx, sessionKey)
 	return kimiThinkingReplayScope{
@@ -53,7 +53,7 @@ func kimiThinkingReplayScopeFromRequest(ctx context.Context, req tosunexecutor.R
 	}
 }
 
-func prepareKimiThinkingReplayRequest(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Request, kimiThinkingReplayScope) {
+func prepareKimiThinkingReplayRequest(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Request, kimiThinkingReplayScope) {
 	scope := kimiThinkingReplayScopeFromRequest(ctx, req, opts)
 	if !scope.valid() {
 		return req, scope
@@ -76,7 +76,7 @@ func prepareKimiThinkingReplayRequest(ctx context.Context, req tosunexecutor.Req
 	return req, scope
 }
 
-func prepareKimiThinkingReplayRequestDoc(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options, doc *ojson.Doc) kimiThinkingReplayScope {
+func prepareKimiThinkingReplayRequestDoc(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options, doc *ojson.Doc) kimiThinkingReplayScope {
 	scope := kimiThinkingReplayScopeFromRequest(ctx, req, opts)
 	if !scope.valid() || doc == nil {
 		return scope
@@ -478,11 +478,11 @@ func (a *kimiThinkingReplayStreamAccumulator) content() ([]byte, bool) {
 type thinkingReplayContentCacheFunc func(context.Context, kimiThinkingReplayScope, []byte)
 type thinkingReplayContentClearFunc func(context.Context, kimiThinkingReplayScope)
 
-func wrapThinkingReplayStream(ctx context.Context, result *tosunexecutor.StreamResult, scope kimiThinkingReplayScope, cacheContent thinkingReplayContentCacheFunc, clearContent thinkingReplayContentClearFunc) *tosunexecutor.StreamResult {
+func wrapThinkingReplayStream(ctx context.Context, result *ayexecutor.StreamResult, scope kimiThinkingReplayScope, cacheContent thinkingReplayContentCacheFunc, clearContent thinkingReplayContentClearFunc) *ayexecutor.StreamResult {
 	if result == nil || !scope.valid() {
 		return result
 	}
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	go func() {
 		defer close(out)
 		accumulator := newKimiThinkingReplayStreamAccumulator()
@@ -510,9 +510,9 @@ func wrapThinkingReplayStream(ctx context.Context, result *tosunexecutor.StreamR
 			clearContent(ctx, scope)
 		}
 	}()
-	return &tosunexecutor.StreamResult{Headers: result.Headers.Clone(), Chunks: out}
+	return &ayexecutor.StreamResult{Headers: result.Headers.Clone(), Chunks: out}
 }
 
-func wrapKimiThinkingReplayStream(ctx context.Context, result *tosunexecutor.StreamResult, scope kimiThinkingReplayScope) *tosunexecutor.StreamResult {
+func wrapKimiThinkingReplayStream(ctx context.Context, result *ayexecutor.StreamResult, scope kimiThinkingReplayScope) *ayexecutor.StreamResult {
 	return wrapThinkingReplayStream(ctx, result, scope, cacheKimiThinkingReplayContent, clearKimiThinkingReplayContent)
 }

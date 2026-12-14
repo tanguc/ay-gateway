@@ -1,3 +1,3 @@
-module github.com/tanguc/tosun-gateway/examples/plugin/auth/go
+module github.com/tanguc/ay-gateway/examples/plugin/auth/go
 
 go 1.26

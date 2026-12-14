@@ -20,9 +20,9 @@ import (
 	"github.com/MoeForge/moego/json"
 
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/util"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

@@ -10,10 +10,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // SIWC (Sign in with ChatGPT) subscriptions reject configuration_update input
@@ -115,8 +115,8 @@ func TestStripCodexSIWCUnsupportedFieldsConfigurationUpdates(t *testing.T) {
 	})
 }
 
-func codexSIWCAuthForUpdateTest(baseURL string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func codexSIWCAuthForUpdateTest(baseURL string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:         "codex-siwc-update",
 		Provider:   "codex",
 		Attributes: map[string]string{"base_url": baseURL},
@@ -185,10 +185,10 @@ func TestCodexExecutorUseSIWCStripsConfigurationUpdatesBeforePayloadFinalizer(t 
 			defer server.Close()
 
 			executor := NewCodexExecutor(tc.cfg)
-			_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), tosunexecutor.Request{
+			_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), ayexecutor.Request{
 				Model:   "gpt-6-astra",
 				Payload: []byte(codexSIWCUpdatePayload),
-			}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
+			}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
 			if err != nil {
 				t.Fatalf("Execute error: %v", err)
 			}
@@ -208,10 +208,10 @@ func TestCodexExecutorCompactUseSIWCStripsConfigurationUpdates(t *testing.T) {
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), ayexecutor.Request{
 		Model:   "gpt-6-astra",
 		Payload: []byte(codexSIWCUpdatePayload),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Alt:          "responses/compact",
 	})
@@ -245,10 +245,10 @@ func TestCodexWebsocketsExecuteUseSIWCStripsConfigurationUpdates(t *testing.T) {
 	defer server.Close()
 
 	executor := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-	_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), ayexecutor.Request{
 		Model:   "gpt-6-astra",
 		Payload: []byte(codexSIWCUpdatePayload),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
 	if err != nil {
 		t.Fatalf("websocket Execute error: %v", err)
 	}
@@ -278,10 +278,10 @@ func TestCodexExecutorUseSIWCKeepsSuffixEffortOverConfigurationUpdate(t *testing
 	// override into the top-level effort. The SIWC strip must keep that
 	// suffix intent instead of resurrecting the last configuration_update.
 	executor := NewCodexExecutor(&config.Config{})
-	_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), ayexecutor.Request{
 		Model:   "gpt-6-astra(xhigh)",
 		Payload: []byte(codexSIWCUpdatePayload),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
 	if err != nil {
 		t.Fatalf("Execute error: %v", err)
 	}
@@ -299,10 +299,10 @@ func TestCodexExecutorExecuteStreamUseSIWCStripsConfigurationUpdates(t *testing.
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	result, err := executor.ExecuteStream(context.Background(), codexSIWCAuthForUpdateTest(server.URL), tosunexecutor.Request{
+	result, err := executor.ExecuteStream(context.Background(), codexSIWCAuthForUpdateTest(server.URL), ayexecutor.Request{
 		Model:   "gpt-6-astra",
 		Payload: []byte(codexSIWCUpdatePayload),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
 	if err != nil {
 		t.Fatalf("ExecuteStream error: %v", err)
 	}
@@ -316,10 +316,10 @@ func TestCodexExecutorExecuteStreamUseSIWCStripsConfigurationUpdates(t *testing.
 
 func TestCodexWebsocketsPrepareStreamUseSIWCKeepsSuffixEffort(t *testing.T) {
 	executor := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
-	prepared, err := executor.prepareCodexWebsocketStream(context.Background(), codexSIWCAuthForUpdateTest("http://127.0.0.1:1"), tosunexecutor.Request{
+	prepared, err := executor.prepareCodexWebsocketStream(context.Background(), codexSIWCAuthForUpdateTest("http://127.0.0.1:1"), ayexecutor.Request{
 		Model:   "gpt-6-astra(xhigh)",
 		Payload: []byte(codexSIWCUpdatePayload),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
 	if err != nil {
 		t.Fatalf("prepareCodexWebsocketStream error: %v", err)
 	}
@@ -337,10 +337,10 @@ func TestCodexExecutorUseSIWCInvalidSuffixPromotesConfigurationUpdate(t *testing
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), codexSIWCAuthForUpdateTest(server.URL), ayexecutor.Request{
 		Model:   "gpt-6-astra(invalid)",
 		Payload: []byte(codexSIWCUpdatePayload),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
 	if err != nil {
 		t.Fatalf("Execute error: %v", err)
 	}
@@ -358,10 +358,10 @@ func TestCodexExecutorWithoutSIWCKeepsConfigurationUpdates(t *testing.T) {
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	_, err := executor.Execute(context.Background(), codexOAuthTestAuth(server.URL), tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), codexOAuthTestAuth(server.URL), ayexecutor.Request{
 		Model:   "gpt-6-astra",
 		Payload: []byte(codexSIWCUpdatePayload),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
 	if err != nil {
 		t.Fatalf("Execute error: %v", err)
 	}

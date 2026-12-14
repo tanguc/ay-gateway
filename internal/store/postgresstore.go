@@ -17,8 +17,8 @@ import (
 	"github.com/MoeForge/moego/json"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 const (
@@ -137,7 +137,7 @@ func (s *PostgresStore) EnsureSchema(ctx context.Context) error {
 			log.Warnf("postgres store: rollback schema initialization: %v", errRollback)
 		}
 	}()
-	if _, errLock := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext('tosun-gateway:store-schema')::bigint)"); errLock != nil {
+	if _, errLock := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext('ay-gateway:store-schema')::bigint)"); errLock != nil {
 		return fmt.Errorf("postgres store: lock schema initialization: %w", errLock)
 	}
 	if schema := strings.TrimSpace(s.cfg.Schema); schema != "" {
@@ -238,12 +238,12 @@ func (s *PostgresStore) WorkDir() string {
 func (s *PostgresStore) SetBaseDir(string) {}
 
 // Save persists authentication metadata to disk and PostgreSQL.
-func (s *PostgresStore) Save(ctx context.Context, auth *tosunauth.Auth) (string, error) {
+func (s *PostgresStore) Save(ctx context.Context, auth *ayauth.Auth) (string, error) {
 	if auth == nil {
 		return "", fmt.Errorf("postgres store: auth is nil")
 	}
-	tosunauth.NormalizeCredentialMetadata(auth.Metadata)
-	if errWeight := tosunauth.ValidateAuthWeight(auth); errWeight != nil {
+	ayauth.NormalizeCredentialMetadata(auth.Metadata)
+	if errWeight := ayauth.ValidateAuthWeight(auth); errWeight != nil {
 		return "", fmt.Errorf("postgres store: %w", errWeight)
 	}
 
@@ -258,7 +258,7 @@ func (s *PostgresStore) Save(ctx context.Context, auth *tosunauth.Auth) (string,
 	// Runtime updates must not recreate a disabled credential whose source file
 	// was deliberately removed. Login and migration callers explicitly mark the
 	// save when creating a missing disabled credential is intentional.
-	if auth.Disabled && !tosunauth.HasAuthCreationIntent(ctx) {
+	if auth.Disabled && !ayauth.HasAuthCreationIntent(ctx) {
 		if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
 			return "", nil
 		}
@@ -271,7 +271,7 @@ func (s *PostgresStore) Save(ctx context.Context, auth *tosunauth.Auth) (string,
 		return "", fmt.Errorf("postgres store: create auth directory: %w", err)
 	}
 
-	if handled, errCodex := tosunauth.PersistCodexAuthFile(ctx, path, auth); handled {
+	if handled, errCodex := ayauth.PersistCodexAuthFile(ctx, path, auth); handled {
 		if errCodex != nil {
 			return "", errCodex
 		}
@@ -317,8 +317,8 @@ func (s *PostgresStore) Save(ctx context.Context, auth *tosunauth.Auth) (string,
 	if auth.Attributes == nil {
 		auth.Attributes = make(map[string]string)
 	}
-	auth.Attributes[tosunauth.AttributePath] = path
-	auth.Attributes[tosunauth.AttributeSourceBackend] = tosunauth.AuthSourcePostgres
+	auth.Attributes[ayauth.AttributePath] = path
+	auth.Attributes[ayauth.AttributeSourceBackend] = ayauth.AuthSourcePostgres
 
 	if strings.TrimSpace(auth.FileName) == "" {
 		auth.FileName = auth.ID
@@ -335,7 +335,7 @@ func (s *PostgresStore) Save(ctx context.Context, auth *tosunauth.Auth) (string,
 }
 
 // List enumerates all auth records stored in PostgreSQL.
-func (s *PostgresStore) List(ctx context.Context) ([]*tosunauth.Auth, error) {
+func (s *PostgresStore) List(ctx context.Context) ([]*ayauth.Auth, error) {
 	query := fmt.Sprintf("SELECT id, content, created_at, updated_at FROM %s ORDER BY id", s.fullTableName(s.cfg.AuthTable))
 	rows, err := s.db.QueryContext(ctx, query)
 	if err != nil {
@@ -343,7 +343,7 @@ func (s *PostgresStore) List(ctx context.Context) ([]*tosunauth.Auth, error) {
 	}
 	defer rows.Close()
 
-	auths := make([]*tosunauth.Auth, 0, 32)
+	auths := make([]*ayauth.Auth, 0, 32)
 	for rows.Next() {
 		var (
 			id        string
@@ -364,8 +364,8 @@ func (s *PostgresStore) List(ctx context.Context) ([]*tosunauth.Auth, error) {
 			log.WithError(err).Warnf("postgres store: skipping auth %s with invalid json", id)
 			continue
 		}
-		tosunauth.NormalizeCredentialMetadata(metadata)
-		if errWeight := tosunauth.ValidateAuthWeight(&tosunauth.Auth{Metadata: metadata}); errWeight != nil {
+		ayauth.NormalizeCredentialMetadata(metadata)
+		if errWeight := ayauth.ValidateAuthWeight(&ayauth.Auth{Metadata: metadata}); errWeight != nil {
 			log.WithError(errWeight).Warnf("postgres store: skipping auth %s with invalid weight", id)
 			continue
 		}
@@ -374,18 +374,18 @@ func (s *PostgresStore) List(ctx context.Context) ([]*tosunauth.Auth, error) {
 			provider = "unknown"
 		}
 		attr := map[string]string{
-			tosunauth.AttributePath:          path,
-			tosunauth.AttributeSourceBackend: tosunauth.AuthSourcePostgres,
+			ayauth.AttributePath:          path,
+			ayauth.AttributeSourceBackend: ayauth.AuthSourcePostgres,
 		}
 		if email := strings.TrimSpace(valueAsString(metadata["email"])); email != "" {
 			attr["email"] = email
 		}
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:               normalizeAuthID(id),
 			Provider:         provider,
 			FileName:         normalizeAuthID(id),
 			Label:            labelFor(metadata),
-			Status:           tosunauth.StatusActive,
+			Status:           ayauth.StatusActive,
 			Attributes:       attr,
 			Metadata:         metadata,
 			CreatedAt:        createdAt,
@@ -393,10 +393,10 @@ func (s *PostgresStore) List(ctx context.Context) ([]*tosunauth.Auth, error) {
 			LastRefreshedAt:  time.Time{},
 			NextRefreshAfter: time.Time{},
 		}
-		tosunauth.ApplyCustomHeadersFromMetadata(auth)
+		ayauth.ApplyCustomHeadersFromMetadata(auth)
 		if disabled, ok := metadata["disabled"].(bool); ok && disabled {
 			auth.Disabled = true
-			auth.Status = tosunauth.StatusDisabled
+			auth.Status = ayauth.StatusDisabled
 		}
 		auths = append(auths, auth)
 	}
@@ -620,7 +620,7 @@ func (s *PostgresStore) deleteAuthRecord(ctx context.Context, relID string) erro
 	return nil
 }
 
-func (s *PostgresStore) resolveAuthPath(auth *tosunauth.Auth) (string, error) {
+func (s *PostgresStore) resolveAuthPath(auth *ayauth.Auth) (string, error) {
 	if auth == nil {
 		return "", fmt.Errorf("postgres store: auth is nil")
 	}

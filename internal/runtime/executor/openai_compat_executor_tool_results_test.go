@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestOpenAICompatExecutorToolResultContentByInputModalities(t *testing.T) {
@@ -53,7 +53,7 @@ func TestOpenAICompatExecutorToolResultContentByInputModalities(t *testing.T) {
 					}},
 				}},
 			})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider: "openai-compatibility",
 				Attributes: map[string]string{
 					"base_url":     server.URL + "/v1",
@@ -63,8 +63,8 @@ func TestOpenAICompatExecutorToolResultContentByInputModalities(t *testing.T) {
 				},
 			}
 			payload := []byte(`{"model":"claude-client","max_tokens":64,"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"call_1","name":"inspect_image","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":[{"type":"text","text":"image inspected"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}]}]}]}`)
-			req := tosunexecutor.Request{Model: "mapped-model", Payload: payload}
-			opts := tosunexecutor.Options{
+			req := ayexecutor.Request{Model: "mapped-model", Payload: payload}
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatOpenAI,
 				Stream:         tt.stream,
@@ -137,7 +137,7 @@ func TestTextOnlyModelDoesNotReceiveImageURL(t *testing.T) {
 					}},
 				}},
 			})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider: "openai-compatibility",
 				Attributes: map[string]string{
 					"base_url": server.URL + "/v1", "api_key": "test",
@@ -146,12 +146,12 @@ func TestTextOnlyModelDoesNotReceiveImageURL(t *testing.T) {
 			}
 			payload := []byte(`{"model":"claude-client","max_tokens":64,"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"call_1","name":"inspect_image","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":[{"type":"text","text":"image inspected"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}]}]}]}`)
 
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatOpenAI,
 				Stream:         stream,
 			}
-			req := tosunexecutor.Request{Model: "mapped-model", Payload: payload}
+			req := ayexecutor.Request{Model: "mapped-model", Payload: payload}
 
 			if stream {
 				result, err := exec.ExecuteStream(context.Background(), auth, req, opts)

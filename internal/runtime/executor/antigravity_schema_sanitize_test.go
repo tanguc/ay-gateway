@@ -8,9 +8,9 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	antigravityclaude "github.com/tanguc/tosun-gateway/internal/translator/antigravity/claude"
-	antigravitychat "github.com/tanguc/tosun-gateway/internal/translator/antigravity/openai/chat-completions"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	antigravityclaude "github.com/tanguc/ay-gateway/internal/translator/antigravity/claude"
+	antigravitychat "github.com/tanguc/ay-gateway/internal/translator/antigravity/openai/chat-completions"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 const sanitizeTestPayload = `{

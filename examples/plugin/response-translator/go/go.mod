@@ -1,3 +1,3 @@
-module github.com/tanguc/tosun-gateway/examples/plugin/response-translator/go
+module github.com/tanguc/ay-gateway/examples/plugin/response-translator/go
 
 go 1.26

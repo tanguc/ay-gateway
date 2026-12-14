@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/tanguc/tosun-gateway/sdk/translator"
-	_ "github.com/tanguc/tosun-gateway/sdk/translator/builtin"
+	"github.com/tanguc/ay-gateway/sdk/translator"
+	_ "github.com/tanguc/ay-gateway/sdk/translator/builtin"
 )
 
 func main() {

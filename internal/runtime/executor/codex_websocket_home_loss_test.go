@@ -15,12 +15,12 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // completedWriteBarrierListener holds the first downstream frame carrying response.completed
@@ -78,7 +78,7 @@ func (d *homeLossDispatcher) RPopAuthWithConstraints(ctx context.Context, model,
 type homeLossFixture struct {
 	dials, creates atomic.Int32
 	dispatcher     *homeLossDispatcher
-	manager        *tosunauth.Manager
+	manager        *ayauth.Manager
 	registry       *executionregistry.Registry
 	barrier        *completedWriteBarrierListener
 	client         *websocket.Conn
@@ -134,7 +134,7 @@ func newHomeLossFixture(t *testing.T) *homeLossFixture {
 	cfg := &config.Config{Home: config.HomeConfig{Enabled: true}, SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}}
 	exec := NewCodexAutoExecutor(cfg)
 	exec.wsExec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-	f.manager = tosunauth.NewManager(nil, nil, nil)
+	f.manager = ayauth.NewManager(nil, nil, nil)
 	f.manager.SetConfig(cfg)
 	f.manager.SetRetryConfig(0, 0, 0)
 	f.manager.RegisterExecutor(exec)
@@ -253,18 +253,18 @@ func TestCodexHomeUpstreamLossDoesNotReplay(t *testing.T) {
 
 	var lossEpoch atomic.Uint64
 	lossEpoch.Store(1)
-	staleContCtx := tosunexecutor.WithWebsocketInputEpoch(
-		tosunexecutor.WithRequiredUpstreamWebsocket(tosunexecutor.WithDownstreamWebsocket(context.Background())),
+	staleContCtx := ayexecutor.WithWebsocketInputEpoch(
+		ayexecutor.WithRequiredUpstreamWebsocket(ayexecutor.WithDownstreamWebsocket(context.Background())),
 		&lossEpoch,
 		0,
 	)
 	_, errStaleCont := f.manager.ExecuteStream(
 		staleContCtx,
 		[]string{"codex"},
-		tosunexecutor.Request{Model: "model-a", Payload: []byte(`{"type":"response.create","model":"model-a","previous_response_id":"old"}`)},
-		tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "stale-home-session"}},
+		ayexecutor.Request{Model: "model-a", Payload: []byte(`{"type":"response.create","model":"model-a","previous_response_id":"old"}`)},
+		ayexecutor.Options{Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "stale-home-session"}},
 	)
-	var turnErr *tosunexecutor.UpstreamWebsocketTurnError
+	var turnErr *ayexecutor.UpstreamWebsocketTurnError
 	if !errors.As(errStaleCont, &turnErr) || !turnErr.FullContextRequired || turnErr.StatusCode() != http.StatusConflict {
 		t.Fatalf("stale Home continuation error = %v, want 409 FullContextRequired", errStaleCont)
 	}

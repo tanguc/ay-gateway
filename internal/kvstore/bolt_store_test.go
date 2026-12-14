@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"go.etcd.io/bbolt"
 )
 
@@ -79,7 +79,7 @@ func TestResolvePath_DefaultRelativeTildeAndAbsolute(t *testing.T) {
 	if errDefaultAuth != nil {
 		t.Fatalf("ResolvePathWithAuthDir('', '') error = %v", errDefaultAuth)
 	}
-	wantDefaultAuth := filepath.Clean(filepath.Join(homeDir, ".tosun-gateway", config.DefaultKVStorePath))
+	wantDefaultAuth := filepath.Clean(filepath.Join(homeDir, ".ay-gateway", config.DefaultKVStorePath))
 	if gotDefaultAuth != wantDefaultAuth {
 		t.Fatalf("ResolvePathWithAuthDir('', '') = %q, want %q", gotDefaultAuth, wantDefaultAuth)
 	}

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -49,7 +49,7 @@ func TestAntigravityEnsureAccessTokenUsesFiveMinuteSafetyWindow(t *testing.T) {
 	now := time.Now()
 
 	t.Run("uses token outside safety window", func(t *testing.T) {
-		auth := &tosunauth.Auth{Metadata: map[string]any{
+		auth := &ayauth.Auth{Metadata: map[string]any{
 			"access_token": "still-valid-access",
 			"expired":      now.Add(antigravityRequestTokenSafetyWindow + time.Minute).Format(time.RFC3339),
 		}}
@@ -65,7 +65,7 @@ func TestAntigravityEnsureAccessTokenUsesFiveMinuteSafetyWindow(t *testing.T) {
 
 	t.Run("uses relative expiry with issued_at seconds", func(t *testing.T) {
 		issuedAt := now.Add(-10 * time.Minute).Truncate(time.Second)
-		auth := &tosunauth.Auth{Metadata: map[string]any{
+		auth := &ayauth.Auth{Metadata: map[string]any{
 			"access_token": "relative-expiry-access",
 			"expires_in":   3600,
 			"issued_at":    issuedAt.Unix(),
@@ -81,7 +81,7 @@ func TestAntigravityEnsureAccessTokenUsesFiveMinuteSafetyWindow(t *testing.T) {
 	})
 
 	t.Run("refreshes token inside safety window", func(t *testing.T) {
-		auth := &tosunauth.Auth{Metadata: map[string]any{
+		auth := &ayauth.Auth{Metadata: map[string]any{
 			"access_token": "expiring-access",
 			"expired":      now.Add(antigravityRequestTokenSafetyWindow - time.Minute).Format(time.RFC3339),
 		}}
@@ -137,7 +137,7 @@ func TestAntigravityRefresh_DeduplicatesConcurrentRefresh(t *testing.T) {
 	useAntigravityRefreshTestTransport(t, serverURL.Host)
 
 	executor := &AntigravityExecutor{}
-	authA := &tosunauth.Auth{
+	authA := &ayauth.Auth{
 		ID:       "auth-a",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -145,7 +145,7 @@ func TestAntigravityRefresh_DeduplicatesConcurrentRefresh(t *testing.T) {
 			"project_id":    "project-a",
 		},
 	}
-	authB := &tosunauth.Auth{
+	authB := &ayauth.Auth{
 		ID:       "auth-b",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -154,9 +154,9 @@ func TestAntigravityRefresh_DeduplicatesConcurrentRefresh(t *testing.T) {
 		},
 	}
 
-	results := make(chan *tosunauth.Auth, 2)
+	results := make(chan *ayauth.Auth, 2)
 	errs := make(chan error, 2)
-	runRefresh := func(auth *tosunauth.Auth, launched chan<- struct{}) {
+	runRefresh := func(auth *ayauth.Auth, launched chan<- struct{}) {
 		if launched != nil {
 			close(launched)
 		}
@@ -199,7 +199,7 @@ func TestAntigravityRefresh_DeduplicatesConcurrentRefresh(t *testing.T) {
 		t.Fatalf("expected both refresh callers to share a single upstream token call, got %d", got)
 	}
 	// Finish optional background work before restoring the test-only transport.
-	for _, auth := range []*tosunauth.Auth{authA, authB} {
+	for _, auth := range []*ayauth.Auth{authA, authB} {
 		if value, ok := antigravityCreditsHintRefreshByID.Load(auth.ID); ok {
 			state := value.(*antigravityCreditsHintRefreshState)
 			waitForAntigravityCreditsRefresh(t, state)

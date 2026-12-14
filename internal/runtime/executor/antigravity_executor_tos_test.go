@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // antigravityTOSBody reproduces the verbatim 403 PERMISSION_DENIED signature from
@@ -90,8 +90,8 @@ func TestAntigravityTOSPoolPause(t *testing.T) {
 	resetAntigravityCreditsRetryState()
 	t.Cleanup(resetAntigravityCreditsRetryState)
 
-	auth := &tosunauth.Auth{ID: "tos-auth", Provider: "antigravity"}
-	other := &tosunauth.Auth{ID: "sibling-auth", Provider: "antigravity"}
+	auth := &ayauth.Auth{ID: "tos-auth", Provider: "antigravity"}
+	other := &ayauth.Auth{ID: "sibling-auth", Provider: "antigravity"}
 
 	// By default (empty TOSPauseWindow or nil config), TOS_VIOLATION must not pause the pool.
 	defaultCfg := &config.Config{}
@@ -134,7 +134,7 @@ func TestAntigravityTOSPauseWindowConfigurable(t *testing.T) {
 	resetAntigravityCreditsRetryState()
 	t.Cleanup(resetAntigravityCreditsRetryState)
 
-	auth := &tosunauth.Auth{ID: "tos-auth", Provider: "antigravity"}
+	auth := &ayauth.Auth{ID: "tos-auth", Provider: "antigravity"}
 
 	// Unset, disabled, zero, negative, and invalid windows must not pause the pool.
 	for _, raw := range []string{"", "0", "off", "false", "none", "disabled", "0s", "-1m", "invalid"} {
@@ -187,7 +187,7 @@ func TestAntigravityClaudeNonStream_SSEErrorFrameIsTerminal(t *testing.T) {
 	defer server.Close()
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "tos-sse",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata: map[string]any{
@@ -197,10 +197,10 @@ func TestAntigravityClaudeNonStream_SSEErrorFrameIsTerminal(t *testing.T) {
 		},
 	}
 
-	_, err := exec.executeClaudeNonStream(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.executeClaudeNonStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-sonnet-4-6",
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity})
 	if err == nil {
 		t.Fatal("executeClaudeNonStream() = nil, want terminal TOS error")
 	}
@@ -238,7 +238,7 @@ func TestAntigravityClaudeNonStream_MultiLineSSEErrorIsTerminal(t *testing.T) {
 	defer server.Close()
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "tos-sse-multiline",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata: map[string]any{
@@ -247,10 +247,10 @@ func TestAntigravityClaudeNonStream_MultiLineSSEErrorIsTerminal(t *testing.T) {
 			"expired":      time.Now().Add(time.Hour).Format(time.RFC3339),
 		},
 	}
-	_, err := exec.executeClaudeNonStream(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.executeClaudeNonStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-sonnet-4-6",
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity})
 	if err == nil {
 		t.Fatal("executeClaudeNonStream() = nil, want terminal TOS error for multi-line event")
 	}
@@ -266,7 +266,7 @@ type countingAntigravityExecutor struct {
 	calls []string
 }
 
-func (c *countingAntigravityExecutor) record(auth *tosunauth.Auth) {
+func (c *countingAntigravityExecutor) record(auth *ayauth.Auth) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	id := ""
@@ -284,17 +284,17 @@ func (c *countingAntigravityExecutor) recordedCalls() []string {
 	return out
 }
 
-func (c *countingAntigravityExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (c *countingAntigravityExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	c.record(auth)
 	return c.AntigravityExecutor.Execute(ctx, auth, req, opts)
 }
 
-func (c *countingAntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (c *countingAntigravityExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	c.record(auth)
 	return c.AntigravityExecutor.ExecuteStream(ctx, auth, req, opts)
 }
 
-func (c *countingAntigravityExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (c *countingAntigravityExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	c.record(auth)
 	return c.AntigravityExecutor.CountTokens(ctx, auth, req, opts)
 }
@@ -310,10 +310,10 @@ func TestAntigravityTOSPauseErrorIsRequestScoped(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Antigravity.TOSPauseWindow = "1h"
 	exec := NewAntigravityExecutor(cfg)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "tos-pause-unit-auth",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"access_token": "token",
 			"project_id":   "project-1",
@@ -323,7 +323,7 @@ func TestAntigravityTOSPauseErrorIsRequestScoped(t *testing.T) {
 	markAntigravityTOSPause(cfg, auth)
 
 	payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
 
 	cases := []struct {
 		name string
@@ -332,7 +332,7 @@ func TestAntigravityTOSPauseErrorIsRequestScoped(t *testing.T) {
 		{
 			name: "Execute",
 			call: func() error {
-				_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+				_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 					Model:   "gemini-2.5-pro",
 					Payload: payload,
 				}, opts)
@@ -342,7 +342,7 @@ func TestAntigravityTOSPauseErrorIsRequestScoped(t *testing.T) {
 		{
 			name: "executeClaudeNonStream",
 			call: func() error {
-				_, errExec := exec.executeClaudeNonStream(context.Background(), auth, tosunexecutor.Request{
+				_, errExec := exec.executeClaudeNonStream(context.Background(), auth, ayexecutor.Request{
 					Model:   "claude-sonnet-4-6",
 					Payload: payload,
 				}, opts)
@@ -352,7 +352,7 @@ func TestAntigravityTOSPauseErrorIsRequestScoped(t *testing.T) {
 		{
 			name: "ExecuteStream",
 			call: func() error {
-				_, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+				_, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 					Model:   "claude-sonnet-4-6",
 					Payload: payload,
 				}, opts)
@@ -362,7 +362,7 @@ func TestAntigravityTOSPauseErrorIsRequestScoped(t *testing.T) {
 		{
 			name: "CountTokens",
 			call: func() error {
-				_, errCount := exec.CountTokens(context.Background(), auth, tosunexecutor.Request{
+				_, errCount := exec.CountTokens(context.Background(), auth, ayexecutor.Request{
 					Model:   "gemini-2.5-pro",
 					Payload: payload,
 				}, opts)
@@ -376,7 +376,7 @@ func TestAntigravityTOSPauseErrorIsRequestScoped(t *testing.T) {
 				if errReq != nil {
 					return errReq
 				}
-				callCtx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(*http.Request) (*http.Response, error) {
+				callCtx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(*http.Request) (*http.Response, error) {
 					t.Error("HttpRequest() dialed upstream during active TOS pause")
 					return &http.Response{
 						StatusCode: http.StatusOK,
@@ -401,14 +401,14 @@ func TestAntigravityTOSPauseErrorIsRequestScoped(t *testing.T) {
 			if errCall == nil {
 				t.Fatalf("%s() error = nil, want 503 TOS pause error", tc.name)
 			}
-			var statusErrVal tosunexecutor.StatusError
+			var statusErrVal ayexecutor.StatusError
 			if !errors.As(errCall, &statusErrVal) || statusErrVal.StatusCode() != http.StatusServiceUnavailable {
 				t.Fatalf("%s() status = %v, want %d", tc.name, errCall, http.StatusServiceUnavailable)
 			}
 			if !strings.Contains(errCall.Error(), "antigravity pool paused after TOS_VIOLATION") {
 				t.Fatalf("%s() error = %q, want TOS pause message", tc.name, errCall.Error())
 			}
-			var requestErr tosunexecutor.RequestScopedError
+			var requestErr ayexecutor.RequestScopedError
 			if !errors.As(errCall, &requestErr) || !requestErr.IsRequestScoped() {
 				t.Fatalf("%s() error %T is not marked RequestScopedError (IsRequestScoped() == true): %v", tc.name, errCall, errCall)
 			}
@@ -417,7 +417,7 @@ func TestAntigravityTOSPauseErrorIsRequestScoped(t *testing.T) {
 
 	t.Run("ordinary_503_not_request_scoped", func(t *testing.T) {
 		plain := statusErr{code: http.StatusServiceUnavailable, msg: "upstream overloaded"}
-		var requestErr tosunexecutor.RequestScopedError
+		var requestErr ayexecutor.RequestScopedError
 		if errors.As(plain, &requestErr) && requestErr.IsRequestScoped() {
 			t.Fatalf("plain statusErr unexpectedly reported IsRequestScoped() == true")
 		}
@@ -439,18 +439,18 @@ func TestAntigravityManagerTOSPauseStopsImmediatelyWithoutCoolingCredentials(t *
 	)
 
 	payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
 
 	cases := []struct {
 		name  string
 		model string
-		run   func(m *tosunauth.Manager, model string) error
+		run   func(m *ayauth.Manager, model string) error
 	}{
 		{
 			name:  "execute_gemini",
 			model: geminiModel,
-			run: func(m *tosunauth.Manager, model string) error {
-				_, errRun := m.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+			run: func(m *ayauth.Manager, model string) error {
+				_, errRun := m.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 					Model:   model,
 					Payload: payload,
 				}, opts)
@@ -460,8 +460,8 @@ func TestAntigravityManagerTOSPauseStopsImmediatelyWithoutCoolingCredentials(t *
 		{
 			name:  "execute_claude",
 			model: claudeModel,
-			run: func(m *tosunauth.Manager, model string) error {
-				_, errRun := m.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+			run: func(m *ayauth.Manager, model string) error {
+				_, errRun := m.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 					Model:   model,
 					Payload: payload,
 				}, opts)
@@ -471,8 +471,8 @@ func TestAntigravityManagerTOSPauseStopsImmediatelyWithoutCoolingCredentials(t *
 		{
 			name:  "stream",
 			model: claudeModel,
-			run: func(m *tosunauth.Manager, model string) error {
-				_, errRun := m.ExecuteStream(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+			run: func(m *ayauth.Manager, model string) error {
+				_, errRun := m.ExecuteStream(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 					Model:   model,
 					Payload: payload,
 				}, opts)
@@ -482,8 +482,8 @@ func TestAntigravityManagerTOSPauseStopsImmediatelyWithoutCoolingCredentials(t *
 		{
 			name:  "count_tokens",
 			model: geminiModel,
-			run: func(m *tosunauth.Manager, model string) error {
-				_, errRun := m.ExecuteCount(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+			run: func(m *ayauth.Manager, model string) error {
+				_, errRun := m.ExecuteCount(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 					Model:   model,
 					Payload: payload,
 				}, opts)
@@ -503,19 +503,19 @@ func TestAntigravityManagerTOSPauseStopsImmediatelyWithoutCoolingCredentials(t *
 			exec := &countingAntigravityExecutor{
 				AntigravityExecutor: NewAntigravityExecutor(cfg),
 			}
-			manager := tosunauth.NewManager(nil, &tosunauth.FillFirstSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.FillFirstSelector{}, nil)
 			manager.SetRetryConfig(2, 0, 0)
 			manager.RegisterExecutor(exec)
 
 			reg := registry.GetGlobalRegistry()
 			authIDs := make([]string, 0, 3)
-			var firstAuth *tosunauth.Auth
+			var firstAuth *ayauth.Auth
 			for i := 1; i <= 3; i++ {
 				id := fmt.Sprintf("ag-tos-pause-7748-%s-cred-%d", tc.name, i)
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID:       id,
 					Provider: "antigravity",
-					Status:   tosunauth.StatusActive,
+					Status:   ayauth.StatusActive,
 					Metadata: map[string]any{
 						"access_token": fmt.Sprintf("token-%d", i),
 						"project_id":   fmt.Sprintf("project-%d", i),
@@ -540,7 +540,7 @@ func TestAntigravityManagerTOSPauseStopsImmediatelyWithoutCoolingCredentials(t *
 			if errRun == nil {
 				t.Fatalf("%s error = nil, want HTTP 503 TOS pause error", tc.name)
 			}
-			var statusErrVal tosunexecutor.StatusError
+			var statusErrVal ayexecutor.StatusError
 			if !errors.As(errRun, &statusErrVal) || statusErrVal.StatusCode() != http.StatusServiceUnavailable {
 				t.Fatalf("%s status = %v, want %d", tc.name, errRun, http.StatusServiceUnavailable)
 			}
@@ -560,8 +560,8 @@ func TestAntigravityManagerTOSPauseStopsImmediatelyWithoutCoolingCredentials(t *
 				if !ok || updated == nil {
 					t.Fatalf("auth %s not found", id)
 				}
-				if updated.Status != tosunauth.StatusActive {
-					t.Fatalf("auth %s status = %q, want %q", id, updated.Status, tosunauth.StatusActive)
+				if updated.Status != ayauth.StatusActive {
+					t.Fatalf("auth %s status = %q, want %q", id, updated.Status, ayauth.StatusActive)
 				}
 				if updated.Unavailable || updated.NextRetryAfter.After(now) || !updated.NextRetryAfter.IsZero() {
 					t.Fatalf("auth %s was cooled: unavailable=%v next_retry_after=%v", id, updated.Unavailable, updated.NextRetryAfter)
@@ -569,7 +569,7 @@ func TestAntigravityManagerTOSPauseStopsImmediatelyWithoutCoolingCredentials(t *
 				if updated.LastError != nil {
 					t.Fatalf("auth %s LastError = %+v, want nil", id, updated.LastError)
 				}
-				if state := updated.ModelStates[tc.model]; state != nil && (state.Unavailable || state.Status == tosunauth.StatusError || !state.NextRetryAfter.IsZero()) {
+				if state := updated.ModelStates[tc.model]; state != nil && (state.Unavailable || state.Status == ayauth.StatusError || !state.NextRetryAfter.IsZero()) {
 					t.Fatalf("auth %s model state was cooled/failed: %+v", id, state)
 				}
 				if reg.IsModelSuspendedForClient(id, tc.model) {

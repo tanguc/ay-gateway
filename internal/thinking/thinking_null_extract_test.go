@@ -3,7 +3,7 @@ package thinking
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
 func TestExtractThinkingConfig_NullAndEmptyFields(t *testing.T) {

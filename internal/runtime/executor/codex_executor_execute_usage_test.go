@@ -11,12 +11,12 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexExecutorExecutePublishesMainUsageBeforeImageUsage(t *testing.T) {
@@ -64,10 +64,10 @@ func TestCodexExecutorExecutePublishesMainUsageBeforeImageUsage(t *testing.T) {
 				})
 				ctx := coreusage.WithRequestedModelAlias(context.Background(), alias)
 				executor := NewCodexExecutor(&config.Config{})
-				resp, errExecute := executor.Execute(ctx, codexOAuthTestAuth(server.URL), tosunexecutor.Request{
+				resp, errExecute := executor.Execute(ctx, codexOAuthTestAuth(server.URL), ayexecutor.Request{
 					Model:   "gpt-5.5",
 					Payload: []byte(`{"model":"gpt-5.5","input":"hi"}`),
-				}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+				}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 				if errExecute != nil {
 					t.Fatalf("Execute: %v", errExecute)
 				}
@@ -133,10 +133,10 @@ func TestCodexExecutorExecuteRecordsFinalizedPayloadOverrideReasoningEffort(t *t
 
 	ctx := coreusage.WithRequestedModelAlias(context.Background(), alias)
 	executor := NewCodexExecutor(cfg)
-	resp, errExecute := executor.Execute(ctx, codexOAuthTestAuth(server.URL), tosunexecutor.Request{
+	resp, errExecute := executor.Execute(ctx, codexOAuthTestAuth(server.URL), ayexecutor.Request{
 		Model:   "gpt-5.6-luna",
 		Payload: []byte(`{"model":"gpt-5.6-luna","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI})
 	if errExecute != nil {
 		t.Fatalf("Execute: %v", errExecute)
 	}
@@ -191,10 +191,10 @@ func TestCodexExecutorExecuteStreamRecordsFinalizedPayloadOverrideReasoningEffor
 
 	ctx := coreusage.WithRequestedModelAlias(context.Background(), alias)
 	executor := NewCodexExecutor(cfg)
-	streamRes, errStream := executor.ExecuteStream(ctx, codexOAuthTestAuth(server.URL), tosunexecutor.Request{
+	streamRes, errStream := executor.ExecuteStream(ctx, codexOAuthTestAuth(server.URL), ayexecutor.Request{
 		Model:   "gpt-5.6-luna",
 		Payload: []byte(`{"model":"gpt-5.6-luna","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Stream: true})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Stream: true})
 	if errStream != nil {
 		t.Fatalf("ExecuteStream: %v", errStream)
 	}
@@ -248,10 +248,10 @@ func TestCodexExecutorExecuteCompactRecordsFinalizedPayloadOverrideReasoningEffo
 
 	ctx := coreusage.WithRequestedModelAlias(context.Background(), alias)
 	executor := NewCodexExecutor(cfg)
-	resp, errExecute := executor.Execute(ctx, codexOAuthTestAuth(server.URL), tosunexecutor.Request{
+	resp, errExecute := executor.Execute(ctx, codexOAuthTestAuth(server.URL), ayexecutor.Request{
 		Model:   "gpt-5.6-luna",
 		Payload: []byte(`{"model":"gpt-5.6-luna","input":[{"type":"message","role":"user","content":"history"},{"type":"compaction_trigger"}]}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Alt: "responses/compact"})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Alt: "responses/compact"})
 	if errExecute != nil {
 		t.Fatalf("Execute: %v", errExecute)
 	}
@@ -297,10 +297,10 @@ func TestCodexExecutorPreservesPartialNon2xxBodyAndReadErrorWhenRequestLogDisabl
 			ginCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
 			ctx := context.WithValue(context.Background(), "gin", ginCtx)
 			executor := NewCodexExecutor(&config.Config{})
-			_, errExec := executor.Execute(ctx, codexOAuthTestAuth(server.URL), tosunexecutor.Request{
+			_, errExec := executor.Execute(ctx, codexOAuthTestAuth(server.URL), ayexecutor.Request{
 				Model:   "gpt-5.5",
 				Payload: []byte(`{"model":"gpt-5.5","input":[{"type":"message","role":"user","content":"hi"}]}`),
-			}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Alt: alt})
+			}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Alt: alt})
 			if errExec == nil {
 				t.Fatal("expected Execute to fail on 502")
 			}

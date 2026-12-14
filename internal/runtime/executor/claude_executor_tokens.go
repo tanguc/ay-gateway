@@ -10,16 +10,16 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	responsesclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/responses"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func (e *ClaudeExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *ClaudeExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	apiKey, baseURL := claudeCreds(auth)
 	if baseURL == "" {
 		baseURL = "https://api.anthropic.com"
@@ -35,7 +35,7 @@ func (e *ClaudeExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, 
 	upstreamModel := e.upstreamModel(baseModel)
 	from := opts.SourceFormat
 	ctx, req, opts = e.applyNativeToolSearchFallback(ctx, auth, from, upstreamModel, req, opts)
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("claude")
 	// Local estimation sends nothing upstream, so in-place system turns gain no
 	// cache benefit; keep the top-level shape its request validation accepts.
@@ -54,7 +54,7 @@ func (e *ClaudeExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, 
 	stream := from != to
 	body, err := helps.TranslateRequestReturningError(ctx, opts.Headers, e.cfg, from, to, baseModel, req.Payload, stream, helps.APIKeyModelIsCompat(req))
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	originalTranslatedForPayload := append([]byte(nil), body...)
 	if len(opts.OriginalRequest) > 0 {
@@ -64,7 +64,7 @@ func (e *ClaudeExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, 
 	helps.SetStringIfDifferentDoc(doc, "model", upstreamModel)
 	helps.NormalizeClaudeToolChoiceDoc(e.upstreamRequestLogProvider(), upstreamModel, doc)
 	if errThinking := helps.ApplyRequestThinkingDoc(doc, req, opts, from.String(), to.String(), e.Identifier()); errThinking != nil {
-		return tosunexecutor.Response{}, errThinking
+		return ayexecutor.Response{}, errThinking
 	}
 	helps.RestoreClaudeWebSearchResultsContextDoc(ctx, doc, webSearchSessionKey, webSearchTTL)
 	if rebuildMidSystemMessageEnabled(e.cfg, auth) {
@@ -79,19 +79,19 @@ func (e *ClaudeExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, 
 	helps.FinalizePayloadDoc(ctx, doc)
 	body = doc.Bytes()
 	if errValidate := validateClaudeTokenCountRequest(body); errValidate != nil {
-		return tosunexecutor.Response{}, errValidate
+		return ayexecutor.Response{}, errValidate
 	}
 
 	// Custom API-key gateways without a native count_tokens contract continue to
 	// use the local estimator without injecting generation-only CLI instructions.
 	count, err := helps.CountClaudeInputTokens(body)
 	if err != nil {
-		return tosunexecutor.Response{}, fmt.Errorf("claude executor: token counting failed: %w", err)
+		return ayexecutor.Response{}, fmt.Errorf("claude executor: token counting failed: %w", err)
 	}
 
 	usageJSON := []byte(fmt.Sprintf(`{"input_tokens":%d}`, count))
 	out := sdktranslator.TranslateTokenCount(ctx, to, responseFormat, count, usageJSON)
-	return tosunexecutor.Response{Payload: out}, nil
+	return ayexecutor.Response{Payload: out}, nil
 }
 
 type claudeTokenCountValidationError struct {
@@ -147,7 +147,7 @@ func shouldUseClaudeUpstreamTokenCount(apiKey, baseURL string) bool {
 }
 
 // countTokensUpstream preserves Anthropic's native token-counting contract.
-func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	upstreamModel := e.upstreamModel(baseModel)
 
@@ -160,7 +160,7 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 
 	from := opts.SourceFormat
 	ctx, req, opts = e.applyNativeToolSearchFallback(ctx, auth, from, upstreamModel, req, opts)
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("claude")
 	originalPayload := req.Payload
 	if len(opts.OriginalRequest) > 0 {
@@ -180,7 +180,7 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 	stream := from != to
 	body, err := helps.TranslateRequestReturningError(ctx, opts.Headers, e.cfg, from, to, baseModel, req.Payload, stream, helps.APIKeyModelIsCompat(req))
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	originalTranslatedForPayload := append([]byte(nil), body...)
 	if len(opts.OriginalRequest) > 0 {
@@ -190,7 +190,7 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 	helps.SetStringIfDifferentDoc(doc, "model", upstreamModel)
 	helps.NormalizeClaudeToolChoiceDoc(e.upstreamRequestLogProvider(), upstreamModel, doc)
 	if errThinking := helps.ApplyRequestThinkingDoc(doc, req, opts, from.String(), to.String(), e.Identifier()); errThinking != nil {
-		return tosunexecutor.Response{}, errThinking
+		return ayexecutor.Response{}, errThinking
 	}
 	helps.RestoreClaudeWebSearchResultsContextDoc(ctx, doc, webSearchSessionKey, webSearchTTL)
 	if rebuildMidSystemMessageEnabled(e.cfg, auth) {
@@ -210,7 +210,7 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 	if cloaked {
 		if !settings.strictMode {
 			if errSystem := validateClaudeCallerSystemBlocks(doc.Get("system")); errSystem != nil {
-				return tosunexecutor.Response{}, errSystem
+				return ayexecutor.Response{}, errSystem
 			}
 		}
 		relocateClaudeSystemPromptForCountTokensWithPolicyDoc(doc, settings.strictMode, explicitCacheMode, !policy.OAuth)
@@ -270,14 +270,14 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 	extraBetas = append(extraBetas, claudeTokenCountingBeta)
 	body = doc.Bytes()
 	if errMidSystem := validateClaudeMidSystemMessageModel(body, confirmedClaudeCode, directAnthropic); errMidSystem != nil {
-		return tosunexecutor.Response{}, errMidSystem
+		return ayexecutor.Response{}, errMidSystem
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	if errHeaders := applyClaudeHeaders(httpReq, auth, apiKey, false, extraBetas, body, e.cfg, incomingHeaders, confirmedClaudeCode && !cloaked, claudeSessionID); errHeaders != nil {
-		return tosunexecutor.Response{}, errHeaders
+		return ayexecutor.Response{}, errHeaders
 	}
 	var authID, authLabel, authType, authValue string
 	if auth != nil {
@@ -301,7 +301,7 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 	resp, err := doClaudeUpstreamRequest(httpClient, httpReq)
 	if err != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	helps.RecordAPIResponseMetadata(ctx, e.cfg, resp.StatusCode, resp.Header.Clone())
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -313,7 +313,7 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 			helps.RecordAPIResponseError(ctx, e.cfg, decErr)
 			msg := fmt.Sprintf("failed to decode error response body: %v", decErr)
 			helps.LogWithRequestID(ctx).Warn(msg)
-			return tosunexecutor.Response{}, classifyClaudeUpstreamErrorWithCooling(resp.StatusCode, resp.Header, []byte(msg), e.modelLevelCooling())
+			return ayexecutor.Response{}, classifyClaudeUpstreamErrorWithCooling(resp.StatusCode, resp.Header, []byte(msg), e.modelLevelCooling())
 		}
 		b, readErr := io.ReadAll(errBody)
 		helps.AppendAPIResponseChunk(ctx, e.cfg, b)
@@ -328,7 +328,7 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 		if errClose := errBody.Close(); errClose != nil {
 			log.Errorf("response body close error: %v", errClose)
 		}
-		return tosunexecutor.Response{}, classifyClaudeUpstreamErrorWithCooling(resp.StatusCode, resp.Header, b, e.modelLevelCooling())
+		return ayexecutor.Response{}, classifyClaudeUpstreamErrorWithCooling(resp.StatusCode, resp.Header, b, e.modelLevelCooling())
 	}
 	decodedBody, err := decodeResponseBody(resp.Body, claudeResponseContentEncoding(resp.Header))
 	if err != nil {
@@ -336,7 +336,7 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 		if errClose := resp.Body.Close(); errClose != nil {
 			log.Errorf("response body close error: %v", errClose)
 		}
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	defer func() {
 		if errClose := decodedBody.Close(); errClose != nil {
@@ -347,9 +347,9 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *tosunaut
 	helps.AppendAPIResponseChunk(ctx, e.cfg, data)
 	if err != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	count := ojson.GetBytesNoCopy(data, "input_tokens").Int()
 	out := sdktranslator.TranslateTokenCount(ctx, to, responseFormat, count, data)
-	return tosunexecutor.Response{Payload: out, Headers: resp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: out, Headers: resp.Header.Clone()}, nil
 }

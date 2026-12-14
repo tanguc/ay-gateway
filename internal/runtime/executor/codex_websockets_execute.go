@@ -9,15 +9,15 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -54,7 +54,7 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *tosunauth.A
 	defer reporter.TrackFailure(ctx, &err)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	nativeRequest := helps.IsNativeCodexRequest(req.Payload, opts)
 	to := sdktranslator.FromString("codex")
 	originalPayloadSource := req.Payload
@@ -123,7 +123,7 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *tosunauth.A
 	}
 	helps.SanitizeCodexInputItemIDsDoc(doc)
 	if useSIWC {
-		applyCodexSIWCWebsocketBodyRulesDoc(doc, hasExplicitInstructions, tosunexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
+		applyCodexSIWCWebsocketBodyRulesDoc(doc, hasExplicitInstructions, ayexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
 	}
 	executionSessionID := executionSessionIDFromOptions(opts)
 	var sess *codexWebsocketSession
@@ -195,31 +195,31 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *tosunauth.A
 	var respHS *http.Response
 	var errDial error
 	dialCtx := ctx
-	if tosunexecutor.RequiredUpstreamWebsocket(ctx) || sessionInstructions.ConnectionBound() {
+	if ayexecutor.RequiredUpstreamWebsocket(ctx) || sessionInstructions.ConnectionBound() {
 		conn, closer = existingWebsocketSessionConn(sess, authID, wsURL, executionProxyURL(ctx, sess.effectiveConfig(authID, e.cfg), auth), useSIWC)
 		if conn == nil {
 			if errConn := sessionInstructions.OnConnection(nil); errConn != nil {
 				return resp, errConn
 			}
-			return resp, tosunexecutor.NewUpstreamWebsocketReplayRequiredError()
+			return resp, ayexecutor.NewUpstreamWebsocketReplayRequiredError()
 		}
 	} else {
-		dialCtx = tosunexecutor.WithUpstreamAttemptTracker(ctx)
+		dialCtx = ayexecutor.WithUpstreamAttemptTracker(ctx)
 		conn, closer, respHS, errDial = e.ensureUpstreamConnWithSIWC(dialCtx, auth, sess, authID, wsURL, wsHeaders, useSIWC)
 	}
 	if errDial != nil {
 		bodyErr := recordWebsocketDialFailure(ctx, e.cfg, wsReqLog, respHS, errDial)
 		if respHS != nil && respHS.StatusCode == http.StatusUpgradeRequired {
-			if opts.ExecutionLifecycle == nil && !tosunexecutor.DownstreamWebsocket(ctx) {
+			if opts.ExecutionLifecycle == nil && !ayexecutor.DownstreamWebsocket(ctx) {
 				return e.CodexExecutor.Execute(ctx, auth, req, opts)
 			}
-			if tosunexecutor.UpstreamAttempted(dialCtx) {
-				tosunexecutor.MarkUpstreamAttempt(ctx)
+			if ayexecutor.UpstreamAttempted(dialCtx) {
+				ayexecutor.MarkUpstreamAttempt(ctx)
 			}
 			return resp, statusErr{code: respHS.StatusCode, msg: string(bodyErr)}
 		}
-		if tosunexecutor.UpstreamAttempted(dialCtx) {
-			tosunexecutor.MarkUpstreamAttempt(ctx)
+		if ayexecutor.UpstreamAttempted(dialCtx) {
+			ayexecutor.MarkUpstreamAttempt(ctx)
 		}
 		if respHS != nil && respHS.StatusCode > 0 {
 			return resp, newCodexStatusErrWithHeadersAndCooling(respHS.StatusCode, respHS.Header, bodyErr, e.modelLevelCooling())
@@ -256,17 +256,17 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *tosunauth.A
 	restoreMultiAgentV2 := !multiAgentV2Conflict && (optimizeMultiAgentV2 || sess.isMultiAgentV2Optimized(conn))
 
 	sessionReceipt := sess.sessionInstructions.Sent(conn, sessionInstructions)
-	tosunexecutor.MarkUpstreamAttempt(ctx)
+	ayexecutor.MarkUpstreamAttempt(ctx)
 	if errSend := writeCodexWebsocketMessage(sess, conn, wsReqBody); errSend != nil {
 		errSend = mapCodexWebsocketWriteError(sess, conn, errSend)
 		if sess != nil && !isEphemeralSession {
-			if tosunexecutor.RequiredUpstreamWebsocket(ctx) {
+			if ayexecutor.RequiredUpstreamWebsocket(ctx) {
 				e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "send_error", errSend)
 				if !shouldRetryCodexWebsocketSend(errSend) {
 					helps.RecordAPIWebsocketError(ctx, e.cfg, "send", errSend)
 					return resp, errSend
 				}
-				return resp, tosunexecutor.NewUpstreamWebsocketReplayRequiredError()
+				return resp, ayexecutor.NewUpstreamWebsocketReplayRequiredError()
 			}
 			e.invalidateUpstreamConn(sess, conn, "send_error", errSend)
 			helps.RecordAPIWebsocketError(ctx, e.cfg, "send", errSend)
@@ -309,7 +309,7 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *tosunauth.A
 				recordAPIWebsocketHandshake(ctx, e.cfg, respHSRetry)
 				reporter.StartResponseTTFT()
 				sessionReceipt = sess.sessionInstructions.Sent(conn, sessionInstructions)
-				tosunexecutor.MarkUpstreamAttempt(ctx)
+				ayexecutor.MarkUpstreamAttempt(ctx)
 				if errSendRetry := writeCodexWebsocketMessage(sess, conn, wsReqBodyRetry); errSendRetry == nil {
 					wsReqBody = wsReqBodyRetry
 				} else {
@@ -429,7 +429,7 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *tosunauth.A
 			if responseFormat == sdktranslator.FormatOpenAIResponse {
 				out = helps.EnsureResponsesUsageDetails(out)
 			}
-			resp = tosunexecutor.Response{Payload: out, Incomplete: eventType == "response.incomplete"}
+			resp = ayexecutor.Response{Payload: out, Incomplete: eventType == "response.incomplete"}
 			return resp, nil
 		}
 	}

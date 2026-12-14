@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // Stable identity seeds for fingerprint-profile=claude-code-cli on non-OAuth credentials.
@@ -37,7 +37,7 @@ func StableClaudeCLIAccountUUID(seed string) string {
 
 // ClaudeCLIAuthIdentitySeed returns a stable credential identity that does not
 // rotate with delegated-provider access tokens.
-func ClaudeCLIAuthIdentitySeed(auth *tosunauth.Auth) string {
+func ClaudeCLIAuthIdentitySeed(auth *ayauth.Auth) string {
 	if auth != nil {
 		if id := strings.TrimSpace(auth.ID); id != "" {
 			return "auth-id|" + id
@@ -56,7 +56,7 @@ func ClaudeCLIAuthIdentitySeed(auth *tosunauth.Auth) string {
 // ApplyClaudeCredentialMetadata. Synthesized API-key / delegated-provider
 // identity is written to a clone so the shared credential metadata map is not
 // mutated on the request path.
-func PrepareClaudeCLIFingerprintAuth(auth *tosunauth.Auth, seed string, synthesizeMissing bool) (*tosunauth.Auth, error) {
+func PrepareClaudeCLIFingerprintAuth(auth *ayauth.Auth, seed string, synthesizeMissing bool) (*ayauth.Auth, error) {
 	if auth == nil {
 		return nil, fmt.Errorf("auth is nil")
 	}
@@ -78,7 +78,7 @@ func PrepareClaudeCLIFingerprintAuth(auth *tosunauth.Auth, seed string, synthesi
 // When synthesizeMissing is true (fingerprint-profile=claude-code-cli on API keys),
 // missing account_uuid / device pool are filled with stable values derived from seed.
 // Callers that hold a shared Auth must use PrepareClaudeCLIFingerprintAuth instead.
-func EnsureClaudeCLIFingerprintIdentity(auth *tosunauth.Auth, seed string, synthesizeMissing bool) error {
+func EnsureClaudeCLIFingerprintIdentity(auth *ayauth.Auth, seed string, synthesizeMissing bool) error {
 	if auth == nil {
 		return fmt.Errorf("auth is nil")
 	}

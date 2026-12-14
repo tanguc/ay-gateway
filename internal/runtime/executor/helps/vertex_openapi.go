@@ -8,11 +8,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // IsVertexOpenAPIModel reports whether the given model identifier targets a
@@ -103,13 +103,13 @@ func cutVertexPublisherResource(baseModel string) (publisher, modelID string, ok
 
 // ShouldExecuteVertexOpenAPI reports whether the request should be routed
 // through Vertex AI's OpenAI-compatible endpoints/openapi route.
-func ShouldExecuteVertexOpenAPI(auth *tosunauth.Auth, model string) bool {
-	return ShouldExecuteVertexOpenAPIForRequest(nil, auth, model, tosunexecutor.Options{})
+func ShouldExecuteVertexOpenAPI(auth *ayauth.Auth, model string) bool {
+	return ShouldExecuteVertexOpenAPIForRequest(nil, auth, model, ayexecutor.Options{})
 }
 
 // ShouldExecuteVertexOpenAPIForRequest resolves model, credential, and automatic
 // endpoint selection in that order, preserving alias-specific overrides.
-func ShouldExecuteVertexOpenAPIForRequest(cfg *config.Config, auth *tosunauth.Auth, model string, opts tosunexecutor.Options) bool {
+func ShouldExecuteVertexOpenAPIForRequest(cfg *config.Config, auth *ayauth.Auth, model string, opts ayexecutor.Options) bool {
 	model = strings.TrimSpace(model)
 	baseModel := strings.TrimSpace(thinking.ParseSuffix(model).ModelName)
 	if strings.Contains(strings.ToLower(baseModel), "imagen") {
@@ -145,7 +145,7 @@ func ShouldExecuteVertexOpenAPIForRequest(cfg *config.Config, auth *tosunauth.Au
 		}
 		oauthAndAuthRules = append(oauthAndAuthRules, vertexModelOpenAPIRules([]byte(auth.Attributes["vertex_model_openapi"]))...)
 		if isOAuth {
-			oauthAndAuthRules = append(oauthAndAuthRules, tosunauth.OAuthModelAliasesFromAttributes(auth.Attributes)...)
+			oauthAndAuthRules = append(oauthAndAuthRules, ayauth.OAuthModelAliasesFromAttributes(auth.Attributes)...)
 		}
 	}
 	if cfg != nil && isOAuth {
@@ -172,7 +172,7 @@ func ShouldExecuteVertexOpenAPIForRequest(cfg *config.Config, auth *tosunauth.Au
 	return IsVertexOpenAPIModel(model)
 }
 
-func stripVertexAuthPrefix(model string, auth *tosunauth.Auth) string {
+func stripVertexAuthPrefix(model string, auth *ayauth.Auth) string {
 	model = strings.TrimSpace(model)
 	if auth == nil || model == "" {
 		return model
@@ -191,7 +191,7 @@ func stripVertexAuthPrefix(model string, auth *tosunauth.Auth) string {
 	return model
 }
 
-func isVertexOAuthCredential(auth *tosunauth.Auth) bool {
+func isVertexOAuthCredential(auth *ayauth.Auth) bool {
 	if auth == nil {
 		return true
 	}
@@ -200,7 +200,7 @@ func isVertexOAuthCredential(auth *tosunauth.Auth) bool {
 			return true
 		}
 	}
-	return tosunauth.OAuthModelAliasChannel("vertex", auth.AuthKind()) != ""
+	return ayauth.OAuthModelAliasChannel("vertex", auth.AuthKind()) != ""
 }
 
 func vertexModelOpenAPIRules(data []byte) []config.OAuthModelAlias {
@@ -304,7 +304,7 @@ func matchVertexModelOpenAPI(rules []config.OAuthModelAlias, model, requestedMod
 }
 
 // ResolveVertexCompatConfig finds the API-key configuration belonging to auth.
-func ResolveVertexCompatConfig(cfg *config.Config, auth *tosunauth.Auth) *config.VertexCompatKey {
+func ResolveVertexCompatConfig(cfg *config.Config, auth *ayauth.Auth) *config.VertexCompatKey {
 	if cfg == nil || auth == nil {
 		return nil
 	}
@@ -344,7 +344,7 @@ func ResolveVertexCompatConfig(cfg *config.Config, auth *tosunauth.Auth) *config
 	return nil
 }
 
-func vertexOpenAPIExplicitSetting(auth *tosunauth.Auth) (bool, bool) {
+func vertexOpenAPIExplicitSetting(auth *ayauth.Auth) (bool, bool) {
 	if auth == nil {
 		return false, false
 	}
@@ -406,7 +406,7 @@ func isGoogleVertexREPHost(host string) bool {
 
 // VertexExplicitOpenAPILocation returns an explicitly configured OpenAPI location
 // from auth attributes/metadata or the matching VertexCompatKey config, or "" if unset.
-func VertexExplicitOpenAPILocation(cfg *config.Config, auth *tosunauth.Auth) string {
+func VertexExplicitOpenAPILocation(cfg *config.Config, auth *ayauth.Auth) string {
 	if auth != nil {
 		if auth.Attributes != nil {
 			for _, key := range []string{"openapi_location", "openapi-location"} {
@@ -431,7 +431,7 @@ func VertexExplicitOpenAPILocation(cfg *config.Config, auth *tosunauth.Auth) str
 
 // VertexOpenAPILocation returns the target Vertex location for OpenAPI requests,
 // preferring an explicit openapi_location override on the credential.
-func VertexOpenAPILocation(auth *tosunauth.Auth, defaultLocation string) string {
+func VertexOpenAPILocation(auth *ayauth.Auth, defaultLocation string) string {
 	if explicit := VertexExplicitOpenAPILocation(nil, auth); explicit != "" {
 		return explicit
 	}
@@ -454,7 +454,7 @@ func VertexOpenAPILocation(auth *tosunauth.Auth, defaultLocation string) string 
 }
 
 // VertexAuthBaseURL extracts an optional custom base_url from a Vertex credential.
-func VertexAuthBaseURL(auth *tosunauth.Auth) string {
+func VertexAuthBaseURL(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -474,7 +474,7 @@ func VertexAuthBaseURL(auth *tosunauth.Auth) string {
 }
 
 // VertexAuthProjectID extracts an optional project_id from a Vertex credential.
-func VertexAuthProjectID(auth *tosunauth.Auth) string {
+func VertexAuthProjectID(auth *ayauth.Auth) string {
 	if auth == nil || auth.Metadata == nil {
 		return ""
 	}

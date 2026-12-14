@@ -14,20 +14,20 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	antigravitygemini "github.com/tanguc/tosun-gateway/internal/translator/antigravity/gemini"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	antigravitygemini "github.com/tanguc/ay-gateway/internal/translator/antigravity/gemini"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type antigravityPreparedRequest struct {
 	model              helps.AntigravityRequestModel
-	auth               *tosunauth.Auth
+	auth               *ayauth.Auth
 	token              string
 	originalPayload    []byte
 	originalTranslated []byte
@@ -35,7 +35,7 @@ type antigravityPreparedRequest struct {
 	cooldownRejected   bool
 }
 
-func (e *AntigravityExecutor) prepareAntigravityRequest(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, baseModel string, stream, countTokens bool) (antigravityPreparedRequest, error) {
+func (e *AntigravityExecutor) prepareAntigravityRequest(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, baseModel string, stream, countTokens bool) (antigravityPreparedRequest, error) {
 	source := opts.OriginalRequest
 	if len(source) == 0 {
 		source = req.Payload
@@ -46,21 +46,21 @@ func (e *AntigravityExecutor) prepareAntigravityRequest(ctx context.Context, aut
 	rejectCooldown := func(model string, err error) error {
 		prepared.cooldownRejected = true
 		if model != baseModel {
-			return tosunauth.RejectAntigravityTarget(err)
+			return ayauth.RejectAntigravityTarget(err)
 		}
 		return err
 	}
-	translate := func(credential *tosunauth.Auth) error {
+	translate := func(credential *ayauth.Auth) error {
 		translateCtx := cache.WithSignatureCacheScope(ctx, antigravitySignatureCacheScope(credential))
 		model := helps.SelectAntigravityRequestModel(translateCtx, e.cfg, credential, req.Model, baseModel, from.String(), source, countTokens)
 		if model.ID != baseModel {
-			if errCooldown := tosunauth.CheckAntigravityTargetModel(ctx, credential, model.ID, time.Now(), useCredits); errCooldown != nil {
+			if errCooldown := ayauth.CheckAntigravityTargetModel(ctx, credential, model.ID, time.Now(), useCredits); errCooldown != nil {
 				return rejectCooldown(model.ID, errCooldown)
 			}
 		} else if useCredits {
-			if errCooldown := tosunauth.CheckAntigravityDirectCreditsModel(ctx, credential, model.ID, time.Now()); errCooldown != nil {
+			if errCooldown := ayauth.CheckAntigravityDirectCreditsModel(ctx, credential, model.ID, time.Now()); errCooldown != nil {
 				prepared.cooldownRejected = true
-				return tosunauth.RejectAntigravityTarget(errCooldown)
+				return ayauth.RejectAntigravityTarget(errCooldown)
 			}
 		}
 		if errCooldown := e.checkAntigravityRequestCooldown(ctx, credential, model.ID, countTokens); errCooldown != nil {
@@ -95,31 +95,31 @@ func (e *AntigravityExecutor) prepareAntigravityRequest(ctx context.Context, aut
 	}
 	if updatedAuth != nil {
 		// A changed catalog identity, exclusion policy, or signature scope invalidates this attempt's snapshot.
-		if !tosunauth.SameAntigravityModelCatalogScope(auth, updatedAuth) || antigravitySignatureCacheScope(auth) != antigravitySignatureCacheScope(updatedAuth) {
+		if !ayauth.SameAntigravityModelCatalogScope(auth, updatedAuth) || antigravitySignatureCacheScope(auth) != antigravitySignatureCacheScope(updatedAuth) {
 			if errTranslate := translate(updatedAuth); errTranslate != nil {
 				return prepared, errTranslate
 			}
 		} else if prepared.model.ID != baseModel {
-			if errCooldown := tosunauth.CheckAntigravityTargetModel(ctx, updatedAuth, prepared.model.ID, time.Now(), useCredits); errCooldown != nil {
+			if errCooldown := ayauth.CheckAntigravityTargetModel(ctx, updatedAuth, prepared.model.ID, time.Now(), useCredits); errCooldown != nil {
 				err := rejectCooldown(prepared.model.ID, errCooldown)
 				return prepared, err
 			}
 		} else if useCredits {
-			if errCooldown := tosunauth.CheckAntigravityDirectCreditsModel(ctx, updatedAuth, prepared.model.ID, time.Now()); errCooldown != nil {
+			if errCooldown := ayauth.CheckAntigravityDirectCreditsModel(ctx, updatedAuth, prepared.model.ID, time.Now()); errCooldown != nil {
 				prepared.cooldownRejected = true
-				return prepared, tosunauth.RejectAntigravityTarget(errCooldown)
+				return prepared, ayauth.RejectAntigravityTarget(errCooldown)
 			}
 		}
 		prepared.auth = updatedAuth
 	}
 	prepared.token = token
 	if prepared.model.ID != baseModel {
-		tosunexecutor.SetUpstreamAttemptModel(ctx, prepared.model.ID)
+		ayexecutor.SetUpstreamAttemptModel(ctx, prepared.model.ID)
 	}
 	return prepared, nil
 }
 
-func (e *AntigravityExecutor) checkAntigravityRequestCooldown(ctx context.Context, auth *tosunauth.Auth, model string, countTokens bool) error {
+func (e *AntigravityExecutor) checkAntigravityRequestCooldown(ctx context.Context, auth *ayauth.Auth, model string, countTokens bool) error {
 	if antigravityCoolingDisabled(auth, e.cfg) {
 		return nil
 	}
@@ -134,18 +134,18 @@ func (e *AntigravityExecutor) checkAntigravityRequestCooldown(ctx context.Contex
 	return nil
 }
 
-func (e *AntigravityExecutor) buildRequest(ctx context.Context, auth *tosunauth.Auth, token, modelName string, payload []byte, stream bool, alt, baseURL string, derivedSessionIDs ...string) (*http.Request, error) {
+func (e *AntigravityExecutor) buildRequest(ctx context.Context, auth *ayauth.Auth, token, modelName string, payload []byte, stream bool, alt, baseURL string, derivedSessionIDs ...string) (*http.Request, error) {
 	doc := ojson.NewDoc(payload)
 	httpReq, _, err := e.buildRequestDoc(ctx, auth, token, modelName, doc, stream, alt, baseURL, derivedSessionIDs...)
 	return httpReq, err
 }
 
-func (e *AntigravityExecutor) buildRequestDoc(ctx context.Context, auth *tosunauth.Auth, token, modelName string, doc *ojson.Doc, stream bool, alt, baseURL string, derivedSessionIDs ...string) (*http.Request, []byte, error) {
-	selection := tosunauth.SelectAntigravityModel(ctx, auth, modelName, "", e.cfg)
+func (e *AntigravityExecutor) buildRequestDoc(ctx context.Context, auth *ayauth.Auth, token, modelName string, doc *ojson.Doc, stream bool, alt, baseURL string, derivedSessionIDs ...string) (*http.Request, []byte, error) {
+	selection := ayauth.SelectAntigravityModel(ctx, auth, modelName, "", e.cfg)
 	return e.buildRequestForModelDoc(ctx, auth, token, selection, doc, stream, alt, baseURL, derivedSessionIDs...)
 }
 
-func (e *AntigravityExecutor) buildRequestForModelDoc(ctx context.Context, auth *tosunauth.Auth, token string, selection tosunauth.AntigravityModelSelection, doc *ojson.Doc, stream bool, alt, baseURL string, derivedSessionIDs ...string) (*http.Request, []byte, error) {
+func (e *AntigravityExecutor) buildRequestForModelDoc(ctx context.Context, auth *ayauth.Auth, token string, selection ayauth.AntigravityModelSelection, doc *ojson.Doc, stream bool, alt, baseURL string, derivedSessionIDs ...string) (*http.Request, []byte, error) {
 	if token == "" {
 		return nil, nil, statusErr{code: http.StatusUnauthorized, msg: "missing access token"}
 	}
@@ -886,14 +886,14 @@ func antigravityRequestNeedsSchemaSanitizationDoc(doc *ojson.Doc) bool {
 
 // resolveAntigravityRequestBaseURL selects one request endpoint without cross-tier fallback.
 // Consumer credentials default to daily; enterprise/GCP credentials can set base_url explicitly.
-func resolveAntigravityRequestBaseURL(auth *tosunauth.Auth) string {
+func resolveAntigravityRequestBaseURL(auth *ayauth.Auth) string {
 	if base := resolveCustomAntigravityBaseURL(auth); base != "" {
 		return base
 	}
 	return antigravityBaseURLDaily
 }
 
-func antigravityLoadCodeAssistBaseURL(auth *tosunauth.Auth) string {
+func antigravityLoadCodeAssistBaseURL(auth *ayauth.Auth) string {
 	return resolveAntigravityRequestBaseURL(auth)
 }
 
@@ -908,15 +908,15 @@ func resolveHost(base string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://")
 }
 
-func resolveUserAgent(auth *tosunauth.Auth) string {
+func resolveUserAgent(auth *ayauth.Auth) string {
 	return misc.AntigravityRequestUserAgent(antigravityConfiguredUserAgent(auth))
 }
 
-func resolveLoadCodeAssistUserAgent(auth *tosunauth.Auth) string {
+func resolveLoadCodeAssistUserAgent(auth *ayauth.Auth) string {
 	return misc.AntigravityLoadCodeAssistUserAgent(antigravityConfiguredUserAgent(auth))
 }
 
-func antigravityConfiguredUserAgent(auth *tosunauth.Auth) string {
+func antigravityConfiguredUserAgent(auth *ayauth.Auth) string {
 	raw := ""
 	if auth != nil {
 		if auth.Attributes != nil {
@@ -933,7 +933,7 @@ func antigravityConfiguredUserAgent(auth *tosunauth.Auth) string {
 	return raw
 }
 
-func resolveCustomAntigravityBaseURL(auth *tosunauth.Auth) string {
+func resolveCustomAntigravityBaseURL(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -953,7 +953,7 @@ func resolveCustomAntigravityBaseURL(auth *tosunauth.Auth) string {
 	return ""
 }
 
-func antigravityAuthID(auth *tosunauth.Auth) string {
+func antigravityAuthID(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -966,7 +966,7 @@ const (
 	antigravitySignatureGrantHomeBindingMetadataKey = "cpa_signature_cache_grant_home_binding"
 )
 
-func antigravitySignatureGrantBinding(auth *tosunauth.Auth) string {
+func antigravitySignatureGrantBinding(auth *ayauth.Auth) string {
 	if auth == nil || auth.Metadata == nil {
 		return ""
 	}
@@ -978,18 +978,18 @@ func antigravitySignatureGrantBinding(auth *tosunauth.Auth) string {
 	return antigravityCredentialScope("grant:", refresh+"\x00"+access)
 }
 
-func antigravitySignatureGrantHomeBinding(auth *tosunauth.Auth) string {
+func antigravitySignatureGrantHomeBinding(auth *ayauth.Auth) string {
 	if auth == nil || auth.Attributes == nil || strings.TrimSpace(metaStringValue(auth.Metadata, "refresh_token")) != "" {
 		return ""
 	}
-	homeScope := strings.TrimSpace(auth.Attributes[tosunauth.AntigravityModelEnumHomeScopeAttribute])
+	homeScope := strings.TrimSpace(auth.Attributes[ayauth.AntigravityModelEnumHomeScopeAttribute])
 	if homeScope == "" {
 		return ""
 	}
 	return antigravityCredentialScope("home-bind:", homeScope)
 }
 
-func antigravityHasValidSignatureGrant(auth *tosunauth.Auth) bool {
+func antigravityHasValidSignatureGrant(auth *ayauth.Auth) bool {
 	if auth == nil || auth.Metadata == nil {
 		return false
 	}
@@ -1014,7 +1014,7 @@ func antigravityHasValidSignatureGrant(auth *tosunauth.Auth) bool {
 	return false
 }
 
-func antigravitySignatureGrantIdentity(auth *tosunauth.Auth) string {
+func antigravitySignatureGrantIdentity(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -1026,14 +1026,14 @@ func antigravitySignatureGrantIdentity(auth *tosunauth.Auth) string {
 		return strings.TrimSpace(metaStringValue(auth.Metadata, antigravitySignatureGrantScopeMetadataKey))
 	}
 	if auth.Attributes != nil && strings.TrimSpace(metaStringValue(auth.Metadata, "refresh_token")) == "" {
-		if homeScope := strings.TrimSpace(auth.Attributes[tosunauth.AntigravityModelEnumHomeScopeAttribute]); homeScope != "" {
+		if homeScope := strings.TrimSpace(auth.Attributes[ayauth.AntigravityModelEnumHomeScopeAttribute]); homeScope != "" {
 			return antigravityCredentialScope("home-grant:", homeScope)
 		}
 	}
 	return binding
 }
 
-func antigravitySignatureCacheScope(auth *tosunauth.Auth) string {
+func antigravitySignatureCacheScope(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}
@@ -1041,9 +1041,9 @@ func antigravitySignatureCacheScope(auth *tosunauth.Auth) string {
 	if scope != "" {
 		scope = "id:" + scope
 	} else if auth.Attributes != nil {
-		if path := strings.TrimSpace(auth.Attributes[tosunauth.AttributePath]); path != "" {
+		if path := strings.TrimSpace(auth.Attributes[ayauth.AttributePath]); path != "" {
 			scope = "path:" + path
-		} else if source := strings.TrimSpace(auth.Attributes[tosunauth.AttributeSource]); source != "" {
+		} else if source := strings.TrimSpace(auth.Attributes[ayauth.AttributeSource]); source != "" {
 			scope = "source:" + source
 		}
 	}
@@ -1064,7 +1064,7 @@ func antigravitySignatureCacheScope(auth *tosunauth.Auth) string {
 
 // geminiToAntigravityDocForAuth builds the upstream envelope and reports whether
 // it used the agent protocol.
-func geminiToAntigravityDocForAuth(doc *ojson.Doc, selection tosunauth.AntigravityModelSelection, projectID string, auth *tosunauth.Auth, derivedSessionIDs ...string) bool {
+func geminiToAntigravityDocForAuth(doc *ojson.Doc, selection ayauth.AntigravityModelSelection, projectID string, auth *ayauth.Auth, derivedSessionIDs ...string) bool {
 	if doc == nil {
 		return false
 	}
@@ -1212,7 +1212,7 @@ func generateStableSessionIDFromContentsForAuth(contents ojson.Result, authID st
 		if authID != "" {
 			// Place variable text and authID before the fixed domain suffix so trailing-byte
 			// changes avalanche into the sign bit of FNV-1a.
-			hashInput = []byte(text + "\x00" + authID + "\x00tosun-gateway:antigravity:content-session")
+			hashInput = []byte(text + "\x00" + authID + "\x00ay-gateway:antigravity:content-session")
 		} else {
 			hashInput = []byte(text)
 		}

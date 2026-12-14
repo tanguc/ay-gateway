@@ -4,9 +4,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestIssue5190ContinuationIsolation(t *testing.T) {
@@ -18,9 +18,9 @@ func TestIssue5190ContinuationIsolation(t *testing.T) {
 	for _, name := range []string{"match", "caller", "credential", "key", "model", "call", "prefix", "explicit", "environment", "missing", "partial", "failed"} {
 		t.Run(name, func(t *testing.T) {
 			antigravityInteractionsSessions = cache.NewInteractionsSessionCache()
-			auth := &tosunauth.Auth{ID: "credential", Provider: "gemini-interactions", Attributes: map[string]string{"api_key": "secret"}}
-			opts := tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.CallerScopeMetadataKey: "caller"}}
-			req := tosunexecutor.Request{}
+			auth := &ayauth.Auth{ID: "credential", Provider: "gemini-interactions", Attributes: map[string]string{"api_key": "secret"}}
+			opts := ayexecutor.Options{Metadata: map[string]any{ayexecutor.CallerScopeMetadataKey: "caller"}}
+			req := ayexecutor.Request{}
 			state, _ := PrepareAntigravityInteractions(auth, req, opts, model, []byte(initial))
 			response := `{"id":"interaction_1","environment_id":"env_1","status":"requires_action","steps":[{"type":"function_call","id":"call_1"}]}`
 			if name == "partial" {
@@ -37,7 +37,7 @@ func TestIssue5190ContinuationIsolation(t *testing.T) {
 			case "match":
 				want = "interaction_1"
 			case "caller":
-				opts.Metadata[tosunexecutor.CallerScopeMetadataKey] = "other"
+				opts.Metadata[ayexecutor.CallerScopeMetadataKey] = "other"
 			case "credential":
 				auth.ID = "other"
 			case "key":

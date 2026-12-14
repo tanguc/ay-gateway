@@ -5,12 +5,12 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // EmitWebSocketResponseEvent delivers an upstream WebSocket response frame to any configured observer.
-func EmitWebSocketResponseEvent(ctx context.Context, opts tosunexecutor.Options, auth *tosunauth.Auth, provider, model string, payload []byte) {
+func EmitWebSocketResponseEvent(ctx context.Context, opts ayexecutor.Options, auth *ayauth.Auth, provider, model string, payload []byte) {
 	if opts.WebSocketResponseObserver == nil || len(payload) == 0 {
 		return
 	}
@@ -32,7 +32,7 @@ func EmitWebSocketResponseEvent(ctx context.Context, opts tosunexecutor.Options,
 		}
 	}
 	requestedModel := PayloadRequestedModel(opts, model)
-	opts.WebSocketResponseObserver(ctx, tosunexecutor.WebSocketResponseEvent{
+	opts.WebSocketResponseObserver(ctx, ayexecutor.WebSocketResponseEvent{
 		RequestID:      requestID,
 		TraceID:        traceID,
 		SourceFormat:   opts.SourceFormat.String(),

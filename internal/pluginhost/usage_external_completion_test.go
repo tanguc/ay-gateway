@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestExternalUsageRejectsVolatileHandoff(t *testing.T) {

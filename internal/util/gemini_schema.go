@@ -1,4 +1,4 @@
-// Package util provides utility functions for the tosun-gateway server.
+// Package util provides utility functions for the ay-gateway server.
 package util
 
 import (

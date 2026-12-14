@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestPayloadReplaceUserText(t *testing.T) {
@@ -142,7 +142,7 @@ func TestPayloadReplaceMatchingAndStageOrder(t *testing.T) {
 func TestPayloadReplaceFinalizerRetryAndFilter(t *testing.T) {
 	raw := []byte(`{"input":[{"role":"user","content":"hero"}]}`)
 	cfg := &config.Config{Payload: config.PayloadConfig{Replace: []config.PayloadReplaceRule{{Models: []config.PayloadModelRule{{Name: "*"}}, Target: config.PayloadReplaceTarget{Role: "user", All: true}, Replacements: []config.PayloadReplacement{{"hero": "hero!"}}}}}}
-	finalize := NewPayloadFinalizer(cfg, "codex", "model", "codex", "", raw, tosunexecutor.Request{Model: "model", Payload: raw}, tosunexecutor.Options{})
+	finalize := NewPayloadFinalizer(cfg, "codex", "model", "codex", "", raw, ayexecutor.Request{Model: "model", Payload: raw}, ayexecutor.Options{})
 	for attempt := 0; attempt < 3; attempt++ {
 		doc := ojson.NewDoc(append([]byte(nil), raw...))
 		FinalizePayloadDoc(WithPayloadFinalizer(context.Background(), finalize), doc)

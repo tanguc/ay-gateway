@@ -5,9 +5,9 @@ import (
 	"context"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // ApplyPatchUpstreamErrorMessage deliberately excludes upstream JSON and patch text.
@@ -77,7 +77,7 @@ func PublishTranslatedClaudeStreamFailure(ctx context.Context, retainedErr error
 
 // StopTranslatedClaudeStream publishes failure usage and propagates a terminal StreamChunk.Err
 // once after a translated Claude stream emitted an SSE error event.
-func StopTranslatedClaudeStream(ctx context.Context, retainedErr *error, reporter *UsageReporter, streamUsage *StreamUsageBuffer, out chan<- tosunexecutor.StreamChunk) bool {
+func StopTranslatedClaudeStream(ctx context.Context, retainedErr *error, reporter *UsageReporter, streamUsage *StreamUsageBuffer, out chan<- ayexecutor.StreamChunk) bool {
 	if retainedErr == nil || *retainedErr == nil {
 		return false
 	}
@@ -85,12 +85,12 @@ func StopTranslatedClaudeStream(ctx context.Context, retainedErr *error, reporte
 	*retainedErr = nil
 	PublishTranslatedClaudeStreamFailure(ctx, err, reporter, streamUsage)
 	select {
-	case out <- tosunexecutor.StreamChunk{Err: err}:
+	case out <- ayexecutor.StreamChunk{Err: err}:
 		return true
 	default:
 	}
 	select {
-	case out <- tosunexecutor.StreamChunk{Err: err}:
+	case out <- ayexecutor.StreamChunk{Err: err}:
 	case <-ctx.Done():
 	}
 	return true
@@ -140,29 +140,29 @@ func RecordApplyPatchStreamFailureWithUsage(ctx context.Context, param any, repo
 
 // StopApplyPatchStream propagates a retained failure after its one translated frame.
 // The caller supplies its existing sanitized gateway status error.
-func StopApplyPatchStream(ctx context.Context, param any, reporter *UsageReporter, out chan<- tosunexecutor.StreamChunk, gatewayErr error) bool {
+func StopApplyPatchStream(ctx context.Context, param any, reporter *UsageReporter, out chan<- ayexecutor.StreamChunk, gatewayErr error) bool {
 	return StopApplyPatchStreamWithUsage(ctx, param, reporter, nil, out, gatewayErr)
 }
 
 // StopApplyPatchStreamWithUsage propagates a retained failure with buffered upstream usage.
-func StopApplyPatchStreamWithUsage(ctx context.Context, param any, reporter *UsageReporter, streamUsage *StreamUsageBuffer, out chan<- tosunexecutor.StreamChunk, gatewayErr error) bool {
+func StopApplyPatchStreamWithUsage(ctx context.Context, param any, reporter *UsageReporter, streamUsage *StreamUsageBuffer, out chan<- ayexecutor.StreamChunk, gatewayErr error) bool {
 	if !RecordApplyPatchStreamFailureWithUsage(ctx, param, reporter, streamUsage, gatewayErr) {
 		return false
 	}
 	select {
-	case out <- tosunexecutor.StreamChunk{Err: gatewayErr}:
+	case out <- ayexecutor.StreamChunk{Err: gatewayErr}:
 	case <-ctx.Done():
 	}
 	return true
 }
 
 // EndApplyPatchStream checks EOF before any synthetic success or usage publication.
-func EndApplyPatchStream(ctx context.Context, param any, reporter *UsageReporter, out chan<- tosunexecutor.StreamChunk, gatewayErr error) bool {
+func EndApplyPatchStream(ctx context.Context, param any, reporter *UsageReporter, out chan<- ayexecutor.StreamChunk, gatewayErr error) bool {
 	chunks := FinalizeApplyPatchStream(param)
 	RecordApplyPatchStreamFailure(ctx, param, reporter, gatewayErr)
 	for _, chunk := range chunks {
 		select {
-		case out <- tosunexecutor.StreamChunk{Payload: chunk}:
+		case out <- ayexecutor.StreamChunk{Payload: chunk}:
 		case <-ctx.Done():
 			return true
 		}
@@ -195,7 +195,7 @@ func InitializeApplyPatchStream(ctx context.Context, from, to sdktranslator.Form
 }
 
 // ApplyPatchOriginalRequest retains source declarations when SDK callers omit OriginalRequest.
-func ApplyPatchOriginalRequest(req tosunexecutor.Request, opts tosunexecutor.Options) []byte {
+func ApplyPatchOriginalRequest(req ayexecutor.Request, opts ayexecutor.Options) []byte {
 	if len(opts.OriginalRequest) > 0 {
 		return opts.OriginalRequest
 	}

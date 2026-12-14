@@ -19,15 +19,15 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	internalconfig "github.com/tanguc/tosun-gateway/internal/config"
-	internallogging "github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	internalconfig "github.com/tanguc/ay-gateway/internal/config"
+	internallogging "github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 type UsageReporter struct {
@@ -83,7 +83,7 @@ type usageExecutor interface {
 	Identifier() string
 }
 
-func NewExecutorUsageReporter(ctx context.Context, executor usageExecutor, model string, auth *tosunauth.Auth) *UsageReporter {
+func NewExecutorUsageReporter(ctx context.Context, executor usageExecutor, model string, auth *ayauth.Auth) *UsageReporter {
 	provider := ""
 	if executor != nil {
 		provider = executor.Identifier()
@@ -93,7 +93,7 @@ func NewExecutorUsageReporter(ctx context.Context, executor usageExecutor, model
 	return reporter
 }
 
-func NewUsageReporter(ctx context.Context, provider, model string, auth *tosunauth.Auth) *UsageReporter {
+func NewUsageReporter(ctx context.Context, provider, model string, auth *ayauth.Auth) *UsageReporter {
 	apiKey := APIKeyFromContext(ctx)
 	accessProvider := AccessProviderFromContext(ctx)
 	isNativeKey := false
@@ -157,7 +157,7 @@ func NewUsageReporter(ctx context.Context, provider, model string, auth *tosunau
 		reporter.authID = auth.ID
 		reporter.authIndex = auth.EnsureIndex()
 		reporter.accessTokenHash = authAccessTokenSHA256(auth)
-		reporter.requestScopedRules = tosunauth.ResolveRequestScopedErrorRules(auth, tosunauth.RequestScopedErrorConfigFromContext(ctx))
+		reporter.requestScopedRules = ayauth.ResolveRequestScopedErrorRules(auth, ayauth.RequestScopedErrorConfigFromContext(ctx))
 	}
 	return reporter
 }
@@ -244,13 +244,13 @@ func isHierarchyParent(primary, parent string) bool {
 }
 
 // UpdateAccessTokenFingerprint records the token version actually used upstream.
-func (r *UsageReporter) UpdateAccessTokenFingerprint(auth *tosunauth.Auth) {
+func (r *UsageReporter) UpdateAccessTokenFingerprint(auth *ayauth.Auth) {
 	if r == nil {
 		return
 	}
 	var updatedRules []internalconfig.RequestScopedErrorRule
 	if auth != nil {
-		updatedRules = tosunauth.ResolveRequestScopedErrorRules(auth, nil)
+		updatedRules = ayauth.ResolveRequestScopedErrorRules(auth, nil)
 	}
 	r.authMu.Lock()
 	r.accessTokenHash = authAccessTokenSHA256(auth)
@@ -819,15 +819,15 @@ func failFromErrorsWithRules(rules []internalconfig.RequestScopedErrorRule, errs
 			Body:       body,
 			StatusCode: clienterror.HTTPStatusFromError(err),
 		}
-		if truncatedErr, ok := errors.AsType[tosunexecutor.StreamTruncatedError](err); ok && truncatedErr != nil && truncatedErr.IsStreamTruncated() {
+		if truncatedErr, ok := errors.AsType[ayexecutor.StreamTruncatedError](err); ok && truncatedErr != nil && truncatedErr.IsStreamTruncated() {
 			fail.Code = usage.FailureStreamTruncatedCode
-		} else if action, okAction := tosunauth.MatchRequestScopedErrorRules(rules, err); okAction {
-			if action == tosunauth.RequestScopedActionStop || action == tosunauth.RequestScopedActionContinue {
+		} else if action, okAction := ayauth.MatchRequestScopedErrorRules(rules, err); okAction {
+			if action == ayauth.RequestScopedActionStop || action == ayauth.RequestScopedActionContinue {
 				fail.Code = usage.FailureRequestScopedCode
-			} else if action == tosunauth.RequestScopedActionStopAndCooldown || action == tosunauth.RequestScopedActionContinueAndCooldown {
+			} else if action == ayauth.RequestScopedActionStopAndCooldown || action == ayauth.RequestScopedActionContinueAndCooldown {
 				fail.Code = usage.FailureForceCooldownCode
 			}
-		} else if requestErr, ok := errors.AsType[tosunexecutor.RequestScopedError](err); ok && requestErr != nil && requestErr.IsRequestScoped() {
+		} else if requestErr, ok := errors.AsType[ayexecutor.RequestScopedError](err); ok && requestErr != nil && requestErr.IsRequestScoped() {
 			fail.Code = usage.FailureRequestScopedCode
 		}
 		return fail
@@ -886,7 +886,7 @@ type usageTTFTRoundTripper struct {
 }
 
 func (t usageTTFTRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	tosunexecutor.MarkUpstreamAttempt(req.Context())
+	ayexecutor.MarkUpstreamAttempt(req.Context())
 	t.reporter.StartResponseTTFT()
 	resp, errRoundTrip := t.base.RoundTrip(req)
 	if errRoundTrip != nil {
@@ -969,7 +969,7 @@ func AccessProviderFromContext(ctx context.Context) string {
 	return ""
 }
 
-func resolveUsageSource(auth *tosunauth.Auth, ctxAPIKey string) string {
+func resolveUsageSource(auth *ayauth.Auth, ctxAPIKey string) string {
 	if auth != nil {
 		provider := strings.TrimSpace(auth.Provider)
 		if strings.EqualFold(provider, "vertex") {
@@ -1008,7 +1008,7 @@ func resolveUsageSource(auth *tosunauth.Auth, ctxAPIKey string) string {
 	return ""
 }
 
-func resolveUsageAuthType(auth *tosunauth.Auth) string {
+func resolveUsageAuthType(auth *ayauth.Auth) string {
 	if auth == nil {
 		return ""
 	}

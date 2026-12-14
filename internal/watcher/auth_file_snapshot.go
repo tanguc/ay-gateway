@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/watcher/synthesizer"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // SnapshotAuthFile re-synthesizes one source file without consulting cached auth state.

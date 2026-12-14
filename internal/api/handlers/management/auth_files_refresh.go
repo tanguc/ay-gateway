@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
 )
 
 // RefreshAuthFiles triggers active refresh for a single auth file or all auth files.

@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func newIssue7882PooledConfig(tosPauseWindow string, enableCredits bool) *config.Config {
@@ -33,8 +33,8 @@ func newIssue7882PooledConfig(tosPauseWindow string, enableCredits bool) *config
 	return cfg
 }
 
-func newIssue7882Auth(id, baseURL string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func newIssue7882Auth(id, baseURL string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:         id,
 		Provider:   "antigravity",
 		Attributes: map[string]string{"base_url": baseURL},
@@ -78,16 +78,16 @@ func TestAntigravityIssue7882_ExecuteInBandErrorPayloads(t *testing.T) {
 				auth := newIssue7882Auth("issue7882-exec-200-tos-"+tc.name, server.URL)
 				t.Cleanup(func() {
 					closeAntigravityAuthIdleTransports(auth)
-					tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+					ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 				})
 
 				markAntigravityCreditsPermanentlyDisabled(auth)
-				ctx := tosunauth.WithAntigravityCredits(context.Background())
+				ctx := ayauth.WithAntigravityCredits(context.Background())
 
-				_, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+				_, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 					Model:   "gemini-4-argon",
 					Payload: tc.payload,
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   tc.format,
 					ResponseFormat: tc.format,
 				})
@@ -132,10 +132,10 @@ func TestAntigravityIssue7882_ExecuteInBandErrorPayloads(t *testing.T) {
 		auth := newIssue7882Auth("issue7882-exec-200-validation", server.URL)
 		t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-		_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-4-carbon",
 			Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatGemini,
 			ResponseFormat: sdktranslator.FormatGemini,
 		})
@@ -167,17 +167,17 @@ func TestAntigravityIssue7882_ExecuteInBandErrorPayloads(t *testing.T) {
 		auth := newIssue7882Auth("issue7882-exec-200-429-short", server.URL)
 		t.Cleanup(func() {
 			closeAntigravityAuthIdleTransports(auth)
-			tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 		})
 
 		markAntigravityCreditsPermanentlyDisabled(auth)
-		ctx := tosunauth.WithAntigravityCredits(context.Background())
+		ctx := ayauth.WithAntigravityCredits(context.Background())
 
 		model := "gemini-4-hydrogen"
-		_, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 			Model:   model,
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -219,14 +219,14 @@ func TestAntigravityIssue7882_ExecuteInBandErrorPayloads(t *testing.T) {
 		auth := newIssue7882Auth("issue7882-exec-200-429-credits", server.URL)
 		t.Cleanup(func() {
 			closeAntigravityAuthIdleTransports(auth)
-			tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 		})
 
-		ctx := tosunauth.WithAntigravityCredits(context.Background())
-		_, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+		ctx := ayauth.WithAntigravityCredits(context.Background())
+		_, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 			Model:   "gemini-4-neon",
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -266,10 +266,10 @@ func TestAntigravityIssue7882_ExecuteInBandErrorPayloads(t *testing.T) {
 		auth := newIssue7882Auth("issue7882-exec-200-401", server.URL)
 		t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-		_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-4-argon",
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -308,10 +308,10 @@ func TestAntigravityIssue7882_ExecuteInBandErrorPayloads(t *testing.T) {
 		t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
 		payload := []byte(`{"sessionId":"issue7882-invalid-sig","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"model","parts":[{"functionCall":{"id":"id1","name":"Bash","args":{}}}]},{"role":"model","parts":[{"functionResponse":{"id":"id1","name":"Bash","response":{"result":"ok"}}}]}]}}`)
-		_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   model,
 			Payload: payload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -344,16 +344,16 @@ func TestAntigravityIssue7882_ExecuteInBandErrorPayloads(t *testing.T) {
 		auth := newIssue7882Auth("issue7882-exec-200-badcode", server.URL)
 		t.Cleanup(func() {
 			closeAntigravityAuthIdleTransports(auth)
-			tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 		})
 
 		markAntigravityCreditsPermanentlyDisabled(auth)
-		ctx := tosunauth.WithAntigravityCredits(context.Background())
+		ctx := ayauth.WithAntigravityCredits(context.Background())
 
-		_, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 			Model:   "gemini-4-argon",
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -384,16 +384,16 @@ func TestAntigravityIssue7882_ExecuteInBandErrorPayloads(t *testing.T) {
 		auth := newIssue7882Auth("issue7882-exec-200-null-err", server.URL)
 		t.Cleanup(func() {
 			closeAntigravityAuthIdleTransports(auth)
-			tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 		})
 
 		markAntigravityCreditsPermanentlyDisabled(auth)
-		ctx := tosunauth.WithAntigravityCredits(context.Background())
+		ctx := ayauth.WithAntigravityCredits(context.Background())
 
-		resp, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+		resp, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 			Model:   "gemini-4-argon",
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -425,16 +425,16 @@ func TestAntigravityIssue7882_ExecuteInBandErrorPayloads(t *testing.T) {
 		auth := newIssue7882Auth("issue7882-exec-200-zero-output", server.URL)
 		t.Cleanup(func() {
 			closeAntigravityAuthIdleTransports(auth)
-			tosunauth.SetAntigravityCreditsHint(auth.ID, tosunauth.AntigravityCreditsHint{})
+			ayauth.SetAntigravityCreditsHint(auth.ID, ayauth.AntigravityCreditsHint{})
 		})
 
 		markAntigravityCreditsPermanentlyDisabled(auth)
-		ctx := tosunauth.WithAntigravityCredits(context.Background())
+		ctx := ayauth.WithAntigravityCredits(context.Background())
 
-		_, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 			Model:   "gemini-4-argon",
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -510,11 +510,11 @@ func TestAntigravityIssue7882_EvictsIdleConnectionsOnMidStream403And401(t *testi
 				t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
 				runOnce := func() error {
-					req := tosunexecutor.Request{
+					req := ayexecutor.Request{
 						Model:   "claude-sonnet-4-6",
 						Payload: reqPayload,
 					}
-					opts := tosunexecutor.Options{
+					opts := ayexecutor.Options{
 						SourceFormat:   sdktranslator.FormatAntigravity,
 						ResponseFormat: sdktranslator.FormatAntigravity,
 					}
@@ -604,26 +604,26 @@ func TestAntigravityIssue7882_EvictsIdleTransportsOnHTTP401AcrossPaths(t *testin
 			var gotErr error
 			switch pathName {
 			case "execute":
-				_, gotErr = exec.Execute(context.Background(), auth, tosunexecutor.Request{
+				_, gotErr = exec.Execute(context.Background(), auth, ayexecutor.Request{
 					Model:   "gemini-4-argon",
 					Payload: reqPayload,
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatAntigravity,
 					ResponseFormat: sdktranslator.FormatAntigravity,
 				})
 			case "claude_nonstream":
-				_, gotErr = exec.Execute(context.Background(), auth, tosunexecutor.Request{
+				_, gotErr = exec.Execute(context.Background(), auth, ayexecutor.Request{
 					Model:   "claude-sonnet-4-6",
 					Payload: reqPayload,
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatAntigravity,
 					ResponseFormat: sdktranslator.FormatAntigravity,
 				})
 			case "stream":
-				res, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+				res, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 					Model:   "gemini-4-argon",
 					Payload: reqPayload,
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatAntigravity,
 					ResponseFormat: sdktranslator.FormatAntigravity,
 				})
@@ -637,10 +637,10 @@ func TestAntigravityIssue7882_EvictsIdleTransportsOnHTTP401AcrossPaths(t *testin
 					}
 				}
 			case "count_tokens":
-				_, gotErr = exec.CountTokens(context.Background(), auth, tosunexecutor.Request{
+				_, gotErr = exec.CountTokens(context.Background(), auth, ayexecutor.Request{
 					Model:   "gemini-4-argon",
 					Payload: reqPayload,
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatAntigravity,
 					ResponseFormat: sdktranslator.FormatAntigravity,
 				})

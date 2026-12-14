@@ -8,13 +8,13 @@ import (
 	"testing"
 
 	"github.com/go-git/go-git/v6"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestRemoteStoresDisabledLoginReachesTokenStorage(t *testing.T) {
 	tests := []struct {
 		name  string
-		store tosunauth.Store
+		store ayauth.Store
 	}{
 		{
 			name: "postgres",
@@ -34,7 +34,7 @@ func TestRemoteStoresDisabledLoginReachesTokenStorage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			errReachedStorage := errors.New("reached token storage")
 			storageReached := false
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "canonical-disabled.json",
 				FileName: "canonical-disabled.json",
 				Provider: "claude",
@@ -57,7 +57,7 @@ func TestRemoteStoresDisabledLoginReachesTokenStorage(t *testing.T) {
 				t.Fatal("runtime Save() reached token storage for a missing disabled credential")
 			}
 
-			ctx := tosunauth.WithAuthCreationIntent(context.Background())
+			ctx := ayauth.WithAuthCreationIntent(context.Background())
 			_, errSave = tt.store.Save(ctx, auth)
 			if !errors.Is(errSave, errReachedStorage) {
 				t.Fatalf("Save() error = %v, want token storage sentinel", errSave)
@@ -70,11 +70,11 @@ func TestRemoteStoresSaveDoesNotShortCircuitWhenLocalFileMatches(t *testing.T) {
 	errRemoteDown := errors.New("simulated remote write error")
 	tests := []struct {
 		name  string
-		build func(authDir string, onRemoteWrite func(id string, data []byte) error) tosunauth.Store
+		build func(authDir string, onRemoteWrite func(id string, data []byte) error) ayauth.Store
 	}{
 		{
 			name: "postgres",
-			build: func(authDir string, onRemoteWrite func(id string, data []byte) error) tosunauth.Store {
+			build: func(authDir string, onRemoteWrite func(id string, data []byte) error) ayauth.Store {
 				return &PostgresStore{
 					authDir: authDir,
 					cfg:     PostgresStoreConfig{AuthTable: "auth_tokens"},
@@ -86,7 +86,7 @@ func TestRemoteStoresSaveDoesNotShortCircuitWhenLocalFileMatches(t *testing.T) {
 		},
 		{
 			name: "object",
-			build: func(authDir string, onRemoteWrite func(id string, data []byte) error) tosunauth.Store {
+			build: func(authDir string, onRemoteWrite func(id string, data []byte) error) ayauth.Store {
 				return &ObjectTokenStore{
 					authDir: authDir,
 					cfg:     ObjectStoreConfig{Bucket: "bucket"},
@@ -113,7 +113,7 @@ func TestRemoteStoresSaveDoesNotShortCircuitWhenLocalFileMatches(t *testing.T) {
 				remoteSaved[id] = string(data)
 				return nil
 			})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "partial.json",
 				FileName: "partial.json",
 				Provider: "antigravity",
@@ -183,7 +183,7 @@ func TestGitTokenStoreSaveHonorsContextCancellationDuringPullAndPush(t *testing.
 			defer cancel()
 			saveDone := make(chan error, 1)
 			go func() {
-				_, errSave := store.Save(ctx, &tosunauth.Auth{
+				_, errSave := store.Save(ctx, &ayauth.Auth{
 					ID:       "git-cancel.json",
 					FileName: "git-cancel.json",
 					Provider: "antigravity",

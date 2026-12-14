@@ -11,7 +11,7 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
 )
 
 const (

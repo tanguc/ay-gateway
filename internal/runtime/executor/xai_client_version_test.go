@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // xaiVersionAtLeast compares dotted numeric version strings.
@@ -39,7 +39,7 @@ func TestXAIChatProxyClientVersionMeetsServerFloor(t *testing.T) {
 }
 
 func TestXAIChatProxyIdentityHeadersDeriveFromOneConstant(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"auth_kind": "oauth"},
 	}
@@ -58,7 +58,7 @@ func TestXAIChatProxyIdentityHeadersDeriveFromOneConstant(t *testing.T) {
 }
 
 func TestXAIChatProxyCustomHeadersOverridePinnedVersion(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"auth_kind":                    "oauth",
@@ -80,7 +80,7 @@ func TestXAIChatProxyIdentityHeadersFollowDynamicVersion(t *testing.T) {
 	restore := helps.SetXAIClientVersionForTest("1.2.34")
 	defer restore()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"auth_kind": "oauth"},
 	}

@@ -24,8 +24,8 @@ import (
   "context"
   "net/http"
 
-  coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-  clipexec "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+  coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+  clipexec "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 type Executor struct{}
@@ -62,7 +62,7 @@ Register the executor with the core manager before starting the service:
 ```go
 core := coreauth.NewManager(coreauth.NewFileStore(cfg.AuthDir), nil, nil)
 core.RegisterExecutor(myprov.Executor{})
-svc, _ := tosun.NewBuilder().WithConfig(cfg).WithConfigPath(cfgPath).WithCoreAuthManager(core).Build()
+svc, _ := ay.NewBuilder().WithConfig(cfg).WithConfigPath(cfgPath).WithCoreAuthManager(core).Build()
 ```
 
 If your auth entries use provider `"myprov"`, the manager routes requests to your executor.
@@ -82,7 +82,7 @@ package myprov
 
 import (
   "context"
-  sdktr "github.com/tanguc/tosun-gateway/sdk/translator"
+  sdktr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -114,10 +114,10 @@ When the OpenAI handler receives a request that should route to `myprov`, the pi
 Expose models under `/v1/models` by registering them in the global model registry using the auth ID (client ID) and provider name.
 
 ```go
-models := []*tosun.ModelInfo{
+models := []*ay.ModelInfo{
   { ID: "myprov-pro-1", Object: "model", Type: "myprov", DisplayName: "MyProv Pro 1" },
 }
-tosun.GlobalModelRegistry().RegisterClient(authID, "myprov", models)
+ay.GlobalModelRegistry().RegisterClient(authID, "myprov", models)
 ```
 
 The embedded server calls this automatically for built‑in providers; for custom providers, register during startup (e.g., after loading auths) or upon auth registration hooks.

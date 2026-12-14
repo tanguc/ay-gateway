@@ -7,15 +7,15 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // ApplyCopilotThinking uses the selected account's capabilities, never a global
 // model entry that could belong to another Copilot account.
-func ApplyCopilotThinking(translators *translator.Registry, doc *ojson.Doc, route copilot.Route, req tosunexecutor.Request, opts tosunexecutor.Options, stream, updatesChanged bool) error {
+func ApplyCopilotThinking(translators *translator.Registry, doc *ojson.Doc, route copilot.Route, req ayexecutor.Request, opts ayexecutor.Options, stream, updatesChanged bool) error {
 	from, to := opts.SourceFormat.String(), route.Format.String()
 	summary := translatedRequestSummaryConfigDoc(translators, doc, req.Payload, opts.OriginalRequest, req.Model, from, to)
 	if route.Format == translator.FormatClaude && (!doc.Get("max_tokens").Exists() || !copilotHasOutputLimit(ojson.ParseBytes(req.Payload), opts.SourceFormat)) {

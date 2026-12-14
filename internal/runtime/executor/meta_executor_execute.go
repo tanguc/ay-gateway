@@ -12,12 +12,12 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"github.com/tiktoken-go/tokenizer"
 )
 
@@ -32,10 +32,10 @@ type metaPreparedRequest struct {
 	body            []byte
 }
 
-func (e *MetaExecutor) prepareResponsesRequest(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, stream bool) (*metaPreparedRequest, error) {
+func (e *MetaExecutor) prepareResponsesRequest(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, stream bool) (*metaPreparedRequest, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("codex")
 
 	originalPayloadSource := req.Payload
@@ -136,7 +136,7 @@ func extractMetaPromptCacheRetention(source []byte) string {
 	return strings.TrimSpace(val.String())
 }
 
-func (e *MetaExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *MetaExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.Alt == "responses/compact" {
 		return resp, statusErr{code: http.StatusNotImplemented, msg: "/responses/compact not supported"}
@@ -219,7 +219,7 @@ func (e *MetaExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req to
 	if prepared.responseFormat == sdktranslator.FormatOpenAIResponse {
 		payload = helps.EnsureResponsesUsageDetails(payload)
 	}
-	return tosunexecutor.Response{Payload: payload, Headers: httpResp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: payload, Headers: httpResp.Header.Clone()}, nil
 }
 
 type metaCompletedTranslation struct {
@@ -227,7 +227,7 @@ type metaCompletedTranslation struct {
 	sourceEvent []byte
 }
 
-func (e *MetaExecutor) translateMetaCompleted(ctx context.Context, req tosunexecutor.Request, prepared *metaPreparedRequest, data []byte, upstreamUsage *helps.StreamUsageBuffer) (metaCompletedTranslation, error) {
+func (e *MetaExecutor) translateMetaCompleted(ctx context.Context, req ayexecutor.Request, prepared *metaPreparedRequest, data []byte, upstreamUsage *helps.StreamUsageBuffer) (metaCompletedTranslation, error) {
 	outputItemsByIndex := make(map[int64][]byte)
 	var outputItemsFallback [][]byte
 	var filteringSubscriptionUsage bool
@@ -313,11 +313,11 @@ func (e *MetaExecutor) translateMetaCompleted(ctx context.Context, req tosunexec
 	return metaCompletedTranslation{}, statusErr{code: http.StatusRequestTimeout, msg: "meta stream error: stream disconnected before response.completed or response.incomplete"}
 }
 
-func (e *MetaExecutor) executeMetaCompaction(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
-	var resp tosunexecutor.Response
+func (e *MetaExecutor) executeMetaCompaction(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+	var resp ayexecutor.Response
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryPayload := helps.PrepareAntigravityCompactionSummaryPayload(helps.ResponsesCompactionSourcePayload(req, opts), baseModel)
-	summaryReq := tosunexecutor.Request{
+	summaryReq := ayexecutor.Request{
 		Model:    req.Model,
 		Payload:  summaryPayload,
 		Metadata: req.Metadata,
@@ -337,13 +337,13 @@ func (e *MetaExecutor) executeMetaCompaction(ctx context.Context, auth *tosunaut
 	if errBuild != nil {
 		return resp, statusErr{code: http.StatusBadGateway, msg: errBuild.Error()}
 	}
-	return tosunexecutor.Response{
+	return ayexecutor.Response{
 		Payload: respPayload,
 		Headers: summaryResp.Headers,
 	}, nil
 }
 
-func (e *MetaExecutor) executeMetaCompactionStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *MetaExecutor) executeMetaCompactionStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryResp, errSummary := e.executeMetaCompaction(ctx, auth, req, opts)
 	if errSummary != nil {
@@ -353,9 +353,9 @@ func (e *MetaExecutor) executeMetaCompactionStream(ctx context.Context, auth *to
 	if errChunks != nil {
 		return nil, statusErr{code: http.StatusBadGateway, msg: errChunks.Error()}
 	}
-	out := make(chan tosunexecutor.StreamChunk, len(chunks))
+	out := make(chan ayexecutor.StreamChunk, len(chunks))
 	for _, chunk := range chunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	close(out)
 
@@ -364,35 +364,35 @@ func (e *MetaExecutor) executeMetaCompactionStream(ctx context.Context, auth *to
 		headers = make(http.Header)
 	}
 	headers.Set("Content-Type", "text/event-stream")
-	return &tosunexecutor.StreamResult{Headers: headers, Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: headers, Chunks: out}, nil
 }
 
-func (e *MetaExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *MetaExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, "meta"); errExpand != nil {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
 	}
 	enriched, errAuth := e.ensureAuth(ctx, auth)
 	if errAuth != nil {
-		return tosunexecutor.Response{}, errAuth
+		return ayexecutor.Response{}, errAuth
 	}
 	prepared, errPrepare := e.prepareResponsesRequest(ctx, enriched, req, opts, false)
 	if errPrepare != nil {
-		return tosunexecutor.Response{}, errPrepare
+		return ayexecutor.Response{}, errPrepare
 	}
 	enc, errEnc := tokenizer.Get(tokenizer.O200kBase)
 	if errEnc != nil {
-		return tosunexecutor.Response{}, fmt.Errorf("meta executor: tokenizer init failed: %w", errEnc)
+		return ayexecutor.Response{}, fmt.Errorf("meta executor: tokenizer init failed: %w", errEnc)
 	}
 	count, errCount := countCodexInputTokens(enc, prepared.body)
 	if errCount != nil {
-		return tosunexecutor.Response{}, fmt.Errorf("meta executor: token counting failed: %w", errCount)
+		return ayexecutor.Response{}, fmt.Errorf("meta executor: token counting failed: %w", errCount)
 	}
 	usageJSON := fmt.Sprintf(`{"response":{"usage":{"input_tokens":%d,"output_tokens":0,"total_tokens":%d}}}`, count, count)
 	translated := sdktranslator.TranslateTokenCount(ctx, prepared.to, prepared.responseFormat, count, []byte(usageJSON))
-	return tosunexecutor.Response{Payload: translated}, nil
+	return ayexecutor.Response{Payload: translated}, nil
 }
 
-func (e *MetaExecutor) recordMetaRequest(ctx context.Context, auth *tosunauth.Auth, url string, headers http.Header, body []byte) {
+func (e *MetaExecutor) recordMetaRequest(ctx context.Context, auth *ayauth.Auth, url string, headers http.Header, body []byte) {
 	var authID, authLabel, authType, authValue string
 	if auth != nil {
 		authID = auth.ID
@@ -438,7 +438,7 @@ func isMetaContributorModel(model string) bool {
 	return strings.HasSuffix(strings.ToLower(base), "-contributor")
 }
 
-func applyMetaAPIHeaders(req *http.Request, auth *tosunauth.Auth, token string, stream bool, clientHeaders http.Header, model ...string) {
+func applyMetaAPIHeaders(req *http.Request, auth *ayauth.Auth, token string, stream bool, clientHeaders http.Header, model ...string) {
 	req.Header.Set("Content-Type", "application/json")
 	if strings.TrimSpace(token) != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

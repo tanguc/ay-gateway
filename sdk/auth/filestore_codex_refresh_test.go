@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
-func codexRefreshFixture() *tosunauth.Auth {
-	return &tosunauth.Auth{
+func codexRefreshFixture() *ayauth.Auth {
+	return &ayauth.Auth{
 		ID: "codex.json", FileName: "codex.json", Provider: "codex",
 		Metadata: map[string]any{
 			"type": "codex", "access_token": "outer-old", "refresh_token": "outer-ref-old",
@@ -128,9 +128,9 @@ func TestFileTokenStoreCodexConcurrentSameTimestampRefresh(t *testing.T) {
 
 	start := make(chan struct{})
 	var wg sync.WaitGroup
-	for _, updated := range []*tosunauth.Auth{outer, siwc} {
+	for _, updated := range []*ayauth.Auth{outer, siwc} {
 		wg.Add(1)
-		go func(auth *tosunauth.Auth) {
+		go func(auth *ayauth.Auth) {
 			defer wg.Done()
 			<-start
 			store := NewFileTokenStore()
@@ -171,11 +171,11 @@ func TestFileTokenStoreCodexLoginReplacementIsExplicit(t *testing.T) {
 	writeCodexRefreshFixture(t, path, base.Metadata)
 	store := NewFileTokenStore()
 	store.SetBaseDir(baseDir)
-	login := &tosunauth.Auth{
+	login := &ayauth.Auth{
 		ID: "codex.json", FileName: "codex.json", Provider: "codex",
 		Storage: &codex.CodexTokenStorage{AccessToken: "login-new", RefreshToken: "login-ref-new"},
 	}
-	if _, errSave := store.Save(tosunauth.WithAuthCreationIntent(context.Background()), login); errSave != nil {
+	if _, errSave := store.Save(ayauth.WithAuthCreationIntent(context.Background()), login); errSave != nil {
 		t.Fatal(errSave)
 	}
 	stale := base.Clone()

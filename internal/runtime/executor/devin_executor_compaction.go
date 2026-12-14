@@ -4,22 +4,22 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // executeDevinResponsesCompaction handles Codex remote compaction v2 for the
 // native Devin route. Devin has no native compaction endpoint, so the summary
 // is generated with the same model through the normal Execute path and sealed
 // into a CPA compaction capsule, mirroring the Kimi/Meta/OpenAI-compat routes.
-func (e *DevinExecutor) executeDevinResponsesCompaction(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
-	var resp tosunexecutor.Response
+func (e *DevinExecutor) executeDevinResponsesCompaction(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+	var resp ayexecutor.Response
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryPayload := helps.PrepareAntigravityCompactionSummaryPayload(helps.ResponsesCompactionSourcePayload(req, opts), baseModel)
-	summaryReq := tosunexecutor.Request{
+	summaryReq := ayexecutor.Request{
 		Model:    req.Model,
 		Payload:  summaryPayload,
 		Metadata: req.Metadata,
@@ -39,7 +39,7 @@ func (e *DevinExecutor) executeDevinResponsesCompaction(ctx context.Context, aut
 	if errBuild != nil {
 		return resp, statusErr{code: http.StatusBadGateway, msg: errBuild.Error()}
 	}
-	return tosunexecutor.Response{
+	return ayexecutor.Response{
 		Payload: respPayload,
 		Headers: summaryResp.Headers,
 	}, nil
@@ -47,7 +47,7 @@ func (e *DevinExecutor) executeDevinResponsesCompaction(ctx context.Context, aut
 
 // executeDevinResponsesCompactionStream emits the sealed compaction response
 // as the Responses SSE event sequence Codex expects for remote compaction v2.
-func (e *DevinExecutor) executeDevinResponsesCompactionStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *DevinExecutor) executeDevinResponsesCompactionStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryResp, errSummary := e.executeDevinResponsesCompaction(ctx, auth, req, opts)
 	if errSummary != nil {
@@ -57,9 +57,9 @@ func (e *DevinExecutor) executeDevinResponsesCompactionStream(ctx context.Contex
 	if errChunks != nil {
 		return nil, statusErr{code: http.StatusBadGateway, msg: errChunks.Error()}
 	}
-	out := make(chan tosunexecutor.StreamChunk, len(chunks))
+	out := make(chan ayexecutor.StreamChunk, len(chunks))
 	for _, chunk := range chunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	close(out)
 
@@ -68,5 +68,5 @@ func (e *DevinExecutor) executeDevinResponsesCompactionStream(ctx context.Contex
 		headers = make(http.Header)
 	}
 	headers.Set("Content-Type", "text/event-stream")
-	return &tosunexecutor.StreamResult{Headers: headers, Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: headers, Chunks: out}, nil
 }

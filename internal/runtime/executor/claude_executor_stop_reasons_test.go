@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // pause_turn end to end through the executor with the web search result cache:
@@ -53,14 +53,14 @@ func TestClaudeExecutorPauseTurnContinuationRestoresFinishedSearchAndKeepsPaused
 			defer server.Close()
 
 			executor := NewClaudeExecutor(enabledClaudeWebSearchCacheConfig())
-			auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-pause", "base_url": server.URL}}
+			auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-pause", "base_url": server.URL}}
 			run := func(input string) ojson.Result {
 				payload := []byte(`{"model":"claude-opus-5-5","stream":` + map[bool]string{false: "false", true: "true"}[stream] + `,"tools":[{"type":"web_search"}],"input":[` + input + `]}`)
-				req := tosunexecutor.Request{Model: "claude-opus-5-5", Payload: payload}
-				opts := tosunexecutor.Options{
+				req := ayexecutor.Request{Model: "claude-opus-5-5", Payload: payload}
+				opts := ayexecutor.Options{
 					SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse,
 					Stream: stream, OriginalRequest: payload,
-					Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "session-pause"},
+					Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "session-pause"},
 				}
 				if !stream {
 					resp, errExecute := executor.Execute(context.Background(), auth, req, opts)
@@ -139,11 +139,11 @@ func TestClaudeExecutorChatContextWindowExceededMapsToLength(t *testing.T) {
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{ID: "ctx-window", Attributes: map[string]string{"api_key": "sk-ant-test", "base_url": server.URL}}
+	auth := &ayauth.Auth{ID: "ctx-window", Attributes: map[string]string{"api_key": "sk-ant-test", "base_url": server.URL}}
 	payload := []byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hello"}]}`)
-	resp, errExecute := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, errExecute := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), auth, ayexecutor.Request{
 		Model: "claude-opus-5-5", Payload: payload,
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: payload})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: payload})
 	if errExecute != nil {
 		t.Fatalf("Execute err = %v, want nil", errExecute)
 	}
@@ -170,11 +170,11 @@ func TestClaudeExecutorChatRefusalStaysSuccessful(t *testing.T) {
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{ID: "refusal", Attributes: map[string]string{"api_key": "sk-ant-test", "base_url": server.URL}}
+	auth := &ayauth.Auth{ID: "refusal", Attributes: map[string]string{"api_key": "sk-ant-test", "base_url": server.URL}}
 	payload := []byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hello"}]}`)
-	resp, errExecute := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, errExecute := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), auth, ayexecutor.Request{
 		Model: "claude-opus-5-5", Payload: payload,
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: payload})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: payload})
 	if errExecute != nil {
 		t.Fatal(errExecute)
 	}
@@ -202,11 +202,11 @@ func TestClaudeExecutorExecuteReturnsBadRequestOnPolicyRefusal(t *testing.T) {
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{ID: "cyber-refusal", Attributes: map[string]string{"api_key": "sk-ant-test", "base_url": server.URL}}
+	auth := &ayauth.Auth{ID: "cyber-refusal", Attributes: map[string]string{"api_key": "sk-ant-test", "base_url": server.URL}}
 	payload := []byte(`{"model":"claude-sonnet-5-5","stream":false,"messages":[{"role":"user","content":"test"}]}`)
-	_, errExecute := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecute := NewClaudeExecutor(&config.Config{}).Execute(context.Background(), auth, ayexecutor.Request{
 		Model: "claude-sonnet-5-5", Payload: payload,
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: payload})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, OriginalRequest: payload})
 	if errExecute == nil {
 		t.Fatal("expected policy refusal error, got nil")
 	}
@@ -252,11 +252,11 @@ func TestClaudeExecutorStreamSparseStopDetailsPreservesMessageStop(t *testing.T)
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			auth := &tosunauth.Auth{ID: "sparse-refusal-" + tc.name, Attributes: map[string]string{"api_key": "sk-ant-test", "base_url": server.URL}}
-			result, errStream := NewClaudeExecutor(&config.Config{}).ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			auth := &ayauth.Auth{ID: "sparse-refusal-" + tc.name, Attributes: map[string]string{"api_key": "sk-ant-test", "base_url": server.URL}}
+			result, errStream := NewClaudeExecutor(&config.Config{}).ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "claude-sonnet-5-5",
 				Payload: []byte(tc.payload),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:    tc.sourceFormat,
 				ResponseFormat:  tc.responseFormat,
 				Stream:          true,

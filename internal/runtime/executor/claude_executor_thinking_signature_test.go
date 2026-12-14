@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 // thinkingSignatureFixtures are signature shapes that survive a JSON round trip
@@ -97,7 +97,7 @@ func TestClaudeThinkingSignaturesSurviveUpstreamPreparation(t *testing.T) {
 	}
 
 	cfg := &config.Config{}
-	auth := &tosunauth.Auth{Metadata: map[string]any{"cloak_mode": "always"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"cloak_mode": "always"}}
 
 	cloaked, didCloak, errCloaking := applyCloaking(
 		context.Background(),
@@ -149,7 +149,7 @@ func TestClaudeThinkingSignaturesSurviveSensitiveWordObfuscation(t *testing.T) {
 			Cloak:  &config.CloakConfig{SensitiveWords: []string{sensitive}},
 		}},
 	}
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-123"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-123"}}
 
 	out, didCloak, errCloaking := applyCloaking(context.Background(), cfg, auth, payload, "key-123", false, true)
 	if errCloaking != nil {

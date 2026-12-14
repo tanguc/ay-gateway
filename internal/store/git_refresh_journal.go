@@ -17,7 +17,7 @@ import (
 	"github.com/go-git/go-git/v6/storage/filesystem"
 	"github.com/go-git/go-git/v6/storage/memory"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
 )
 
 // Refresh journals use immutable tags, not credential-branch writes. Ordinary
@@ -129,7 +129,7 @@ func (s *GitTokenStore) RefreshRelease(ctx context.Context, key string) error {
 }
 
 func refreshGitRef(kind, key string) plumbing.ReferenceName {
-	return plumbing.ReferenceName("refs/tags/tosun-refresh/" + kind + "/" + key)
+	return plumbing.ReferenceName("refs/tags/ay-refresh/" + kind + "/" + key)
 }
 
 func (s *GitTokenStore) withRefreshRepository(ctx context.Context, run func(*git.Repository) error) (errResult error) {
@@ -174,7 +174,7 @@ func (s *GitTokenStore) withGitRemoteFileLock(run func() error) (errResult error
 		if errCanonical != nil {
 			return errCanonical
 		}
-		return codex.WithFileLock(filepath.Join(canonical, ".tosun-refresh"), run)
+		return codex.WithFileLock(filepath.Join(canonical, ".ay-refresh"), run)
 	}
 	return run()
 }
@@ -206,7 +206,7 @@ func (s *GitTokenStore) publishRefreshRecord(ctx context.Context, repo *git.Repo
 	if errTree != nil {
 		return plumbing.ZeroHash, errTree
 	}
-	signature := object.Signature{Name: "tosun-gateway", Email: "refresh@tosun-gateway.local", When: time.Now()}
+	signature := object.Signature{Name: "ay-gateway", Email: "refresh@ay-gateway.local", When: time.Now()}
 	commit := &object.Commit{Author: signature, Committer: signature, Message: message, TreeHash: treeHash}
 	encoded := repo.Storer.NewEncodedObject()
 	if errEncode := commit.Encode(encoded); errEncode != nil {
@@ -217,7 +217,7 @@ func (s *GitTokenStore) publishRefreshRecord(ctx context.Context, repo *git.Repo
 		return plumbing.ZeroHash, errStore
 	}
 	// A unique local source avoids updating a tag fetched from another claimant.
-	localRef := plumbing.ReferenceName("refs/tosun-refresh-pending/" + hash.String())
+	localRef := plumbing.ReferenceName("refs/ay-refresh-pending/" + hash.String())
 	if errReference := repo.Storer.SetReference(plumbing.NewHashReference(localRef, hash)); errReference != nil {
 		return plumbing.ZeroHash, errReference
 	}

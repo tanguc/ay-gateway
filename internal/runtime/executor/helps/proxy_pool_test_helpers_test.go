@@ -1,28 +1,28 @@
 package helps
 
 import (
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // Pooling is configured per api-key credential, so tests opt in through the auth
 // override instead of a global config block.
-func poolEnabled() *tosunauth.ProxyConnectionPoolOverride {
+func poolEnabled() *ayauth.ProxyConnectionPoolOverride {
 	enabled := true
-	return &tosunauth.ProxyConnectionPoolOverride{Enabled: &enabled}
+	return &ayauth.ProxyConnectionPoolOverride{Enabled: &enabled}
 }
 
-func poolOptInAuth(id string) *tosunauth.Auth {
-	return &tosunauth.Auth{ID: id, ProxyConnectionPool: poolEnabled()}
+func poolOptInAuth(id string) *ayauth.Auth {
+	return &ayauth.Auth{ID: id, ProxyConnectionPool: poolEnabled()}
 }
 
-func poolAuth(id string, override *tosunauth.ProxyConnectionPoolOverride) *tosunauth.Auth {
-	return &tosunauth.Auth{ID: id, ProxyConnectionPool: override}
+func poolAuth(id string, override *ayauth.ProxyConnectionPoolOverride) *ayauth.Auth {
+	return &ayauth.Auth{ID: id, ProxyConnectionPool: override}
 }
 
 // poolBlock is the block with no fields: the opt-in that uses the defaults.
-func poolBlock() *tosunauth.ProxyConnectionPoolOverride {
-	return &tosunauth.ProxyConnectionPoolOverride{}
+func poolBlock() *ayauth.ProxyConnectionPoolOverride {
+	return &ayauth.ProxyConnectionPoolOverride{}
 }
 
 func testConfig() *config.Config { return &config.Config{} }

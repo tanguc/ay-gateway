@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityIssue7918ExecuteStreamPreservesFilterErrorAcrossTerminalFrame(t *testing.T) {
@@ -100,12 +100,12 @@ func TestAntigravityIssue7918ExecuteStreamFlushesFilterBeforeRealCodeOutput(t *t
 	}
 }
 
-func executeIssue7918AntigravityStream(t *testing.T, exec *AntigravityExecutor, auth *tosunauth.Auth) (string, error) {
+func executeIssue7918AntigravityStream(t *testing.T, exec *AntigravityExecutor, auth *ayauth.Auth) (string, error) {
 	t.Helper()
-	result, errExecute := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3-flash",
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatAntigravity,
 		ResponseFormat: sdktranslator.FormatAntigravity,
 	})

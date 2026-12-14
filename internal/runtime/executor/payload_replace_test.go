@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestPayloadReplaceCodexTransports(t *testing.T) {
@@ -72,11 +72,11 @@ func TestPayloadReplaceCodexTransports(t *testing.T) {
 							"input.1.content.0.text",
 						}}
 					}
-					var executor tosunauth.ProviderExecutor = NewCodexExecutor(cfg)
+					var executor ayauth.ProviderExecutor = NewCodexExecutor(cfg)
 					if transport == "websocket" {
 						executor = NewCodexWebsocketsExecutor(cfg)
 					}
-					auth := &tosunauth.Auth{ID: t.Name(), Provider: "codex", Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "plan_type": "pro"}}
+					auth := &ayauth.Auth{ID: t.Name(), Provider: "codex", Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "plan_type": "pro"}}
 					doc := ojson.NewDocString(`{"input":[{"role":"user","content":[{"type":"input_text","text":"hero"}]}]}`)
 					sourceRole := role
 					if role == "developer" {
@@ -85,8 +85,8 @@ func TestPayloadReplaceCodexTransports(t *testing.T) {
 					if errSet := doc.Set("input.0.role", sourceRole); errSet != nil {
 						t.Fatal(errSet)
 					}
-					req := tosunexecutor.Request{Model: "gpt-5.4", Payload: doc.Bytes()}
-					opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+					req := ayexecutor.Request{Model: "gpt-5.4", Payload: doc.Bytes()}
+					opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 					if stream {
 						result, errStream := executor.ExecuteStream(context.Background(), auth, req, opts)
 						if errStream != nil {
@@ -150,9 +150,9 @@ func TestPayloadReplaceGeminiMergedUsers(t *testing.T) {
 			Target: config.PayloadReplaceTarget{Role: "user", Positions: []int{position}}, Replacements: []config.PayloadReplacement{{"hero": "hero!"}},
 		}}}}
 		executor := NewAIStudioExecutor(cfg, "aistudio", nil)
-		req := tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(`{"messages":[{"role":"user","content":"hero"},{"role":"user","content":"hero"}]}`)}
+		req := ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: []byte(`{"messages":[{"role":"user","content":"hero"},{"role":"user","content":"hero"}]}`)}
 		for _, stream := range []bool{false, true} {
-			body, _, errTranslate := executor.translateRequest(context.Background(), req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}, stream)
+			body, _, errTranslate := executor.translateRequest(context.Background(), req, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}, stream)
 			if errTranslate != nil {
 				t.Fatal(errTranslate)
 			}
@@ -174,8 +174,8 @@ func TestPayloadReplaceGeminiMergedUsers(t *testing.T) {
 
 func TestPayloadReplaceCodexCountTokens(t *testing.T) {
 	cfg := &config.Config{Payload: config.PayloadConfig{Replace: []config.PayloadReplaceRule{{Models: []config.PayloadModelRule{{Name: "*"}}, Target: config.PayloadReplaceTarget{Role: "user", All: true}, Replacements: []config.PayloadReplacement{{"hero": strings.Repeat("replacement text ", 100)}}}}}}
-	req := tosunexecutor.Request{Model: "gpt-5", Payload: []byte(`{"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hero"}]}]}`)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+	req := ayexecutor.Request{Model: "gpt-5", Payload: []byte(`{"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hero"}]}]}`)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 	configured, errConfigured := NewCodexExecutor(cfg).CountTokens(context.Background(), nil, req, opts)
 	if errConfigured != nil {
 		t.Fatal(errConfigured)
@@ -192,10 +192,10 @@ func TestPayloadReplaceCodexCountTokens(t *testing.T) {
 func TestPayloadReplaceAntigravityRebuiltAttempts(t *testing.T) {
 	cfg := &config.Config{Payload: config.PayloadConfig{Replace: []config.PayloadReplaceRule{{Models: []config.PayloadModelRule{{Name: "*", Protocol: "antigravity"}}, Target: config.PayloadReplaceTarget{Role: "user", Positions: []int{1, 2}}, Replacements: []config.PayloadReplacement{{"hero": "hero!"}}}}}}
 	raw := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hero"}]}]}}`)
-	req := tosunexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: raw}
-	ctx := helps.WithPayloadFinalizer(context.Background(), helps.NewPayloadFinalizer(cfg, "antigravity", req.Model, "antigravity", "request", raw, req, tosunexecutor.Options{}))
+	req := ayexecutor.Request{Model: "gemini-3.1-pro-preview", Payload: raw}
+	ctx := helps.WithPayloadFinalizer(context.Background(), helps.NewPayloadFinalizer(cfg, "antigravity", req.Model, "antigravity", "request", raw, req, ayexecutor.Options{}))
 	executor := NewAntigravityExecutor(cfg)
-	auth := &tosunauth.Auth{Metadata: map[string]any{"project_id": "test"}}
+	auth := &ayauth.Auth{Metadata: map[string]any{"project_id": "test"}}
 	for attempt := 0; attempt < 2; attempt++ {
 		request, errBuild := executor.buildRequest(ctx, auth, "token", req.Model, raw, attempt == 1, "", "https://example.invalid", "session")
 		if errBuild != nil {

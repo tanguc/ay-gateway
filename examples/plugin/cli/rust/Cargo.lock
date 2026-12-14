@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "tosun-cli-rust"
+name = "ay-cli-rust"
 version = "0.1.0"

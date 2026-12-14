@@ -4,12 +4,12 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/claude"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/codex"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/gemini"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/openai"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/claude"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/codex"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/gemini"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/openai"
 )
 
 func TestApplyThinking_NonThinkingModelStripsBlankAndNullEffortFields(t *testing.T) {

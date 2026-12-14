@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	x "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tr "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/config"
+	x "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	tr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCopilotStreamingVisibleReasoning(t *testing.T) {
@@ -29,7 +29,7 @@ func TestCopilotStreamingVisibleReasoning(t *testing.T) {
 			if f == tr.FormatOpenAIResponse {
 				doc = ojson.NewDocString(`{"input":"sample"}`)
 			}
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: 200, Header: make(http.Header), Request: r, Body: io.NopCloser(strings.NewReader(stream))}, nil
 			}))
 			res, err := e.ExecuteStream(ctx, auth, x.Request{Model: model, Payload: doc.Bytes()}, opts)
@@ -80,7 +80,7 @@ func TestCopilotChatCrossProtocolReplay(t *testing.T) {
 			}
 			var initial http.Header
 			var count int
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				count++
 				answer := final
 				if count == 1 {
@@ -238,7 +238,7 @@ func TestCopilotChatAssistantTextFlatteningAndReplay(t *testing.T) {
 			}
 
 			var bodies [][]byte
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				raw, errRead := io.ReadAll(r.Body)
 				if errRead != nil {
 					return nil, errRead

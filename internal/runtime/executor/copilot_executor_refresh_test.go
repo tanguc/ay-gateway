@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func TestCopilotRefreshOnlyExchangesCredentials(t *testing.T) {
@@ -20,7 +20,7 @@ func TestCopilotRefreshOnlyExchangesCredentials(t *testing.T) {
 			auth.Metadata["refresh_token"] = "github-grant"
 			previous := auth.CopilotCatalog
 			calls := 0
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				calls++
 				if r.URL.Path != "/copilot_internal/v2/token" || r.URL.Host != "api.github.com" || r.Header.Get("Authorization") != "Bearer github-grant" {
 					t.Fatalf("credential refresh must not fetch the directory: %s", r.URL.Path)

@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestGeminiVertexOpenAPI_APIKeyRequestSettings(t *testing.T) {
@@ -57,9 +57,9 @@ func TestGeminiVertexOpenAPI_APIKeyRequestSettings(t *testing.T) {
 						entry.Models = []config.VertexCompatModel{{Name: model, Alias: "public-model", OpenAPI: &enabled}}
 					}
 					exec := NewGeminiVertexExecutor(&config.Config{VertexCompatAPIKey: []config.VertexCompatKey{entry}})
-					auth := &tosunauth.Auth{ID: "vertex-key", Provider: "vertex", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
-					req := tosunexecutor.Request{Model: model, Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)}
-					opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: []byte(`{"model":"public-model","messages":[{"role":"user","content":"hello"}]}`)}
+					auth := &ayauth.Auth{ID: "vertex-key", Provider: "vertex", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
+					req := ayexecutor.Request{Model: model, Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)}
+					opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: []byte(`{"model":"public-model","messages":[{"role":"user","content":"hello"}]}`)}
 					switch method {
 					case "execute":
 						if _, errExecute := exec.Execute(context.Background(), auth, req, opts); errExecute != nil {
@@ -106,7 +106,7 @@ func TestGeminiVertexOpenAPI_APIKeyRequestSettings(t *testing.T) {
 
 func TestGeminiVertexOpenAPI_ConfigLocationFallback(t *testing.T) {
 	exec := NewGeminiVertexExecutor(&config.Config{VertexCompatAPIKey: []config.VertexCompatKey{{APIKey: "test-key", OpenAPILocation: " global "}}})
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "test-key", "location": "us-central1"}}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "test-key", "location": "us-central1"}}
 	if got := exec.vertexOpenAPILocation(auth, ""); got != "global" {
 		t.Fatalf("config location = %q, want global", got)
 	}
@@ -138,7 +138,7 @@ func TestGeminiVertexOpenAPI_ConfigLocationFallback(t *testing.T) {
 			},
 		},
 	})
-	authFullBase := &tosunauth.Auth{
+	authFullBase := &ayauth.Auth{
 		ID:       "vertex-key-full-base",
 		Provider: "vertex",
 		Attributes: map[string]string{
@@ -146,10 +146,10 @@ func TestGeminiVertexOpenAPI_ConfigLocationFallback(t *testing.T) {
 			"base_url": fullBase,
 		},
 	}
-	if _, errExec := execWithFullBase.Execute(context.Background(), authFullBase, tosunexecutor.Request{
+	if _, errExec := execWithFullBase.Execute(context.Background(), authFullBase, ayexecutor.Request{
 		Model:   "deepseek-ai/deepseek-v4.1-flash-maas",
 		Payload: []byte(`{"model":"deepseek-ai/deepseek-v4.1-flash-maas","messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	}); errExec != nil {
@@ -183,7 +183,7 @@ func TestGeminiVertexOpenAPI_ConfigLocationFallback(t *testing.T) {
 	if errUnmarshal := json.Unmarshal(testVertexServiceAccountJSON(t, saServer.URL+"/token"), &sa); errUnmarshal != nil {
 		t.Fatal(errUnmarshal)
 	}
-	saGlobalBaseAuth := &tosunauth.Auth{
+	saGlobalBaseAuth := &ayauth.Auth{
 		ID:       "vertex-sa-global-base",
 		Provider: "vertex",
 		Attributes: map[string]string{
@@ -196,17 +196,17 @@ func TestGeminiVertexOpenAPI_ConfigLocationFallback(t *testing.T) {
 		},
 	}
 	saExec := NewGeminiVertexExecutor(&config.Config{})
-	saReq := tosunexecutor.Request{
+	saReq := ayexecutor.Request{
 		Model:   "deepseek-ai/deepseek-v4.1-flash-maas",
 		Payload: []byte(`{"model":"deepseek-ai/deepseek-v4.1-flash-maas","messages":[{"role":"user","content":"hi"}]}`),
 	}
-	if _, errExec := saExec.Execute(context.Background(), saGlobalBaseAuth, saReq, tosunexecutor.Options{
+	if _, errExec := saExec.Execute(context.Background(), saGlobalBaseAuth, saReq, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 	}); errExec != nil {
 		t.Fatalf("SA Execute(global base_url) error = %v", errExec)
 	}
-	streamRes, errStream := saExec.ExecuteStream(context.Background(), saGlobalBaseAuth, saReq, tosunexecutor.Options{
+	streamRes, errStream := saExec.ExecuteStream(context.Background(), saGlobalBaseAuth, saReq, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 		Stream:         true,

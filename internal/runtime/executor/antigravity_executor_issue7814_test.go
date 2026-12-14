@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const antigravityValidationRequiredBody = `{
@@ -68,8 +68,8 @@ func TestAntigravityIssue7814_ValidationRequiredClosesIdleTransports(t *testing.
 	resetAntigravityCreditsRetryState()
 	t.Cleanup(resetAntigravityCreditsRetryState)
 
-	newAuth := func(id, baseURL string) *tosunauth.Auth {
-		return &tosunauth.Auth{
+	newAuth := func(id, baseURL string) *ayauth.Auth {
+		return &ayauth.Auth{
 			ID:         id,
 			Provider:   "antigravity",
 			Attributes: map[string]string{"base_url": baseURL},
@@ -96,10 +96,10 @@ func TestAntigravityIssue7814_ValidationRequiredClosesIdleTransports(t *testing.
 		auth := newAuth("issue7814-exec-403", server.URL)
 		t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-		_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-3-flash",
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -125,10 +125,10 @@ func TestAntigravityIssue7814_ValidationRequiredClosesIdleTransports(t *testing.
 		auth := newAuth("issue7814-claude-nonstream-403", server.URL)
 		t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-		_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "claude-sonnet-4-6",
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -154,10 +154,10 @@ func TestAntigravityIssue7814_ValidationRequiredClosesIdleTransports(t *testing.
 		auth := newAuth("issue7814-claude-midstream-403", server.URL)
 		t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-		_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "claude-sonnet-4-6",
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -195,10 +195,10 @@ func TestAntigravityIssue7814_ValidationRequiredClosesIdleTransports(t *testing.
 				auth := newAuth("issue7814-stream-"+name, server.URL)
 				t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-				res, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+				res, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 					Model:   "gemini-3-flash",
 					Payload: reqPayload,
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatAntigravity,
 					ResponseFormat: sdktranslator.FormatAntigravity,
 				})
@@ -236,10 +236,10 @@ func TestAntigravityIssue7814_ValidationRequiredClosesIdleTransports(t *testing.
 		auth := newAuth("issue7814-tokens-403", server.URL)
 		t.Cleanup(func() { closeAntigravityAuthIdleTransports(auth) })
 
-		_, errTokens := exec.CountTokens(context.Background(), auth, tosunexecutor.Request{
+		_, errTokens := exec.CountTokens(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-3-flash",
 			Payload: reqPayload,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   sdktranslator.FormatAntigravity,
 			ResponseFormat: sdktranslator.FormatAntigravity,
 		})
@@ -255,11 +255,11 @@ func TestAntigravityIssue7814_ValidationRequiredClosesIdleTransports(t *testing.
 
 func TestAntigravityIssue7814_ValidationRequiredBlocksSiblingModelInManager(t *testing.T) {
 	ctx := context.Background()
-	mgr := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
-	cred := &tosunauth.Auth{
+	mgr := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
+	cred := &ayauth.Auth{
 		ID:       "ag-issue7814-sibling",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"access_token":  "tok-valid",
 			"refresh_token": "ref-valid",
@@ -274,18 +274,18 @@ func TestAntigravityIssue7814_ValidationRequiredBlocksSiblingModelInManager(t *t
 	t.Cleanup(func() {
 		registry.GetGlobalRegistry().UnregisterClient(cred.ID)
 	})
-	if _, errReg := mgr.Register(tosunauth.WithSkipPersist(ctx), cred); errReg != nil {
+	if _, errReg := mgr.Register(ayauth.WithSkipPersist(ctx), cred); errReg != nil {
 		t.Fatalf("Register() error = %v", errReg)
 	}
 
 	errVal := newAntigravityStatusErr(http.StatusForbidden, []byte(antigravityValidationRequiredBody))
-	mgr.MarkResult(ctx, tosunauth.Result{
+	mgr.MarkResult(ctx, ayauth.Result{
 		AuthID:          cred.ID,
 		Provider:        "antigravity",
 		Model:           "gemini-3-flash",
 		Success:         false,
 		CredentialScope: errVal.IsCredentialScoped(),
-		Error: &tosunauth.Error{
+		Error: &ayauth.Error{
 			HTTPStatus: errVal.StatusCode(),
 			Message:    errVal.Error(),
 		},
@@ -295,7 +295,7 @@ func TestAntigravityIssue7814_ValidationRequiredBlocksSiblingModelInManager(t *t
 	if !ok || got == nil {
 		t.Fatal("GetByID() missing credential")
 	}
-	picked, errPick := mgr.Selector().Pick(ctx, "antigravity", "claude-sonnet-4-6", tosunexecutor.Options{}, []*tosunauth.Auth{got})
+	picked, errPick := mgr.Selector().Pick(ctx, "antigravity", "claude-sonnet-4-6", ayexecutor.Options{}, []*ayauth.Auth{got})
 	if errPick == nil {
 		t.Fatalf("Selector.Pick(claude-sonnet-4-6) selected %q after 403 VALIDATION_REQUIRED on gemini-3-flash, want cooldown error", picked.ID)
 	}

@@ -7,10 +7,10 @@ import "os"
 const CallbackPort = 51121
 
 // the OAuth client of the Antigravity app is not shipped with the gateway: set
-// TOSUN_ANTIGRAVITY_CLIENT_ID and TOSUN_ANTIGRAVITY_CLIENT_SECRET to use the provider
+// AY_ANTIGRAVITY_CLIENT_ID and AY_ANTIGRAVITY_CLIENT_SECRET to use the provider
 var (
-	ClientID     = os.Getenv("TOSUN_ANTIGRAVITY_CLIENT_ID")
-	ClientSecret = os.Getenv("TOSUN_ANTIGRAVITY_CLIENT_SECRET")
+	ClientID     = os.Getenv("AY_ANTIGRAVITY_CLIENT_ID")
+	ClientSecret = os.Getenv("AY_ANTIGRAVITY_CLIENT_SECRET")
 )
 
 // Scopes defines the OAuth scopes required for Antigravity authentication

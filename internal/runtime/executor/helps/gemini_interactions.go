@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/signature"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/signature"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -174,7 +174,7 @@ func sanitizeGeminiInteractionsItemDoc(doc *ojson.Doc, itemPath string, item ojs
 }
 
 // TranslateGeminiInteractionsRequestBody translates a request payload to FormatInteractions.
-func TranslateGeminiInteractionsRequestBody(ctx context.Context, cfg *config.Config, model string, payload []byte, opts tosunexecutor.Options, stream, isCompat bool) ([]byte, error) {
+func TranslateGeminiInteractionsRequestBody(ctx context.Context, cfg *config.Config, model string, payload []byte, opts ayexecutor.Options, stream, isCompat bool) ([]byte, error) {
 	if opts.SourceFormat == "" || opts.SourceFormat == sdktranslator.FormatInteractions {
 		return bytes.Clone(payload), nil
 	}
@@ -185,7 +185,7 @@ func TranslateGeminiInteractionsRequestBody(ctx context.Context, cfg *config.Con
 // payload-config baseline. Identical inputs are translated once, including plugin
 // hooks. The baseline is captured before model and thinking mutations, and the
 // working buffer is a separate copy so those mutations cannot change it.
-func TranslateGeminiInteractionsRequestPair(ctx context.Context, cfg *config.Config, model string, payload []byte, opts tosunexecutor.Options, stream, isCompat bool) (original, working []byte, err error) {
+func TranslateGeminiInteractionsRequestPair(ctx context.Context, cfg *config.Config, model string, payload []byte, opts ayexecutor.Options, stream, isCompat bool) (original, working []byte, err error) {
 	source := geminiInteractionsPayloadConfigInput(opts, payload)
 	if geminiInteractionsSameByteSlice(payload, source) {
 		original, err = TranslateGeminiInteractionsRequestBody(ctx, cfg, model, payload, opts, stream, isCompat)
@@ -196,11 +196,11 @@ func TranslateGeminiInteractionsRequestPair(ctx context.Context, cfg *config.Con
 	return original, working, err
 }
 
-func geminiInteractionsPayloadConfigSource(ctx context.Context, cfg *config.Config, model string, payload []byte, opts tosunexecutor.Options, stream, isCompat bool) ([]byte, error) {
+func geminiInteractionsPayloadConfigSource(ctx context.Context, cfg *config.Config, model string, payload []byte, opts ayexecutor.Options, stream, isCompat bool) ([]byte, error) {
 	return TranslateGeminiInteractionsRequestBody(ctx, cfg, model, geminiInteractionsPayloadConfigInput(opts, payload), opts, stream, isCompat)
 }
 
-func geminiInteractionsPayloadConfigInput(opts tosunexecutor.Options, payload []byte) []byte {
+func geminiInteractionsPayloadConfigInput(opts ayexecutor.Options, payload []byte) []byte {
 	if len(opts.OriginalRequest) == 0 {
 		return payload
 	}
@@ -218,7 +218,7 @@ func geminiInteractionsSameByteSlice(a, b []byte) bool {
 }
 
 // ApplyGeminiInteractionsThinking applies thinking/reasoning configuration to the interactions payload.
-func ApplyGeminiInteractionsThinking(body []byte, req tosunexecutor.Request, opts tosunexecutor.Options) ([]byte, error) {
+func ApplyGeminiInteractionsThinking(body []byte, req ayexecutor.Request, opts ayexecutor.Options) ([]byte, error) {
 	fromFormat := opts.SourceFormat.String()
 	if strings.TrimSpace(fromFormat) == "" {
 		fromFormat = sdktranslator.FormatInteractions.String()
@@ -227,7 +227,7 @@ func ApplyGeminiInteractionsThinking(body []byte, req tosunexecutor.Request, opt
 }
 
 // ApplyGeminiInteractionsThinkingDoc applies thinking/reasoning configuration to doc in place.
-func ApplyGeminiInteractionsThinkingDoc(doc *ojson.Doc, req tosunexecutor.Request, opts tosunexecutor.Options) error {
+func ApplyGeminiInteractionsThinkingDoc(doc *ojson.Doc, req ayexecutor.Request, opts ayexecutor.Options) error {
 	fromFormat := opts.SourceFormat.String()
 	if strings.TrimSpace(fromFormat) == "" {
 		fromFormat = sdktranslator.FormatInteractions.String()

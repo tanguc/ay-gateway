@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestAntigravityHttpRequest_EnforcesTOSPause(t *testing.T) {
@@ -27,15 +27,15 @@ func TestAntigravityHttpRequest_EnforcesTOSPause(t *testing.T) {
 		cfg.Antigravity.TOSPauseWindow = "1h"
 		exec := NewAntigravityExecutor(cfg)
 
-		offendingAuth := &tosunauth.Auth{
+		offendingAuth := &ayauth.Auth{
 			ID:       "ag-http-req-tos-offender",
 			Provider: "antigravity",
-			Status:   tosunauth.StatusActive,
+			Status:   ayauth.StatusActive,
 		}
-		siblingAuth := &tosunauth.Auth{
+		siblingAuth := &ayauth.Auth{
 			ID:       "ag-http-req-tos-sibling",
 			Provider: "antigravity",
-			Status:   tosunauth.StatusActive,
+			Status:   ayauth.StatusActive,
 			Attributes: map[string]string{
 				"header:X-Custom-Header": "val-1",
 			},
@@ -49,7 +49,7 @@ func TestAntigravityHttpRequest_EnforcesTOSPause(t *testing.T) {
 		markAntigravityTOSPause(cfg, offendingAuth)
 
 		var hits atomic.Int32
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(*http.Request) (*http.Response, error) {
 			hits.Add(1)
 			return &http.Response{
 				StatusCode: http.StatusOK,
@@ -76,14 +76,14 @@ func TestAntigravityHttpRequest_EnforcesTOSPause(t *testing.T) {
 		if hits.Load() != 0 {
 			t.Fatalf("upstream hits = %d, want 0 during active TOS pause", hits.Load())
 		}
-		var statusErrVal tosunexecutor.StatusError
+		var statusErrVal ayexecutor.StatusError
 		if !errors.As(errDo, &statusErrVal) || statusErrVal.StatusCode() != http.StatusServiceUnavailable {
 			t.Fatalf("HttpRequest() status = %v, want %d", errDo, http.StatusServiceUnavailable)
 		}
 		if !strings.Contains(errDo.Error(), "antigravity pool paused after TOS_VIOLATION") {
 			t.Fatalf("HttpRequest() error = %q, want TOS pause message", errDo.Error())
 		}
-		var requestErr tosunexecutor.RequestScopedError
+		var requestErr ayexecutor.RequestScopedError
 		if !errors.As(errDo, &requestErr) || !requestErr.IsRequestScoped() {
 			t.Fatalf("HttpRequest() error %T is not marked RequestScopedError: %v", errDo, errDo)
 		}
@@ -99,13 +99,13 @@ func TestAntigravityHttpRequest_EnforcesTOSPause(t *testing.T) {
 		cfg := &config.Config{}
 		cfg.Antigravity.TOSPauseWindow = "1h"
 		exec := NewAntigravityExecutor(cfg)
-		manager := tosunauth.NewManager(nil, &tosunauth.FillFirstSelector{}, nil)
+		manager := ayauth.NewManager(nil, &ayauth.FillFirstSelector{}, nil)
 		manager.RegisterExecutor(exec)
 
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "ag-manager-http-req-tos",
 			Provider: "antigravity",
-			Status:   tosunauth.StatusActive,
+			Status:   ayauth.StatusActive,
 			Metadata: map[string]any{
 				"access_token": "token-1",
 				"project_id":   "project-1",
@@ -118,7 +118,7 @@ func TestAntigravityHttpRequest_EnforcesTOSPause(t *testing.T) {
 		markAntigravityTOSPause(cfg, auth)
 
 		var hits atomic.Int32
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(*http.Request) (*http.Response, error) {
 			hits.Add(1)
 			return &http.Response{
 				StatusCode: http.StatusOK,
@@ -144,7 +144,7 @@ func TestAntigravityHttpRequest_EnforcesTOSPause(t *testing.T) {
 		if hits.Load() != 0 {
 			t.Fatalf("upstream hits = %d, want 0 during active TOS pause", hits.Load())
 		}
-		var statusErrVal tosunexecutor.StatusError
+		var statusErrVal ayexecutor.StatusError
 		if !errors.As(errDo, &statusErrVal) || statusErrVal.StatusCode() != http.StatusServiceUnavailable {
 			t.Fatalf("Manager.HttpRequest() status = %v, want %d", errDo, http.StatusServiceUnavailable)
 		}
@@ -157,11 +157,11 @@ func TestAntigravityHttpRequest_SetsHostAndCustomAuthHeaders(t *testing.T) {
 		t.Fatalf("url.Parse() error = %v", errParse)
 	}
 
-	newAuth := func(attrs map[string]string) *tosunauth.Auth {
-		return &tosunauth.Auth{
+	newAuth := func(attrs map[string]string) *ayauth.Auth {
+		return &ayauth.Auth{
 			ID:         "ag-http-req-headers-auth",
 			Provider:   "antigravity",
-			Status:     tosunauth.StatusActive,
+			Status:     ayauth.StatusActive,
 			Attributes: attrs,
 			Metadata: map[string]any{
 				"access_token": "token-1",
@@ -182,7 +182,7 @@ func TestAntigravityHttpRequest_SetsHostAndCustomAuthHeaders(t *testing.T) {
 
 		var gotHost string
 		var gotHeaders http.Header
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 			gotHost = r.Host
 			gotHeaders = r.Header.Clone()
 			return &http.Response{
@@ -242,7 +242,7 @@ func TestAntigravityHttpRequest_SetsHostAndCustomAuthHeaders(t *testing.T) {
 
 		var gotHost string
 		var gotAuth string
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 			gotHost = r.Host
 			gotAuth = r.Header.Get("Authorization")
 			return &http.Response{
@@ -294,7 +294,7 @@ func TestAntigravityHttpRequest_SetsHostAndCustomAuthHeaders(t *testing.T) {
 		var gotHeaders http.Header
 		ctx := context.WithValue(context.Background(), "gin", ginCtx)
 		ctx = util.WithSessionID(ctx, "sess-7824")
-		ctx = context.WithValue(ctx, "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		ctx = context.WithValue(ctx, "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 			gotHost = r.Host
 			gotHeaders = r.Header.Clone()
 			return &http.Response{
@@ -342,13 +342,13 @@ func TestAntigravityHttpRequest_SetsHostAndCustomAuthHeaders(t *testing.T) {
 		t.Cleanup(resetAntigravityCreditsRetryState)
 
 		exec := NewAntigravityExecutor(&config.Config{})
-		manager := tosunauth.NewManager(nil, &tosunauth.FillFirstSelector{}, nil)
+		manager := ayauth.NewManager(nil, &ayauth.FillFirstSelector{}, nil)
 		manager.RegisterExecutor(exec)
 
-		latestAuth := &tosunauth.Auth{
+		latestAuth := &ayauth.Auth{
 			ID:       "ag-http-req-updated-snapshot",
 			Provider: "antigravity",
-			Status:   tosunauth.StatusActive,
+			Status:   ayauth.StatusActive,
 			Attributes: map[string]string{
 				"header:X-Custom-Header": "fresh-val",
 				"header:X-Fresh-Only":    "fresh-only",
@@ -379,7 +379,7 @@ func TestAntigravityHttpRequest_SetsHostAndCustomAuthHeaders(t *testing.T) {
 		}
 
 		var gotHeaders http.Header
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 			gotHeaders = r.Header.Clone()
 			return &http.Response{
 				StatusCode: http.StatusOK,
@@ -503,7 +503,7 @@ func TestAntigravityHttpRequest_SetsHostAndCustomAuthHeaders(t *testing.T) {
 			authorization string
 		}
 		var hops []hopCapture
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 			hops = append(hops, hopCapture{
 				url:           r.URL.String(),
 				upstreamToken: r.Header.Get("X-Upstream-Token"),

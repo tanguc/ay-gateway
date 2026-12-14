@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestRegisterExecutorsPreservesNativeCatalogPriority(t *testing.T) {

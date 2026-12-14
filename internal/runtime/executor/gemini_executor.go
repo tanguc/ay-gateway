@@ -17,16 +17,16 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -73,7 +73,7 @@ func (e *GeminiExecutor) Identifier() string {
 }
 
 // RequestToFormat reports the upstream request format used after auth selection.
-func (e *GeminiExecutor) RequestToFormat(req tosunexecutor.Request, opts tosunexecutor.Options) sdktranslator.Format {
+func (e *GeminiExecutor) RequestToFormat(req ayexecutor.Request, opts ayexecutor.Options) sdktranslator.Format {
 	if strings.EqualFold(strings.TrimSpace(e.Identifier()), "gemini-interactions") && nativeInteractionsSourceFormat(opts.SourceFormat) {
 		return sdktranslator.FormatInteractions
 	}
@@ -81,7 +81,7 @@ func (e *GeminiExecutor) RequestToFormat(req tosunexecutor.Request, opts tosunex
 }
 
 // PrepareRequest injects Gemini credentials into the outgoing HTTP request.
-func (e *GeminiExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *GeminiExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	if req == nil {
 		return nil
 	}
@@ -98,7 +98,7 @@ func (e *GeminiExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth)
 }
 
 // HttpRequest injects Gemini credentials into the request and executes it.
-func (e *GeminiExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *GeminiExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("gemini executor: request is nil")
 	}
@@ -124,9 +124,9 @@ func (e *GeminiExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, 
 //   - opts: Additional execution options
 //
 // Returns:
-//   - tosunexecutor.Response: The response from the API
+//   - ayexecutor.Response: The response from the API
 //   - error: An error if the request fails
-func (e *GeminiExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *GeminiExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.Alt == "responses/compact" {
 		return resp, statusErr{code: http.StatusNotImplemented, msg: "/responses/compact not supported"}
@@ -143,7 +143,7 @@ func (e *GeminiExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req 
 
 	// Official Gemini API via API key.
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("gemini")
 	originalPayloadSource := req.Payload
 	if len(opts.OriginalRequest) > 0 {
@@ -268,7 +268,7 @@ func (e *GeminiExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req 
 			err = newGeminiZeroOutputStatusErr(zeroErrMsg)
 			helps.RecordAPIResponseError(ctx, e.cfg, err)
 			reporter.PublishFailureWithDetail(ctx, gemDetail, err)
-			return tosunexecutor.Response{}, err
+			return ayexecutor.Response{}, err
 		}
 		cacheAntigravityReasoningReplayFromResponse(ctx, replayScope, replayRequestPayload, data)
 	}
@@ -277,17 +277,17 @@ func (e *GeminiExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req 
 		err = statusErr{code: http.StatusBadGateway, msg: blockMsg}
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
 		reporter.PublishFailureWithDetail(ctx, helps.ParseGeminiUsage(data), err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	var param any
 	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), body, data, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	if errPayload, okErr := helps.TranslatedClaudeErrorPayload(responseFormat, out); okErr {
 		err = newGeminiTranslatedClaudeErrorStatusErr(errPayload)
 		reporter.PublishFailureWithDetail(ctx, helps.ParseGeminiUsage(data), err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	gemDetail := helps.ParseGeminiUsage(data)
 	helps.ApplyGeminiRequestImageConfig(&gemDetail, body)
@@ -295,12 +295,12 @@ func (e *GeminiExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req 
 	if responseFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	resp = tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
 	return resp, nil
 }
 
 // ExecuteStream performs a streaming request to the Gemini API.
-func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.Alt == "responses/compact" {
 		return nil, statusErr{code: http.StatusNotImplemented, msg: "/responses/compact not supported"}
@@ -316,7 +316,7 @@ func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 	defer reporter.TrackFailure(ctx, &err)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("gemini")
 	originalPayloadSource := req.Payload
 	if len(opts.OriginalRequest) > 0 {
@@ -420,7 +420,7 @@ func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 		return nil, err
 	}
 	replayAccumulator := newAntigravityReasoningReplayAccumulator(replayScope, replayRequestPayload)
-	out := make(chan tosunexecutor.StreamChunk, 1)
+	out := make(chan ayexecutor.StreamChunk, 1)
 	go func() {
 		defer close(out)
 		defer reporter.EnsurePublished(ctx)
@@ -476,7 +476,7 @@ func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 			}
 			for i := range lines {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: lines[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: lines[i]}:
 					if len(lines[i]) > 0 {
 						zeroOutputGuard.MarkEmitted()
 					}
@@ -546,7 +546,7 @@ func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 					reporter.PublishFailure(ctx, blockErr)
 				}
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: blockErr}:
+				case out <- ayexecutor.StreamChunk{Err: blockErr}:
 				case <-ctx.Done():
 				}
 				return
@@ -580,7 +580,7 @@ func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 				reporter.PublishFailure(ctx, filterErr)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: filterErr}:
+			case out <- ayexecutor.StreamChunk{Err: filterErr}:
 			case <-ctx.Done():
 			}
 			return
@@ -619,7 +619,7 @@ func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 			helps.RecordAPIResponseError(ctx, e.cfg, errScan)
 			streamUsage.PublishFailure(ctx, reporter, errScan)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errScan}:
+			case out <- ayexecutor.StreamChunk{Err: errScan}:
 			case <-ctx.Done():
 			}
 			return
@@ -656,7 +656,7 @@ func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 				reporter.PublishFailure(ctx, truncErr)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: truncErr}:
+			case out <- ayexecutor.StreamChunk{Err: truncErr}:
 			case <-ctx.Done():
 			}
 			return
@@ -669,7 +669,7 @@ func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 		commitReplay()
 		for i := range lines {
 			select {
-			case out <- tosunexecutor.StreamChunk{Payload: lines[i]}:
+			case out <- ayexecutor.StreamChunk{Payload: lines[i]}:
 				if helps.IsGeminiTerminalStreamChunk(lines[i]) {
 					terminalDelivered = true
 				}
@@ -684,7 +684,7 @@ func (e *GeminiExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth
 			return
 		}
 	}()
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
 func geminiPromptBlockErrorMessage(payload []byte) (string, bool) {
@@ -733,7 +733,7 @@ func geminiStreamHasFinishSignal(payload []byte) bool {
 	return false
 }
 
-func (e *GeminiExecutor) executeInteractions(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *GeminiExecutor) executeInteractions(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	targetName := thinking.ParseSuffix(req.Model).ModelName
 	apiKey := geminiAPIKey(auth)
 	reporter := helps.NewExecutorUsageReporter(ctx, e, targetName, auth)
@@ -812,20 +812,20 @@ func (e *GeminiExecutor) executeInteractions(ctx context.Context, auth *tosunaut
 	}
 	continuation.Observe(data)
 	reporter.ObserveResponseModel(data)
-	targetFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	targetFormat := ayexecutor.ResponseFormatOrSource(opts)
 	var param any
 	out := sdktranslator.TranslateNonStream(ctx, sdktranslator.FormatInteractions, targetFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), body, data, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	reporter.Publish(ctx, helps.ParseInteractionsUsage(data))
 	if targetFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	return tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
 }
 
-func (e *GeminiExecutor) executeInteractionsStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *GeminiExecutor) executeInteractionsStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	targetName := thinking.ParseSuffix(req.Model).ModelName
 	apiKey := geminiAPIKey(auth)
 	reporter := helps.NewExecutorUsageReporter(ctx, e, targetName, auth)
@@ -900,8 +900,8 @@ func (e *GeminiExecutor) executeInteractionsStream(ctx context.Context, auth *to
 		return nil, err
 	}
 
-	out := make(chan tosunexecutor.StreamChunk)
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	out := make(chan ayexecutor.StreamChunk)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	go func() {
 		defer close(out)
 		defer reporter.EnsurePublished(ctx)
@@ -947,7 +947,7 @@ func (e *GeminiExecutor) executeInteractionsStream(ctx context.Context, auth *to
 			if responseFormat == sdktranslator.FormatInteractions {
 				visibleFrame := append(bytes.TrimRight(rawFrame, "\r\n"), '\n', '\n')
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: visibleFrame}:
+				case out <- ayexecutor.StreamChunk{Payload: visibleFrame}:
 				case <-ctx.Done():
 					return false
 				}
@@ -961,7 +961,7 @@ func (e *GeminiExecutor) executeInteractionsStream(ctx context.Context, auth *to
 			helps.RecordApplyPatchStreamFailure(ctx, param, reporter, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
 			for i := range lines {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: lines[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: lines[i]}:
 				case <-ctx.Done():
 					return false
 				}
@@ -1009,26 +1009,26 @@ func (e *GeminiExecutor) executeInteractionsStream(ctx context.Context, auth *to
 		if errScan != nil {
 			reporter.PublishFailure(ctx, errScan)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errScan}:
+			case out <- ayexecutor.StreamChunk{Err: errScan}:
 			case <-ctx.Done():
 			}
 		}
 	}()
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
 // CountTokens counts tokens for the given request using the Gemini API.
-func (e *GeminiExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *GeminiExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	apiKey := geminiAPIKey(auth)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("gemini")
 	translatedReq, err := helps.TranslateRequestReturningError(ctx, opts.Headers, e.cfg, from, to, baseModel, req.Payload, false, helps.APIKeyModelIsCompat(req))
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	originalTranslatedForPayload := append([]byte(nil), translatedReq...)
 	if len(opts.OriginalRequest) > 0 {
@@ -1037,7 +1037,7 @@ func (e *GeminiExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, 
 
 	doc := ojson.NewDoc(translatedReq)
 	if err = helps.ApplyRequestThinkingDoc(doc, req, opts, from.String(), to.String(), e.Identifier()); err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 
 	fixGeminiImageAspectRatioDoc(baseModel, doc)
@@ -1051,7 +1051,7 @@ func (e *GeminiExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, 
 	if antigravityUsesReasoningReplayCache(baseModel) {
 		changedReplay, errReplay := prepareGeminiTopLevelCountTokensReasoningReplayPayloadDoc(ctx, baseModel, req, opts, doc)
 		if errReplay != nil {
-			return tosunexecutor.Response{}, errReplay
+			return ayexecutor.Response{}, errReplay
 		}
 		if changedReplay {
 			internalsignature.SanitizeNonVertexGeminiRequestThoughtSignaturesDoc(doc, "contents")
@@ -1068,7 +1068,7 @@ func (e *GeminiExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, 
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, requestBody)
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	if apiKey != "" {
@@ -1094,11 +1094,11 @@ func (e *GeminiExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, 
 	})
 
 	httpClient := helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 0)
-	tosunexecutor.MarkUpstreamAttempt(ctx)
+	ayexecutor.MarkUpstreamAttempt(ctx)
 	resp, err := httpClient.Do(httpReq)
 	if err != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	defer func() {
 		if errClose := resp.Body.Close(); errClose != nil {
@@ -1111,27 +1111,27 @@ func (e *GeminiExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, 
 	helps.AppendAPIResponseChunk(ctx, e.cfg, data)
 	if err != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		helps.LogWithRequestID(ctx).Debugf("request error, error status: %d, error message: %s", resp.StatusCode, helps.SummarizeErrorBody(resp.Header.Get("Content-Type"), data))
-		return tosunexecutor.Response{}, newGeminiStatusErr(resp.StatusCode, resp.Header, data)
+		return ayexecutor.Response{}, newGeminiStatusErr(resp.StatusCode, resp.Header, data)
 	}
 
 	count := ojson.GetBytesNoCopy(data, "totalTokens").Int()
 	translated := sdktranslator.TranslateTokenCount(respCtx, to, responseFormat, count, data)
-	return tosunexecutor.Response{Payload: translated, Headers: resp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: translated, Headers: resp.Header.Clone()}, nil
 }
 
 // Refresh refreshes the authentication credentials (no-op for Gemini API key).
-func (e *GeminiExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *GeminiExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if refreshed, handled, err := helps.RefreshAuthViaHome(ctx, e.cfg, auth); handled {
 		return refreshed, err
 	}
 	return auth, nil
 }
 
-func geminiAPIKey(a *tosunauth.Auth) string {
+func geminiAPIKey(a *ayauth.Auth) string {
 	if a == nil {
 		return ""
 	}
@@ -1143,7 +1143,7 @@ func geminiAPIKey(a *tosunauth.Auth) string {
 	return ""
 }
 
-func resolveGeminiBaseURL(auth *tosunauth.Auth) string {
+func resolveGeminiBaseURL(auth *ayauth.Auth) string {
 	base := glEndpoint
 	if auth != nil && auth.Attributes != nil {
 		if custom := strings.TrimSpace(auth.Attributes["base_url"]); custom != "" {
@@ -1156,7 +1156,7 @@ func resolveGeminiBaseURL(auth *tosunauth.Auth) string {
 	return base
 }
 
-func (e *GeminiExecutor) resolveGeminiConfig(auth *tosunauth.Auth) *config.GeminiKey {
+func (e *GeminiExecutor) resolveGeminiConfig(auth *ayauth.Auth) *config.GeminiKey {
 	if auth == nil || e.cfg == nil {
 		return nil
 	}
@@ -1195,7 +1195,7 @@ func (e *GeminiExecutor) resolveGeminiConfig(auth *tosunauth.Auth) *config.Gemin
 	return nil
 }
 
-func shouldExecuteNativeInteractions(auth *tosunauth.Auth, opts tosunexecutor.Options) bool {
+func shouldExecuteNativeInteractions(auth *ayauth.Auth, opts ayexecutor.Options) bool {
 	return nativeInteractionsSourceFormat(opts.SourceFormat) && isNativeInteractionsAuth(auth)
 }
 
@@ -1221,7 +1221,7 @@ func sanitizeGeminiInteractionsUnsupportedInputIDsDoc(doc *ojson.Doc) bool {
 	return helps.SanitizeGeminiInteractionsUnsupportedInputIDsDoc(doc, false)
 }
 
-func translateGeminiInteractionsRequestBody(ctx context.Context, cfg *config.Config, model string, payload []byte, opts tosunexecutor.Options, stream, isCompat bool) ([]byte, error) {
+func translateGeminiInteractionsRequestBody(ctx context.Context, cfg *config.Config, model string, payload []byte, opts ayexecutor.Options, stream, isCompat bool) ([]byte, error) {
 	return helps.TranslateGeminiInteractionsRequestBody(ctx, cfg, model, payload, opts, stream, isCompat)
 }
 
@@ -1231,15 +1231,15 @@ func translateGeminiInteractionsRequestBody(ctx context.Context, cfg *config.Con
 // working buffer is a separate copy so those mutations cannot change it. Distinct
 // inputs keep the existing order: working payload first, then the payload-config
 // source.
-func translateGeminiInteractionsRequestPair(ctx context.Context, cfg *config.Config, model string, payload []byte, opts tosunexecutor.Options, stream, isCompat bool) (original, working []byte, err error) {
+func translateGeminiInteractionsRequestPair(ctx context.Context, cfg *config.Config, model string, payload []byte, opts ayexecutor.Options, stream, isCompat bool) (original, working []byte, err error) {
 	return helps.TranslateGeminiInteractionsRequestPair(ctx, cfg, model, payload, opts, stream, isCompat)
 }
 
-func geminiInteractionsPayloadConfigSource(ctx context.Context, cfg *config.Config, model string, payload []byte, opts tosunexecutor.Options, stream, isCompat bool) ([]byte, error) {
+func geminiInteractionsPayloadConfigSource(ctx context.Context, cfg *config.Config, model string, payload []byte, opts ayexecutor.Options, stream, isCompat bool) ([]byte, error) {
 	return helps.TranslateGeminiInteractionsRequestBody(ctx, cfg, model, geminiInteractionsPayloadConfigInput(opts, payload), opts, stream, isCompat)
 }
 
-func geminiInteractionsPayloadConfigInput(opts tosunexecutor.Options, payload []byte) []byte {
+func geminiInteractionsPayloadConfigInput(opts ayexecutor.Options, payload []byte) []byte {
 	if len(opts.OriginalRequest) == 0 {
 		return payload
 	}
@@ -1259,18 +1259,18 @@ func geminiInteractionsSameByteSlice(a, b []byte) bool {
 	return &a[0] == &b[0]
 }
 
-func isNativeInteractionsAuth(auth *tosunauth.Auth) bool {
+func isNativeInteractionsAuth(auth *ayauth.Auth) bool {
 	if auth == nil {
 		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(auth.Provider), "gemini-interactions")
 }
 
-func applyGeminiInteractionsThinking(body []byte, req tosunexecutor.Request, opts tosunexecutor.Options) ([]byte, error) {
+func applyGeminiInteractionsThinking(body []byte, req ayexecutor.Request, opts ayexecutor.Options) ([]byte, error) {
 	return helps.ApplyGeminiInteractionsThinking(body, req, opts)
 }
 
-func applyGeminiInteractionsThinkingDoc(doc *ojson.Doc, req tosunexecutor.Request, opts tosunexecutor.Options) error {
+func applyGeminiInteractionsThinkingDoc(doc *ojson.Doc, req ayexecutor.Request, opts ayexecutor.Options) error {
 	return helps.ApplyGeminiInteractionsThinkingDoc(doc, req, opts)
 }
 
@@ -1290,7 +1290,7 @@ func geminiInteractionsSSEDone(frame []byte) bool {
 	return helps.GeminiInteractionsSSEDone(frame)
 }
 
-func geminiAuthLogFields(auth *tosunauth.Auth) (string, string, string, string) {
+func geminiAuthLogFields(auth *ayauth.Auth) (string, string, string, string) {
 	if auth == nil {
 		return "", "", "", ""
 	}
@@ -1298,7 +1298,7 @@ func geminiAuthLogFields(auth *tosunauth.Auth) (string, string, string, string) 
 	return auth.ID, auth.Label, authType, authValue
 }
 
-func applyGeminiHeaders(req *http.Request, auth *tosunauth.Auth, clientHeaders ...http.Header) {
+func applyGeminiHeaders(req *http.Request, auth *ayauth.Auth, clientHeaders ...http.Header) {
 	var attrs map[string]string
 	if auth != nil {
 		attrs = auth.Attributes

@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/base64"
-	"github.com/tanguc/tosun-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/signature"
 )
 
 // Gemini Claude carriers encode direction and semantic target on the client-facing wire.

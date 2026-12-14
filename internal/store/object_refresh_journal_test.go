@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
 )
 
 func TestObjectRefreshJournalConditionalCreation(t *testing.T) {
@@ -286,7 +286,7 @@ func TestObjectRefreshReleaseDoesNotRetryOrDeleteSuccessorClaim(t *testing.T) {
 }
 
 func TestObjectRefreshJournalHonorsEnvironmentProxy(t *testing.T) {
-	if os.Getenv("TOSUN_TEST_OBJECT_PROXY") == "1" {
+	if os.Getenv("AY_TEST_OBJECT_PROXY") == "1" {
 		ctx := context.Background()
 		store, errNew := NewObjectTokenStore(ObjectStoreConfig{
 			Endpoint:  "s3-proxy-only.invalid:80",
@@ -404,7 +404,7 @@ func TestObjectRefreshJournalHonorsEnvironmentProxy(t *testing.T) {
 		filteredEnv = append(filteredEnv, entry)
 	}
 	cmd.Env = append(filteredEnv,
-		"TOSUN_TEST_OBJECT_PROXY=1",
+		"AY_TEST_OBJECT_PROXY=1",
 		"HTTP_PROXY="+proxyServer.URL,
 		"HTTPS_PROXY="+proxyServer.URL,
 		"NO_PROXY=",

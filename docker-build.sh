@@ -42,7 +42,7 @@ case "$choice" in
     echo "----------------------------------------"
 
     # Build and start the services with a local-only image tag
-    export TOSUN_IMAGE="tosun-gateway:local"
+    export AY_IMAGE="ay-gateway:local"
 
     echo "Building the Docker image..."
     docker compose build \

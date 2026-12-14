@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestIssue7536_AntigravitySignatureOnlyZeroOutputWithoutFinishReasonFails502BeforeBootstrap(t *testing.T) {
@@ -53,7 +53,7 @@ func TestIssue7536_AntigravitySignatureOnlyZeroOutputWithoutFinishReasonFails502
 				}))
 				defer server.Close()
 
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID:       "ag-7536-" + variant.name + "-" + format.String(),
 					Provider: "antigravity",
 					Metadata: map[string]any{
@@ -70,11 +70,11 @@ func TestIssue7536_AntigravitySignatureOnlyZeroOutputWithoutFinishReasonFails502
 				})
 
 				exec := NewAntigravityExecutor(&config.Config{})
-				streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+				streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 					Model:    "gemini-4-hydrogen",
 					Payload:  issue7513RequestPayload(format, "gemini-4-hydrogen", true),
 					Metadata: map[string]any{"session_id": "sess-7536"},
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   format,
 					ResponseFormat: format,
 					Stream:         true,
@@ -132,7 +132,7 @@ func TestIssue7536_AntigravityLeadingSignatureOnlyFollowedByVisibleContentSuccee
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "ag-7536-follow-ok",
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -143,10 +143,10 @@ func TestIssue7536_AntigravityLeadingSignatureOnlyFollowedByVisibleContentSuccee
 		Attributes: map[string]string{"base_url": server.URL},
 	}
 	exec := NewAntigravityExecutor(&config.Config{})
-	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-4-hydrogen",
 		Payload: issue7513RequestPayload(sdktranslator.FormatOpenAI, "gemini-4-hydrogen", true),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 		Stream:         true,

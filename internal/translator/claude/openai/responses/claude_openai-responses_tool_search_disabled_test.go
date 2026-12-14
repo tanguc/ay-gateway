@@ -10,7 +10,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // The dev golden was produced by running renderToolSearchGolden against the

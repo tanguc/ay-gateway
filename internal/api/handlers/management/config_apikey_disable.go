@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/watcher/synthesizer"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 const configAPIKeyDisablePattern = "*"

@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/watcher/diff"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/watcher/diff"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // StableIDGenerator generates stable, deterministic IDs for auth entries.

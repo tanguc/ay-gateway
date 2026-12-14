@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestDevinExecutorUsesClaudeEffortDirective(t *testing.T) {
@@ -30,8 +30,8 @@ func TestDevinExecutorUsesClaudeEffortDirective(t *testing.T) {
 	}
 
 	exec := NewDevinExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: "devin-effort-directive", Provider: "devin", Attributes: map[string]string{"api_key": "test-key"}}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	auth := &ayauth.Auth{ID: "devin-effort-directive", Provider: "devin", Attributes: map[string]string{"api_key": "test-key"}}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 	for _, tc := range []struct {
 		name    string
 		model   string
@@ -44,7 +44,7 @@ func TestDevinExecutorUsesClaudeEffortDirective(t *testing.T) {
 		{name: "disabled thinking keeps a historical directive from selecting a variant", model: model, payload: disabledWithDirective, want: wantNone},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := tosunexecutor.Request{Model: tc.model, Payload: []byte(tc.payload)}
+			req := ayexecutor.Request{Model: tc.model, Payload: []byte(tc.payload)}
 			_, chatModelUID, _, err := exec.prepareDevinHTTPRequest(context.Background(), auth, req, opts)
 			if err != nil {
 				t.Fatalf("prepareDevinHTTPRequest: %v", err)

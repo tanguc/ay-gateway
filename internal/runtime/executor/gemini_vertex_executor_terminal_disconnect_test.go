@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type vertexTerminalDisconnectUsageCapture struct {
@@ -66,7 +66,7 @@ func TestGeminiVertexStream_ClientDisconnectAfterTerminalEventIsNotFailed(t *tes
 					defer server.Close()
 
 					ctx := context.Background()
-					auth := &tosunauth.Auth{ID: t.Name()}
+					auth := &ayauth.Auth{ID: t.Name()}
 					if provider == "api_key" {
 						auth.Attributes = map[string]string{"api_key": "test-key", "base_url": server.URL}
 					} else {
@@ -86,7 +86,7 @@ func TestGeminiVertexStream_ClientDisconnectAfterTerminalEventIsNotFailed(t *tes
 						transport := http.DefaultTransport.(*http.Transport).Clone()
 						transport.Proxy = nil
 						t.Cleanup(transport.CloseIdleConnections)
-						ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+						ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 					}
 
 					capture := &vertexTerminalDisconnectUsageCapture{authID: auth.ID, records: make(chan usage.Record, 1)}
@@ -97,10 +97,10 @@ func TestGeminiVertexStream_ClientDisconnectAfterTerminalEventIsNotFailed(t *tes
 
 					ctx, cancel := context.WithCancel(ctx)
 					defer cancel()
-					result, errExecute := NewGeminiVertexExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+					result, errExecute := NewGeminiVertexExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 						Model:   "gemini-3.7-flash",
 						Payload: []byte(`{"input":"hello","stream":true}`),
-					}, tosunexecutor.Options{
+					}, ayexecutor.Options{
 						SourceFormat:   sdktranslator.FormatOpenAIResponse,
 						ResponseFormat: sdktranslator.FormatOpenAIResponse,
 						Stream:         true,

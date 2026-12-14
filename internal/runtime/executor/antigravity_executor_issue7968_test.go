@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/signature/signaturetest"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/signature/signaturetest"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestAntigravityFirstRefreshPreservesSignatureCacheScope(t *testing.T) {
@@ -19,7 +19,7 @@ func TestAntigravityFirstRefreshPreservesSignatureCacheScope(t *testing.T) {
 	cache.ClearSignatureCache("")
 	t.Cleanup(func() { cache.ClearSignatureCache("") })
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID: "ag-first-refresh",
 		Metadata: map[string]any{
 			"access_token":  "a1",
@@ -44,7 +44,7 @@ func TestAntigravityFirstRefreshPreservesSignatureCacheScope(t *testing.T) {
 			Request:    req,
 		}, nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", transport)
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", transport)
 	refreshed, errRefresh := NewAntigravityExecutor(&config.Config{}).refreshTokenWithOptions(ctx, auth, ctx, false)
 	if errRefresh != nil {
 		t.Fatalf("refreshTokenWithOptions() error = %v", errRefresh)

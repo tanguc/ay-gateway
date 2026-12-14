@@ -26,8 +26,8 @@ import (
 // build its own path, which dynamic loaders map as a fresh image.
 
 const (
-	shadowPluginPrefix           = "tosun-plugin-"
-	shadowPluginTempPrefix       = ".tosun-plugin-"
+	shadowPluginPrefix           = "ay-plugin-"
+	shadowPluginTempPrefix       = ".ay-plugin-"
 	shadowPluginProcessDirPrefix = "pid-"
 	shadowPluginCacheDirName     = "cache"
 	shadowPluginLocalDirName     = ".shadow"
@@ -180,7 +180,7 @@ func acquireShadowCoordLock(sourceDir string, fallbackDir string, exclusive bool
 	if errMkdir := os.MkdirAll(baseDir, 0o700); errMkdir != nil {
 		return nil, errMkdir
 	}
-	lockPath := filepath.Join(baseDir, ".tosun-coord.lock")
+	lockPath := filepath.Join(baseDir, ".ay-coord.lock")
 	lockFile, errOpen := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if errOpen != nil {
 		return nil, errOpen
@@ -330,7 +330,7 @@ func cachedOrHashPluginFile(path string) (int64, string, error) {
 }
 
 func shadowPluginBaseDir() string {
-	return filepath.Join(os.TempDir(), "tosun-pluginhost")
+	return filepath.Join(os.TempDir(), "ay-pluginhost")
 }
 
 func shadowPluginLocalDir(sourcePath string) (string, error) {

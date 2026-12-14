@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
 )
 
 func TestMain(m *testing.M) {

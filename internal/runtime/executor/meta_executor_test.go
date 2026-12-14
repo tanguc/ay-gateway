@@ -21,15 +21,15 @@ import (
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	metaauth "github.com/tanguc/tosun-gateway/internal/auth/meta"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	sdkauth "github.com/tanguc/tosun-gateway/sdk/auth"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	coreusage "github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	metaauth "github.com/tanguc/ay-gateway/internal/auth/meta"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	sdkauth "github.com/tanguc/ay-gateway/sdk/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestMetaExecutor_Identifier(t *testing.T) {
@@ -41,7 +41,7 @@ func TestMetaExecutor_Identifier(t *testing.T) {
 
 func TestMetaExecutor_MetaCredsResolution(t *testing.T) {
 	t.Run("from attributes", func(t *testing.T) {
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Attributes: map[string]string{
 				"api_key":  "attr-key",
 				"base_url": "https://custom.meta.com/v1",
@@ -54,7 +54,7 @@ func TestMetaExecutor_MetaCredsResolution(t *testing.T) {
 	})
 
 	t.Run("from metadata", func(t *testing.T) {
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Metadata: map[string]any{
 				"access_token": "meta-oauth-token",
 			},
@@ -83,7 +83,7 @@ func TestMetaExecutor_MetaCredsResolution(t *testing.T) {
 		}
 
 		// empty auth should NOT bleed to env or local file
-		emptyAuth := &tosunauth.Auth{}
+		emptyAuth := &ayauth.Auth{}
 		_, token = metaCreds(emptyAuth)
 		if token != "" {
 			t.Errorf("expected empty token for empty auth, got %s", token)
@@ -163,18 +163,18 @@ func TestMetaExecutor_ExecuteSuccessAndRateLimit(t *testing.T) {
 	cfg := &config.Config{}
 	exec := NewMetaExecutor(cfg)
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "valid-token",
 			"base_url": server.URL,
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hello"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 	}
 
@@ -263,12 +263,12 @@ func TestMetaExecutor_Refresh_RequiresManagerAcceptance(t *testing.T) {
 
 	t.Setenv("META_MINT_URL", server.URL+"/key")
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "meta-test.json",
 		FileName: "meta-test.json",
 		Provider: "meta",
 		Attributes: map[string]string{
-			tosunauth.AttributePath: authFilePath,
+			ayauth.AttributePath: authFilePath,
 		},
 		Metadata: map[string]any{
 			"dca_token": "dca:initial-dca",
@@ -278,10 +278,10 @@ func TestMetaExecutor_Refresh_RequiresManagerAcceptance(t *testing.T) {
 
 	store := sdkauth.NewFileTokenStore()
 	store.SetBaseDir(tempDir)
-	manager := tosunauth.NewManager(store, nil, nil)
+	manager := ayauth.NewManager(store, nil, nil)
 	auth.Metadata["request-retry"] = float64(3)
 	auth.Storage = &metaauth.MetaTokenStorage{AccessToken: "dca:initial-dca", DCAToken: "dca:initial-dca", Expired: "2020-01-01T00:00:00Z"}
-	auth, errRegister := manager.Register(tosunauth.WithSkipPersist(context.Background()), auth)
+	auth, errRegister := manager.Register(ayauth.WithSkipPersist(context.Background()), auth)
 	if errRegister != nil {
 		t.Fatal(errRegister)
 	}
@@ -377,13 +377,13 @@ func TestMetaExecutor_PrepareConcurrentAccounts(t *testing.T) {
 
 	// 10 concurrent refreshes for account 1
 	var wg sync.WaitGroup
-	auth1 := &tosunauth.Auth{
+	auth1 := &ayauth.Auth{
 		ID:       "meta-acct1",
 		Provider: "meta",
 		Metadata: map[string]any{"dca_token": "dca:acct1"},
 	}
 
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	if _, err := manager.Register(context.Background(), auth1); err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func TestMetaExecutor_PrepareConcurrentAccounts(t *testing.T) {
 	inFlight.Wait()
 
 	// A second account must complete while the first account's mint is blocked.
-	auth2 := &tosunauth.Auth{ID: "meta-acct2", Provider: "meta", Metadata: map[string]any{"dca_token": "dca:acct2"}}
+	auth2 := &ayauth.Auth{ID: "meta-acct2", Provider: "meta", Metadata: map[string]any{"dca_token": "dca:acct2"}}
 	if _, err := manager.Register(context.Background(), auth2); err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +470,7 @@ func TestMetaExecutor_Execute_DCARecovery(t *testing.T) {
 	exec := NewMetaExecutor(cfg)
 
 	// Auth has ONLY a DCA token
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Metadata: map[string]any{
 			"dca_token": "dca:execute-recover-me",
@@ -480,11 +480,11 @@ func TestMetaExecutor_Execute_DCARecovery(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hi"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 	}
 
@@ -518,16 +518,16 @@ func TestMetaExecutorManagerRecoversUnauthorizedKey(t *testing.T) {
 	}))
 	defer server.Close()
 	t.Setenv("META_MINT_URL", server.URL+"/key")
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.RegisterExecutor(NewMetaExecutor(&config.Config{}))
-	auth := &tosunauth.Auth{ID: "meta-401-recovery", Provider: "meta", Metadata: map[string]any{"access_token": "LLM|revoked", "api_key": "LLM|revoked", "dca_token": "dca:valid", "auth_kind": "oauth"}, Attributes: map[string]string{"base_url": server.URL}}
+	auth := &ayauth.Auth{ID: "meta-401-recovery", Provider: "meta", Metadata: map[string]any{"access_token": "LLM|revoked", "api_key": "LLM|revoked", "dca_token": "dca:valid", "auth_kind": "oauth"}, Attributes: map[string]string{"base_url": server.URL}}
 	if _, err := manager.Register(context.Background(), auth); err != nil {
 		t.Fatal(err)
 	}
 	registry.GetGlobalRegistry().RegisterClient(auth.ID, "meta", []*registry.ModelInfo{{ID: "muse-spark-1.3"}})
 	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })
-	req := tosunexecutor.Request{Model: "muse-spark-1.3", Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hi"}]}`)}
-	_, err := manager.Execute(context.Background(), []string{"meta"}, req, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai")})
+	req := ayexecutor.Request{Model: "muse-spark-1.3", Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hi"}]}`)}
+	_, err := manager.Execute(context.Background(), []string{"meta"}, req, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai")})
 	if err != nil {
 		t.Fatalf("401 recovery failed: %v", err)
 	}
@@ -548,7 +548,7 @@ func TestMetaExecutorRefreshUsesMintedBaseURL(t *testing.T) {
 			defer server.Close()
 			t.Setenv("META_MINT_URL", server.URL)
 			path := filepath.Join(t.TempDir(), "meta.json")
-			auth := &tosunauth.Auth{Provider: "meta", Metadata: map[string]any{"dca_token": "dca:test", "base_url": "https://previous.meta.example/v1"}, Attributes: map[string]string{"base_url": "https://previous.meta.example/v1", tosunauth.AttributePath: path}}
+			auth := &ayauth.Auth{Provider: "meta", Metadata: map[string]any{"dca_token": "dca:test", "base_url": "https://previous.meta.example/v1"}, Attributes: map[string]string{"base_url": "https://previous.meta.example/v1", ayauth.AttributePath: path}}
 			updated, err := NewMetaExecutor(nil).Refresh(context.Background(), auth)
 			if err != nil {
 				t.Fatal(err)
@@ -586,7 +586,7 @@ func TestMetaExecutor_ExecuteStreamRateLimit(t *testing.T) {
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "test-key",
@@ -594,12 +594,12 @@ func TestMetaExecutor_ExecuteStreamRateLimit(t *testing.T) {
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hi"}]}`),
 	}
 
-	_, err := exec.ExecuteStream(context.Background(), auth, req, tosunexecutor.Options{})
+	_, err := exec.ExecuteStream(context.Background(), auth, req, ayexecutor.Options{})
 	if err == nil {
 		t.Fatalf("expected error from 429 streaming response")
 	}
@@ -642,28 +642,28 @@ func TestMetaExecutor_RequestAuthPreparer(t *testing.T) {
 	t.Setenv("META_MINT_URL", server.URL+"/key")
 	exec := NewMetaExecutor(&config.Config{})
 
-	authWithKey := &tosunauth.Auth{Provider: "meta", Attributes: map[string]string{"api_key": "exists"}}
+	authWithKey := &ayauth.Auth{Provider: "meta", Attributes: map[string]string{"api_key": "exists"}}
 	if exec.ShouldPrepareRequestAuth(authWithKey) {
 		t.Errorf("ShouldPrepareRequestAuth should be false when api_key is present")
 	}
 
-	authNoDCA := &tosunauth.Auth{Provider: "meta"}
+	authNoDCA := &ayauth.Auth{Provider: "meta"}
 	if exec.ShouldPrepareRequestAuth(authNoDCA) {
 		t.Errorf("ShouldPrepareRequestAuth should be false when dca_token is missing")
 	}
 
-	authConfigDCA := &tosunauth.Auth{
+	authConfigDCA := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
-			"api_key":                 "dca:invalid-for-config",
-			tosunauth.AttributeSource: "config:meta[0]",
+			"api_key":              "dca:invalid-for-config",
+			ayauth.AttributeSource: "config:meta[0]",
 		},
 	}
 	if exec.ShouldPrepareRequestAuth(authConfigDCA) {
 		t.Errorf("ShouldPrepareRequestAuth should be false for config API key auths")
 	}
 
-	authDCAOnly := &tosunauth.Auth{
+	authDCAOnly := &ayauth.Auth{
 		ID:       "meta-prep-test.json",
 		Provider: "meta",
 		Metadata: map[string]any{
@@ -680,7 +680,7 @@ func TestMetaExecutor_RequestAuthPreparer(t *testing.T) {
 
 	store := sdkauth.NewFileTokenStore()
 	store.SetBaseDir(t.TempDir())
-	manager := tosunauth.NewManager(store, nil, nil)
+	manager := ayauth.NewManager(store, nil, nil)
 	manager.RegisterExecutor(exec)
 	if _, err := manager.Register(context.Background(), authDCAOnly); err != nil {
 		t.Fatal(err)
@@ -688,12 +688,12 @@ func TestMetaExecutor_RequestAuthPreparer(t *testing.T) {
 	registry.GetGlobalRegistry().RegisterClient(authDCAOnly.ID, "meta", []*registry.ModelInfo{{ID: "muse-spark-1.3"}})
 	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(authDCAOnly.ID) })
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hi"}]}`),
 	}
 
-	resp, err := manager.Execute(context.Background(), []string{"meta"}, req, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai")})
+	resp, err := manager.Execute(context.Background(), []string{"meta"}, req, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai")})
 	if err != nil {
 		t.Fatalf("execute failed: %v", err)
 	}
@@ -720,7 +720,7 @@ func TestMetaExecutor_RequestAuthPreparer(t *testing.T) {
 		t.Fatal("minted key was not persisted for restart")
 	}
 
-	_, err = manager.Execute(context.Background(), []string{"meta"}, req, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai")})
+	_, err = manager.Execute(context.Background(), []string{"meta"}, req, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai")})
 	if err != nil {
 		t.Fatalf("second execute failed: %v", err)
 	}
@@ -751,9 +751,9 @@ func TestMetaMintRejectsRemovedOrReloadedCredential(t *testing.T) {
 				dir := t.TempDir()
 				store := sdkauth.NewFileTokenStore()
 				store.SetBaseDir(dir)
-				manager := tosunauth.NewManager(store, nil, nil)
+				manager := ayauth.NewManager(store, nil, nil)
 				storage := &metaauth.MetaTokenStorage{AccessToken: "dca:initial", DCAToken: "dca:initial"}
-				auth, err := manager.Register(context.Background(), &tosunauth.Auth{ID: "meta-lifecycle.json", Provider: "meta", Storage: storage, Metadata: map[string]any{"type": "meta", "access_token": "dca:initial", "dca_token": "dca:initial"}})
+				auth, err := manager.Register(context.Background(), &ayauth.Auth{ID: "meta-lifecycle.json", Provider: "meta", Storage: storage, Metadata: map[string]any{"type": "meta", "access_token": "dca:initial", "dca_token": "dca:initial"}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -779,7 +779,7 @@ func TestMetaMintRejectsRemovedOrReloadedCredential(t *testing.T) {
 						t.Fatal(err)
 					}
 				} else {
-					_, err := manager.Register(context.Background(), &tosunauth.Auth{ID: auth.ID, Provider: "meta", Metadata: map[string]any{"type": "meta", "api_key": "LLM|reloaded", "access_token": "LLM|reloaded", "dca_token": "dca:reloaded"}})
+					_, err := manager.Register(context.Background(), &ayauth.Auth{ID: auth.ID, Provider: "meta", Metadata: map[string]any{"type": "meta", "api_key": "LLM|reloaded", "access_token": "LLM|reloaded", "dca_token": "dca:reloaded"}})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -837,7 +837,7 @@ func TestMetaExecutor_ExecuteShapesResponsesRequest(t *testing.T) {
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -845,10 +845,10 @@ func TestMetaExecutor_ExecuteShapesResponsesRequest(t *testing.T) {
 		},
 	}
 
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 	})
 	if err != nil {
@@ -889,7 +889,7 @@ func TestMetaExecutor_ExecuteStreamUsesResponses(t *testing.T) {
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -897,10 +897,10 @@ func TestMetaExecutor_ExecuteStreamUsesResponses(t *testing.T) {
 		},
 	}
 
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       true,
 	})
@@ -935,12 +935,12 @@ func TestMetaExecutor_PreservesPreviousResponseID(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := NewMetaExecutor(&config.Config{}).Execute(context.Background(), &tosunauth.Auth{
+	_, err := NewMetaExecutor(&config.Config{}).Execute(context.Background(), &ayauth.Auth{
 		Attributes: map[string]string{"api_key": "meta-token", "base_url": server.URL},
-	}, tosunexecutor.Request{
+	}, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","input":"hello","previous_response_id":"resp_prev"}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
@@ -951,9 +951,9 @@ func TestMetaExecutor_PreservesPreviousResponseID(t *testing.T) {
 
 func TestMetaExecutor_CompactNotSupported(t *testing.T) {
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "meta-token", "base_url": "https://api.meta.ai/v1"}}
-	req := tosunexecutor.Request{Model: "muse-spark-1.3", Payload: []byte(`{"model":"muse-spark-1.3"}`)}
-	opts := tosunexecutor.Options{Alt: "responses/compact", SourceFormat: sdktranslator.FromString("openai-response")}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "meta-token", "base_url": "https://api.meta.ai/v1"}}
+	req := ayexecutor.Request{Model: "muse-spark-1.3", Payload: []byte(`{"model":"muse-spark-1.3"}`)}
+	opts := ayexecutor.Options{Alt: "responses/compact", SourceFormat: sdktranslator.FromString("openai-response")}
 
 	_, err := exec.Execute(context.Background(), auth, req, opts)
 	if err == nil {
@@ -1001,7 +1001,7 @@ func TestMetaExecutor_ExecuteNonStreamMultiEventSSE_RecordsModelAndWarnsOnSubsti
 	})
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -1010,10 +1010,10 @@ func TestMetaExecutor_ExecuteNonStreamMultiEventSSE_RecordsModelAndWarnsOnSubsti
 	}
 
 	ctx := coreusage.WithRequestedModelAlias(context.Background(), alias)
-	resp, err := exec.Execute(ctx, auth, tosunexecutor.Request{
+	resp, err := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 	})
 	if err != nil {
@@ -1049,7 +1049,7 @@ func TestMetaExecutor_PrepareRequest_ClientIdHeader_Issue6117(t *testing.T) {
 	if errReq != nil {
 		t.Fatal(errReq)
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key": "test-key",
@@ -1077,7 +1077,7 @@ func TestMetaExecutor_ApplyMetaAPIHeaders_ClientIdHeader_Issue6117(t *testing.T)
 	if errReq != nil {
 		t.Fatal(errReq)
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key": "test-key",
@@ -1123,7 +1123,7 @@ func TestMetaExecutor_ContributorModeHeader_Issue7272(t *testing.T) {
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -1177,10 +1177,10 @@ func TestMetaExecutor_ContributorModeHeader_Issue7272(t *testing.T) {
 		t.Run("Execute/"+tc.name, func(t *testing.T) {
 			before := len(capturedHeaders)
 			payload := []byte(fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"hello"}]}`, tc.model))
-			_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   tc.model,
 				Payload: payload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FromString("openai"),
 			})
 			if errExec != nil {
@@ -1201,10 +1201,10 @@ func TestMetaExecutor_ContributorModeHeader_Issue7272(t *testing.T) {
 		t.Run("ExecuteStream/"+tc.name, func(t *testing.T) {
 			before := len(capturedHeaders)
 			payload := []byte(fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"hello"}]}`, tc.model))
-			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   tc.model,
 				Payload: payload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FromString("openai"),
 				Stream:       true,
 			})
@@ -1246,10 +1246,10 @@ func TestMetaExecutor_ContributorModeHeader_Issue7272(t *testing.T) {
 		})
 
 		before := len(capturedHeaders)
-		_, errToContrib := overrideExec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errToContrib := overrideExec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "muse-wonder-1.0",
 			Payload: []byte(`{"model":"muse-wonder-1.0","messages":[{"role":"user","content":"hello"}]}`),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString("openai"),
 		})
 		if errToContrib != nil {
@@ -1263,10 +1263,10 @@ func TestMetaExecutor_ContributorModeHeader_Issue7272(t *testing.T) {
 		}
 
 		before = len(capturedHeaders)
-		_, errToPlain := overrideExec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errToPlain := overrideExec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "muse-wonder-1.0-contributor",
 			Payload: []byte(`{"model":"muse-wonder-1.0-contributor","messages":[{"role":"user","content":"hello"}]}`),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat: sdktranslator.FromString("openai"),
 		})
 		if errToPlain != nil {
@@ -1290,17 +1290,17 @@ func TestMetaExecutor_Execute_SendsClientIdHeader_Issue6117(t *testing.T) {
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
 			"base_url": server.URL,
 		},
 	}
-	_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 	})
 	if errExec != nil {
@@ -1325,7 +1325,7 @@ func TestMetaExecutor_Refresh_PreservesSubscriptionMetadata_Issue6117(t *testing
 	defer server.Close()
 	t.Setenv("META_MINT_URL", server.URL)
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Metadata: map[string]any{
 			"dca_token": "dca:test-sub",
@@ -1365,7 +1365,7 @@ func TestMetaExecutor_Refresh_ClearsStaleSubscriptionMetadata_Issue6117(t *testi
 	defer server.Close()
 	t.Setenv("META_MINT_URL", server.URL)
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Metadata: map[string]any{
 			"dca_token":      "dca:test-sub",
@@ -1393,9 +1393,9 @@ func TestMetaExecutor_Refresh_ClearsStaleSubscriptionMetadata_Issue6117(t *testi
 }
 
 func TestMetaExecutor_NotFoundCooldown_Shortened_Issue6117(t *testing.T) {
-	previous := tosunauth.QuotaCooldownDisabledForAuth(nil)
-	tosunauth.SetQuotaCooldownDisabled(false)
-	t.Cleanup(func() { tosunauth.SetQuotaCooldownDisabled(previous) })
+	previous := ayauth.QuotaCooldownDisabledForAuth(nil)
+	ayauth.SetQuotaCooldownDisabled(false)
+	t.Cleanup(func() { ayauth.SetQuotaCooldownDisabled(previous) })
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -1404,9 +1404,9 @@ func TestMetaExecutor_NotFoundCooldown_Shortened_Issue6117(t *testing.T) {
 	}))
 	defer server.Close()
 
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.RegisterExecutor(NewMetaExecutor(&config.Config{}))
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "meta-404-test",
 		Provider: "meta",
 		Metadata: map[string]any{
@@ -1423,11 +1423,11 @@ func TestMetaExecutor_NotFoundCooldown_Shortened_Issue6117(t *testing.T) {
 	registry.GetGlobalRegistry().RegisterClient(auth.ID, "meta", []*registry.ModelInfo{{ID: "muse-spark-1.3"}})
 	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hi"}]}`),
 	}
-	_, _ = manager.Execute(context.Background(), []string{"meta"}, req, tosunexecutor.Options{
+	_, _ = manager.Execute(context.Background(), []string{"meta"}, req, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 	})
 
@@ -1460,7 +1460,7 @@ func TestMetaExecutor_Execute_StripsSearchContentTypesFromWebSearch(t *testing.T
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -1477,10 +1477,10 @@ func TestMetaExecutor_Execute_StripsSearchContentTypesFromWebSearch(t *testing.T
 		]
 	}`)
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3-contributor",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("codex"),
 	})
 	if err != nil {
@@ -1517,7 +1517,7 @@ func TestMetaExecutor_ExecuteStream_StripsSearchContentTypesFromWebSearch(t *tes
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -1533,10 +1533,10 @@ func TestMetaExecutor_ExecuteStream_StripsSearchContentTypesFromWebSearch(t *tes
 		]
 	}`)
 
-	streamResult, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3-contributor",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("codex"),
 	})
 	if err != nil {
@@ -1575,7 +1575,7 @@ func TestMetaExecutor_NormalizesToolFieldsForCodexUserAgent(t *testing.T) {
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "test-key",
@@ -1688,10 +1688,10 @@ func TestMetaExecutor_NormalizesToolFieldsForCodexUserAgent(t *testing.T) {
 
 	// 1. With non-Codex User-Agent, tool types must remain unchanged (number).
 	gotBody = nil
-	_, errExecNonCodex := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecNonCodex := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"curl/8.7.1"}},
 	})
@@ -1704,10 +1704,10 @@ func TestMetaExecutor_NormalizesToolFieldsForCodexUserAgent(t *testing.T) {
 
 	// 2. With nil headers, tool types must remain unchanged (number).
 	gotBody = nil
-	_, errExecNilHeaders := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecNilHeaders := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 	})
 	if errExecNilHeaders != nil {
@@ -1719,10 +1719,10 @@ func TestMetaExecutor_NormalizesToolFieldsForCodexUserAgent(t *testing.T) {
 
 	// 3. With Codex User-Agent, specified fields must be normalized to integer.
 	gotBody = nil
-	_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"codex-desktop/0.159.0"}},
 	})
@@ -1764,10 +1764,10 @@ func TestMetaExecutor_NormalizesToolFieldsForCodexUserAgent(t *testing.T) {
 
 	// 4. Test ExecuteStream: verify both tools and additional_tools are normalized to integer
 	gotBody = nil
-	streamResult, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"codex-desktop/0.159.0"}},
 	})
@@ -1802,7 +1802,7 @@ func TestMetaExecutor_Execute_PreservesMuseReasoningEncryptedContent_Issue6450(t
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -1823,10 +1823,10 @@ func TestMetaExecutor_Execute_PreservesMuseReasoningEncryptedContent_Issue6450(t
 		`{"id":"msg_1","type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}` +
 		`]}`)
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: reqPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("codex"),
 	})
 	if err != nil {
@@ -1852,10 +1852,10 @@ func TestMetaExecutor_Execute_PreservesMuseReasoningEncryptedContent_Issue6450(t
 	}
 
 	gotBody = nil
-	streamResult, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-spark-1.3",
 		Payload: reqPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("codex"),
 	})
 	if errStream != nil {
@@ -1900,7 +1900,7 @@ func TestMetaExecutor_FiltersSubscriptionUsageGlobally(t *testing.T) {
 	defer server.Close()
 
 	exec := NewMetaExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -1936,10 +1936,10 @@ func TestMetaExecutor_FiltersSubscriptionUsageGlobally(t *testing.T) {
 
 	for _, tc := range formats {
 		t.Run("stream/"+tc.format, func(t *testing.T) {
-			streamResult, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			streamResult, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "muse-spark-1.3",
 				Payload: []byte(tc.payload),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FromString(tc.format),
 				Stream:       true,
 			})
@@ -1966,10 +1966,10 @@ func TestMetaExecutor_FiltersSubscriptionUsageGlobally(t *testing.T) {
 		})
 
 		t.Run("nonstream/"+tc.format, func(t *testing.T) {
-			resp, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+			resp, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "muse-spark-1.3",
 				Payload: []byte(tc.payload),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FromString(tc.format),
 			})
 			if errExec != nil {
@@ -2027,7 +2027,7 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 			}},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -2050,10 +2050,10 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 		]
 	}`)
 
-	streamResult, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -2084,10 +2084,10 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 		t.Fatalf("cached_tokens = %d, want 3", gotCached)
 	}
 
-	nonStreamResp, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	nonStreamResp, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
@@ -2110,10 +2110,10 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 		]
 	}`, outputItems[0].Get("id").String(), capsule))
 
-	contStream, errCont := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	contStream, errCont := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: replayPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -2136,10 +2136,10 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 		t.Fatalf("expected foreign compaction item to be dropped, got: %s", lastSeen)
 	}
 
-	if _, errNonStreamReplay := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	if _, errNonStreamReplay := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: replayPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: replayPayload,
@@ -2152,10 +2152,10 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 	}
 
 	strippedTriggerPayload := []byte(`{"model":"muse-wonder-1.0","stream":false,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Remember the exact test marker CPA_COMPACTION_MARKER_42."}]}]}`)
-	origOnlyResp, errOrigOnly := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	origOnlyResp, errOrigOnly := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: strippedTriggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
@@ -2175,10 +2175,10 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 			{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "continue"}]}
 		]
 	}`)
-	_, errCorrupt := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errCorrupt := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: corruptedPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: corruptedPayload,
@@ -2197,10 +2197,10 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 			{"type": "compaction_trigger"}
 		]
 	}`, outputItems[0].Get("id").String(), capsule))
-	secondResp, errSecond := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	secondResp, errSecond := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: secondTriggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: secondTriggerPayload,
@@ -2220,10 +2220,10 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 	}
 
 	returnIncomplete = true
-	_, errIncExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errIncExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
@@ -2233,10 +2233,10 @@ func TestMetaExecutor_ResponsesCompactionTriggerAndReplay_Issue6781(t *testing.T
 	}
 	assertStatusErr(t, errIncExec, http.StatusBadGateway)
 
-	_, errIncStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	_, errIncStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -2262,7 +2262,7 @@ func TestMetaExecutor_PromptCacheRetentionPassthrough_Issue7424(t *testing.T) {
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "meta",
 		Attributes: map[string]string{
 			"api_key":  "meta-token",
@@ -2276,10 +2276,10 @@ func TestMetaExecutor_PromptCacheRetentionPassthrough_Issue7424(t *testing.T) {
 		var bodies [][]byte
 
 		gotBody = nil
-		_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+		_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 			Model:   "muse-ember-1.0",
 			Payload: raw,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FromString(format),
 			OriginalRequest: raw,
 		})
@@ -2289,10 +2289,10 @@ func TestMetaExecutor_PromptCacheRetentionPassthrough_Issue7424(t *testing.T) {
 		bodies = append(bodies, bytes.Clone(gotBody))
 
 		gotBody = nil
-		streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+		streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "muse-ember-1.0",
 			Payload: raw,
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:    sdktranslator.FromString(format),
 			Stream:          true,
 			OriginalRequest: raw,

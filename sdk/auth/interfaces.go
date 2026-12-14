@@ -5,11 +5,11 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
-var ErrRefreshNotSupported = errors.New("tosun auth: refresh not supported")
+var ErrRefreshNotSupported = errors.New("ay auth: refresh not supported")
 
 // LoginOptions captures generic knobs shared across authenticators.
 // Provider-specific logic can inspect Metadata for extra parameters.

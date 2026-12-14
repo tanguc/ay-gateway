@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/misc"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -72,8 +72,8 @@ func TestGenerateSIWCAuthURL(t *testing.T) {
 	if _, errBadDevice := auth.GenerateSIWCAuthURL("test-state", "test-nonce", "not-a-uuid", "", pkce); errBadDevice == nil {
 		t.Fatal("expected error for invalid device UUID")
 	}
-	if SIWCAgentNameHint != "tosun-gateway" {
-		t.Fatalf("SIWCAgentNameHint = %q, want tosun-gateway", SIWCAgentNameHint)
+	if SIWCAgentNameHint != "ay-gateway" {
+		t.Fatalf("SIWCAgentNameHint = %q, want ay-gateway", SIWCAgentNameHint)
 	}
 
 	customCfg := &config.Config{}

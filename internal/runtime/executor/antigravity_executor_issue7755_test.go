@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestConvertStreamChunksToNonStream_PreservesNonThoughtTextSignature(t *testing.T) {
@@ -351,7 +351,7 @@ func TestExecuteClaudeNonStream_PreservesTextAndCarrierThoughtSignaturesEndToEnd
 		Antigravity:  config.AntigravityConfig{},
 		RequestRetry: 1,
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID: "auth-7755",
 		Metadata: map[string]any{
 			"access_token": "token-7755",
@@ -361,10 +361,10 @@ func TestExecuteClaudeNonStream_PreservesTextAndCarrierThoughtSignaturesEndToEnd
 		Attributes: map[string]string{"base_url": server.URL},
 	}
 
-	resp, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3-pro",
 		Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 		Stream:         false,

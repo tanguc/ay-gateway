@@ -9,7 +9,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
 )
 
 // FileStreamingLogWriter implements StreamingLogWriter for file-based streaming logs.

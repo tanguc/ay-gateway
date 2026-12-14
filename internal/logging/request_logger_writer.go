@@ -14,7 +14,7 @@ import (
 
 	"github.com/MoeForge/moego/regexp"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
 )
 
 var (

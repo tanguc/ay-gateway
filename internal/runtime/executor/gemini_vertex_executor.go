@@ -18,16 +18,16 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	vertexauth "github.com/tanguc/tosun-gateway/internal/auth/vertex"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	vertexauth "github.com/tanguc/ay-gateway/internal/auth/vertex"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
@@ -195,7 +195,7 @@ func convertToImagenRequest(payload []byte) ([]byte, error) {
 	return json.Marshal(imagenReq)
 }
 
-func (e *GeminiVertexExecutor) translateImagenRequest(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options, model string, stream bool) (body, original []byte, err error) {
+func (e *GeminiVertexExecutor) translateImagenRequest(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options, model string, stream bool) (body, original []byte, err error) {
 	from := opts.SourceFormat
 	to := sdktranslator.FromString("gemini")
 	translated, errTranslate := helps.TranslateRequestReturningError(ctx, opts.Headers, e.cfg, from, to, model, req.Payload, stream, false)
@@ -250,7 +250,7 @@ func NewGeminiVertexExecutor(cfg *config.Config) *GeminiVertexExecutor {
 func (e *GeminiVertexExecutor) Identifier() string { return "vertex" }
 
 // PrepareRequest injects Vertex credentials into the outgoing HTTP request.
-func (e *GeminiVertexExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *GeminiVertexExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	if req == nil {
 		return nil
 	}
@@ -277,7 +277,7 @@ func (e *GeminiVertexExecutor) PrepareRequest(req *http.Request, auth *tosunauth
 }
 
 // HttpRequest injects Vertex credentials into the request and executes it.
-func (e *GeminiVertexExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *GeminiVertexExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("vertex executor: request is nil")
 	}
@@ -293,7 +293,7 @@ func (e *GeminiVertexExecutor) HttpRequest(ctx context.Context, auth *tosunauth.
 }
 
 // Execute performs a non-streaming request to the Vertex AI API.
-func (e *GeminiVertexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *GeminiVertexExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.Alt == "responses/compact" {
 		return resp, statusErr{code: http.StatusNotImplemented, msg: "/responses/compact not supported"}
@@ -321,7 +321,7 @@ func (e *GeminiVertexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth
 }
 
 // ExecuteStream performs a streaming request to the Vertex AI API.
-func (e *GeminiVertexExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *GeminiVertexExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.Alt == "responses/compact" {
 		return nil, statusErr{code: http.StatusNotImplemented, msg: "/responses/compact not supported"}
@@ -349,7 +349,7 @@ func (e *GeminiVertexExecutor) ExecuteStream(ctx context.Context, auth *tosunaut
 }
 
 // CountTokens counts tokens for the given request using the Vertex AI API.
-func (e *GeminiVertexExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *GeminiVertexExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	if helps.ShouldExecuteVertexOpenAPIForRequest(e.cfg, auth, req.Model, opts) {
 		normalizedReq, normalizedOpts := normalizeVertexOpenAPIRequest(req, opts)
 		return NewOpenAICompatExecutor(e.Identifier(), e.cfg).CountTokens(ctx, auth, normalizedReq, normalizedOpts)
@@ -361,7 +361,7 @@ func (e *GeminiVertexExecutor) CountTokens(ctx context.Context, auth *tosunauth.
 	if apiKey == "" {
 		projectID, location, saJSON, errCreds := vertexCreds(auth)
 		if errCreds != nil {
-			return tosunexecutor.Response{}, errCreds
+			return ayexecutor.Response{}, errCreds
 		}
 		return e.countTokensWithServiceAccount(ctx, auth, req, opts, projectID, location, saJSON)
 	}
@@ -370,7 +370,7 @@ func (e *GeminiVertexExecutor) CountTokens(ctx context.Context, auth *tosunauth.
 	return e.countTokensWithAPIKey(ctx, auth, req, opts, apiKey, baseURL)
 }
 
-func normalizeVertexOpenAPIRequest(req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Request, tosunexecutor.Options) {
+func normalizeVertexOpenAPIRequest(req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Request, ayexecutor.Options) {
 	normalizedModel := helps.NormalizeVertexOpenAPIModel(req.Model)
 	if normalizedModel == "" || normalizedModel == req.Model {
 		return req, opts
@@ -382,7 +382,7 @@ func normalizeVertexOpenAPIRequest(req tosunexecutor.Request, opts tosunexecutor
 	return req, opts
 }
 
-func hasVertexServiceAccount(auth *tosunauth.Auth) bool {
+func hasVertexServiceAccount(auth *ayauth.Auth) bool {
 	if auth == nil || auth.Metadata == nil {
 		return false
 	}
@@ -390,14 +390,14 @@ func hasVertexServiceAccount(auth *tosunauth.Auth) bool {
 	return ok && len(sa) > 0
 }
 
-func (e *GeminiVertexExecutor) vertexOpenAPILocation(auth *tosunauth.Auth, defaultLocation string) string {
+func (e *GeminiVertexExecutor) vertexOpenAPILocation(auth *ayauth.Auth, defaultLocation string) string {
 	if explicit := helps.VertexExplicitOpenAPILocation(e.cfg, auth); explicit != "" {
 		return explicit
 	}
 	return helps.VertexOpenAPILocation(auth, defaultLocation)
 }
 
-func (e *GeminiVertexExecutor) resolveOpenAPICredentials(ctx context.Context, auth *tosunauth.Auth) (string, string, error) {
+func (e *GeminiVertexExecutor) resolveOpenAPICredentials(ctx context.Context, auth *ayauth.Auth) (string, string, error) {
 	apiKey, baseURL := vertexAPICreds(auth)
 	if apiKey == "" || hasVertexServiceAccount(auth) {
 		projectID, location, saJSON, errCreds := vertexCreds(auth)
@@ -431,7 +431,7 @@ func (e *GeminiVertexExecutor) resolveOpenAPICredentials(ctx context.Context, au
 	return openAPIBaseURL, apiKey, nil
 }
 
-func (e *GeminiVertexExecutor) executeOpenAPI(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *GeminiVertexExecutor) executeOpenAPI(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	req, opts = normalizeVertexOpenAPIRequest(req, opts)
 	openAPIBaseURL, token, errCreds := e.resolveOpenAPICredentials(ctx, auth)
 	if errCreds != nil {
@@ -443,7 +443,7 @@ func (e *GeminiVertexExecutor) executeOpenAPI(ctx context.Context, auth *tosunau
 	return NewOpenAICompatExecutor(e.Identifier(), e.cfg).executeWithCredentials(ctx, auth, req, opts, openAPIBaseURL, token, nil)
 }
 
-func (e *GeminiVertexExecutor) executeOpenAPIStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *GeminiVertexExecutor) executeOpenAPIStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	req, opts = normalizeVertexOpenAPIRequest(req, opts)
 	openAPIBaseURL, token, errCreds := e.resolveOpenAPICredentials(ctx, auth)
 	if errCreds != nil {
@@ -456,7 +456,7 @@ func (e *GeminiVertexExecutor) executeOpenAPIStream(ctx context.Context, auth *t
 }
 
 // Refresh refreshes the authentication credentials (no-op for Vertex).
-func (e *GeminiVertexExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *GeminiVertexExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if refreshed, handled, err := helps.RefreshAuthViaHome(ctx, e.cfg, auth); handled {
 		return refreshed, err
 	}
@@ -465,7 +465,7 @@ func (e *GeminiVertexExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth
 
 // executeWithServiceAccount handles authentication using service account credentials.
 // This method contains the original service account authentication logic.
-func (e *GeminiVertexExecutor) executeWithServiceAccount(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, projectID, location string, saJSON []byte) (resp tosunexecutor.Response, err error) {
+func (e *GeminiVertexExecutor) executeWithServiceAccount(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, projectID, location string, saJSON []byte) (resp ayexecutor.Response, err error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
@@ -623,11 +623,11 @@ func (e *GeminiVertexExecutor) executeWithServiceAccount(ctx context.Context, au
 		err = statusErr{code: http.StatusBadGateway, msg: blockMsg}
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
 		reporter.PublishFailureWithDetail(ctx, helps.ParseGeminiUsage(data), err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 
 	// Standard Gemini translation (works for both Gemini and converted Imagen responses)
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	if action != "countTokens" && !isImagenModel(baseModel) {
 		if _, zeroErrMsg, zeroOutput := helps.CheckGeminiZeroOutputNonStream(responseFormat, data, false); zeroOutput {
 			gemDetail := helps.ParseGeminiUsage(data)
@@ -635,7 +635,7 @@ func (e *GeminiVertexExecutor) executeWithServiceAccount(ctx context.Context, au
 			err = newGeminiZeroOutputStatusErr(zeroErrMsg)
 			helps.RecordAPIResponseError(ctx, e.cfg, err)
 			reporter.PublishFailureWithDetail(ctx, gemDetail, err)
-			return tosunexecutor.Response{}, err
+			return ayexecutor.Response{}, err
 		}
 		cacheAntigravityReasoningReplayFromResponse(ctx, replayScope, replayRequestPayload, data)
 	}
@@ -643,12 +643,12 @@ func (e *GeminiVertexExecutor) executeWithServiceAccount(ctx context.Context, au
 	var param any
 	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), body, data, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	if errPayload, okErr := helps.TranslatedClaudeErrorPayload(responseFormat, out); okErr {
 		err = newGeminiTranslatedClaudeErrorStatusErr(errPayload)
 		reporter.PublishFailureWithDetail(ctx, helps.ParseGeminiUsage(data), err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	gemDetail := helps.ParseGeminiUsage(data)
 	helps.ApplyGeminiRequestImageConfig(&gemDetail, body)
@@ -656,19 +656,19 @@ func (e *GeminiVertexExecutor) executeWithServiceAccount(ctx context.Context, au
 	if responseFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	resp = tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
 	return resp, nil
 }
 
 // executeWithAPIKey handles authentication using API key credentials.
-func (e *GeminiVertexExecutor) executeWithAPIKey(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, apiKey, baseURL string) (resp tosunexecutor.Response, err error) {
+func (e *GeminiVertexExecutor) executeWithAPIKey(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, apiKey, baseURL string) (resp ayexecutor.Response, err error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
 	defer reporter.TrackFailure(ctx, &err)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("gemini")
 
 	originalPayloadSource := req.Payload
@@ -816,7 +816,7 @@ func (e *GeminiVertexExecutor) executeWithAPIKey(ctx context.Context, auth *tosu
 		err = statusErr{code: http.StatusBadGateway, msg: blockMsg}
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
 		reporter.PublishFailureWithDetail(ctx, helps.ParseGeminiUsage(data), err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	if action != "countTokens" && !isImagenModel(baseModel) {
 		if _, zeroErrMsg, zeroOutput := helps.CheckGeminiZeroOutputNonStream(responseFormat, data, false); zeroOutput {
@@ -825,19 +825,19 @@ func (e *GeminiVertexExecutor) executeWithAPIKey(ctx context.Context, auth *tosu
 			err = newGeminiZeroOutputStatusErr(zeroErrMsg)
 			helps.RecordAPIResponseError(ctx, e.cfg, err)
 			reporter.PublishFailureWithDetail(ctx, gemDetail, err)
-			return tosunexecutor.Response{}, err
+			return ayexecutor.Response{}, err
 		}
 		cacheAntigravityReasoningReplayFromResponse(ctx, replayScope, replayRequestPayload, data)
 	}
 	var param any
 	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), body, data, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	if errPayload, okErr := helps.TranslatedClaudeErrorPayload(responseFormat, out); okErr {
 		err = newGeminiTranslatedClaudeErrorStatusErr(errPayload)
 		reporter.PublishFailureWithDetail(ctx, helps.ParseGeminiUsage(data), err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	gemDetail := helps.ParseGeminiUsage(data)
 	helps.ApplyGeminiRequestImageConfig(&gemDetail, body)
@@ -845,19 +845,19 @@ func (e *GeminiVertexExecutor) executeWithAPIKey(ctx context.Context, auth *tosu
 	if responseFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	resp = tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
 	return resp, nil
 }
 
 // executeStreamWithServiceAccount handles streaming authentication using service account credentials.
-func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, projectID, location string, saJSON []byte) (_ *tosunexecutor.StreamResult, err error) {
+func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, projectID, location string, saJSON []byte) (_ *ayexecutor.StreamResult, err error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
 	defer reporter.TrackFailure(ctx, &err)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("gemini")
 
 	originalPayloadSource := req.Payload
@@ -986,7 +986,7 @@ func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Conte
 	}
 
 	replayAccumulator := newAntigravityReasoningReplayAccumulator(replayScope, replayRequestPayload)
-	out := make(chan tosunexecutor.StreamChunk, 1)
+	out := make(chan ayexecutor.StreamChunk, 1)
 	go func() {
 		defer close(out)
 		defer reporter.EnsurePublished(ctx)
@@ -1004,7 +1004,7 @@ func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Conte
 				helps.RecordAPIResponseError(ctx, e.cfg, errRead)
 				reporter.PublishFailure(ctx, errRead)
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: errRead}:
+				case out <- ayexecutor.StreamChunk{Err: errRead}:
 				case <-ctx.Done():
 				}
 				return
@@ -1055,7 +1055,7 @@ func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Conte
 			}
 			for i := range lines {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: lines[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: lines[i]}:
 					if len(lines[i]) > 0 {
 						zeroOutputGuard.MarkEmitted()
 					}
@@ -1131,7 +1131,7 @@ func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Conte
 					reporter.PublishFailure(ctx, blockErr)
 				}
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: blockErr}:
+				case out <- ayexecutor.StreamChunk{Err: blockErr}:
 				case <-ctx.Done():
 				}
 				return
@@ -1165,7 +1165,7 @@ func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Conte
 				reporter.PublishFailure(ctx, filterErr)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: filterErr}:
+			case out <- ayexecutor.StreamChunk{Err: filterErr}:
 			case <-ctx.Done():
 			}
 			return
@@ -1209,7 +1209,7 @@ func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Conte
 			helps.RecordAPIResponseError(ctx, e.cfg, errScan)
 			reporter.PublishFailure(ctx, errScan)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errScan}:
+			case out <- ayexecutor.StreamChunk{Err: errScan}:
 			case <-ctx.Done():
 			}
 			return
@@ -1246,7 +1246,7 @@ func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Conte
 				reporter.PublishFailure(ctx, truncErr)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: truncErr}:
+			case out <- ayexecutor.StreamChunk{Err: truncErr}:
 			case <-ctx.Done():
 			}
 			return
@@ -1259,7 +1259,7 @@ func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Conte
 		commitReplay()
 		for i := range lines {
 			select {
-			case out <- tosunexecutor.StreamChunk{Payload: lines[i]}:
+			case out <- ayexecutor.StreamChunk{Payload: lines[i]}:
 			case <-ctx.Done():
 				return
 			}
@@ -1271,18 +1271,18 @@ func (e *GeminiVertexExecutor) executeStreamWithServiceAccount(ctx context.Conte
 			return
 		}
 	}()
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
 // executeStreamWithAPIKey handles streaming authentication using API key credentials.
-func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, apiKey, baseURL string) (_ *tosunexecutor.StreamResult, err error) {
+func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, apiKey, baseURL string) (_ *ayexecutor.StreamResult, err error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
 	defer reporter.TrackFailure(ctx, &err)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("gemini")
 
 	originalPayloadSource := req.Payload
@@ -1408,7 +1408,7 @@ func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth
 	}
 
 	replayAccumulator := newAntigravityReasoningReplayAccumulator(replayScope, replayRequestPayload)
-	out := make(chan tosunexecutor.StreamChunk, 1)
+	out := make(chan ayexecutor.StreamChunk, 1)
 	go func() {
 		defer close(out)
 		defer reporter.EnsurePublished(ctx)
@@ -1426,7 +1426,7 @@ func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth
 				helps.RecordAPIResponseError(ctx, e.cfg, errRead)
 				reporter.PublishFailure(ctx, errRead)
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: errRead}:
+				case out <- ayexecutor.StreamChunk{Err: errRead}:
 				case <-ctx.Done():
 				}
 				return
@@ -1477,7 +1477,7 @@ func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth
 			}
 			for i := range lines {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: lines[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: lines[i]}:
 					if len(lines[i]) > 0 {
 						zeroOutputGuard.MarkEmitted()
 					}
@@ -1553,7 +1553,7 @@ func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth
 					reporter.PublishFailure(ctx, blockErr)
 				}
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: blockErr}:
+				case out <- ayexecutor.StreamChunk{Err: blockErr}:
 				case <-ctx.Done():
 				}
 				return
@@ -1587,7 +1587,7 @@ func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth
 				reporter.PublishFailure(ctx, filterErr)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: filterErr}:
+			case out <- ayexecutor.StreamChunk{Err: filterErr}:
 			case <-ctx.Done():
 			}
 			return
@@ -1631,7 +1631,7 @@ func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth
 			helps.RecordAPIResponseError(ctx, e.cfg, errScan)
 			reporter.PublishFailure(ctx, errScan)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errScan}:
+			case out <- ayexecutor.StreamChunk{Err: errScan}:
 			case <-ctx.Done():
 			}
 			return
@@ -1668,7 +1668,7 @@ func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth
 				reporter.PublishFailure(ctx, truncErr)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: truncErr}:
+			case out <- ayexecutor.StreamChunk{Err: truncErr}:
 			case <-ctx.Done():
 			}
 			return
@@ -1681,7 +1681,7 @@ func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth
 		commitReplay()
 		for i := range lines {
 			select {
-			case out <- tosunexecutor.StreamChunk{Payload: lines[i]}:
+			case out <- ayexecutor.StreamChunk{Payload: lines[i]}:
 			case <-ctx.Done():
 				return
 			}
@@ -1693,20 +1693,20 @@ func (e *GeminiVertexExecutor) executeStreamWithAPIKey(ctx context.Context, auth
 			return
 		}
 	}()
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
 // countTokensWithServiceAccount counts tokens using service account credentials.
-func (e *GeminiVertexExecutor) countTokensWithServiceAccount(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, projectID, location string, saJSON []byte) (tosunexecutor.Response, error) {
+func (e *GeminiVertexExecutor) countTokensWithServiceAccount(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, projectID, location string, saJSON []byte) (ayexecutor.Response, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("gemini")
 
 	translatedReq, err := helps.TranslateRequestReturningError(ctx, opts.Headers, e.cfg, from, to, baseModel, req.Payload, false, false)
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	originalTranslatedForPayload := append([]byte(nil), translatedReq...)
 	if len(opts.OriginalRequest) > 0 {
@@ -1715,7 +1715,7 @@ func (e *GeminiVertexExecutor) countTokensWithServiceAccount(ctx context.Context
 
 	doc := ojson.NewDoc(translatedReq)
 	if err = helps.ApplyRequestThinkingDoc(doc, req, opts, from.String(), to.String(), e.Identifier()); err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 
 	fixGeminiImageAspectRatioDoc(baseModel, doc)
@@ -1728,7 +1728,7 @@ func (e *GeminiVertexExecutor) countTokensWithServiceAccount(ctx context.Context
 	helps.EnsureGeminiLeadingUserContentDoc(doc, "contents")
 	if !isImagenModel(baseModel) && antigravityUsesReasoningReplayCache(baseModel) {
 		if _, errReplay := prepareGeminiTopLevelCountTokensReasoningReplayPayloadDoc(ctx, baseModel, req, opts, doc); errReplay != nil {
-			return tosunexecutor.Response{}, errReplay
+			return ayexecutor.Response{}, errReplay
 		}
 	}
 	helps.StripVertexOpenAIResponsesToolCallIDsDoc(doc, from.String())
@@ -1741,14 +1741,14 @@ func (e *GeminiVertexExecutor) countTokensWithServiceAccount(ctx context.Context
 	translatedReq = doc.Bytes()
 	httpReq, errNewReq := http.NewRequestWithContext(respCtx, http.MethodPost, url, bytes.NewReader(translatedReq))
 	if errNewReq != nil {
-		return tosunexecutor.Response{}, errNewReq
+		return ayexecutor.Response{}, errNewReq
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	if token, errTok := vertexAccessToken(ctx, e.cfg, auth, saJSON); errTok == nil && token != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+token)
 	} else if errTok != nil {
 		log.Errorf("vertex executor: access token error: %v", errTok)
-		return tosunexecutor.Response{}, statusErr{code: 500, msg: "internal server error"}
+		return ayexecutor.Response{}, statusErr{code: 500, msg: "internal server error"}
 	}
 	applyGeminiHeaders(httpReq, auth, opts.Headers)
 	var attrs map[string]string
@@ -1776,11 +1776,11 @@ func (e *GeminiVertexExecutor) countTokensWithServiceAccount(ctx context.Context
 	})
 
 	httpClient := helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 0)
-	tosunexecutor.MarkUpstreamAttempt(ctx)
+	ayexecutor.MarkUpstreamAttempt(ctx)
 	httpResp, errDo := httpClient.Do(httpReq)
 	if errDo != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, errDo)
-		return tosunexecutor.Response{}, errDo
+		return ayexecutor.Response{}, errDo
 	}
 	defer func() {
 		if errClose := httpResp.Body.Close(); errClose != nil {
@@ -1795,30 +1795,30 @@ func (e *GeminiVertexExecutor) countTokensWithServiceAccount(ctx context.Context
 			helps.RecordAPIResponseError(ctx, e.cfg, errRead)
 		}
 		helps.LogWithRequestID(ctx).Debugf("request error, error status: %d, error message: %s", httpResp.StatusCode, helps.SummarizeErrorBody(httpResp.Header.Get("Content-Type"), b))
-		return tosunexecutor.Response{}, newGeminiStatusErr(httpResp.StatusCode, httpResp.Header, b)
+		return ayexecutor.Response{}, newGeminiStatusErr(httpResp.StatusCode, httpResp.Header, b)
 	}
 	data, errRead := io.ReadAll(httpResp.Body)
 	helps.AppendAPIResponseChunk(ctx, e.cfg, data)
 	if errRead != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, errRead)
-		return tosunexecutor.Response{}, errRead
+		return ayexecutor.Response{}, errRead
 	}
 	count := ojson.GetBytesNoCopy(data, "totalTokens").Int()
 	out := sdktranslator.TranslateTokenCount(ctx, to, responseFormat, count, data)
-	return tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
 }
 
 // countTokensWithAPIKey handles token counting using API key credentials.
-func (e *GeminiVertexExecutor) countTokensWithAPIKey(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, apiKey, baseURL string) (tosunexecutor.Response, error) {
+func (e *GeminiVertexExecutor) countTokensWithAPIKey(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, apiKey, baseURL string) (ayexecutor.Response, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("gemini")
 
 	translatedReq, err := helps.TranslateRequestReturningError(ctx, opts.Headers, e.cfg, from, to, baseModel, req.Payload, false, false)
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	originalTranslatedForPayload := append([]byte(nil), translatedReq...)
 	if len(opts.OriginalRequest) > 0 {
@@ -1827,7 +1827,7 @@ func (e *GeminiVertexExecutor) countTokensWithAPIKey(ctx context.Context, auth *
 
 	doc := ojson.NewDoc(translatedReq)
 	if err = helps.ApplyRequestThinkingDoc(doc, req, opts, from.String(), to.String(), e.Identifier()); err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 
 	fixGeminiImageAspectRatioDoc(baseModel, doc)
@@ -1840,7 +1840,7 @@ func (e *GeminiVertexExecutor) countTokensWithAPIKey(ctx context.Context, auth *
 	helps.EnsureGeminiLeadingUserContentDoc(doc, "contents")
 	if !isImagenModel(baseModel) && antigravityUsesReasoningReplayCache(baseModel) {
 		if _, errReplay := prepareGeminiTopLevelCountTokensReasoningReplayPayloadDoc(ctx, baseModel, req, opts, doc); errReplay != nil {
-			return tosunexecutor.Response{}, errReplay
+			return ayexecutor.Response{}, errReplay
 		}
 	}
 	helps.StripVertexOpenAIResponsesToolCallIDsDoc(doc, from.String())
@@ -1853,7 +1853,7 @@ func (e *GeminiVertexExecutor) countTokensWithAPIKey(ctx context.Context, auth *
 	translatedReq = doc.Bytes()
 	httpReq, errNewReq := http.NewRequestWithContext(respCtx, http.MethodPost, url, bytes.NewReader(translatedReq))
 	if errNewReq != nil {
-		return tosunexecutor.Response{}, errNewReq
+		return ayexecutor.Response{}, errNewReq
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	if apiKey != "" {
@@ -1885,11 +1885,11 @@ func (e *GeminiVertexExecutor) countTokensWithAPIKey(ctx context.Context, auth *
 	})
 
 	httpClient := helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 0)
-	tosunexecutor.MarkUpstreamAttempt(ctx)
+	ayexecutor.MarkUpstreamAttempt(ctx)
 	httpResp, errDo := httpClient.Do(httpReq)
 	if errDo != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, errDo)
-		return tosunexecutor.Response{}, errDo
+		return ayexecutor.Response{}, errDo
 	}
 	defer func() {
 		if errClose := httpResp.Body.Close(); errClose != nil {
@@ -1904,21 +1904,21 @@ func (e *GeminiVertexExecutor) countTokensWithAPIKey(ctx context.Context, auth *
 			helps.RecordAPIResponseError(ctx, e.cfg, errRead)
 		}
 		helps.LogWithRequestID(ctx).Debugf("request error, error status: %d, error message: %s", httpResp.StatusCode, helps.SummarizeErrorBody(httpResp.Header.Get("Content-Type"), b))
-		return tosunexecutor.Response{}, newGeminiStatusErr(httpResp.StatusCode, httpResp.Header, b)
+		return ayexecutor.Response{}, newGeminiStatusErr(httpResp.StatusCode, httpResp.Header, b)
 	}
 	data, errRead := io.ReadAll(httpResp.Body)
 	helps.AppendAPIResponseChunk(ctx, e.cfg, data)
 	if errRead != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, errRead)
-		return tosunexecutor.Response{}, errRead
+		return ayexecutor.Response{}, errRead
 	}
 	count := ojson.GetBytesNoCopy(data, "totalTokens").Int()
 	out := sdktranslator.TranslateTokenCount(ctx, to, responseFormat, count, data)
-	return tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
 }
 
 // vertexCreds extracts project, location and raw service account JSON from auth metadata.
-func vertexCreds(a *tosunauth.Auth) (projectID, location string, serviceAccountJSON []byte, err error) {
+func vertexCreds(a *ayauth.Auth) (projectID, location string, serviceAccountJSON []byte, err error) {
 	if a == nil || a.Metadata == nil {
 		return "", "", nil, fmt.Errorf("vertex executor: missing auth metadata")
 	}
@@ -1958,7 +1958,7 @@ func vertexCreds(a *tosunauth.Auth) (projectID, location string, serviceAccountJ
 }
 
 // vertexAPICreds extracts API key and base URL from auth attributes following the claudeCreds pattern.
-func vertexAPICreds(a *tosunauth.Auth) (apiKey, baseURL string) {
+func vertexAPICreds(a *ayauth.Auth) (apiKey, baseURL string) {
 	if a == nil {
 		return "", ""
 	}
@@ -2014,10 +2014,10 @@ func vertexBaseURL(location string) string {
 	return fmt.Sprintf("https://%s-aiplatform.googleapis.com", loc)
 }
 
-func vertexAccessToken(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth, saJSON []byte) (string, error) {
+func vertexAccessToken(ctx context.Context, cfg *config.Config, auth *ayauth.Auth, saJSON []byte) (string, error) {
 	// Token exchange stays on the credential or global proxy. The execution proxy
 	// applies only to the model request that follows.
-	tokenCtx := tosunexecutor.WithoutRequestProxyURL(ctx)
+	tokenCtx := ayexecutor.WithoutRequestProxyURL(ctx)
 	if httpClient := helps.NewProxyAwareHTTPClient(tokenCtx, cfg, auth, 0); httpClient != nil {
 		ctx = context.WithValue(ctx, oauth2.HTTPClient, httpClient)
 	}
@@ -2034,18 +2034,18 @@ func vertexAccessToken(ctx context.Context, cfg *config.Config, auth *tosunauth.
 }
 
 // resolveVertexConfig finds the matching vertex-api-key configuration entry for the given auth.
-func (e *GeminiVertexExecutor) resolveVertexConfig(auth *tosunauth.Auth) *config.VertexCompatKey {
+func (e *GeminiVertexExecutor) resolveVertexConfig(auth *ayauth.Auth) *config.VertexCompatKey {
 	return helps.ResolveVertexCompatConfig(e.cfg, auth)
 }
 
 // SupportsApplyPatch reports the actual executor contract, independent of its provider name.
 func (e *GeminiVertexExecutor) SupportsApplyPatch() bool { return e != nil }
 
-func shouldExecuteVertexInteractions(auth *tosunauth.Auth, opts tosunexecutor.Options) bool {
+func shouldExecuteVertexInteractions(auth *ayauth.Auth, opts ayexecutor.Options) bool {
 	return opts.SourceFormat == sdktranslator.FormatInteractions && isNativeVertexInteractionsAuth(auth)
 }
 
-func isNativeVertexInteractionsAuth(auth *tosunauth.Auth) bool {
+func isNativeVertexInteractionsAuth(auth *ayauth.Auth) bool {
 	if auth == nil {
 		return false
 	}
@@ -2083,7 +2083,7 @@ func vertexInteractionsURL(baseURL, projectID string, isStream bool) string {
 	return url
 }
 
-func (e *GeminiVertexExecutor) executeInteractions(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *GeminiVertexExecutor) executeInteractions(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	targetName := thinking.ParseSuffix(req.Model).ModelName
 	reporter := helps.NewExecutorUsageReporter(ctx, e, targetName, auth)
 	defer reporter.TrackFailure(ctx, &err)
@@ -2199,20 +2199,20 @@ func (e *GeminiVertexExecutor) executeInteractions(ctx context.Context, auth *to
 		return resp, err
 	}
 	reporter.ObserveResponseModel(data)
-	targetFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	targetFormat := ayexecutor.ResponseFormatOrSource(opts)
 	var param any
 	out := sdktranslator.TranslateNonStream(ctx, sdktranslator.FormatInteractions, targetFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), body, data, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	reporter.Publish(ctx, helps.ParseInteractionsUsage(data))
 	if targetFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	return tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
 }
 
-func (e *GeminiVertexExecutor) executeInteractionsStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *GeminiVertexExecutor) executeInteractionsStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	targetName := thinking.ParseSuffix(req.Model).ModelName
 	reporter := helps.NewExecutorUsageReporter(ctx, e, targetName, auth)
 	defer reporter.TrackFailure(ctx, &err)
@@ -2326,8 +2326,8 @@ func (e *GeminiVertexExecutor) executeInteractionsStream(ctx context.Context, au
 		return nil, err
 	}
 
-	out := make(chan tosunexecutor.StreamChunk)
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	out := make(chan ayexecutor.StreamChunk)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	go func() {
 		defer close(out)
 		defer reporter.EnsurePublished(ctx)
@@ -2369,7 +2369,7 @@ func (e *GeminiVertexExecutor) executeInteractionsStream(ctx context.Context, au
 			if responseFormat == sdktranslator.FormatInteractions {
 				visibleFrame := append(bytes.TrimRight(rawFrame, "\r\n"), '\n', '\n')
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: visibleFrame}:
+				case out <- ayexecutor.StreamChunk{Payload: visibleFrame}:
 				case <-ctx.Done():
 					return false
 				}
@@ -2383,7 +2383,7 @@ func (e *GeminiVertexExecutor) executeInteractionsStream(ctx context.Context, au
 			helps.RecordApplyPatchStreamFailure(ctx, param, reporter, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage})
 			for i := range lines {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: lines[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: lines[i]}:
 				case <-ctx.Done():
 					return false
 				}
@@ -2431,13 +2431,13 @@ func (e *GeminiVertexExecutor) executeInteractionsStream(ctx context.Context, au
 		if errScan != nil {
 			reporter.PublishFailure(ctx, errScan)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errScan}:
+			case out <- ayexecutor.StreamChunk{Err: errScan}:
 			case <-ctx.Done():
 			}
 		}
 	}()
 
-	return &tosunexecutor.StreamResult{
+	return &ayexecutor.StreamResult{
 		Chunks:  out,
 		Headers: httpResp.Header.Clone(),
 	}, nil

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // These tests share the process-wide pool and must not run in parallel.
@@ -23,7 +23,7 @@ func TestProxyPoolRequiresCredentialOptIn(t *testing.T) {
 
 	cfg := testConfig()
 	optedIn := poolOptInAuth("ollama-key")
-	plain := &tosunauth.Auth{ID: "other-key"}
+	plain := &ayauth.Auth{ID: "other-key"}
 
 	pooled := pooledProxyTransport("direct", cfg, optedIn)
 	if pooled == nil {
@@ -54,7 +54,7 @@ func TestProxyPoolExplicitDisable(t *testing.T) {
 	ResetProxyTransports()
 	t.Cleanup(ResetProxyTransports)
 
-	optedOut := poolAuth("no-pool", &tosunauth.ProxyConnectionPoolOverride{Enabled: boolPtr(false)})
+	optedOut := poolAuth("no-pool", &ayauth.ProxyConnectionPoolOverride{Enabled: boolPtr(false)})
 	first := pooledProxyTransport("direct", testConfig(), optedOut)
 	second := pooledProxyTransport("direct", testConfig(), optedOut)
 	if first == nil || second == nil {
@@ -73,7 +73,7 @@ func TestProxyPoolPartialSettings(t *testing.T) {
 	ResetProxyTransports()
 	t.Cleanup(ResetProxyTransports)
 
-	partial := poolAuth("partial", &tosunauth.ProxyConnectionPoolOverride{IdleConnTimeout: "45s"})
+	partial := poolAuth("partial", &ayauth.ProxyConnectionPoolOverride{IdleConnTimeout: "45s"})
 	tr := pooledProxyTransport("direct", testConfig(), partial)
 	if tr == nil {
 		t.Fatal("pooled transport missing")
@@ -85,7 +85,7 @@ func TestProxyPoolPartialSettings(t *testing.T) {
 		t.Fatalf("MaxIdleConnsPerHost = %d, want the default %d", tr.MaxIdleConnsPerHost, proxyPoolDefaultMaxIdleConnsPerHost)
 	}
 
-	other := poolAuth("partial-2", &tosunauth.ProxyConnectionPoolOverride{IdleConnTimeout: "60s"})
+	other := poolAuth("partial-2", &ayauth.ProxyConnectionPoolOverride{IdleConnTimeout: "60s"})
 	if pooledProxyTransport("direct", testConfig(), other) == tr {
 		t.Fatal("different settings shared one pool")
 	}
@@ -110,7 +110,7 @@ func TestProxyPoolCredentialOptInWithoutProxyURL(t *testing.T) {
 		t.Fatal("inherited pool not reused")
 	}
 	// A credential without the block keeps the shared default transport.
-	if tr := pooledProxyTransport("", cfg, &tosunauth.Auth{ID: "plain"}); tr != nil {
+	if tr := pooledProxyTransport("", cfg, &ayauth.Auth{ID: "plain"}); tr != nil {
 		t.Fatal("unopted credential must keep using http.DefaultTransport")
 	}
 	// The generic client must wire the pooled transport in.
@@ -121,7 +121,7 @@ func TestProxyPoolCredentialOptInWithoutProxyURL(t *testing.T) {
 	// When proxy-url is empty, an explicitly injected context RoundTripper must keep
 	// priority over the implicit credential pool, matching NewUtlsHTTPClient.
 	injected := roundTripperFunc(func(*http.Request) (*http.Response, error) { return nil, nil })
-	ctxWithRT := context.WithValue(context.Background(), "tosun.roundtripper", injected)
+	ctxWithRT := context.WithValue(context.Background(), "ay.roundtripper", injected)
 	injectedClient := NewProxyAwareHTTPClient(ctxWithRT, cfg, auth, 0)
 	if injectedClient.Transport == pooled {
 		t.Fatal("context RoundTripper must take priority when proxy-url is empty")
@@ -130,14 +130,14 @@ func TestProxyPoolCredentialOptInWithoutProxyURL(t *testing.T) {
 	// transport with DisableKeepAlives=true rather than nil (which would fall back
 	// to http.DefaultTransport and keep pooling).
 	for _, raw := range []string{"0s", "-1s"} {
-		zeroIdle := poolAuth("zero-no-proxy", &tosunauth.ProxyConnectionPoolOverride{IdleConnTimeout: raw})
+		zeroIdle := poolAuth("zero-no-proxy", &ayauth.ProxyConnectionPoolOverride{IdleConnTimeout: raw})
 		if got := pooledProxyTransport("", cfg, zeroIdle); got == nil || !got.DisableKeepAlives {
 			t.Fatalf("empty proxy-url with idle %s must disable keep-alives, got %+v", raw, got)
 		}
 	}
 	for _, max := range []int{0, -1} {
 		val := max
-		zeroMax := poolAuth("max-no-proxy", &tosunauth.ProxyConnectionPoolOverride{MaxIdleConnsPerHost: &val})
+		zeroMax := poolAuth("max-no-proxy", &ayauth.ProxyConnectionPoolOverride{MaxIdleConnsPerHost: &val})
 		if got := pooledProxyTransport("", cfg, zeroMax); got == nil || !got.DisableKeepAlives {
 			t.Fatalf("empty proxy-url with max %d must disable keep-alives, got %+v", max, got)
 		}

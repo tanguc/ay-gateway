@@ -1,4 +1,4 @@
-// Package api provides the HTTP API server implementation for the tosun-gateway.
+// Package api provides the HTTP API server implementation for the ay-gateway.
 // It includes the main server struct, routing setup, middleware for CORS and authentication,
 // and integration with various AI API handlers (OpenAI, Claude, Gemini).
 // The server supports hot-reloading of clients and configuration.
@@ -19,21 +19,21 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	managementHandlers "github.com/tanguc/tosun-gateway/internal/api/handlers/management"
-	"github.com/tanguc/tosun-gateway/internal/api/middleware"
-	codexlive "github.com/tanguc/tosun-gateway/internal/client/codex/live"
-	"github.com/tanguc/tosun-gateway/internal/client/musecode"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/githubauth"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/managementasset"
-	"github.com/tanguc/tosun-gateway/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/internal/redisqueue"
-	"github.com/tanguc/tosun-gateway/internal/wstunnel"
-	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	managementHandlers "github.com/tanguc/ay-gateway/internal/api/handlers/management"
+	"github.com/tanguc/ay-gateway/internal/api/middleware"
+	codexlive "github.com/tanguc/ay-gateway/internal/client/codex/live"
+	"github.com/tanguc/ay-gateway/internal/client/musecode"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/githubauth"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/managementasset"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/internal/redisqueue"
+	"github.com/tanguc/ay-gateway/internal/wstunnel"
+	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
+	"github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"golang.org/x/net/http2"
 	"gopkg.in/yaml.v3"
 )

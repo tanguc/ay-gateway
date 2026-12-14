@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
 type multiProviderTestExecutor struct {
@@ -17,7 +17,7 @@ func (e multiProviderTestExecutor) Identifier() string {
 	return e.id
 }
 
-func newMultiProviderTestReporter(ctx context.Context, provider, model string, auth *tosunauth.Auth) *UsageReporter {
+func newMultiProviderTestReporter(ctx context.Context, provider, model string, auth *ayauth.Auth) *UsageReporter {
 	return NewExecutorUsageReporter(ctx, multiProviderTestExecutor{id: provider}, model, auth)
 }
 
@@ -246,7 +246,7 @@ func TestUsageReporterMultiProviderSubstitutionWarning(t *testing.T) {
 	for _, tc := range providers {
 		t.Run(tc.provider, func(t *testing.T) {
 			hook := setupResponseModelLoggerHook(t)
-			auth := &tosunauth.Auth{ID: "auth-" + tc.provider}
+			auth := &ayauth.Auth{ID: "auth-" + tc.provider}
 			reporter := newMultiProviderTestReporter(context.Background(), tc.provider, tc.requested, auth)
 
 			reporter.ObserveResponseModel([]byte(tc.streamChunk))

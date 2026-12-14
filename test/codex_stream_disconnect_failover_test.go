@@ -11,15 +11,15 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	openaihandlers "github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	runtimeexecutor "github.com/tanguc/ay-gateway/internal/runtime/executor"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	openaihandlers "github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // TestCodexStreamDisconnectAfterHeadersFailsOver reproduces issue #6247:
@@ -66,7 +66,7 @@ func TestCodexStreamDisconnectAfterHeadersFailsOver(t *testing.T) {
 			}))
 			defer server.Close()
 
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.SetRetryConfig(0, 0, 2)
 			cfg := &config.Config{}
 			cfg.Codex.StreamBootstrapBuffering = buffering
@@ -81,15 +81,15 @@ func TestCodexStreamDisconnectAfterHeadersFailsOver(t *testing.T) {
 				registry.GetGlobalRegistry().UnregisterClient(authB)
 			})
 
-			if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-				ID: authA, Provider: "codex", Status: tosunauth.StatusActive,
+			if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+				ID: authA, Provider: "codex", Status: ayauth.StatusActive,
 				Attributes: map[string]string{"priority": "100", "base_url": server.URL, "api_key": "account-a"},
 				Metadata:   map[string]any{"disable_cooling": true},
 			}); errRegister != nil {
 				t.Fatal(errRegister)
 			}
-			if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-				ID: authB, Provider: "codex", Status: tosunauth.StatusActive,
+			if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+				ID: authB, Provider: "codex", Status: ayauth.StatusActive,
 				Attributes: map[string]string{"priority": "0", "base_url": server.URL, "api_key": "account-b"},
 				Metadata:   map[string]any{"disable_cooling": true},
 			}); errRegister != nil {
@@ -97,11 +97,11 @@ func TestCodexStreamDisconnectAfterHeadersFailsOver(t *testing.T) {
 			}
 
 			// Test ExecuteStream directly via Conductor
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(fmt.Sprintf(`{"model":%q,"input":"hello","stream":true}`, model)),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				Stream:          true,
 				SourceFormat:    sdktranslator.FromString("openai-response"),
 				ResponseFormat:  sdktranslator.FormatOpenAIResponse,
@@ -154,7 +154,7 @@ func TestCodexStreamDisconnectExhaustionNotInvalidRequestError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+	manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 	manager.SetRetryConfig(0, 0, 0)
 	cfg := &config.Config{}
 	manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
@@ -163,8 +163,8 @@ func TestCodexStreamDisconnectExhaustionNotInvalidRequestError(t *testing.T) {
 	registry.GetGlobalRegistry().RegisterClient(authID, "codex", []*registry.ModelInfo{{ID: model}})
 	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(authID) })
 
-	if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-		ID: authID, Provider: "codex", Status: tosunauth.StatusActive,
+	if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+		ID: authID, Provider: "codex", Status: ayauth.StatusActive,
 		Attributes: map[string]string{"base_url": server.URL, "api_key": "dummy"},
 		Metadata:   map[string]any{"disable_cooling": true},
 	}); errRegister != nil {
@@ -234,7 +234,7 @@ func TestCodexStreamDisconnectAfterOutputDoesNotFailOver(t *testing.T) {
 			}))
 			defer server.Close()
 
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.SetRetryConfig(0, 0, 2)
 			cfg := &config.Config{}
 			cfg.Codex.StreamBootstrapBuffering = buffering
@@ -249,26 +249,26 @@ func TestCodexStreamDisconnectAfterOutputDoesNotFailOver(t *testing.T) {
 				registry.GetGlobalRegistry().UnregisterClient(authB)
 			})
 
-			if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-				ID: authA, Provider: "codex", Status: tosunauth.StatusActive,
+			if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+				ID: authA, Provider: "codex", Status: ayauth.StatusActive,
 				Attributes: map[string]string{"priority": "100", "base_url": server.URL, "api_key": "account-a"},
 				Metadata:   map[string]any{"disable_cooling": true},
 			}); errRegister != nil {
 				t.Fatal(errRegister)
 			}
-			if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-				ID: authB, Provider: "codex", Status: tosunauth.StatusActive,
+			if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+				ID: authB, Provider: "codex", Status: ayauth.StatusActive,
 				Attributes: map[string]string{"priority": "0", "base_url": server.URL, "api_key": "account-b"},
 				Metadata:   map[string]any{"disable_cooling": true},
 			}); errRegister != nil {
 				t.Fatal(errRegister)
 			}
 
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   model,
 				Payload: []byte(fmt.Sprintf(`{"model":%q,"input":"hello","stream":true}`, model)),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				Stream:          true,
 				SourceFormat:    sdktranslator.FromString("openai-response"),
 				ResponseFormat:  sdktranslator.FormatOpenAIResponse,
@@ -350,7 +350,7 @@ func TestCodexStreamAbnormalDisconnectBeforeOutputFailsOver(t *testing.T) {
 	}))
 	defer server.Close()
 
-	manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+	manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 	manager.SetRetryConfig(0, 0, 2)
 	cfg := &config.Config{}
 	manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
@@ -364,26 +364,26 @@ func TestCodexStreamAbnormalDisconnectBeforeOutputFailsOver(t *testing.T) {
 		registry.GetGlobalRegistry().UnregisterClient(authB)
 	})
 
-	if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-		ID: authA, Provider: "codex", Status: tosunauth.StatusActive,
+	if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+		ID: authA, Provider: "codex", Status: ayauth.StatusActive,
 		Attributes: map[string]string{"priority": "100", "base_url": server.URL, "api_key": "account-a"},
 		Metadata:   map[string]any{"disable_cooling": true},
 	}); errRegister != nil {
 		t.Fatal(errRegister)
 	}
-	if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
-		ID: authB, Provider: "codex", Status: tosunauth.StatusActive,
+	if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
+		ID: authB, Provider: "codex", Status: ayauth.StatusActive,
 		Attributes: map[string]string{"priority": "0", "base_url": server.URL, "api_key": "account-b"},
 		Metadata:   map[string]any{"disable_cooling": true},
 	}); errRegister != nil {
 		t.Fatal(errRegister)
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(fmt.Sprintf(`{"model":%q,"input":"hello","stream":true}`, model)),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		Stream:          true,
 		SourceFormat:    sdktranslator.FromString("openai-response"),
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,

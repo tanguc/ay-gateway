@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type capturedCodexRequest struct {
@@ -42,16 +42,16 @@ func newCodexRoutingHintServer(t *testing.T, captured *capturedCodexRequest) *ht
 	}))
 }
 
-func codexOAuthTestAuth(baseURL string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func codexOAuthTestAuth(baseURL string) *ayauth.Auth {
+	return &ayauth.Auth{
 		Provider:   "codex",
 		Attributes: map[string]string{"base_url": baseURL},
 		Metadata:   map[string]any{"type": "codex", "access_token": "oauth-token", "account_id": "acct"},
 	}
 }
 
-func codexAPIKeyTestAuth(baseURL string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func codexAPIKeyTestAuth(baseURL string) *ayauth.Auth {
+	return &ayauth.Auth{
 		Provider:   "codex",
 		Attributes: map[string]string{"base_url": baseURL, "api_key": "sk-test"},
 	}
@@ -96,8 +96,8 @@ func TestCodexExecutorRoutingHintCarriesRequestedTier(t *testing.T) {
 			if model == "" {
 				model = "gpt-5.5"
 			}
-			req := tosunexecutor.Request{Model: model, Payload: []byte(tc.payload)}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("claude"), Stream: tc.stream}
+			req := ayexecutor.Request{Model: model, Payload: []byte(tc.payload)}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("claude"), Stream: tc.stream}
 
 			if tc.stream {
 				result, err := executor.ExecuteStream(context.Background(), auth, req, opts)
@@ -140,10 +140,10 @@ func TestCodexExecutorCompactRoutingHintCarriesRequestedTier(t *testing.T) {
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	_, err := executor.Execute(context.Background(), codexOAuthTestAuth(server.URL), tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), codexOAuthTestAuth(server.URL), ayexecutor.Request{
 		Model:   "gpt-5.5(low)",
 		Payload: []byte(`{"model":"client-alias","service_tier":"priority","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Alt:          "responses/compact",
 	})
@@ -174,10 +174,10 @@ func TestCodexExecutorOperatorRoutingHintRuleWins(t *testing.T) {
 	clientHeaders := http.Header{}
 	clientHeaders.Set(codexRoutingHintHeader, "model=gpt-5.4-client")
 	executor := NewCodexExecutor(&config.Config{})
-	result, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: []byte(`{"model":"gpt-5.5","max_tokens":64,"speed":"fast","messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FromString("claude"), Stream: true, Headers: clientHeaders})
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FromString("claude"), Stream: true, Headers: clientHeaders})
 	if err != nil {
 		t.Fatalf("ExecuteStream error: %v", err)
 	}

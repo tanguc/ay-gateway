@@ -11,16 +11,16 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type issue7737StaticRTProvider struct {
 	rt http.RoundTripper
 }
 
-func (p issue7737StaticRTProvider) RoundTripperFor(*tosunauth.Auth) http.RoundTripper {
+func (p issue7737StaticRTProvider) RoundTripperFor(*ayauth.Auth) http.RoundTripper {
 	return p.rt
 }
 
@@ -92,17 +92,17 @@ func TestAntigravityVerifyInferenceEndToEnd_Issue7737(t *testing.T) {
 
 	cfg := &config.Config{}
 	exec := NewAntigravityExecutor(cfg)
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetRoundTripperProvider(issue7737StaticRTProvider{rt: transport})
 	manager.RegisterExecutor(exec)
 
-	ctx := tosunauth.WithSkipPersist(context.Background())
+	ctx := ayauth.WithSkipPersist(context.Background())
 	authID := "ag-e2e-verify-7737-" + uuid.NewString()
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		FileName: authID + ".json",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":          "antigravity",
 			"email":         "ag-verify-7737@example.com",
@@ -224,17 +224,17 @@ func TestAntigravityVerifyInferencePrepare401RefreshesAndSucceeds_Issue7737(t *t
 
 	cfg := &config.Config{}
 	exec := NewAntigravityExecutor(cfg)
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetRoundTripperProvider(issue7737StaticRTProvider{rt: transport})
 	manager.RegisterExecutor(exec)
 
-	ctx := tosunauth.WithSkipPersist(context.Background())
+	ctx := ayauth.WithSkipPersist(context.Background())
 	authID := "ag-e2e-prepare-401-" + uuid.NewString()
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		FileName: authID + ".json",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":          "antigravity",
 			"email":         "ag-prep401@example.com",

@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestSynthesizeVertexOpenAPICredentialSettings(t *testing.T) {
@@ -70,7 +70,7 @@ func TestSynthesizeVertexOpenAPIModelSettingsPreservedWithoutMetadata(t *testing
 					if auth.Attributes["vertex_model_openapi"] == "" {
 						t.Fatal("model OpenAPI settings were not preserved in attributes")
 					}
-					opts := tosunexecutor.Options{Metadata: map[string]any{tosunexecutor.RequestedModelMetadataKey: requested}}
+					opts := ayexecutor.Options{Metadata: map[string]any{ayexecutor.RequestedModelMetadataKey: requested}}
 					if got := helps.ShouldExecuteVertexOpenAPIForRequest(nil, auth, name, opts); got != enabled {
 						t.Fatalf("attribute-only model setting = %v, want %v", got, enabled)
 					}

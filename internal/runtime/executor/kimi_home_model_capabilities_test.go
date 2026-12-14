@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type kimiHomeModelCapabilityDispatcher struct{}
@@ -34,10 +34,10 @@ func (*kimiHomeModelCapabilityDispatcher) RPopAuth(context.Context, string, stri
 			},
 			"user_defined": false,
 		},
-		"auth": tosunauth.Auth{
+		"auth": ayauth.Auth{
 			ID:         "home-kimi-k3-auth",
 			Provider:   "kimi",
-			Status:     tosunauth.StatusActive,
+			Status:     ayauth.StatusActive,
 			Attributes: map[string]string{},
 			Metadata: map[string]any{
 				"access_token": "token",
@@ -61,7 +61,7 @@ func TestKimiHomeModelThinkingCapabilitiesOverrideLocalRegistry(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var upstreamBody []byte
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", kimiRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", kimiRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				var errRead error
 				upstreamBody, errRead = io.ReadAll(req.Body)
 				if errRead != nil {
@@ -88,14 +88,14 @@ func TestKimiHomeModelThinkingCapabilitiesOverrideLocalRegistry(t *testing.T) {
 
 			cfg := &config.Config{RequestRetry: 1}
 			cfg.Home.Enabled = true
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.SetConfig(cfg)
 			manager.RegisterExecutor(NewKimiExecutor(cfg))
 			manager.PublishHomeDispatch(&kimiHomeModelCapabilityDispatcher{}, executionregistry.New(), 1)
 
 			payload := []byte(`{"model":"kimi-k3","reasoning_effort":"max","messages":[{"role":"user","content":"hello"}]}`)
-			req := tosunexecutor.Request{Model: "kimi-k3", Payload: payload}
-			opts := tosunexecutor.Options{
+			req := ayexecutor.Request{Model: "kimi-k3", Payload: payload}
+			opts := ayexecutor.Options{
 				Stream:          tt.stream,
 				SourceFormat:    sdktranslator.FormatOpenAI,
 				ResponseFormat:  sdktranslator.FormatOpenAI,

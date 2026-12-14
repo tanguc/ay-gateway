@@ -8,22 +8,22 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // claudeThinkingReplayScope reuses the bounded replay state shape shared with Kimi.
 type claudeThinkingReplayScope = kimiThinkingReplayScope
 
-func claudeThinkingReplayEnabled(auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) bool {
+func claudeThinkingReplayEnabled(auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) bool {
 	if auth == nil || !sourceFormatEqual(opts.SourceFormat, sdktranslator.FormatClaude) {
 		return false
 	}
-	if !strings.EqualFold(strings.TrimSpace(auth.Provider), "claude") || auth.AuthKind() != tosunauth.AuthKindAPIKey {
+	if !strings.EqualFold(strings.TrimSpace(auth.Provider), "claude") || auth.AuthKind() != ayauth.AuthKindAPIKey {
 		return false
 	}
 	if !helps.APIKeyModelIsCompat(req) {
@@ -34,7 +34,7 @@ func claudeThinkingReplayEnabled(auth *tosunauth.Auth, req tosunexecutor.Request
 }
 
 // A missing session identity intentionally disables replay instead of sharing hidden reasoning across callers.
-func claudeThinkingReplayScopeFromRequest(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) claudeThinkingReplayScope {
+func claudeThinkingReplayScopeFromRequest(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) claudeThinkingReplayScope {
 	sessionKey := codexReasoningReplaySessionKey(ctx, sdktranslator.FormatClaude, req, opts, req.Payload)
 	sessionKey = xaiReasoningReplayIsolateSessionKey(ctx, sessionKey)
 	return claudeThinkingReplayScope{
@@ -43,7 +43,7 @@ func claudeThinkingReplayScopeFromRequest(ctx context.Context, auth *tosunauth.A
 	}
 }
 
-func claudeThinkingReplayModelFamily(auth *tosunauth.Auth, model string) string {
+func claudeThinkingReplayModelFamily(auth *ayauth.Auth, model string) string {
 	baseModel := thinking.ParseSuffix(strings.TrimSpace(model)).ModelName
 	if baseModel == "" {
 		return ""
@@ -66,7 +66,7 @@ func claudeThinkingReplayModelFamily(auth *tosunauth.Auth, model string) string 
 	return "claude:" + hex.EncodeToString(sum[:8]) + ":" + baseModel
 }
 
-func prepareClaudeThinkingReplayRequest(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Request, claudeThinkingReplayScope) {
+func prepareClaudeThinkingReplayRequest(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Request, claudeThinkingReplayScope) {
 	scope := claudeThinkingReplayScopeFromRequest(ctx, auth, req, opts)
 	if !scope.valid() {
 		return req, scope
@@ -141,6 +141,6 @@ func clearClaudeThinkingReplayContent(ctx context.Context, scope claudeThinkingR
 	}
 }
 
-func wrapClaudeThinkingReplayStream(ctx context.Context, result *tosunexecutor.StreamResult, scope claudeThinkingReplayScope) *tosunexecutor.StreamResult {
+func wrapClaudeThinkingReplayStream(ctx context.Context, result *ayexecutor.StreamResult, scope claudeThinkingReplayScope) *ayexecutor.StreamResult {
 	return wrapThinkingReplayStream(ctx, result, scope, cacheClaudeThinkingReplayContent, clearClaudeThinkingReplayContent)
 }

@@ -15,10 +15,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 type authFilesCooldownResponse struct {
@@ -1266,20 +1266,20 @@ type failingRefreshManagementExecutor struct {
 
 func (e *failingRefreshManagementExecutor) Identifier() string { return e.provider }
 
-func (e *failingRefreshManagementExecutor) Execute(context.Context, *coreauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (tosunexecutor.Response, error) {
-	return tosunexecutor.Response{}, nil
+func (e *failingRefreshManagementExecutor) Execute(context.Context, *coreauth.Auth, ayexecutor.Request, ayexecutor.Options) (ayexecutor.Response, error) {
+	return ayexecutor.Response{}, nil
 }
 
-func (e *failingRefreshManagementExecutor) ExecuteStream(context.Context, *coreauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *failingRefreshManagementExecutor) ExecuteStream(context.Context, *coreauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	if e.streamErr != nil {
 		return nil, e.streamErr
 	}
-	ch := make(chan tosunexecutor.StreamChunk, len(e.streamPayloads))
+	ch := make(chan ayexecutor.StreamChunk, len(e.streamPayloads))
 	for _, p := range e.streamPayloads {
-		ch <- tosunexecutor.StreamChunk{Payload: p}
+		ch <- ayexecutor.StreamChunk{Payload: p}
 	}
 	close(ch)
-	return &tosunexecutor.StreamResult{Chunks: ch}, nil
+	return &ayexecutor.StreamResult{Chunks: ch}, nil
 }
 
 func (e *failingRefreshManagementExecutor) Refresh(_ context.Context, auth *coreauth.Auth) (*coreauth.Auth, error) {
@@ -1296,8 +1296,8 @@ func (e *failingRefreshManagementExecutor) Refresh(_ context.Context, auth *core
 	return auth, nil
 }
 
-func (e *failingRefreshManagementExecutor) CountTokens(context.Context, *coreauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (tosunexecutor.Response, error) {
-	return tosunexecutor.Response{}, nil
+func (e *failingRefreshManagementExecutor) CountTokens(context.Context, *coreauth.Auth, ayexecutor.Request, ayexecutor.Options) (ayexecutor.Response, error) {
+	return ayexecutor.Response{}, nil
 }
 
 func (e *failingRefreshManagementExecutor) HttpRequest(context.Context, *coreauth.Auth, *http.Request) (*http.Response, error) {

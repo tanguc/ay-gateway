@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Model the tool-bearing rejection observed on the live Meta endpoint. Testing
@@ -45,9 +45,9 @@ func TestMetaExecutor_MuseToolsReachUpstream(t *testing.T) {
 					payload = []byte(`{"model":"muse-wonder-full-1.0-contributor","messages":[{"role":"user","content":"hello"}],"tools":[{"type":"function","function":{"name":"client_lookup","parameters":{"type":"object","properties":{"query":{"type":"string"}}}}}]}`)
 				}
 				exec := NewMetaExecutor(&config.Config{})
-				auth := &tosunauth.Auth{Provider: "meta", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
-				req := tosunexecutor.Request{Model: "muse-wonder-full-1.0-contributor", Payload: payload}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString(format), Stream: stream}
+				auth := &ayauth.Auth{Provider: "meta", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
+				req := ayexecutor.Request{Model: "muse-wonder-full-1.0-contributor", Payload: payload}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString(format), Stream: stream}
 				if stream {
 					result, err := exec.ExecuteStream(context.Background(), auth, req, opts)
 					if err != nil {
@@ -92,9 +92,9 @@ func TestMetaExecutor_MuseToolsPayloadRulesRemainFinal(t *testing.T) {
 				}))
 				defer server.Close()
 				exec := NewMetaExecutor(cfg)
-				auth := &tosunauth.Auth{Provider: "meta", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
-				req := tosunexecutor.Request{Model: "muse-wonder-full-1.0", Payload: []byte(`{"input":"hello","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("codex"), Stream: stream}
+				auth := &ayauth.Auth{Provider: "meta", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
+				req := ayexecutor.Request{Model: "muse-wonder-full-1.0", Payload: []byte(`{"input":"hello","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("codex"), Stream: stream}
 				if stream {
 					result, err := exec.ExecuteStream(context.Background(), auth, req, opts)
 					if err != nil {

@@ -3,9 +3,9 @@ package api
 import (
 	"testing"
 
-	proxyconfig "github.com/tanguc/tosun-gateway/internal/config"
-	responsesclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/responses"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	proxyconfig "github.com/tanguc/ay-gateway/internal/config"
+	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
 
 // setClaudeToolSearchForTest sets upstream.claude.tool-search for one test.

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/internal/config"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
 
 func TestBuildConfigChangeDetailsClientCodexEnableApplyPatch(t *testing.T) {

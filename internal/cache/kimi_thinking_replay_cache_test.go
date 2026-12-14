@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
 )
 
 type fakeKimiThinkingReplayKVClient struct {

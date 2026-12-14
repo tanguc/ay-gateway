@@ -7,11 +7,11 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/codex"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/openai"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/codex"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/openai"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 func TestExtractCodexReasoningEffortWithConfigurationUpdate(t *testing.T) {

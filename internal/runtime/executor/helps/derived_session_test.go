@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func assertSignedInt64SessionID(t *testing.T, label, value string) int64 {
@@ -21,7 +21,7 @@ func assertSignedInt64SessionID(t *testing.T, label, value string) int64 {
 func TestDerivedSessionProviderMappings(t *testing.T) {
 	t.Parallel()
 
-	metadata := map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:test-root"}
+	metadata := map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:test-root"}
 	codexID := DerivedSessionUUID("codex", metadata)
 	xaiID := DerivedSessionUUID("xai", metadata)
 	if _, errParse := uuid.Parse(codexID); errParse != nil {
@@ -48,12 +48,12 @@ func TestProviderSessionUUIDPrefersExecutionSession(t *testing.T) {
 	t.Parallel()
 
 	first := map[string]any{
-		tosunexecutor.ExecutionSessionMetadataKey: "connection-1",
-		tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:first-root",
+		ayexecutor.ExecutionSessionMetadataKey: "connection-1",
+		ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:first-root",
 	}
 	second := map[string]any{
-		tosunexecutor.ExecutionSessionMetadataKey: "connection-1",
-		tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:second-root",
+		ayexecutor.ExecutionSessionMetadataKey: "connection-1",
+		ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:second-root",
 	}
 	firstID := ProviderSessionUUID("codex", first)
 	secondID := ProviderSessionUUID("codex", second)
@@ -83,9 +83,9 @@ func TestAntigravitySessionIDForAuth(t *testing.T) {
 	t.Parallel()
 
 	canonicalMeta := map[string]any{
-		tosunexecutor.CanonicalSessionIDMetadataKey: "claude:sess-7706",
-		tosunexecutor.ExecutionSessionMetadataKey:   "exec-1",
-		tosunexecutor.DerivedSessionIDMetadataKey:   "ctx:v1:derived-1",
+		ayexecutor.CanonicalSessionIDMetadataKey: "claude:sess-7706",
+		ayexecutor.ExecutionSessionMetadataKey:   "exec-1",
+		ayexecutor.DerivedSessionIDMetadataKey:   "ctx:v1:derived-1",
 	}
 	authAFirst := AntigravitySessionIDForAuth("auth-a", canonicalMeta)
 	assertSignedInt64SessionID(t, "AntigravitySessionIDForAuth(auth-a)", authAFirst)
@@ -101,18 +101,18 @@ func TestAntigravitySessionIDForAuth(t *testing.T) {
 
 	// CanonicalSessionID must outrank ExecutionSession and DerivedSession even when placed in a later metadata map.
 	optsMeta := map[string]any{
-		tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-1",
+		ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-1",
 	}
 	reqMeta := map[string]any{
-		tosunexecutor.CanonicalSessionIDMetadataKey: "claude:sess-7706",
+		ayexecutor.CanonicalSessionIDMetadataKey: "claude:sess-7706",
 	}
 	if got := AntigravitySessionIDForAuth("auth-a", optsMeta, reqMeta); got != authAFirst {
 		t.Fatalf("canonical session in req.Metadata did not outrank derived session in opts.Metadata: got=%q want=%q", got, authAFirst)
 	}
 
 	execMeta := map[string]any{
-		tosunexecutor.ExecutionSessionMetadataKey: "exec-1",
-		tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-1",
+		ayexecutor.ExecutionSessionMetadataKey: "exec-1",
+		ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-1",
 	}
 	execID := AntigravitySessionIDForAuth("auth-a", execMeta)
 	derivedID := AntigravitySessionIDForAuth("auth-a", optsMeta)
@@ -158,7 +158,7 @@ func TestHashAntigravitySessionIDMatchesFNV1a64AndIncludesBothSigns(t *testing.T
 		return strconv.FormatInt(int64(h), 10)
 	}
 
-	samples := []string{"", "a", "hello", "session-1", "session-2", "tosun-gateway\x00antigravity\x00canonical-session\x00auth-a\x00sess-1"}
+	samples := []string{"", "a", "hello", "session-1", "session-2", "ay-gateway\x00antigravity\x00canonical-session\x00auth-a\x00sess-1"}
 	for _, sample := range samples {
 		got := HashAntigravitySessionID([]byte(sample))
 		want := referenceFNV1a64([]byte(sample))
@@ -175,7 +175,7 @@ func TestHashAntigravitySessionIDMatchesFNV1a64AndIncludesBothSigns(t *testing.T
 		sid := fmt.Sprintf("session-%d", i)
 
 		derivedVal := assertSignedInt64SessionID(t, "DerivedAntigravitySessionID", DerivedAntigravitySessionID(map[string]any{
-			tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:" + sid,
+			ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:" + sid,
 		}))
 		if derivedVal > 0 {
 			derivedPos++
@@ -184,7 +184,7 @@ func TestHashAntigravitySessionIDMatchesFNV1a64AndIncludesBothSigns(t *testing.T
 		}
 
 		authVal := assertSignedInt64SessionID(t, "AntigravitySessionIDForAuth", AntigravitySessionIDForAuth("auth-a", map[string]any{
-			tosunexecutor.CanonicalSessionIDMetadataKey: "claude:" + sid,
+			ayexecutor.CanonicalSessionIDMetadataKey: "claude:" + sid,
 		}))
 		if authVal > 0 {
 			authPos++

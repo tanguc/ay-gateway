@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const claudeIssue6698SSE = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_test\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":0}}}\n\n" +
@@ -50,11 +50,11 @@ func TestClaudeExecutor_Sonnet55ThinkingOffSendsBetweenTools(t *testing.T) {
 						}
 						return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{contentType}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 					})
-					ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+					ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 					executor := NewClaudeExecutor(&config.Config{})
-					auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-between-tools", "cloak_mode": "always"}}
-					request := tosunexecutor.Request{Model: model, Payload: []byte(strings.ReplaceAll(source.payload, "MODEL", model))}
-					options := tosunexecutor.Options{SourceFormat: source.format, Stream: stream}
+					auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-between-tools", "cloak_mode": "always"}}
+					request := ayexecutor.Request{Model: model, Payload: []byte(strings.ReplaceAll(source.payload, "MODEL", model))}
+					options := ayexecutor.Options{SourceFormat: source.format, Stream: stream}
 					if stream {
 						result, err := executor.ExecuteStream(ctx, auth, request, options)
 						if err != nil {
@@ -108,12 +108,12 @@ func TestClaudeExecutor_AdaptiveOnlyThinkingOffKeepsThinkingHidden(t *testing.T)
 					}
 					return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{contentType}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 				})
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 				executor := NewClaudeExecutor(&config.Config{})
-				auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-disabled-fallback", "cloak_mode": "always"}}
+				auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-disabled-fallback", "cloak_mode": "always"}}
 				payload := strings.ReplaceAll(source.payload, "MODEL", model)
-				request := tosunexecutor.Request{Model: model, Payload: []byte(payload)}
-				if _, err := executor.Execute(ctx, auth, request, tosunexecutor.Options{SourceFormat: source.format}); err != nil {
+				request := ayexecutor.Request{Model: model, Payload: []byte(payload)}
+				if _, err := executor.Execute(ctx, auth, request, ayexecutor.Options{SourceFormat: source.format}); err != nil {
 					t.Fatalf("Execute() error = %v", err)
 				}
 
@@ -144,12 +144,12 @@ func TestClaudeExecutor_AdaptiveOnlyGeminiBudgetAndAuto(t *testing.T) {
 					Request:    req,
 				}, nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			executor := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-gemini-budget", "cloak_mode": "always"}}
+			auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-gemini-budget", "cloak_mode": "always"}}
 			payload := `{"model":"` + model + `","contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"thinkingConfig":{"thinkingBudget":64000}}}`
-			request := tosunexecutor.Request{Model: model, Payload: []byte(payload)}
-			if _, err := executor.Execute(ctx, auth, request, tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini}); err != nil {
+			request := ayexecutor.Request{Model: model, Payload: []byte(payload)}
+			if _, err := executor.Execute(ctx, auth, request, ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini}); err != nil {
 				t.Fatalf("Execute() error = %v", err)
 			}
 			if got := ojson.GetBytes(upstreamBody, "thinking.type").String(); got != "adaptive" {
@@ -174,12 +174,12 @@ func TestClaudeExecutor_AdaptiveOnlyGeminiBudgetAndAuto(t *testing.T) {
 					Request:    req,
 				}, nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			executor := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-gemini-auto", "cloak_mode": "always"}}
+			auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-gemini-auto", "cloak_mode": "always"}}
 			payload := `{"model":"` + model + `","contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"thinkingConfig":{"thinkingBudget":-1}}}`
-			request := tosunexecutor.Request{Model: model, Payload: []byte(payload)}
-			if _, err := executor.Execute(ctx, auth, request, tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini}); err != nil {
+			request := ayexecutor.Request{Model: model, Payload: []byte(payload)}
+			if _, err := executor.Execute(ctx, auth, request, ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini}); err != nil {
 				t.Fatalf("Execute() error = %v", err)
 			}
 			if got := ojson.GetBytes(upstreamBody, "thinking.type").String(); got != "adaptive" {

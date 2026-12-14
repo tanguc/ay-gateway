@@ -14,11 +14,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // silentConnectProxy reproduces the production failure in Issue #6615: it
@@ -195,13 +195,13 @@ func TestClaudeExecutorManagerRetriesSilentTLSHandshakeThroughConnectProxy(t *te
 	cfg.ProxyURL = proxyURL
 	cfg.TLSHandshakeTimeoutSeconds = 1
 
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetRetryConfig(3, 0, 0)
 	manager.RegisterExecutor(NewClaudeExecutor(cfg))
 
 	authID := uuid.NewString() + "-silent-tls-handshake"
 	model := "claude-sonnet-4-6"
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		Provider: "claude",
 		Attributes: map[string]string{
@@ -219,10 +219,10 @@ func TestClaudeExecutorManagerRetriesSilentTLSHandshakeThroughConnectProxy(t *te
 	payload := []byte(`{"model":"claude-sonnet-4-6","messages":[{"role":"user","content":"hello"}],"max_tokens":8}`)
 	executeDone := make(chan error, 1)
 	go func() {
-		_, errExecute := manager.Execute(context.Background(), []string{"claude"}, tosunexecutor.Request{
+		_, errExecute := manager.Execute(context.Background(), []string{"claude"}, ayexecutor.Request{
 			Model:   model,
 			Payload: payload,
-		}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude})
+		}, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude})
 		executeDone <- errExecute
 	}()
 
@@ -235,7 +235,7 @@ func TestClaudeExecutorManagerRetriesSilentTLSHandshakeThroughConnectProxy(t *te
 	if errExecute == nil {
 		t.Fatal("Execute() error = nil, want final configured TLS handshake timeout")
 	}
-	if !tosunexecutor.IsConfiguredTLSHandshakeTimeoutError(errExecute) {
+	if !ayexecutor.IsConfiguredTLSHandshakeTimeoutError(errExecute) {
 		t.Fatalf("Execute() error = %v, want typed configured TLS handshake timeout", errExecute)
 	}
 	if attempts := proxy.attempts.Load(); attempts != 4 {

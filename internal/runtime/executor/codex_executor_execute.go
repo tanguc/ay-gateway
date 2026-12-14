@@ -9,12 +9,12 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type codexCompactionSummaryContextKey struct{}
@@ -47,8 +47,8 @@ func rejectSyntheticCompactionPreviousResponseID(ctx context.Context, payload []
 	if !helps.RecognizedResponsesCompactionResponseID(prevID) {
 		return nil
 	}
-	if tosunexecutor.DownstreamWebsocket(ctx) {
-		return &tosunexecutor.UpstreamWebsocketTurnError{
+	if ayexecutor.DownstreamWebsocket(ctx) {
+		return &ayexecutor.UpstreamWebsocketTurnError{
 			FullContextRequired: true,
 			EventID:             strings.Clone(strings.TrimSpace(ojson.GetBytesNoCopy(payload, "event_id").String())),
 		}
@@ -63,8 +63,8 @@ func validateCodexLocalCompactionSource(ctx context.Context, payload []byte) err
 	prevID := strings.TrimSpace(ojson.GetBytesNoCopy(payload, "previous_response_id").String())
 	reqType := strings.TrimSpace(ojson.GetBytesNoCopy(payload, "type").String())
 	if prevID != "" || reqType == "response.append" {
-		if tosunexecutor.DownstreamWebsocket(ctx) {
-			return &tosunexecutor.UpstreamWebsocketTurnError{
+		if ayexecutor.DownstreamWebsocket(ctx) {
+			return &ayexecutor.UpstreamWebsocketTurnError{
 				FullContextRequired: true,
 				EventID:             strings.Clone(strings.TrimSpace(ojson.GetBytesNoCopy(payload, "event_id").String())),
 			}
@@ -83,7 +83,7 @@ func validateCodexLocalCompactionSource(ctx context.Context, payload []byte) err
 	return nil
 }
 
-func (e *CodexExecutor) expandCodexResponsesCompaction(auth *tosunauth.Auth, req *tosunexecutor.Request, opts *tosunexecutor.Options, baseModel string) (bool, error) {
+func (e *CodexExecutor) expandCodexResponsesCompaction(auth *ayauth.Auth, req *ayexecutor.Request, opts *ayexecutor.Options, baseModel string) (bool, error) {
 	if req == nil || opts == nil {
 		return false, nil
 	}
@@ -94,11 +94,11 @@ func (e *CodexExecutor) expandCodexResponsesCompaction(auth *tosunauth.Auth, req
 	return isCompat, helps.ExpandRecognizedResponsesCompactionCapsules(req, opts)
 }
 
-func (e *CodexExecutor) shouldCompactCompatResponsesTrigger(isCompat bool, req tosunexecutor.Request, opts tosunexecutor.Options) bool {
+func (e *CodexExecutor) shouldCompactCompatResponsesTrigger(isCompat bool, req ayexecutor.Request, opts ayexecutor.Options) bool {
 	return isCompat && opts.SourceFormat == sdktranslator.FormatOpenAIResponse && opts.Alt != "responses/compact" && helps.HasResponsesCompactionTriggerRequest(req, opts)
 }
 
-func (e *CodexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *CodexExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	ctx = helps.WithCodexCommentaryPolicy(ctx, e.cfg)
 	if opts.Alt == "responses/compact" {
@@ -134,7 +134,7 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 	defer reporter.TrackFailure(ctx, &err)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("codex")
 	originalPayloadSource := req.Payload
 	if len(opts.OriginalRequest) > 0 {
@@ -187,7 +187,7 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 			}
 		}
 	} else {
-		applyCodexSIWCRequestBodyRulesDoc(doc, hasExplicitInstructions, tosunexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
+		applyCodexSIWCRequestBodyRulesDoc(doc, hasExplicitInstructions, ayexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
 	}
 	normalizeCodexParallelToolCallsDoc(doc, opts.Headers)
 	helps.NormalizeCodexToolSchemasDoc(doc)
@@ -339,7 +339,7 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 		var param any
 		out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, originalPayload, body, completedData, &param)
 		if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-			return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+			return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 		}
 		detail, hasDetail := helps.ParseCodexUsageWithOutputItems(completedData, outputItemsByIndex, outputItemsFallback)
 		if responseFormat == sdktranslator.FormatOpenAIResponse {
@@ -353,7 +353,7 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 				} else {
 					reporter.PublishFailure(ctx, err)
 				}
-				return tosunexecutor.Response{}, err
+				return ayexecutor.Response{}, err
 			}
 			compactedPayload, errBuild := helps.BuildResponsesCompactionResponseFromSummary(summaryState.baseModel, out)
 			if errBuild != nil {
@@ -363,7 +363,7 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 				} else {
 					reporter.PublishFailure(ctx, err)
 				}
-				return tosunexecutor.Response{}, err
+				return ayexecutor.Response{}, err
 			}
 			if hasDetail {
 				reporter.Publish(ctx, detail)
@@ -371,14 +371,14 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 				reporter.EnsurePublished(ctx)
 			}
 			publishCodexImageToolUsageWithOutputItems(ctx, reporter, body, completedData, outputItemsByIndex, outputItemsFallback)
-			resp = tosunexecutor.Response{Payload: compactedPayload, Headers: httpResp.Header.Clone()}
+			resp = ayexecutor.Response{Payload: compactedPayload, Headers: httpResp.Header.Clone()}
 			return resp, nil
 		}
 		if hasDetail {
 			reporter.Publish(ctx, detail)
 		}
 		publishCodexImageToolUsageWithOutputItems(ctx, reporter, body, completedData, outputItemsByIndex, outputItemsFallback)
-		resp = tosunexecutor.Response{Payload: out, Incomplete: eventType == "response.incomplete", Headers: httpResp.Header.Clone()}
+		resp = ayexecutor.Response{Payload: out, Incomplete: eventType == "response.incomplete", Headers: httpResp.Header.Clone()}
 		return resp, nil
 	}
 	if errRead != nil {
@@ -393,8 +393,8 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 	return resp, err
 }
 
-func (e *CodexExecutor) executeCodexResponsesCompaction(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
-	var resp tosunexecutor.Response
+func (e *CodexExecutor) executeCodexResponsesCompaction(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+	var resp ayexecutor.Response
 	sourcePayload := helps.ResponsesCompactionSourcePayload(req, opts)
 	if errValidate := validateCodexLocalCompactionSource(ctx, sourcePayload); errValidate != nil {
 		return resp, errValidate
@@ -413,8 +413,8 @@ func (e *CodexExecutor) executeCodexResponsesCompaction(ctx context.Context, aut
 	return e.Execute(withCodexCompactionSummary(ctx, baseModel), auth, summaryReq, summaryOpts)
 }
 
-func (e *CodexExecutor) executeCodexResponsesCompactionStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
-	tosunexecutor.MarkLocalWebsocketTurn(ctx)
+func (e *CodexExecutor) executeCodexResponsesCompactionStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
+	ayexecutor.MarkLocalWebsocketTurn(ctx)
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryResp, errSummary := e.executeCodexResponsesCompaction(ctx, auth, req, opts)
 	if errSummary != nil {
@@ -424,9 +424,9 @@ func (e *CodexExecutor) executeCodexResponsesCompactionStream(ctx context.Contex
 	if errChunks != nil {
 		return nil, statusErr{code: http.StatusBadGateway, msg: errChunks.Error()}
 	}
-	out := make(chan tosunexecutor.StreamChunk, len(chunks))
+	out := make(chan ayexecutor.StreamChunk, len(chunks))
 	for _, chunk := range chunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	close(out)
 
@@ -435,10 +435,10 @@ func (e *CodexExecutor) executeCodexResponsesCompactionStream(ctx context.Contex
 		headers = make(http.Header)
 	}
 	headers.Set("Content-Type", "text/event-stream")
-	return &tosunexecutor.StreamResult{Headers: headers, Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: headers, Chunks: out}, nil
 }
 
-func (e *CodexExecutor) executeCompact(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *CodexExecutor) executeCompact(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	if errExpand := helps.ExpandRecognizedResponsesCompactionCapsules(&req, &opts); errExpand != nil {
 		return resp, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
 	}
@@ -456,7 +456,7 @@ func (e *CodexExecutor) executeCompact(ctx context.Context, auth *tosunauth.Auth
 	defer reporter.TrackFailure(ctx, &err)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("openai-response")
 	originalPayloadSource := req.Payload
 	if len(opts.OriginalRequest) > 0 {
@@ -484,7 +484,7 @@ func (e *CodexExecutor) executeCompact(ctx context.Context, auth *tosunauth.Auth
 	} else {
 		instructionsResult := ojson.GetBytesNoCopy(req.Payload, "instructions")
 		hasExplicitInstructions := instructionsResult.Exists() && strings.TrimSpace(instructionsResult.String()) != ""
-		applyCodexSIWCCompactBodyRulesDoc(doc, hasExplicitInstructions, tosunexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
+		applyCodexSIWCCompactBodyRulesDoc(doc, hasExplicitInstructions, ayexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
 	}
 	ensureWebSearchToolForHistoryDoc(doc, opts.Headers)
 	sanitizeOpenAIResponsesReasoningEncryptedContentWithCompatModelAndBaseURLDoc(ctx, "codex executor", doc, isCompat, resolveResponsesSignatureTargetModel(baseModel, req, opts), baseURL)
@@ -557,12 +557,12 @@ func (e *CodexExecutor) executeCompact(ctx context.Context, auth *tosunauth.Auth
 	var param any
 	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, originalPayload, body, upstreamData, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	reporter.Publish(ctx, helps.ParseOpenAIUsage(upstreamData))
 	if responseFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	resp = tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
 	return resp, nil
 }

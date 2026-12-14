@@ -1,6 +1,6 @@
 services:
-  tosun-gateway:
-    image: ${TOSUN_IMAGE:-tanguc/tosun-gateway:latest}
+  ay-gateway:
+    image: ${AY_IMAGE:-tanguc/ay-gateway:latest}
     pull_policy: always
     build:
       context: .
@@ -9,15 +9,15 @@ services:
         VERSION: ${VERSION:-0.1.0}
         COMMIT: ${COMMIT:-none}
         BUILD_DATE: ${BUILD_DATE:-unknown}
-    container_name: tosun-gateway-cluster
+    container_name: ay-gateway-cluster
     environment:
       HOME_JWT: ${HOME_JWT:-}
     ports:
       - "8317:8317"
     volumes:
-      - ${TOSUN_HOME_PATH:-./home}:/root/.tosun-gateway
-      - ${TOSUN_LOG_PATH:-./logs}:/tosun-gateway/logs
-      - ${TOSUN_PLUGIN_PATH:-./plugins}:/tosun-gateway/plugins
+      - ${AY_HOME_PATH:-./home}:/root/.ay-gateway
+      - ${AY_LOG_PATH:-./logs}:/ay-gateway/logs
+      - ${AY_PLUGIN_PATH:-./plugins}:/ay-gateway/plugins
     command: >
       sh -eu -c '
         if [ -z "$$HOME_JWT" ]; then
@@ -25,6 +25,6 @@ services:
           exit 1
         fi
 
-        exec ./tosun-gateway -home-jwt "$$HOME_JWT"
+        exec ./ay-gateway -home-jwt "$$HOME_JWT"
       '
     restart: unless-stopped

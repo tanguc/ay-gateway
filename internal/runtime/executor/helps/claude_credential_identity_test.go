@@ -10,10 +10,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 type fakeClaudeCredentialDevicePoolKV struct {
@@ -46,7 +46,7 @@ func TestClaudeAgentSessionUUIDPreservesNativeSession(t *testing.T) {
 
 func TestClaudeAgentSessionUUIDIgnoresUnconfirmedClaudeSignals(t *testing.T) {
 	const nativeSessionID = "11111111-2222-4333-8444-555555555555"
-	metadata := map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "non-native-conversation"}
+	metadata := map[string]any{ayexecutor.ExecutionSessionMetadataKey: "non-native-conversation"}
 	got := ClaudeAgentSessionUUIDForRequest(
 		http.Header{"X-Claude-Code-Session-Id": {nativeSessionID}},
 		[]byte(`{"metadata":{"user_id":"{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"session_id\":\"11111111-2222-4333-8444-555555555555\"}"}}`),
@@ -69,11 +69,11 @@ func TestClaudeAgentSessionUUIDUsesExecutionAndDerivedIdentity(t *testing.T) {
 	}{
 		{
 			name:     "execution session",
-			metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "agent-run-1"},
+			metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "agent-run-1"},
 		},
 		{
 			name:     "derived session",
-			metadata: map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:conversation-root"},
+			metadata: map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:conversation-root"},
 		},
 	}
 	for _, test := range tests {
@@ -88,7 +88,7 @@ func TestClaudeAgentSessionUUIDUsesExecutionAndDerivedIdentity(t *testing.T) {
 }
 
 func TestEnsureClaudeCredentialDevicePoolRequiredMigratesHomeKVToOne(t *testing.T) {
-	auth := &tosunauth.Auth{ID: "legacy-five-device-credential", Metadata: map[string]any{}}
+	auth := &ayauth.Auth{ID: "legacy-five-device-credential", Metadata: map[string]any{}}
 	key := "cpa:claude:credential-device-pool:" + homekv.HashKeyPart(auth.EnsureIndex())
 	legacy := []string{
 		"0000000000000000000000000000000000000000000000000000000000000000",
@@ -135,7 +135,7 @@ func TestApplyClaudeCredentialMetadataUsesCredentialDeviceAndPreservesExtras(t *
 	deviceIDs := []string{
 		"0000000000000000000000000000000000000000000000000000000000000000",
 	}
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		"account_uuid":                        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 		claudeauth.ClaudeDeviceIDsMetadataKey: deviceIDs,
 	}}
@@ -169,7 +169,7 @@ func TestApplyClaudeCredentialMetadataUsesCredentialDeviceAndPreservesExtras(t *
 }
 
 func TestApplyClaudeCredentialMetadataRejectsDuplicateIdentityContainers(t *testing.T) {
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 		claudeauth.ClaudeDeviceIDsMetadataKey: []string{
 			"0000000000000000000000000000000000000000000000000000000000000000",
@@ -203,7 +203,7 @@ func TestApplyClaudeCredentialMetadataRejectsDuplicateIdentityContainers(t *test
 			if errApply == nil {
 				t.Fatal("ApplyClaudeCredentialMetadata() error = nil, want duplicate-key rejection")
 			}
-			var requestErr tosunexecutor.RequestScopedError
+			var requestErr ayexecutor.RequestScopedError
 			if !errors.As(errApply, &requestErr) || requestErr == nil || !requestErr.IsRequestScoped() {
 				t.Fatalf("ApplyClaudeCredentialMetadata() error = %T %v, want request-scoped", errApply, errApply)
 			}
@@ -228,7 +228,7 @@ func TestApplyClaudeCredentialMetadataRejectsDuplicateIdentityContainers(t *test
 }
 
 func TestApplyClaudeCredentialMetadataRequiresAccountUUID(t *testing.T) {
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		claudeauth.ClaudeDeviceIDsMetadataKey: []string{
 			"0000000000000000000000000000000000000000000000000000000000000000",
 		},
@@ -241,14 +241,14 @@ func TestApplyClaudeCredentialMetadataRequiresAccountUUID(t *testing.T) {
 	if errApply == nil {
 		t.Fatal("ApplyClaudeCredentialMetadata() error = nil, want missing account UUID rejection")
 	}
-	var requestErr tosunexecutor.RequestScopedError
+	var requestErr ayexecutor.RequestScopedError
 	if errors.As(errApply, &requestErr) && requestErr != nil && requestErr.IsRequestScoped() {
 		t.Fatalf("missing credential identity error = %T %v, want credential-scoped", errApply, errApply)
 	}
 }
 
 func TestApplyClaudeCredentialMetadataDocMutatesInPlace(t *testing.T) {
-	auth := &tosunauth.Auth{Metadata: map[string]any{
+	auth := &ayauth.Auth{Metadata: map[string]any{
 		"account_uuid": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
 		claudeauth.ClaudeDeviceIDsMetadataKey: []string{
 			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -311,7 +311,7 @@ func TestApplyClaudeCredentialMetadataDocMutatesInPlace(t *testing.T) {
 		if errApply == nil {
 			t.Fatal("ApplyClaudeCredentialMetadataDoc() error = nil, want duplicate metadata rejection")
 		}
-		var requestErr tosunexecutor.RequestScopedError
+		var requestErr ayexecutor.RequestScopedError
 		if !errors.As(errApply, &requestErr) || requestErr == nil || !requestErr.IsRequestScoped() {
 			t.Fatalf("ApplyClaudeCredentialMetadataDoc() error = %T %v, want request-scoped", errApply, errApply)
 		}
@@ -330,7 +330,7 @@ func TestApplyClaudeCredentialMetadataDocMutatesInPlace(t *testing.T) {
 			if errApply == nil {
 				t.Fatalf("ApplyClaudeCredentialMetadataDoc(%q) error = nil, want invalid JSON rejection", body)
 			}
-			var requestErr tosunexecutor.RequestScopedError
+			var requestErr ayexecutor.RequestScopedError
 			if !errors.As(errApply, &requestErr) || requestErr == nil || !requestErr.IsRequestScoped() {
 				t.Fatalf("ApplyClaudeCredentialMetadataDoc(%q) error = %T %v, want request-scoped", body, errApply, errApply)
 			}

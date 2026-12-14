@@ -7,10 +7,10 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/internal/browser"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	xaiauth "github.com/tanguc/ay-gateway/internal/auth/xai"
+	"github.com/tanguc/ay-gateway/internal/browser"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // XAIAuthenticator implements the xAI Grok OAuth device-code flow.
@@ -35,7 +35,7 @@ func (XAIAuthenticator) RefreshLead() *time.Duration {
 // Login launches the OAuth device-code flow to obtain xAI tokens and persists them.
 func (a XAIAuthenticator) Login(ctx context.Context, cfg *config.Config, opts *LoginOptions) (*coreauth.Auth, error) {
 	if cfg == nil {
-		return nil, fmt.Errorf("tosun auth: configuration is required")
+		return nil, fmt.Errorf("ay auth: configuration is required")
 	}
 	if ctx == nil {
 		ctx = context.Background()

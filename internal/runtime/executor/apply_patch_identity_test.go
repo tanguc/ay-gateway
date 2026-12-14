@@ -10,10 +10,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Check every lifecycle identity, not merely the final snapshot or event counts.
@@ -147,9 +147,9 @@ func TestApplyPatchNamedLateIdentityActualTransports(t *testing.T) {
 						exec, auth := applyPatchIdentityExecutor(t, transport, source)
 						ctx := t.Context()
 						if transport == "ws-raw" {
-							ctx = tosunexecutor.WithDownstreamWebsocket(ctx)
+							ctx = ayexecutor.WithDownstreamWebsocket(ctx)
 						}
-						stream, errExecuteStream := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+						stream, errExecuteStream := exec.ExecuteStream(ctx, auth, ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 						if errExecuteStream != nil {
 							t.Fatal(errExecuteStream)
 						}
@@ -176,7 +176,7 @@ func TestApplyPatchNamedLateIdentityActualTransports(t *testing.T) {
 	}
 }
 
-func applyPatchIdentityExecutor(t *testing.T, transport string, source [][]byte) (tosunauth.ProviderExecutor, *tosunauth.Auth) {
+func applyPatchIdentityExecutor(t *testing.T, transport string, source [][]byte) (ayauth.ProviderExecutor, *ayauth.Auth) {
 	t.Helper()
 	ws := strings.HasPrefix(transport, "ws-")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +214,7 @@ func applyPatchIdentityExecutor(t *testing.T, transport string, source [][]byte)
 		wsExec.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 		exec = wsExec
 	}
-	auth := &tosunauth.Auth{ID: t.Name(), Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "websockets": "true"}}
+	auth := &ayauth.Auth{ID: t.Name(), Provider: exec.Identifier(), Attributes: map[string]string{"api_key": "test", "base_url": server.URL, "websockets": "true"}}
 	return exec, auth
 }
 
@@ -254,9 +254,9 @@ func TestApplyPatchNamedLateIdentityActualFailures(t *testing.T) {
 				defer checkUsage()
 				ctx := t.Context()
 				if transport == "ws-raw" {
-					ctx = tosunexecutor.WithDownstreamWebsocket(ctx)
+					ctx = ayexecutor.WithDownstreamWebsocket(ctx)
 				}
-				stream, errExecuteStream := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+				stream, errExecuteStream := exec.ExecuteStream(ctx, auth, ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 				if errExecuteStream != nil {
 					t.Fatal(errExecuteStream)
 				}
@@ -334,9 +334,9 @@ func TestApplyPatchNamedLateIdentityActualInterleaved(t *testing.T) {
 			exec, auth := applyPatchIdentityExecutor(t, transport, source)
 			ctx := t.Context()
 			if transport == "ws-raw" {
-				ctx = tosunexecutor.WithDownstreamWebsocket(ctx)
+				ctx = ayexecutor.WithDownstreamWebsocket(ctx)
 			}
-			stream, errExecuteStream := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+			stream, errExecuteStream := exec.ExecuteStream(ctx, auth, ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 			if errExecuteStream != nil {
 				t.Fatal(errExecuteStream)
 			}

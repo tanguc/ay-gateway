@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const serverExitHelperEnv = "TOSUN_TEST_SERVER_EXIT_HELPER"
+const serverExitHelperEnv = "AY_TEST_SERVER_EXIT_HELPER"
 
 func TestServerExitHelper(t *testing.T) {
 	if os.Getenv(serverExitHelperEnv) != "1" {

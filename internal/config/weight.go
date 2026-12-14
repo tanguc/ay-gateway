@@ -3,7 +3,7 @@ package config
 import (
 	"fmt"
 
-	"github.com/tanguc/tosun-gateway/internal/credentialweight"
+	"github.com/tanguc/ay-gateway/internal/credentialweight"
 	"gopkg.in/yaml.v3"
 )
 

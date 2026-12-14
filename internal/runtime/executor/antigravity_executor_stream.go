@@ -11,18 +11,18 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // ExecuteStream performs a streaming request to the Antigravity API.
-func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	if opts.Alt == "responses/compact" {
 		return nil, statusErr{code: http.StatusBadRequest, msg: "streaming not supported for /responses/compact"}
 	}
@@ -54,7 +54,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("antigravity")
 
 	prepared, errPrepare := e.prepareAntigravityRequest(ctx, auth, req, opts, baseModel, true, false)
@@ -86,7 +86,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 	sanitizeAntigravityGeminiRequestSignaturesDoc(selection.ID, doc)
 	_ = doc.Delete("request.stream")
 
-	useCredits := tosunauth.AntigravityCreditsRequested(ctx) && antigravityCreditsRetryEnabled(e.cfg)
+	useCredits := ayauth.AntigravityCreditsRequested(ctx) && antigravityCreditsRetryEnabled(e.cfg)
 
 	baseURL := resolveAntigravityRequestBaseURL(auth)
 	httpClient := newAntigravityHTTPClient(ctx, e.cfg, auth, 0)
@@ -156,7 +156,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 		replayRequestPayload = requestPayload
 	}
 	replayAccumulator := newAntigravityReasoningReplayAccumulator(replayScope, replayRequestPayload)
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	stopDeliverySupport := usage.SupportStreamDelivery(ctx)
 	go func(resp *http.Response) {
 		defer func() {
@@ -237,7 +237,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 				reporter.PublishFailure(ctx, streamErr)
 			}
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: streamErr}:
+			case out <- ayexecutor.StreamChunk{Err: streamErr}:
 			case <-ctx.Done():
 			}
 			return false
@@ -262,7 +262,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 				stopDeliverySupport()
 				helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 				select {
-				case out <- tosunexecutor.StreamChunk{Err: streamErr}:
+				case out <- ayexecutor.StreamChunk{Err: streamErr}:
 				case <-ctx.Done():
 				}
 				return
@@ -325,7 +325,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 				}
 				for i := range chunks {
 					select {
-					case out <- tosunexecutor.StreamChunk{Payload: chunks[i]}:
+					case out <- ayexecutor.StreamChunk{Payload: chunks[i]}:
 						if len(chunks[i]) > 0 {
 							zeroOutputGuard.MarkEmitted()
 						}
@@ -388,7 +388,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 			stopDeliverySupport()
 			helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: streamErr}:
+			case out <- ayexecutor.StreamChunk{Err: streamErr}:
 			case <-ctx.Done():
 			}
 			return
@@ -407,7 +407,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 				tailErr := helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, errFrame, &param, claudeInputTokens)
 				for i := range tailErr {
 					select {
-					case out <- tosunexecutor.StreamChunk{Payload: tailErr[i]}:
+					case out <- ayexecutor.StreamChunk{Payload: tailErr[i]}:
 					case <-ctx.Done():
 						return
 					}
@@ -437,7 +437,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 			stopDeliverySupport()
 			helps.RecordAPIResponseError(ctx, e.cfg, errScan)
 			select {
-			case out <- tosunexecutor.StreamChunk{Err: errScan}:
+			case out <- ayexecutor.StreamChunk{Err: errScan}:
 			case <-ctx.Done():
 			}
 		} else if ctx.Err() == nil {
@@ -454,7 +454,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 				tailErr := helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, errFrame, &param, claudeInputTokens)
 				for i := range tailErr {
 					select {
-					case out <- tosunexecutor.StreamChunk{Payload: tailErr[i]}:
+					case out <- ayexecutor.StreamChunk{Payload: tailErr[i]}:
 					case <-ctx.Done():
 						return
 					}
@@ -472,7 +472,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 					shellChunks := helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, bytes.Clone(shellFiltered), &param, claudeInputTokens)
 					for i := range shellChunks {
 						select {
-						case out <- tosunexecutor.StreamChunk{Payload: shellChunks[i]}:
+						case out <- ayexecutor.StreamChunk{Payload: shellChunks[i]}:
 						case <-ctx.Done():
 							return
 						}
@@ -500,7 +500,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 			}
 			for i := range tail {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: tail[i]}:
+				case out <- ayexecutor.StreamChunk{Payload: tail[i]}:
 				case <-ctx.Done():
 					return
 				}
@@ -513,10 +513,10 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *tosunauth
 			terminalDelivered = true
 		}
 	}(httpResp)
-	return &tosunexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
-func (e *AntigravityExecutor) executeCompactionStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *AntigravityExecutor) executeCompactionStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	payload := req.Payload
 	if len(payload) == 0 && len(opts.OriginalRequest) > 0 {
@@ -524,7 +524,7 @@ func (e *AntigravityExecutor) executeCompactionStream(ctx context.Context, auth 
 	}
 	summaryPayload := helps.PrepareAntigravityCompactionSummaryPayload(payload, baseModel)
 
-	summaryReq := tosunexecutor.Request{
+	summaryReq := ayexecutor.Request{
 		Model:    req.Model,
 		Payload:  summaryPayload,
 		Metadata: req.Metadata,
@@ -549,9 +549,9 @@ func (e *AntigravityExecutor) executeCompactionStream(ctx context.Context, auth 
 	if errChunks != nil {
 		return nil, statusErr{code: http.StatusBadGateway, msg: errChunks.Error()}
 	}
-	out := make(chan tosunexecutor.StreamChunk, len(chunks))
+	out := make(chan ayexecutor.StreamChunk, len(chunks))
 	for _, chunk := range chunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	close(out)
 
@@ -561,7 +561,7 @@ func (e *AntigravityExecutor) executeCompactionStream(ctx context.Context, auth 
 	}
 	headers.Set("Content-Type", "text/event-stream")
 
-	return &tosunexecutor.StreamResult{
+	return &ayexecutor.StreamResult{
 		Headers: headers,
 		Chunks:  out,
 	}, nil

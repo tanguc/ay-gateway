@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
-var _ tosunauth.CooldownStateStoreProvider = (*PostgresStore)(nil)
-var _ tosunauth.CooldownStateStore = (*postgresCooldownStateStore)(nil)
+var _ ayauth.CooldownStateStoreProvider = (*PostgresStore)(nil)
+var _ ayauth.CooldownStateStore = (*postgresCooldownStateStore)(nil)
 
 type postgresCooldownStateKey struct {
 	authID string
@@ -38,14 +38,14 @@ type postgresCooldownStateStore struct {
 }
 
 // CooldownStateStore returns the PostgreSQL-backed runtime cooldown store.
-func (s *PostgresStore) CooldownStateStore() tosunauth.CooldownStateStore {
+func (s *PostgresStore) CooldownStateStore() ayauth.CooldownStateStore {
 	if s == nil {
 		return nil
 	}
 	return s.cooldownStore
 }
 
-func (s *postgresCooldownStateStore) Load(ctx context.Context) (records []tosunauth.CooldownStateRecord, err error) {
+func (s *postgresCooldownStateStore) Load(ctx context.Context) (records []ayauth.CooldownStateRecord, err error) {
 	if s == nil || s.store == nil || s.store.db == nil {
 		return nil, fmt.Errorf("postgres cooldown store: not initialized")
 	}
@@ -68,7 +68,7 @@ func (s *postgresCooldownStateStore) Load(ctx context.Context) (records []tosuna
 		}
 	}()
 
-	records = make([]tosunauth.CooldownStateRecord, 0)
+	records = make([]ayauth.CooldownStateRecord, 0)
 	previous := make(map[postgresCooldownStateKey]postgresCooldownStateVersion)
 	for rows.Next() {
 		var content []byte
@@ -76,7 +76,7 @@ func (s *postgresCooldownStateStore) Load(ctx context.Context) (records []tosuna
 		if errScan := rows.Scan(&content, &updatedAt); errScan != nil {
 			return nil, fmt.Errorf("postgres cooldown store: scan state: %w", errScan)
 		}
-		var record tosunauth.CooldownStateRecord
+		var record ayauth.CooldownStateRecord
 		if errUnmarshal := json.Unmarshal(content, &record); errUnmarshal != nil {
 			return nil, fmt.Errorf("postgres cooldown store: decode state: %w", errUnmarshal)
 		}
@@ -94,7 +94,7 @@ func (s *postgresCooldownStateStore) Load(ctx context.Context) (records []tosuna
 	return records, nil
 }
 
-func (s *postgresCooldownStateStore) Save(ctx context.Context, records []tosunauth.CooldownStateRecord) error {
+func (s *postgresCooldownStateStore) Save(ctx context.Context, records []ayauth.CooldownStateRecord) error {
 	if s == nil || s.store == nil || s.store.db == nil {
 		return fmt.Errorf("postgres cooldown store: not initialized")
 	}
@@ -171,7 +171,7 @@ func (s *postgresCooldownStateStore) Save(ctx context.Context, records []tosunau
 	return nil
 }
 
-func cooldownStateKey(record tosunauth.CooldownStateRecord) postgresCooldownStateKey {
+func cooldownStateKey(record ayauth.CooldownStateRecord) postgresCooldownStateKey {
 	return postgresCooldownStateKey{
 		authID: strings.TrimSpace(record.AuthID),
 		model:  strings.TrimSpace(record.Model),

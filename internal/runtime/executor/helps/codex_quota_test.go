@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	internallogging "github.com/tanguc/tosun-gateway/internal/logging"
+	internallogging "github.com/tanguc/ay-gateway/internal/logging"
 )
 
 func TestParseCodexQuotaEventHeadersPreservesActiveLimit(t *testing.T) {

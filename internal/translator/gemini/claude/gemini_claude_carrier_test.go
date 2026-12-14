@@ -9,7 +9,7 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
-	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
+	sigcompat "github.com/tanguc/ay-gateway/internal/signature"
 )
 
 func TestGeminiClaudeCarrierPlacement(t *testing.T) {

@@ -5,19 +5,19 @@ use std::ptr;
 const ABI_VERSION: u32 = 1;
 
 #[repr(C)]
-pub struct TosunBuffer {
+pub struct AyBuffer {
     ptr: *mut u8,
     len: usize,
 }
 
-type HostCall = unsafe extern "C" fn(*mut std::ffi::c_void, *const c_char, *const u8, usize, *mut TosunBuffer) -> i32;
+type HostCall = unsafe extern "C" fn(*mut std::ffi::c_void, *const c_char, *const u8, usize, *mut AyBuffer) -> i32;
 type HostFree = unsafe extern "C" fn(*mut std::ffi::c_void, usize);
-type PluginCall = unsafe extern "C" fn(*const c_char, *const u8, usize, *mut TosunBuffer) -> i32;
+type PluginCall = unsafe extern "C" fn(*const c_char, *const u8, usize, *mut AyBuffer) -> i32;
 type PluginFree = unsafe extern "C" fn(*mut std::ffi::c_void, usize);
 type PluginShutdown = unsafe extern "C" fn();
 
 #[repr(C)]
-pub struct TosunHostApi {
+pub struct AyHostApi {
     abi_version: u32,
     host_ctx: *mut std::ffi::c_void,
     call: Option<HostCall>,
@@ -25,17 +25,17 @@ pub struct TosunHostApi {
 }
 
 #[repr(C)]
-pub struct TosunPluginApi {
+pub struct AyPluginApi {
     abi_version: u32,
     call: Option<PluginCall>,
     free_buffer: Option<PluginFree>,
     shutdown: Option<PluginShutdown>,
 }
 
-static mut STORED_HOST: *const TosunHostApi = ptr::null();
+static mut STORED_HOST: *const AyHostApi = ptr::null();
 
 #[no_mangle]
-pub extern "C" fn tosun_plugin_init(host: *const TosunHostApi, plugin: *mut TosunPluginApi) -> i32 {
+pub extern "C" fn ay_plugin_init(host: *const AyHostApi, plugin: *mut AyPluginApi) -> i32 {
     if plugin.is_null() {
         return 1;
     }
@@ -49,7 +49,7 @@ pub extern "C" fn tosun_plugin_init(host: *const TosunHostApi, plugin: *mut Tosu
     0
 }
 
-unsafe extern "C" fn plugin_call(method: *const c_char, request: *const u8, request_len: usize, response: *mut TosunBuffer) -> i32 {
+unsafe extern "C" fn plugin_call(method: *const c_char, request: *const u8, request_len: usize, response: *mut AyBuffer) -> i32 {
     if !response.is_null() {
         (*response).ptr = ptr::null_mut();
         (*response).len = 0;
@@ -68,7 +68,7 @@ unsafe extern "C" fn plugin_call(method: *const c_char, request: *const u8, requ
     let _ = request;
     let _ = request_len;
     match method {
-        "plugin.register" => {            write_response(response, "{\"ok\":true,\"result\":{\"schema_version\":1,\"metadata\":{\"Name\":\"example-response-normalizer-rust\",\"Version\":\"0.1.0\",\"Author\":\"tanguc\",\"GitHubRepository\":\"https://github.com/tanguc/tosun-gateway\",\"Logo\":\"https://example.invalid/example-response-normalizer-rust.png\",\"ConfigFields\":[]},\"capabilities\":{\"response_before_translator\":true,\"response_after_translator\":true}}}"); 0 },"plugin.reconfigure" => {            write_response(response, "{\"ok\":true,\"result\":{\"schema_version\":1,\"metadata\":{\"Name\":\"example-response-normalizer-rust\",\"Version\":\"0.1.0\",\"Author\":\"tanguc\",\"GitHubRepository\":\"https://github.com/tanguc/tosun-gateway\",\"Logo\":\"https://example.invalid/example-response-normalizer-rust.png\",\"ConfigFields\":[]},\"capabilities\":{\"response_before_translator\":true,\"response_after_translator\":true}}}"); 0 },"response.normalize_before" => {            write_response(response, "{\"ok\":true,\"result\":{\"Body\":\"eyJyZXNwb25zZV9ub3JtYWxpemVkX2JlZm9yZV9ieSI6ImV4YW1wbGUtcmVzcG9uc2Utbm9ybWFsaXplci1ydXN0In0=\"}}"); 0 },"response.normalize_after" => {            write_response(response, "{\"ok\":true,\"result\":{\"Body\":\"eyJyZXNwb25zZV9ub3JtYWxpemVkX2FmdGVyX2J5IjoiZXhhbXBsZS1yZXNwb25zZS1ub3JtYWxpemVyLXJ1c3QifQ==\"}}"); 0 },
+        "plugin.register" => {            write_response(response, "{\"ok\":true,\"result\":{\"schema_version\":1,\"metadata\":{\"Name\":\"example-response-normalizer-rust\",\"Version\":\"0.1.0\",\"Author\":\"tanguc\",\"GitHubRepository\":\"https://github.com/tanguc/ay-gateway\",\"Logo\":\"https://example.invalid/example-response-normalizer-rust.png\",\"ConfigFields\":[]},\"capabilities\":{\"response_before_translator\":true,\"response_after_translator\":true}}}"); 0 },"plugin.reconfigure" => {            write_response(response, "{\"ok\":true,\"result\":{\"schema_version\":1,\"metadata\":{\"Name\":\"example-response-normalizer-rust\",\"Version\":\"0.1.0\",\"Author\":\"tanguc\",\"GitHubRepository\":\"https://github.com/tanguc/ay-gateway\",\"Logo\":\"https://example.invalid/example-response-normalizer-rust.png\",\"ConfigFields\":[]},\"capabilities\":{\"response_before_translator\":true,\"response_after_translator\":true}}}"); 0 },"response.normalize_before" => {            write_response(response, "{\"ok\":true,\"result\":{\"Body\":\"eyJyZXNwb25zZV9ub3JtYWxpemVkX2JlZm9yZV9ieSI6ImV4YW1wbGUtcmVzcG9uc2Utbm9ybWFsaXplci1ydXN0In0=\"}}"); 0 },"response.normalize_after" => {            write_response(response, "{\"ok\":true,\"result\":{\"Body\":\"eyJyZXNwb25zZV9ub3JtYWxpemVkX2FmdGVyX2J5IjoiZXhhbXBsZS1yZXNwb25zZS1ub3JtYWxpemVyLXJ1c3QifQ==\"}}"); 0 },
         _ => {
             write_response(response, r#"{"ok":false,"error":{"code":"unknown_method","message":"unknown method"}}"#);
             0
@@ -84,7 +84,7 @@ unsafe extern "C" fn plugin_free(ptr: *mut std::ffi::c_void, len: usize) {
 
 unsafe extern "C" fn plugin_shutdown() {}
 
-fn write_response(response: *mut TosunBuffer, text: &str) {
+fn write_response(response: *mut AyBuffer, text: &str) {
     if response.is_null() {
         return;
     }
@@ -110,7 +110,7 @@ fn call_host(method: &str, payload: &str) {
         };
         let mut method_bytes = method.as_bytes().to_vec();
         method_bytes.push(0);
-        let mut response = TosunBuffer { ptr: ptr::null_mut(), len: 0 };
+        let mut response = AyBuffer { ptr: ptr::null_mut(), len: 0 };
         let rc = call(
             host.host_ctx,
             method_bytes.as_ptr() as *const c_char,

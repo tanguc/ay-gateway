@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/signature/signaturetest"
+	"github.com/tanguc/ay-gateway/internal/signature/signaturetest"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

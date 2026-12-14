@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
-	"github.com/tanguc/tosun-gateway/internal/translator/common"
+	applypatch "github.com/tanguc/ay-gateway/internal/client/codex/apply-patch"
+	"github.com/tanguc/ay-gateway/internal/translator/common"
 )
 
 const devinDiagnosticPatchRequest = `{"tools":[{"type":"custom","name":"apply_patch"},{"type":"function","name":"shell"}]}`

@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestInsertClaudeMidConversationSystemMessages_EffortDirective(t *testing.T) {
@@ -129,7 +129,7 @@ func TestClaudeExecutor_EffortDirectiveAfterCompaction(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			upstream := &midSystemUpstream{}
 			ctx := upstream.context(t, http.Header{"Anthropic-Beta": []string{"mid-conversation-output-config-2026-07-01"}})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:         "effort-directive-oauth",
 				Attributes: map[string]string{"api_key": "sk-ant-oat-effort-directive", "cloak_mode": "always"},
 				Metadata: map[string]any{
@@ -140,8 +140,8 @@ func TestClaudeExecutor_EffortDirectiveAfterCompaction(t *testing.T) {
 				},
 			}
 			ex := NewClaudeExecutor(&config.Config{})
-			req := tosunexecutor.Request{Model: model, Payload: payload}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+			req := ayexecutor.Request{Model: model, Payload: payload}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 			switch path {
 			case "execute":
 				if _, errExecute := ex.Execute(ctx, auth, req, opts); errExecute != nil {

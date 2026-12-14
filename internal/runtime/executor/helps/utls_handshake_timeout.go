@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // tlsHandshakeTimeoutContextKey carries the opt-in TLS establishment bound
@@ -91,5 +91,5 @@ func classifyHandshakeError(parentCtx, handshakeCtx context.Context, err error) 
 	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return err
 	}
-	return tosunexecutor.NewConfiguredTLSHandshakeTimeoutError(err)
+	return ayexecutor.NewConfiguredTLSHandshakeTimeoutError(err)
 }

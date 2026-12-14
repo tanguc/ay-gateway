@@ -15,19 +15,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func antigravityAuthWithProxy(proxyURL string) *tosunauth.Auth {
+func antigravityAuthWithProxy(proxyURL string) *ayauth.Auth {
 	return antigravityAuthWithIDAndProxy("antigravity-test", proxyURL)
 }
 
-func antigravityAuthWithIDAndProxy(id, proxyURL string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func antigravityAuthWithIDAndProxy(id, proxyURL string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:       id,
 		ProxyURL: proxyURL,
 		Metadata: map[string]any{
@@ -60,7 +60,7 @@ func TestNewAntigravityHTTPClientSharesTransport(t *testing.T) {
 	cases := []struct {
 		name string
 		cfg  *config.Config
-		auth *tosunauth.Auth
+		auth *ayauth.Auth
 	}{
 		{"direct", poolCfg(), antigravityAuthWithProxy("")},
 		{"auth http proxy", poolCfg(), antigravityAuthWithProxy("http://127.0.0.1:18080")},
@@ -187,7 +187,7 @@ func TestAntigravityPoolLimitsGuardsDefaultAndGFECutoff(t *testing.T) {
 // http.DefaultTransport, which advertises h2 over ALPN.
 func TestNewAntigravityHTTPClientRejectsTypedNilContextTransport(t *testing.T) {
 	var typedNil *http.Transport
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(typedNil))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(typedNil))
 	client := newAntigravityHTTPClient(ctx, &config.Config{}, antigravityAuthWithIDAndProxy("typed-nil", ""), 0)
 
 	transport, ok := client.Transport.(*http.Transport)
@@ -208,7 +208,7 @@ func TestNewAntigravityHTTPClientKeepsForeignRoundTripper(t *testing.T) {
 	foreign := roundTripperFunc(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("unused")
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(foreign))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(foreign))
 	client := newAntigravityHTTPClient(ctx, &config.Config{}, antigravityAuthWithIDAndProxy("foreign-rt", ""), 0)
 	if _, isTransport := client.Transport.(*http.Transport); isTransport {
 		t.Fatal("a non-*http.Transport RoundTripper must be preserved as-is")
@@ -380,7 +380,7 @@ func TestNewAntigravityHTTPClientIsolatesReplacedCredentialPool(t *testing.T) {
 		},
 	}
 
-	oldAuth := &tosunauth.Auth{
+	oldAuth := &ayauth.Auth{
 		ID:                "shared-credential-file",
 		RegistrationEpoch: 1,
 		Metadata: map[string]any{
@@ -403,7 +403,7 @@ func TestNewAntigravityHTTPClientIsolatesReplacedCredentialPool(t *testing.T) {
 	}))
 	defer server.Close()
 
-	request := func(auth *tosunauth.Auth) {
+	request := func(auth *ayauth.Auth) {
 		client := newAntigravityHTTPClient(context.Background(), cfg, auth, 0)
 		resp, errGet := client.Get(server.URL)
 		if errGet != nil {
@@ -456,7 +456,7 @@ func TestNewAntigravityHTTPClientScopesPoolsByAuthIdentity(t *testing.T) {
 func TestAntigravityHTTP11TransportReusesPoolWithoutAuthID(t *testing.T) {
 	base := http.DefaultTransport.(*http.Transport)
 
-	anonymous := &tosunauth.Auth{}
+	anonymous := &ayauth.Auth{}
 	first := antigravityHTTP11Transport(anonymous, base)
 	second := antigravityHTTP11Transport(anonymous, base)
 	if first == nil || second == nil {
@@ -471,20 +471,20 @@ func TestAntigravityHTTP11TransportReusesPoolWithoutAuthID(t *testing.T) {
 
 	// An auth without an ID but with credential material stays isolated from both the
 	// anonymous pool and from a different credential.
-	tokenA := antigravityHTTP11Transport(&tosunauth.Auth{Metadata: map[string]any{"access_token": "token-a"}}, base)
-	tokenB := antigravityHTTP11Transport(&tosunauth.Auth{Metadata: map[string]any{"access_token": "token-b"}}, base)
+	tokenA := antigravityHTTP11Transport(&ayauth.Auth{Metadata: map[string]any{"access_token": "token-a"}}, base)
+	tokenB := antigravityHTTP11Transport(&ayauth.Auth{Metadata: map[string]any{"access_token": "token-b"}}, base)
 	if tokenA == first || tokenB == first {
 		t.Fatal("a credential with an access token must not fall back to the anonymous pool")
 	}
 	if tokenA == tokenB {
 		t.Fatal("different access tokens must not share a connection pool")
 	}
-	if again := antigravityHTTP11Transport(&tosunauth.Auth{Metadata: map[string]any{"access_token": "token-a"}}, base); again != tokenA {
+	if again := antigravityHTTP11Transport(&ayauth.Auth{Metadata: map[string]any{"access_token": "token-a"}}, base); again != tokenA {
 		t.Fatal("the same access token must resolve to the same pool across requests")
 	}
 
 	// Identified auths keep sharing their pool.
-	identified := &tosunauth.Auth{ID: "stable-identity"}
+	identified := &ayauth.Auth{ID: "stable-identity"}
 	if antigravityHTTP11Transport(identified, base) != antigravityHTTP11Transport(identified, base) {
 		t.Fatal("an auth with a stable ID must reuse its cached pool")
 	}
@@ -497,43 +497,43 @@ func TestAntigravityTransportScopeFallsBackToStableMarkers(t *testing.T) {
 	}
 	cases := []struct {
 		name string
-		auth *tosunauth.Auth
+		auth *ayauth.Auth
 		want string
 	}{
 		{"nil auth", nil, antigravityAnonymousTransportScope},
-		{"empty auth", &tosunauth.Auth{}, antigravityAnonymousTransportScope},
-		{"blank id", &tosunauth.Auth{ID: " \t "}, antigravityAnonymousTransportScope},
-		{"stable id", &tosunauth.Auth{ID: " auth-1 "}, "id:auth-1"},
+		{"empty auth", &ayauth.Auth{}, antigravityAnonymousTransportScope},
+		{"blank id", &ayauth.Auth{ID: " \t "}, antigravityAnonymousTransportScope},
+		{"stable id", &ayauth.Auth{ID: " auth-1 "}, "id:auth-1"},
 		{
 			"id wins over path",
-			&tosunauth.Auth{ID: "auth-1", Attributes: map[string]string{tosunauth.AttributePath: "/a.json"}},
+			&ayauth.Auth{ID: "auth-1", Attributes: map[string]string{ayauth.AttributePath: "/a.json"}},
 			"id:auth-1",
 		},
 		{
 			"path fallback",
-			&tosunauth.Auth{Attributes: map[string]string{tosunauth.AttributePath: " /auths/a.json "}},
+			&ayauth.Auth{Attributes: map[string]string{ayauth.AttributePath: " /auths/a.json "}},
 			"path:/auths/a.json",
 		},
 		{
 			"source fallback",
-			&tosunauth.Auth{Attributes: map[string]string{tosunauth.AttributeSource: "/auths/b.json"}},
+			&ayauth.Auth{Attributes: map[string]string{ayauth.AttributeSource: "/auths/b.json"}},
 			"source:/auths/b.json",
 		},
 		{
 			// Auth.Label is a logging label with no uniqueness guarantee, so it must never
 			// become a pool scope on its own.
 			"label alone is not an identity",
-			&tosunauth.Auth{Label: "account-c"},
+			&ayauth.Auth{Label: "account-c"},
 			antigravityAnonymousTransportScope,
 		},
 		{
 			"refresh token preferred over access token",
-			&tosunauth.Auth{Metadata: map[string]any{"refresh_token": "r-1", "access_token": "a-1"}},
+			&ayauth.Auth{Metadata: map[string]any{"refresh_token": "r-1", "access_token": "a-1"}},
 			digest("refresh:", "r-1"),
 		},
 		{
 			"access token fallback",
-			&tosunauth.Auth{Metadata: map[string]any{"access_token": "secret-token"}},
+			&ayauth.Auth{Metadata: map[string]any{"access_token": "secret-token"}},
 			digest("token:", "secret-token"),
 		},
 	}
@@ -550,8 +550,8 @@ func TestAntigravityTransportScopeFallsBackToStableMarkers(t *testing.T) {
 // Auth.Label as an identity: two different credentials that happen to share a label
 // must not end up on the same TCP/TLS pool.
 func TestAntigravityTransportScopeIgnoresNonUniqueLabel(t *testing.T) {
-	first := &tosunauth.Auth{Label: "shared-label", Metadata: map[string]any{"refresh_token": "refresh-a"}}
-	second := &tosunauth.Auth{Label: "shared-label", Metadata: map[string]any{"refresh_token": "refresh-b"}}
+	first := &ayauth.Auth{Label: "shared-label", Metadata: map[string]any{"refresh_token": "refresh-a"}}
+	second := &ayauth.Auth{Label: "shared-label", Metadata: map[string]any{"refresh_token": "refresh-b"}}
 	if antigravityTransportScope(first) == antigravityTransportScope(second) {
 		t.Fatal("credentials sharing only a label must not share a pool scope")
 	}
@@ -566,9 +566,9 @@ func TestAntigravityTransportScopeIgnoresNonUniqueLabel(t *testing.T) {
 // refreshing an access token must not move a credential onto a new pool, and a refresh
 // request that runs before any access token exists must resolve to the same scope.
 func TestAntigravityTransportScopeSurvivesAccessTokenRotation(t *testing.T) {
-	refreshOnly := &tosunauth.Auth{ID: "stable-id", Metadata: map[string]any{"refresh_token": "stable-refresh"}}
-	beforeRotation := &tosunauth.Auth{ID: "stable-id", Metadata: map[string]any{"refresh_token": "stable-refresh", "access_token": "access-1"}}
-	afterRotation := &tosunauth.Auth{ID: "stable-id", Metadata: map[string]any{"refresh_token": "stable-refresh", "access_token": "access-2"}}
+	refreshOnly := &ayauth.Auth{ID: "stable-id", Metadata: map[string]any{"refresh_token": "stable-refresh"}}
+	beforeRotation := &ayauth.Auth{ID: "stable-id", Metadata: map[string]any{"refresh_token": "stable-refresh", "access_token": "access-1"}}
+	afterRotation := &ayauth.Auth{ID: "stable-id", Metadata: map[string]any{"refresh_token": "stable-refresh", "access_token": "access-2"}}
 
 	want := antigravityTransportScope(refreshOnly)
 	if got := antigravityTransportScope(beforeRotation); got != want {
@@ -588,12 +588,12 @@ func TestAntigravityTransportScopeNeverLeaksToken(t *testing.T) {
 	)
 	for _, tc := range []struct {
 		name   string
-		auth   *tosunauth.Auth
+		auth   *ayauth.Auth
 		secret string
 		prefix string
 	}{
-		{"access token", &tosunauth.Auth{Metadata: map[string]any{"access_token": accessToken}}, accessToken, "token:"},
-		{"refresh token", &tosunauth.Auth{Metadata: map[string]any{"refresh_token": refreshToken}}, refreshToken, "refresh:"},
+		{"access token", &ayauth.Auth{Metadata: map[string]any{"access_token": accessToken}}, accessToken, "token:"},
+		{"refresh token", &ayauth.Auth{Metadata: map[string]any{"refresh_token": refreshToken}}, refreshToken, "refresh:"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			scope := antigravityTransportScope(tc.auth)
@@ -633,7 +633,7 @@ func TestAntigravityTransportCacheEvictsStalePools(t *testing.T) {
 	auth := antigravityAuthWithIDAndProxy("ctx-auth", "")
 	for i := 0; i < 40; i++ {
 		fresh := http.DefaultTransport.(*http.Transport).Clone()
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(fresh))
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(fresh))
 		if client := newAntigravityHTTPClient(ctx, cfg, auth, 0); client.Transport == nil {
 			t.Fatalf("ctx request %d: expected a transport", i)
 		}
@@ -1019,7 +1019,7 @@ func TestAntigravityCountTokens429EvictsIdleTransports(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "auth-tokens-429-evict",
 		Provider:   "antigravity",
 		Attributes: map[string]string{"base_url": srv.URL},
@@ -1061,10 +1061,10 @@ func TestAntigravityCountTokens429EvictsIdleTransports(t *testing.T) {
 
 	// Trigger CountTokens which returns 429
 	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
-	_, _ = exec.CountTokens(context.Background(), auth, tosunexecutor.Request{
+	_, _ = exec.CountTokens(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.6-flash-high",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 	})
 

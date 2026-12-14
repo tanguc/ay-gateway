@@ -6,14 +6,14 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	helps "github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/claude"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/codex"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	helps "github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/claude"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/codex"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type editUpdatePluginHooks struct {
@@ -45,8 +45,8 @@ func TestPluginConfigurationUpdateNormalizationIsAuthoritative(t *testing.T) {
 			if !translated.ConfigurationUpdatesChanged {
 				t.Fatal("plugin update edit not reported by translator")
 			}
-			req := tosunexecutor.Request{Model: "opaque-route", Payload: []byte(source), Metadata: map[string]any{"tosun.resolved_api_key_model_info": &registry.ModelInfo{ID: "opaque-route", Thinking: &registry.ThinkingSupport{Levels: []string{"low", "medium", "high"}}}}}
-			body, errApply := helps.ApplyRequestThinking(translated.Body, req, tosunexecutor.Options{}, "openai-response", "codex", "codex", translated.ConfigurationUpdatesChanged)
+			req := ayexecutor.Request{Model: "opaque-route", Payload: []byte(source), Metadata: map[string]any{"ay.resolved_api_key_model_info": &registry.ModelInfo{ID: "opaque-route", Thinking: &registry.ThinkingSupport{Levels: []string{"low", "medium", "high"}}}}}
+			body, errApply := helps.ApplyRequestThinking(translated.Body, req, ayexecutor.Options{}, "openai-response", "codex", "codex", translated.ConfigurationUpdatesChanged)
 			if errApply != nil {
 				t.Fatal(errApply)
 			}
@@ -101,8 +101,8 @@ func TestNativeCrossProtocolTranslationWithoutPluginRetainsSourceUpdate(t *testi
 	if translated.ConfigurationUpdatesChanged {
 		t.Fatal("native translation was incorrectly reported as a plugin edit")
 	}
-	req := tosunexecutor.Request{Model: "private-chat", Payload: []byte(source), Metadata: map[string]any{"tosun.resolved_api_key_model_info": &registry.ModelInfo{ID: "private-chat", Thinking: &registry.ThinkingSupport{Levels: []string{"low", "medium", "high"}}}}}
-	body, errApply := helps.ApplyRequestThinking(translated.Body, req, tosunexecutor.Options{}, "openai-response", "openai", "openai", translated.ConfigurationUpdatesChanged)
+	req := ayexecutor.Request{Model: "private-chat", Payload: []byte(source), Metadata: map[string]any{"ay.resolved_api_key_model_info": &registry.ModelInfo{ID: "private-chat", Thinking: &registry.ThinkingSupport{Levels: []string{"low", "medium", "high"}}}}}
+	body, errApply := helps.ApplyRequestThinking(translated.Body, req, ayexecutor.Options{}, "openai-response", "openai", "openai", translated.ConfigurationUpdatesChanged)
 	if errApply != nil {
 		t.Fatal(errApply)
 	}

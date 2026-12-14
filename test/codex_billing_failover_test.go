@@ -11,13 +11,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	"github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	openaihandlers "github.com/tanguc/tosun-gateway/sdk/api/handlers/openai"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	runtimeexecutor "github.com/tanguc/ay-gateway/internal/runtime/executor"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
+	openaihandlers "github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestCodexResponsesBillingErrorFailsOverFromAPIKeyToOAuth(t *testing.T) {
@@ -165,7 +165,7 @@ func TestCodexResponsesBillingErrorFailsOverFromAPIKeyToOAuth(t *testing.T) {
 			cfg.Codex.StreamBootstrapBuffering = true
 			cfg.Codex.ModelLevelCooling = tc.modelLevelCooling
 
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.SetRetryConfig(0, 0, 0)
 			if tc.websocket {
 				manager.RegisterExecutor(runtimeexecutor.NewCodexWebsocketsExecutor(cfg))
@@ -184,10 +184,10 @@ func TestCodexResponsesBillingErrorFailsOverFromAPIKeyToOAuth(t *testing.T) {
 				registry.GetGlobalRegistry().UnregisterClient(subID)
 			})
 
-			if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
+			if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
 				ID:       paidID,
 				Provider: "codex",
-				Status:   tosunauth.StatusActive,
+				Status:   ayauth.StatusActive,
 				Attributes: map[string]string{
 					"priority": "10",
 					"base_url": paidServer.URL,
@@ -200,10 +200,10 @@ func TestCodexResponsesBillingErrorFailsOverFromAPIKeyToOAuth(t *testing.T) {
 				t.Fatalf("register paid auth: %v", errRegister)
 			}
 
-			if _, errRegister := manager.Register(context.Background(), &tosunauth.Auth{
+			if _, errRegister := manager.Register(context.Background(), &ayauth.Auth{
 				ID:       subID,
 				Provider: "codex",
-				Status:   tosunauth.StatusActive,
+				Status:   ayauth.StatusActive,
 				Attributes: map[string]string{
 					"priority": "1",
 					"base_url": subServer.URL,

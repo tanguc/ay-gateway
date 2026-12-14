@@ -12,14 +12,14 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
-	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
-	"github.com/tanguc/tosun-gateway/internal/misc"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	sigcompat "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	applypatch "github.com/tanguc/ay-gateway/internal/client/codex/apply-patch"
+	"github.com/tanguc/ay-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	sigcompat "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/util"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (

@@ -3,7 +3,7 @@ package thinking_test
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/thinking"
 )
 
 func TestClaudeEffortDirective(t *testing.T) {

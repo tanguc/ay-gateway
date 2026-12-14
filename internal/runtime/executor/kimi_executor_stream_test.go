@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type kimiStreamUsageCapture struct {
@@ -62,7 +62,7 @@ func waitKimiUsageRecord(t *testing.T, capture *kimiStreamUsageCapture) usage.Re
 	}
 }
 
-func waitKimiChunksClosed(t *testing.T, chunks <-chan tosunexecutor.StreamChunk) {
+func waitKimiChunksClosed(t *testing.T, chunks <-chan ayexecutor.StreamChunk) {
 	t.Helper()
 	timer := time.NewTimer(5 * time.Second)
 	defer timer.Stop()
@@ -102,7 +102,7 @@ func TestKimiExecutorExecuteStream_CanceledMidStreamPublishesFailure(t *testing.
 	defer cancel()
 
 	exec := NewKimiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       capture.authID,
 		Provider: "kimi",
 		Attributes: map[string]string{
@@ -110,10 +110,10 @@ func TestKimiExecutorExecuteStream_CanceledMidStreamPublishesFailure(t *testing.
 			"base_url": server.URL,
 		},
 	}
-	result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "kimi-k2.5",
 		Payload: []byte(`{"model":"kimi-k2.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         true,
@@ -174,7 +174,7 @@ func TestKimiExecutorExecuteResponsesStream_CanceledMidStreamPublishesFailure(t 
 	defer cancel()
 
 	exec := NewKimiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       capture.authID,
 		Provider: "kimi",
 		Attributes: map[string]string{
@@ -182,10 +182,10 @@ func TestKimiExecutorExecuteResponsesStream_CanceledMidStreamPublishesFailure(t 
 			"base_url": server.URL,
 		},
 	}
-	result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "kimi-k2.5",
 		Payload: []byte(`{"model":"kimi-k2.5","input":"hi","stream":true,"tools":[{"type":"custom","name":"apply_patch"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -268,7 +268,7 @@ func TestKimiExecutorExecuteResponsesStream_CancelBeforeTerminalBlankLinePublish
 			defer cancel()
 
 			exec := NewKimiExecutor(&config.Config{})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       capture.authID,
 				Provider: "kimi",
 				Attributes: map[string]string{
@@ -276,10 +276,10 @@ func TestKimiExecutorExecuteResponsesStream_CancelBeforeTerminalBlankLinePublish
 					"base_url": server.URL,
 				},
 			}
-			result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+			result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 				Model:   "kimi-k2.5",
 				Payload: []byte(`{"model":"kimi-k2.5","input":"hi","stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAIResponse,
 				ResponseFormat: sdktranslator.FormatOpenAIResponse,
 				Stream:         true,
@@ -329,17 +329,17 @@ func TestKimiExecutorExecuteStream_AllowsFrameLargerThan1MB(t *testing.T) {
 	defer server.Close()
 
 	exec := NewKimiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "kimi",
 		Attributes: map[string]string{
 			"api_key":  "test-key",
 			"base_url": server.URL,
 		},
 	}
-	result, errExecute := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "kimi-k2.5",
 		Payload: []byte(`{"model":"kimi-k2.5","messages":[{"role":"user","content":"big"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 		Stream:         true,
@@ -385,7 +385,7 @@ func TestKimiExecutorExecuteStream_TruncatedEOFDoesNotSynthesizeDone(t *testing.
 			defer server.Close()
 
 			exec := NewKimiExecutor(&config.Config{})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       capture.authID,
 				Provider: "kimi",
 				Attributes: map[string]string{
@@ -393,10 +393,10 @@ func TestKimiExecutorExecuteStream_TruncatedEOFDoesNotSynthesizeDone(t *testing.
 					"base_url": server.URL,
 				},
 			}
-			result, errExecute := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			result, errExecute := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "kimi-k2.5",
 				Payload: []byte(`{"model":"kimi-k2.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAI,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -419,7 +419,7 @@ func TestKimiExecutorExecuteStream_TruncatedEOFDoesNotSynthesizeDone(t *testing.
 			if !errors.Is(streamErr, io.ErrUnexpectedEOF) {
 				t.Fatalf("expected error wrapping io.ErrUnexpectedEOF, got %v", streamErr)
 			}
-			var truncErr tosunexecutor.StreamTruncatedError
+			var truncErr ayexecutor.StreamTruncatedError
 			if !errors.As(streamErr, &truncErr) || !truncErr.IsStreamTruncated() {
 				t.Fatalf("expected StreamTruncatedError, got %T (%v)", streamErr, streamErr)
 			}
@@ -469,7 +469,7 @@ func TestKimiExecutorExecuteStream_InBandSSEErrorFailsWithoutSynthesizingDone(t 
 			defer server.Close()
 
 			exec := NewKimiExecutor(&config.Config{SDKConfig: config.SDKConfig{RequestLog: true}})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       capture.authID,
 				Provider: "kimi",
 				Attributes: map[string]string{
@@ -480,10 +480,10 @@ func TestKimiExecutorExecuteStream_InBandSSEErrorFailsWithoutSynthesizingDone(t 
 			ginCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
 			apiCapture := logging.NewDeferredAPICapture()
 			reqCtx := logging.WithDeferredAPICapture(context.WithValue(context.Background(), "gin", ginCtx), apiCapture)
-			result, errExecute := exec.ExecuteStream(reqCtx, auth, tosunexecutor.Request{
+			result, errExecute := exec.ExecuteStream(reqCtx, auth, ayexecutor.Request{
 				Model:   "kimi-k2.5",
 				Payload: []byte(`{"model":"kimi-k2.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAI,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -551,7 +551,7 @@ func TestKimiExecutorExecuteStream_NormalCompletionPublishesSuccess(t *testing.T
 			defer server.Close()
 
 			exec := NewKimiExecutor(&config.Config{})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       capture.authID,
 				Provider: "kimi",
 				Attributes: map[string]string{
@@ -559,10 +559,10 @@ func TestKimiExecutorExecuteStream_NormalCompletionPublishesSuccess(t *testing.T
 					"base_url": server.URL,
 				},
 			}
-			result, errExecute := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			result, errExecute := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "kimi-k2.5",
 				Payload: []byte(`{"model":"kimi-k2.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatOpenAI,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -617,7 +617,7 @@ func TestKimiExecutorExecuteStream_CancelAfterTranslatedTerminalPublishesSuccess
 	defer cancel()
 
 	exec := NewKimiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       capture.authID,
 		Provider: "kimi",
 		Attributes: map[string]string{
@@ -625,10 +625,10 @@ func TestKimiExecutorExecuteStream_CancelAfterTranslatedTerminalPublishesSuccess
 			"base_url": server.URL,
 		},
 	}
-	result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "kimi-k2.5",
 		Payload: []byte(`{"model":"kimi-k2.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatClaude,
 		Stream:         true,
@@ -691,7 +691,7 @@ func TestKimiExecutorExecuteResponsesStream_CancelAfterTerminalBlankLinePublishe
 	defer cancel()
 
 	exec := NewKimiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       capture.authID,
 		Provider: "kimi",
 		Attributes: map[string]string{
@@ -699,10 +699,10 @@ func TestKimiExecutorExecuteResponsesStream_CancelAfterTerminalBlankLinePublishe
 			"base_url": server.URL,
 		},
 	}
-	result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "kimi-k2.5",
 		Payload: []byte(`{"model":"kimi-k2.5","input":"hi","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,

@@ -22,17 +22,17 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
-	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	sdkhandlers "github.com/tanguc/tosun-gateway/sdk/api/handlers"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	xaiauth "github.com/tanguc/ay-gateway/internal/auth/xai"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	sdkhandlers "github.com/tanguc/ay-gateway/sdk/api/handlers"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"github.com/tiktoken-go/tokenizer"
 )
 
@@ -182,7 +182,7 @@ func TestXAIExecutorExecuteShapesResponsesRequest(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "xai-auth",
 		Provider: "xai",
 		Attributes: map[string]string{
@@ -195,14 +195,14 @@ func TestXAIExecutorExecuteShapesResponsesRequest(t *testing.T) {
 		},
 	}
 
-	result, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","input":[{"type":"reasoning","summary":[{"type":"summary_text","text":"test"}],"content":null,"encrypted_content":null},{"type":"reasoning","summary":[{"type":"summary_text","text":"second"}]},{"role":"user","content":"hello"}],"include":["reasoning.encrypted_content"],"reasoning":{"effort":"high"},"tools":[{"type":"tool_search"},{"type":"image_generation"},{"type":"custom","name":"apply_patch"},{"type":"custom","name":"custom_lookup"},{"type":"function","name":"lookup"},{"type":"web_search","external_web_access":true,"search_content_types":["text","image"]},{"type":"namespace","name":"codex_app","description":"Tools in the codex_app namespace.","tools":[{"type":"function","name":"automation_update"},{"type":"custom","name":"namespace_custom"},{"type":"tool_search"}]}],"tool_choice":{"type":"allowed_tools","tools":[{"type":"function","name":"automation_update","namespace":"codex_app"},{"type":"function","name":"lookup"},{"type":"web_search"}]}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "conv-xai-1",
+			ayexecutor.ExecutionSessionMetadataKey: "conv-xai-1",
 		},
 	})
 	if err != nil {
@@ -360,10 +360,10 @@ func TestXAIExecutorPrepareResponsesRequestRewritesCodexAgentMessage(t *testing.
 			"internal_chat_message_metadata_passthrough":{"turn_id":"019f92c3-6772-7213-8aac-8bd154d528f1"}
 		}]
 	}`)
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Headers:      http.Header{"User-Agent": []string{"Codex Desktop/0.146.0-alpha.3.1"}},
 	}, true)
@@ -416,7 +416,7 @@ func TestXAIExecutorExecuteFoldsNamespacesWhenToolsExceed200(t *testing.T) {
 	}
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
@@ -428,10 +428,10 @@ func TestXAIExecutorExecuteFoldsNamespacesWhenToolsExceed200(t *testing.T) {
 		"input":[{"role":"user","content":"call tool_2"}]
 	}`, strings.Join(nsList, ","))
 
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.6",
 		Payload: []byte(turn1Payload),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         false,
@@ -473,10 +473,10 @@ func TestXAIExecutorExecuteFoldsNamespacesWhenToolsExceed200(t *testing.T) {
 		]
 	}`, strings.Join(nsList, ","))
 
-	_, err2 := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err2 := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.6",
 		Payload: []byte(turn2Payload),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         false,
@@ -525,7 +525,7 @@ func TestXAIExecutorExecuteStreamFoldsNamespacesWhenToolsExceed200(t *testing.T)
 	}
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
@@ -537,10 +537,10 @@ func TestXAIExecutorExecuteStreamFoldsNamespacesWhenToolsExceed200(t *testing.T)
 		"input":[{"role":"user","content":"call tool_2"}]
 	}`, strings.Join(nsList, ","))
 
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.6",
 		Payload: []byte(turn1Payload),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -586,12 +586,12 @@ func TestXAIExecutorExecuteRestoresAdditionalToolsNamespaceCalls(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.3",
 		Payload: []byte(`{
 			"model":"grok-4.3",
@@ -600,7 +600,7 @@ func TestXAIExecutorExecuteRestoresAdditionalToolsNamespaceCalls(t *testing.T) {
 				{"role":"user","content":"use Exa"}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         false,
@@ -656,7 +656,7 @@ func TestXAIExecutorExecuteNormalizesCustomToolCallHistory(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url":  server.URL,
@@ -679,10 +679,10 @@ func TestXAIExecutorExecuteNormalizesCustomToolCallHistory(t *testing.T) {
 		"tool_choice":"auto"
 	}`)
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -750,15 +750,15 @@ func TestXAIExecutorExecuteStreamFiltersInternalXSearchCalls(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"search X","tools":[{"type":"x_search"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -823,15 +823,15 @@ func TestXAIExecutorExecuteFiltersInternalXSearchCalls(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"search X","tools":[{"type":"x_search"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -858,15 +858,15 @@ func TestXAIExecutorExecuteAcceptsResponseIncomplete(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"hi","max_output_tokens":1}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -893,15 +893,15 @@ func TestXAIExecutorExecuteStreamAcceptsResponseIncomplete(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"hi","max_output_tokens":1}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -956,7 +956,7 @@ func TestXAIExecutorPrepareHonorsInjectXSearchConfig(t *testing.T) {
 			t.Parallel()
 
 			exec := NewXAIExecutor(tt.cfg)
-			prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+			prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 				Model: "grok-4.5",
 				Payload: []byte(`{
 					"model":"grok-4.5",
@@ -964,7 +964,7 @@ func TestXAIExecutorPrepareHonorsInjectXSearchConfig(t *testing.T) {
 					"tools":[{"type":"function","name":"web_search","parameters":{"type":"object"}}],
 					"tool_choice":{"type":"allowed_tools","tools":[{"type":"function","name":"web_search"}]}
 				}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Stream:       false,
 			}, false)
@@ -1089,7 +1089,7 @@ func TestXAIExecutorPrepareNormalizesClaudeWebSearchToolChoice(t *testing.T) {
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.5",
 		Payload: []byte(`{
 			"model":"grok-4.5",
@@ -1101,7 +1101,7 @@ func TestXAIExecutorPrepareNormalizesClaudeWebSearchToolChoice(t *testing.T) {
 			"tool_choice":{"type":"tool","name":"web_search"},
 			"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":8}]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Stream:       true,
 	}, true)
@@ -1126,7 +1126,7 @@ func TestXAIExecutorPrepareNormalizesClaudeWebSearchToolChoice_Grok46(t *testing
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1138,7 +1138,7 @@ func TestXAIExecutorPrepareNormalizesClaudeWebSearchToolChoice_Grok46(t *testing
 			"tool_choice":{"type":"tool","name":"web_search"},
 			"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":8,"allowed_domains":["github.com"]}]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Stream:       true,
 	}, true)
@@ -1166,7 +1166,7 @@ func TestXAIExecutorPrepareStripsUnsupportedWebSearchOptions(t *testing.T) {
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.3",
 		Payload: []byte(`{
 			"model":"grok-4.3",
@@ -1176,7 +1176,7 @@ func TestXAIExecutorPrepareStripsUnsupportedWebSearchOptions(t *testing.T) {
 				{"type":"namespace","name":"research","description":"Research tools.","tools":[{"type":"web_search","search_context_size":"low"}]}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	}, false)
 	if errPrepare != nil {
@@ -1361,7 +1361,7 @@ func TestXAIExecutorPrepareKeepsNativeImageGenerationForGrok46(t *testing.T) {
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1369,7 +1369,7 @@ func TestXAIExecutorPrepareKeepsNativeImageGenerationForGrok46(t *testing.T) {
 			"tools":[{"type":"image_generation","action":"generate"}],
 			"tool_choice":{"type":"image_generation"}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1397,7 +1397,7 @@ func TestXAIExecutorPrepareRewritesImageGenerationAllowedToolsToRequired(t *test
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1405,7 +1405,7 @@ func TestXAIExecutorPrepareRewritesImageGenerationAllowedToolsToRequired(t *test
 			"tools":[{"type":"image_generation","action":"generate"},{"type":"web_search"}],
 			"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"image_generation"}]}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1430,7 +1430,7 @@ func TestXAIExecutorPrepareForcedImageGenerationDropsOtherToolsAndSkipsXSearchIn
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1438,7 +1438,7 @@ func TestXAIExecutorPrepareForcedImageGenerationDropsOtherToolsAndSkipsXSearchIn
 			"tools":[{"type":"image_generation","action":"generate"},{"type":"web_search"},{"type":"function","name":"lookup","parameters":{"type":"object"}}],
 			"tool_choice":{"type":"image_generation"}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1463,7 +1463,7 @@ func TestXAIExecutorPrepareRewritesImageOnlyAllowedToolsAutoToAuto(t *testing.T)
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1471,7 +1471,7 @@ func TestXAIExecutorPrepareRewritesImageOnlyAllowedToolsAutoToAuto(t *testing.T)
 			"tools":[{"type":"image_generation"},{"type":"web_search"}],
 			"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"image_generation"}]}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1489,7 +1489,7 @@ func TestXAIExecutorPrepareStripsImageGenerationFromMixedAllowedTools(t *testing
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1500,7 +1500,7 @@ func TestXAIExecutorPrepareStripsImageGenerationFromMixedAllowedTools(t *testing
 				{"type":"function","name":"lookup"}
 			]}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1530,7 +1530,7 @@ func TestXAIExecutorPrepareRewritesWebSearchAllowedToolsToRequired(t *testing.T)
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1538,7 +1538,7 @@ func TestXAIExecutorPrepareRewritesWebSearchAllowedToolsToRequired(t *testing.T)
 			"tools":[{"type":"web_search"},{"type":"function","name":"lookup","parameters":{"type":"object"}}],
 			"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"web_search"}]}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1563,7 +1563,7 @@ func TestXAIExecutorPrepareForcedWebSearchDropsOtherToolsAndSkipsXSearchInject(t
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1571,7 +1571,7 @@ func TestXAIExecutorPrepareForcedWebSearchDropsOtherToolsAndSkipsXSearchInject(t
 			"tools":[{"type":"web_search"},{"type":"function","name":"lookup","parameters":{"type":"object"}}],
 			"tool_choice":{"type":"web_search"}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1596,7 +1596,7 @@ func TestXAIExecutorPrepareRewritesWebSearchOnlyAllowedToolsAutoToAuto(t *testin
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1604,7 +1604,7 @@ func TestXAIExecutorPrepareRewritesWebSearchOnlyAllowedToolsAutoToAuto(t *testin
 			"tools":[{"type":"web_search"},{"type":"function","name":"lookup","parameters":{"type":"object"}}],
 			"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"}]}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1629,7 +1629,7 @@ func TestXAIExecutorPrepareStripsWebSearchFromMixedAllowedTools(t *testing.T) {
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -1640,7 +1640,7 @@ func TestXAIExecutorPrepareStripsWebSearchFromMixedAllowedTools(t *testing.T) {
 				{"type":"function","name":"lookup"}
 			]}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1670,7 +1670,7 @@ func TestXAIExecutorPrepareDropsOrphanedToolChoiceBeforeXSearchInject(t *testing
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.5",
 		// image_generation is stripped by normalizeXAITools; without pruning, the
 		// forced choice would survive next to the injected x_search tool.
@@ -1680,7 +1680,7 @@ func TestXAIExecutorPrepareDropsOrphanedToolChoiceBeforeXSearchInject(t *testing
 			"tools":[{"type":"image_generation"}],
 			"tool_choice":{"type":"image_generation"}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -1778,10 +1778,10 @@ func TestXAIExecutorPrepareResponsesRequestPreservesSupportedOutputControls(t *t
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+			prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 				Model:   "grok-4.5",
 				Payload: tt.payload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: tt.sourceFormat,
 				Stream:       true,
 			}, true)
@@ -1816,10 +1816,10 @@ func TestXAIExecutorPrepareResponsesRequestDropsPayloadStopOverride(t *testing.T
 			},
 		},
 	})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	}, true)
@@ -1889,10 +1889,10 @@ func TestXAIExecutorPrepareResponsesRequestAddsObjectTypeToRootUnionBranches(t *
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+			prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 				Model:   "grok-4.5",
 				Payload: tt.payload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: tt.sourceFormat,
 				Stream:       true,
 			}, true)
@@ -1940,7 +1940,7 @@ func TestXAIExecutorPrepareAllowedToolsSyncsInjectedXSearch(t *testing.T) {
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.5",
 		// Only image_generation remains after client filtering of tool_search-like
 		// tools is not relevant here: normalizeXAITools drops image_generation and
@@ -1955,7 +1955,7 @@ func TestXAIExecutorPrepareAllowedToolsSyncsInjectedXSearch(t *testing.T) {
 				{"type":"function","name":"lookup"}
 			]}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -2158,12 +2158,12 @@ func TestXAIExecutorExecutePreservesClientSameNameToolsWithXSearch(t *testing.T)
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.5",
 		Payload: []byte(`{
 			"model":"grok-4.5",
@@ -2176,7 +2176,7 @@ func TestXAIExecutorExecutePreservesClientSameNameToolsWithXSearch(t *testing.T)
 				]}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -2230,12 +2230,12 @@ func TestXAIExecutorExecuteStreamPreservesClientSameNameToolsWithXSearch(t *test
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.5",
 		Payload: []byte(`{
 			"model":"grok-4.5",
@@ -2248,7 +2248,7 @@ func TestXAIExecutorExecuteStreamPreservesClientSameNameToolsWithXSearch(t *test
 				]}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -2353,12 +2353,12 @@ func TestXAIExecutorExecutePreservesNormalizedCustomSameNameToolWithXSearch(t *t
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.5",
 		Payload: []byte(`{
 			"model":"grok-4.5",
@@ -2368,7 +2368,7 @@ func TestXAIExecutorExecutePreservesNormalizedCustomSameNameToolWithXSearch(t *t
 				{"type":"custom","name":"x_keyword_search"}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -2444,12 +2444,12 @@ func TestXAIExecutorExecuteStreamPreservesNormalizedCustomSameNameToolWithXSearc
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.5",
 		Payload: []byte(`{
 			"model":"grok-4.5",
@@ -2459,7 +2459,7 @@ func TestXAIExecutorExecuteStreamPreservesNormalizedCustomSameNameToolWithXSearc
 				{"type":"custom","name":"x_keyword_search"}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -2552,7 +2552,7 @@ func TestXAIExecutorExecuteStreamPreservesNormalizedCustomSameNameToolWithXSearc
 
 func TestXAIExecutorComposerSessionIsolation(t *testing.T) {
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Metadata: map[string]any{"access_token": "xai-token"},
 	}
@@ -2585,10 +2585,10 @@ func TestXAIExecutorComposerSessionIsolation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+			prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 				Model:   tt.model,
 				Payload: tt.payload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatOpenAIResponse,
 				Stream:       true,
 			}, true)
@@ -2647,10 +2647,10 @@ func TestXAIExecutorComposerSessionIsolation(t *testing.T) {
 func TestXAIExecutionSessionIDUsesDerivedStableUUID(t *testing.T) {
 	t.Parallel()
 
-	metadata := map[string]any{tosunexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-root"}
-	req := tosunexecutor.Request{Metadata: metadata, Payload: []byte(`{"input":"hello"}`)}
-	first := xaiExecutionSessionID(req, tosunexecutor.Options{})
-	second := xaiExecutionSessionID(req, tosunexecutor.Options{})
+	metadata := map[string]any{ayexecutor.DerivedSessionIDMetadataKey: "ctx:v1:derived-root"}
+	req := ayexecutor.Request{Metadata: metadata, Payload: []byte(`{"input":"hello"}`)}
+	first := xaiExecutionSessionID(req, ayexecutor.Options{})
+	second := xaiExecutionSessionID(req, ayexecutor.Options{})
 	if first == "" || first != second {
 		t.Fatalf("derived xAI session is not stable: first=%q second=%q", first, second)
 	}
@@ -2659,12 +2659,12 @@ func TestXAIExecutionSessionIDUsesDerivedStableUUID(t *testing.T) {
 	}
 
 	req.Payload = []byte(`{"prompt_cache_key":"client-session","input":"hello"}`)
-	if got := xaiExecutionSessionID(req, tosunexecutor.Options{}); got != "client-session" {
+	if got := xaiExecutionSessionID(req, ayexecutor.Options{}); got != "client-session" {
 		t.Fatalf("explicit prompt_cache_key = %q, want client-session", got)
 	}
 
 	req.Payload = []byte(`{"prompt_cache_key":"   ","input":"hello"}`)
-	if got := xaiExecutionSessionID(req, tosunexecutor.Options{}); got != first {
+	if got := xaiExecutionSessionID(req, ayexecutor.Options{}); got != first {
 		t.Fatalf("blank prompt_cache_key session = %q, want derived UUID %q", got, first)
 	}
 }
@@ -2700,7 +2700,7 @@ func TestXAIExecutorCompactUsesCompactEndpoint(t *testing.T) {
 			},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -2710,10 +2710,10 @@ func TestXAIExecutorCompactUsesCompactEndpoint(t *testing.T) {
 
 	payload := []byte(`{"model":"grok-4.3","stream":true,"max_output_tokens":64,"temperature":0.3,"top_p":0.8,"stop":["END"],"input":[{"type":"compaction","encrypted_content":""},{"role":"user","content":"hello"}]}`)
 	payload, _ = ojson.SetBytes(payload, "input.0.encrypted_content", validEncryptedContent)
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Alt:          "responses/compact",
 		Stream:       false,
@@ -2761,7 +2761,7 @@ func TestXAIExecutorCompactDropsOrphanedImageGenerationToolChoice(t *testing.T) 
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -2769,7 +2769,7 @@ func TestXAIExecutorCompactDropsOrphanedImageGenerationToolChoice(t *testing.T) 
 		},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -2777,7 +2777,7 @@ func TestXAIExecutorCompactDropsOrphanedImageGenerationToolChoice(t *testing.T) 
 			"tools":[{"type":"image_generation","action":"generate"}],
 			"tool_choice":{"type":"image_generation"}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Alt:          "responses/compact",
 	})
@@ -2814,7 +2814,7 @@ func TestXAIExecutorCompactOAuthUsesOfficialAPIHeadersNotCLIChatProxy(t *testing
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"auth_kind": "oauth",
@@ -2828,10 +2828,10 @@ func TestXAIExecutorCompactOAuthUsesOfficialAPIHeadersNotCLIChatProxy(t *testing
 		t.Fatalf("xaiCompactBaseURL() = %q, want %q", compactBase, server.URL)
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Alt:          "responses/compact",
 		Stream:       false,
@@ -2856,10 +2856,10 @@ func TestXAIExecutorCompactOAuthUsesOfficialAPIHeadersNotCLIChatProxy(t *testing
 		t.Fatalf("User-Agent = %q, want default %q on compact when downstream UA is absent", got, want)
 	}
 
-	_, err = exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err = exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Alt:          "responses/compact",
 		Stream:       false,
@@ -2884,7 +2884,7 @@ func TestXAIExecutorCompactClearsReplayBeforePostCompactTurn(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -2892,7 +2892,7 @@ func TestXAIExecutorCompactClearsReplayBeforePostCompactTurn(t *testing.T) {
 		},
 	}
 	ctx := testContextWithAPIKey("xai-compact-caller")
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Alt:          "responses/compact",
 		Stream:       false,
@@ -2900,7 +2900,7 @@ func TestXAIExecutorCompactClearsReplayBeforePostCompactTurn(t *testing.T) {
 	compactEncryptedContent := testValidGrokEncryptedContentForSeed(41)
 	compactPayload := []byte(`{"model":"grok-4.3","prompt_cache_key":"compact-session","input":[{"type":"compaction","encrypted_content":""},{"type":"message","role":"user","content":[{"type":"input_text","text":"compact"}]}]}`)
 	compactPayload, _ = ojson.SetBytes(compactPayload, "input.0.encrypted_content", compactEncryptedContent)
-	compactReq := tosunexecutor.Request{Model: "grok-4.3", Payload: compactPayload}
+	compactReq := ayexecutor.Request{Model: "grok-4.3", Payload: compactPayload}
 	scope := xaiReasoningReplayScopeFromRequest(ctx, sdktranslator.FormatOpenAIResponse, compactReq, opts, compactPayload)
 	if !scope.valid() {
 		t.Fatal("compact replay scope must be valid")
@@ -2923,10 +2923,10 @@ func TestXAIExecutorCompactClearsReplayBeforePostCompactTurn(t *testing.T) {
 
 	postCompactPayload := []byte(`{"model":"grok-4.3","prompt_cache_key":"compact-session","input":[{"type":"compaction","encrypted_content":""},{"type":"message","role":"user","content":[{"type":"input_text","text":"after compact"}]}]}`)
 	postCompactPayload, _ = ojson.SetBytes(postCompactPayload, "input.0.encrypted_content", compactEncryptedContent)
-	prepared, errPrepare := exec.prepareResponsesRequest(ctx, tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(ctx, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: postCompactPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	}, false)
@@ -2951,7 +2951,7 @@ func TestXAIExecutorCompactFailureRetainsReplay(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -2959,9 +2959,9 @@ func TestXAIExecutorCompactFailureRetainsReplay(t *testing.T) {
 		},
 	}
 	ctx := testContextWithAPIKey("xai-compact-failure-caller")
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Alt: "responses/compact"}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Alt: "responses/compact"}
 	payload := []byte(`{"model":"grok-4.3","prompt_cache_key":"compact-failure-session","input":[{"type":"message","role":"user","content":"compact"}]}`)
-	req := tosunexecutor.Request{Model: "grok-4.3", Payload: payload}
+	req := ayexecutor.Request{Model: "grok-4.3", Payload: payload}
 	scope := xaiReasoningReplayScopeFromRequest(ctx, sdktranslator.FormatOpenAIResponse, req, opts, payload)
 	reasoning := []byte(`{"type":"reasoning","summary":[],"encrypted_content":""}`)
 	reasoning, _ = ojson.SetBytes(reasoning, "encrypted_content", testValidGrokEncryptedContentForSeed(43))
@@ -2996,7 +2996,7 @@ func TestXAIExecutorExecuteStreamCompactionTriggerUsesCompactEndpoint(t *testing
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -3004,10 +3004,10 @@ func TestXAIExecutorExecuteStreamCompactionTriggerUsesCompactEndpoint(t *testing
 		},
 	}
 
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","stream":true,"input":[{"role":"user","content":"hello"},{"type":"compaction_trigger"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -3069,7 +3069,7 @@ func TestXAIExecutorOmitsUnsupportedReasoningEffort(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url":  server.URL,
@@ -3078,10 +3078,10 @@ func TestXAIExecutorOmitsUnsupportedReasoningEffort(t *testing.T) {
 		Metadata: map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4",
 		Payload: []byte(`{"model":"grok-4","input":"hello","reasoning":{"effort":"high"}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -3110,27 +3110,27 @@ func TestXAIExecutorThinkingPayloadOverride(t *testing.T) {
 	}{
 		{
 			name: "home-only model", model: remoteModel,
-			metadataKey: "tosun.resolved_home_model_info", thinking: levels, wantEffort: "high",
+			metadataKey: "ay.resolved_home_model_info", thinking: levels, wantEffort: "high",
 		},
 		{
 			name: "configured API-key model", model: remoteModel,
-			metadataKey: "tosun.resolved_api_key_model_info", thinking: levels, wantEffort: "high",
+			metadataKey: "ay.resolved_api_key_model_info", thinking: levels, wantEffort: "high",
 		},
 		{
 			name: "home disables local thinking support", model: "grok-4.5",
-			metadataKey: "tosun.resolved_home_model_info",
+			metadataKey: "ay.resolved_home_model_info",
 		},
 		{
 			name: "API-key disables local thinking support", model: "grok-4.5",
-			metadataKey: "tosun.resolved_api_key_model_info",
+			metadataKey: "ay.resolved_api_key_model_info",
 		},
 		{
 			name: "home supplies no thinking levels", model: "grok-4.5",
-			metadataKey: "tosun.resolved_home_model_info", thinking: &registry.ThinkingSupport{}, wantEffort: "high",
+			metadataKey: "ay.resolved_home_model_info", thinking: &registry.ThinkingSupport{}, wantEffort: "high",
 		},
 		{
 			name: "home restricts thinking levels", model: "grok-4.5",
-			metadataKey: "tosun.resolved_home_model_info", thinking: &registry.ThinkingSupport{Levels: []string{"low"}}, wantEffort: "low",
+			metadataKey: "ay.resolved_home_model_info", thinking: &registry.ThinkingSupport{Levels: []string{"low"}}, wantEffort: "low",
 		},
 		{name: "local supported fallback", model: "grok-4.5", wantEffort: "high"},
 		{name: "local unsupported fallback", model: "grok-build-0.1"},
@@ -3151,7 +3151,7 @@ func TestXAIExecutorThinkingPayloadOverride(t *testing.T) {
 					}}
 				}
 				exec := NewXAIExecutor(cfg)
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   tt.model + tt.suffix,
 					Payload: []byte(fmt.Sprintf(`{"model":%q,"input":"hello","reasoning":{"effort":"high"}}`, tt.model)),
 				}
@@ -3160,7 +3160,7 @@ func TestXAIExecutorThinkingPayloadOverride(t *testing.T) {
 						tt.metadataKey: &registry.ModelInfo{ID: tt.model, Type: "xai", Thinking: tt.thinking},
 					}
 				}
-				prepared, errPrepare := exec.prepareResponsesRequest(t.Context(), req, tosunexecutor.Options{
+				prepared, errPrepare := exec.prepareResponsesRequest(t.Context(), req, ayexecutor.Options{
 					SourceFormat: sdktranslator.FormatOpenAIResponse,
 				}, false)
 				if errPrepare != nil {
@@ -3189,7 +3189,7 @@ func TestXAIExecutorKeepsReasoningEffortForGrok45(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url":  server.URL,
@@ -3198,10 +3198,10 @@ func TestXAIExecutorKeepsReasoningEffortForGrok45(t *testing.T) {
 		Metadata: map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"hello","reasoning":{"effort":"high"}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -3240,7 +3240,7 @@ func TestXAIExecutorKeepsPayloadOverrideReasoningEffortForGrok45(t *testing.T) {
 			},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url":  server.URL,
@@ -3249,10 +3249,10 @@ func TestXAIExecutorKeepsPayloadOverrideReasoningEffortForGrok45(t *testing.T) {
 		Metadata: map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -3279,7 +3279,7 @@ func TestXAIExecutorAppliesThinkingSuffix(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url":  server.URL,
@@ -3288,10 +3288,10 @@ func TestXAIExecutorAppliesThinkingSuffix(t *testing.T) {
 		Metadata: map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.3(low)",
 		Payload: []byte(`{"model":"grok-4.3","input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -3321,16 +3321,16 @@ func TestXAIExecutorExecuteStreamFiltersToolSearchTool(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","input":[{"type":"reasoning","summary":[{"type":"summary_text","text":"test"}],"content":null,"encrypted_content":null},{"type":"reasoning","summary":[{"type":"summary_text","text":"second"}]},{"role":"user","content":"hello"},{"type":"reasoning","summary":[{"type":"summary_text","text":"separate"}]}],"tools":[{"type":"tool_search"},{"type":"image_generation"},{"type":"custom","name":"apply_patch"},{"type":"custom","name":"custom_lookup"},{"type":"function","name":"lookup"},{"type":"web_search","external_web_access":true,"search_content_types":["text","image"]},{"type":"namespace","name":"codex_app","description":"Tools in the codex_app namespace.","tools":[{"type":"function","name":"automation_update"},{"type":"custom","name":"namespace_custom"},{"type":"tool_search"}]}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -3437,16 +3437,16 @@ func TestXAIExecutorExecuteStreamNormalizesReasoningTextEvents(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	result, err := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, err := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatCodex,
 		Stream:         true,
@@ -3499,16 +3499,16 @@ func TestXAIExecutorExecuteNormalizesReasoningOutputForNonStreamTranslation(t *t
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","input":"hello"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatCodex,
 		Stream:         false,
@@ -3562,7 +3562,7 @@ func TestXAIExecutorExecuteImagesUsesImagesEndpointAndPublishesUsage(t *testing.
 	usage.RegisterPlugin(plugin)
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url":  server.URL,
@@ -3571,13 +3571,13 @@ func TestXAIExecutorExecuteImagesUsesImagesEndpointAndPublishesUsage(t *testing.
 		Metadata: map[string]any{"access_token": "xai-token"},
 	}
 
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "image-model-alias",
 		Payload: []byte(`{"model":"grok-imagine-image-quality","prompt":"draw"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Metadata: map[string]any{
-			tosunexecutor.RequestPathMetadataKey: "/v1/images/generations",
+			ayexecutor.RequestPathMetadataKey: "/v1/images/generations",
 		},
 	})
 	if err != nil {
@@ -3637,19 +3637,19 @@ func TestXAIExecutorExecuteImagesPublishesFailureUsage(t *testing.T) {
 	usage.RegisterPlugin(plugin)
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "image-model-alias",
 		Payload: []byte(`{"model":"grok-imagine-image-quality","prompt":"draw"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Metadata: map[string]any{
-			tosunexecutor.RequestPathMetadataKey: "/v1/images/generations",
+			ayexecutor.RequestPathMetadataKey: "/v1/images/generations",
 		},
 	})
 	if err == nil {
@@ -3679,18 +3679,18 @@ func TestXAIExecutorExecuteImagesPublishesRequestBuildFailureUsage(t *testing.T)
 	usage.RegisterPlugin(plugin)
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": "://invalid"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   requestedModel,
 		Payload: []byte(`{"prompt":"draw"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Metadata: map[string]any{
-			tosunexecutor.RequestPathMetadataKey: "/v1/images/generations",
+			ayexecutor.RequestPathMetadataKey: "/v1/images/generations",
 		},
 	})
 	if err == nil {
@@ -3769,19 +3769,19 @@ func TestXAIExecutorExecuteImagesUsesEditsEndpoint(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-imagine-image",
 		Payload: []byte(`{"model":"grok-imagine-image","prompt":"edit","image":{"type":"image_url","url":"https://example.com/a.png"}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Metadata: map[string]any{
-			tosunexecutor.RequestPathMetadataKey: "/v1/images/edits",
+			ayexecutor.RequestPathMetadataKey: "/v1/images/edits",
 		},
 	})
 	if err != nil {
@@ -3819,20 +3819,20 @@ func TestXAIExecutorExecuteImagesPayloadDefaultUsesOriginalRequest(t *testing.T)
 		},
 	}
 	exec := NewXAIExecutor(cfg)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-imagine-image",
 		Payload: []byte(`{"model":"grok-imagine-image","prompt":"draw","response_format":"b64_json","aspect_ratio":"1:1","resolution":"1k"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai-image"),
 		OriginalRequest: []byte(`{"model":"grok-imagine-image","prompt":"draw"}`),
 		Metadata: map[string]any{
-			tosunexecutor.RequestPathMetadataKey: "/v1/images/generations",
+			ayexecutor.RequestPathMetadataKey: "/v1/images/generations",
 		},
 	})
 	if errExec != nil {
@@ -4077,19 +4077,19 @@ func TestXAIExecutorExecuteImagesRewritesImageURLToURL(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-imagine-image",
 		Payload: []byte(`{"model":"grok-imagine-image","prompt":"edit","image":{"image_url":"https://example.com/a.png"}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Metadata: map[string]any{
-			tosunexecutor.RequestPathMetadataKey: "/v1/images/edits",
+			ayexecutor.RequestPathMetadataKey: "/v1/images/edits",
 		},
 	})
 	if err != nil {
@@ -4133,16 +4133,16 @@ func TestXAIExecutorExecuteVideosCreate(t *testing.T) {
 	usage.RegisterPlugin(plugin)
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   requestedModel,
 		Payload: []byte(`{"model":"grok-imagine-video","prompt":"animate","duration":4}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-video"),
 		Metadata: map[string]any{
 			"idempotency_key": "idem-123",
@@ -4202,16 +4202,16 @@ func TestXAIExecutorExecuteVideosPublishesFailureUsage(t *testing.T) {
 	usage.RegisterPlugin(plugin)
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "video-model-alias",
 		Payload: []byte(`{"model":"grok-imagine-video-failure","prompt":"animate"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-video"),
 	})
 	if err == nil {
@@ -4241,15 +4241,15 @@ func TestXAIExecutorExecuteVideosPublishesRequestBuildFailureUsage(t *testing.T)
 	usage.RegisterPlugin(plugin)
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": "://invalid"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   requestedModel,
 		Payload: []byte(`{"prompt":"animate"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-video"),
 	})
 	if err == nil {
@@ -4278,16 +4278,16 @@ func TestXAIExecutorExecuteVideosRetrieve(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-imagine-video",
 		Payload: []byte(`{"request_id":"vid_123"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-video"),
 	})
 	if err != nil {
@@ -4341,19 +4341,19 @@ func TestXAIExecutorExecuteVideosUsesNativeEndpointFromRequestPath(t *testing.T)
 			defer server.Close()
 
 			exec := NewXAIExecutor(&config.Config{})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider:   "xai",
 				Attributes: map[string]string{"base_url": server.URL},
 				Metadata:   map[string]any{"access_token": "xai-token"},
 			}
 
-			_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "grok-imagine-video",
 				Payload: []byte(`{"model":"grok-imagine-video","prompt":"animate"}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FromString("openai-video"),
 				Metadata: map[string]any{
-					tosunexecutor.RequestPathMetadataKey: tt.requestPath,
+					ayexecutor.RequestPathMetadataKey: tt.requestPath,
 				},
 			})
 			if err != nil {
@@ -4392,10 +4392,10 @@ func TestXAIExecutorPrepareResponsesRequest_SimplifiesMCPCodexAppAutomationUpdat
 		}]
 	}`)
 
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model:   "grok-4.6",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	}, true)
@@ -4471,7 +4471,7 @@ func TestNormalizeXAITools_SimplifiesCodexAppAutomationUpdateSchema(t *testing.T
 func TestXAIExecutorPrepareResponsesRequestPreservesCodexNumberToolSchemas(t *testing.T) {
 	exec := &XAIExecutor{}
 	payload := []byte(`{"tools":[{"type":"function","name":"exec_command","parameters":{"type":"object","properties":{"yield_time_ms":{"type":"number"}}}}],"input":[{"type":"additional_tools","tools":[{"type":"function","name":"functions__exec_command","parameters":{"type":"object","properties":{"yield_time_ms":{"type":"number"}}}}]}]}`)
-	prepared, err := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{Model: "grok-4", Payload: payload}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatCodex, Headers: http.Header{"User-Agent": []string{"codex_cli_rs/0.1"}}}, false)
+	prepared, err := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{Model: "grok-4", Payload: payload}, ayexecutor.Options{SourceFormat: sdktranslator.FormatCodex, Headers: http.Header{"User-Agent": []string{"codex_cli_rs/0.1"}}}, false)
 	if err != nil {
 		t.Fatalf("prepareResponsesRequest() error = %v", err)
 	}
@@ -4912,10 +4912,10 @@ func TestPrepareResponsesRequest_CapsAt200WithInjectXSearch(t *testing.T) {
 	exec := NewXAIExecutor(&config.Config{
 		XAI: config.XAIConfig{InjectXSearch: true},
 	})
-	prepared, err := exec.prepareResponsesRequestTo(context.Background(), tosunexecutor.Request{
+	prepared, err := exec.prepareResponsesRequestTo(context.Background(), ayexecutor.Request{
 		Model:   "grok-4.6",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	}, false, sdktranslator.FormatOpenAIResponse)
 	if err != nil {
@@ -5078,12 +5078,12 @@ func TestXAIExecutorDeduplicatesToolsAcrossAdditionalTools(t *testing.T) {
 
 					payload := fmt.Sprintf(`{"model":"grok-4.7","tools":[%s],"input":[{"type":"additional_tools","role":"developer","tools":[%s]},{"role":"user","content":"say hello"}]}`, tc.top, tc.history)
 					exec := NewXAIExecutor(&config.Config{})
-					auth := &tosunauth.Auth{
+					auth := &ayauth.Auth{
 						Provider:   "xai",
 						Attributes: map[string]string{"base_url": server.URL, "api_key": "fake-token"},
 					}
-					req := tosunexecutor.Request{Model: "grok-4.7", Payload: []byte(payload)}
-					opts := tosunexecutor.Options{
+					req := ayexecutor.Request{Model: "grok-4.7", Payload: []byte(payload)}
+					opts := ayexecutor.Options{
 						SourceFormat:   source,
 						ResponseFormat: sdktranslator.FormatOpenAIResponse,
 						Stream:         stream,
@@ -5635,13 +5635,13 @@ func TestNormalizeXAIToolChoiceForTools_NoOpWhenBothAbsent(t *testing.T) {
 
 func TestXAIExecutorComposerReusesClaudeCodeSession(t *testing.T) {
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Metadata: map[string]any{"access_token": "xai-token"},
 	}
 	payload := []byte(`{"model":"grok-composer-2.5-fast","metadata":{"user_id":"{\"session_id\":\"cache-session-1\"}"},"input":"hello"}`)
-	req := tosunexecutor.Request{Model: "grok-composer-2.5-fast", Payload: payload}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: true}
+	req := ayexecutor.Request{Model: "grok-composer-2.5-fast", Payload: payload}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: true}
 
 	first, err := exec.prepareResponsesRequest(context.Background(), req, opts, true)
 	if err != nil {
@@ -5677,7 +5677,7 @@ func TestApplyXAIHeaders_EmptyAPIKey_OmitsAuthorization(t *testing.T) {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
 	req.Header.Set("Authorization", "Bearer preexisting-bearer")
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"auth_kind":           "apikey",
@@ -5756,20 +5756,20 @@ func TestXAIExecutorReMergesReasoningAfterDroppingInvalidEncryptedContent(t *tes
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","input":[` +
 			`{"type":"reasoning","summary":[{"type":"summary_text","text":"first"}]},` +
 			`{"type":"reasoning","summary":[{"type":"summary_text","text":"second"}],"encrypted_content":"gAAAAABforeign-codex-replay"},` +
 			`{"role":"user","content":"hi"}` +
 			`]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	})
 	if err != nil {
@@ -5804,16 +5804,16 @@ func TestXAIExecutorDropsInvalidCompactionItem(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","input":[{"type":"compaction","encrypted_content":"gAAAAABforeign-codex-replay"},{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	})
 	if err != nil {
@@ -5853,7 +5853,7 @@ func TestXAIExecutorReasoningReplayCacheStoresFinalDoneAndInjectsNextClaudeReque
 	defer server.Close()
 
 	executor := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "xai-auth-replay-1",
 		Provider: "xai",
 		Attributes: map[string]string{
@@ -5864,13 +5864,13 @@ func TestXAIExecutorReasoningReplayCacheStoresFinalDoneAndInjectsNextClaudeReque
 			"access_token": "xai-token",
 		},
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Stream:       false,
 	}
 	ctx := testContextWithAPIKey("xai-replay-caller")
 
-	_, err := executor.Execute(ctx, auth, tosunexecutor.Request{
+	_, err := executor.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","metadata":{"user_id":"{\"device_id\":\"device-test\",\"account_uuid\":\"\",\"session_id\":\"xai-session-1\"}"},"messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`),
 	}, opts)
@@ -5878,7 +5878,7 @@ func TestXAIExecutorReasoningReplayCacheStoresFinalDoneAndInjectsNextClaudeReque
 		t.Fatalf("first Execute error: %v", err)
 	}
 
-	_, err = executor.Execute(ctx, auth, tosunexecutor.Request{
+	_, err = executor.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","metadata":{"user_id":"{\"device_id\":\"device-test\",\"account_uuid\":\"\",\"session_id\":\"xai-session-1\"}"},"messages":[{"role":"user","content":[{"type":"text","text":"next"}]}]}`),
 	}, opts)
@@ -5926,7 +5926,7 @@ func TestXAIExecutorResponsesSSEReplaysEncryptedReasoningAndAssistantMessage(t *
 	defer server.Close()
 
 	executor := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "xai-auth-responses-sse-replay",
 		Provider: "xai",
 		Attributes: map[string]string{
@@ -5934,7 +5934,7 @@ func TestXAIExecutorResponsesSSEReplaysEncryptedReasoningAndAssistantMessage(t *
 		},
 		Metadata: map[string]any{"access_token": "xai-token"},
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -5945,7 +5945,7 @@ func TestXAIExecutorResponsesSSEReplaysEncryptedReasoningAndAssistantMessage(t *
 	streamedResponses := make([][]byte, 0, 2)
 	ctx := testContextWithAPIKey("codex-sse-api-key")
 	for _, payload := range [][]byte{firstPayload, secondPayload} {
-		result, err := executor.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: "grok-4.5", Payload: payload}, opts)
+		result, err := executor.ExecuteStream(ctx, auth, ayexecutor.Request{Model: "grok-4.5", Payload: payload}, opts)
 		if err != nil {
 			t.Fatalf("ExecuteStream error: %v", err)
 		}
@@ -6139,17 +6139,17 @@ func TestXAIExecutorClaudeInjectsLatestCachedReasoningWhenHistoryHasOnlyOlderSig
 	defer server.Close()
 
 	executor := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "xai-auth-claude-missing-latest-sig",
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: false}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: false}
 	ctx := testContextWithAPIKey("claude-missing-sig-key")
 
 	// Turn 1: user only -> cache latest R+M
-	_, err := executor.Execute(ctx, auth, tosunexecutor.Request{
+	_, err := executor.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","metadata":{"user_id":"{\"session_id\":\"claude-missing-latest\"}"},"messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`),
 	}, opts)
@@ -6173,7 +6173,7 @@ func TestXAIExecutorClaudeInjectsLatestCachedReasoningWhenHistoryHasOnlyOlderSig
 	}`)
 	secondPayload, _ = ojson.SetBytes(secondPayload, "messages.1.content.0.signature", oldEncrypted)
 
-	_, err = executor.Execute(ctx, auth, tosunexecutor.Request{
+	_, err = executor.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: secondPayload,
 	}, opts)
@@ -6245,8 +6245,8 @@ func TestCacheXAIReasoningReplayFromCompletedClearsPreviousEntryWhenNoReplayable
 
 func TestXAIReasoningReplayScopeIsolatesOpenAIResponsePromptCacheKeyByAPIKey(t *testing.T) {
 	payload := []byte(`{"model":"grok-4.5","prompt_cache_key":"shared-session","input":[]}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
-	req := tosunexecutor.Request{Model: "grok-4.5", Payload: payload}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+	req := ayexecutor.Request{Model: "grok-4.5", Payload: payload}
 
 	scopeA := xaiReasoningReplayScopeFromRequest(testContextWithAPIKey("api-key-a"), sdktranslator.FormatOpenAIResponse, req, opts, payload)
 	scopeB := xaiReasoningReplayScopeFromRequest(testContextWithAPIKey("api-key-b"), sdktranslator.FormatOpenAIResponse, req, opts, payload)
@@ -6268,8 +6268,8 @@ func TestXAIReasoningReplayScopeIsolatesOpenAIResponsePromptCacheKeyByAPIKey(t *
 
 func TestXAIReasoningReplayScopeDisablesClaudeWithoutAPIKey(t *testing.T) {
 	payload := []byte(`{"model":"grok-4.3","metadata":{"user_id":"{\"session_id\":\"shared-session\"}"},"messages":[{"role":"user","content":"hello"}]}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
-	req := tosunexecutor.Request{Model: "grok-4.3", Payload: payload}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	req := ayexecutor.Request{Model: "grok-4.3", Payload: payload}
 
 	scopeNoKey := xaiReasoningReplayScopeFromRequest(context.Background(), sdktranslator.FormatClaude, req, opts, payload)
 	if scopeNoKey.valid() {
@@ -6287,13 +6287,13 @@ func TestXAIReasoningReplayScopeDisablesClaudeWithoutAPIKey(t *testing.T) {
 
 func TestXAIReasoningReplayScopeAllowsTrustedExecutionSessionWithoutAPIKey(t *testing.T) {
 	payload := []byte(`{"model":"grok-4.3","messages":[{"role":"user","content":"hello"}]}`)
-	scope := xaiReasoningReplayScopeFromRequest(context.Background(), sdktranslator.FormatClaude, tosunexecutor.Request{
+	scope := xaiReasoningReplayScopeFromRequest(context.Background(), sdktranslator.FormatClaude, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "trusted-session",
+			ayexecutor.ExecutionSessionMetadataKey: "trusted-session",
 		},
 	}, payload)
 	if !scope.valid() {
@@ -6306,13 +6306,13 @@ func TestXAIReasoningReplayScopeAllowsTrustedExecutionSessionWithoutAPIKey(t *te
 
 func TestXAIReasoningReplayScopeSkipsIncrementalWebsocketPreviousResponse(t *testing.T) {
 	scope := xaiReasoningReplayScopeFromRequest(
-		tosunexecutor.WithDownstreamWebsocket(context.Background()),
+		ayexecutor.WithDownstreamWebsocket(context.Background()),
 		sdktranslator.FormatOpenAIResponse,
-		tosunexecutor.Request{
+		ayexecutor.Request{
 			Model:   "grok-4.5",
 			Payload: []byte(`{"model":"grok-4.5","previous_response_id":"resp_1","prompt_cache_key":"codex-ws-session","input":[]}`),
 		},
-		tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse},
+		ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse},
 		[]byte(`{"model":"grok-4.5","prompt_cache_key":"codex-ws-session","input":[]}`),
 	)
 	if scope.valid() {
@@ -6330,13 +6330,13 @@ func TestApplyXAIReasoningReplayCacheFallsBackWhenReadFails(t *testing.T) {
 	})
 
 	body := []byte(`{"model":"grok-4.3","input":[{"role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
-	updated, scope, err := applyXAIReasoningReplayCacheRequired(context.Background(), sdktranslator.FormatClaude, tosunexecutor.Request{
+	updated, scope, err := applyXAIReasoningReplayCacheRequired(context.Background(), sdktranslator.FormatClaude, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: body,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: "xai-read-error",
+			ayexecutor.ExecutionSessionMetadataKey: "xai-read-error",
 		},
 	}, body)
 	if err != nil {
@@ -6361,13 +6361,13 @@ func TestXAIReasoningReplayCacheReplaysFunctionCallWithoutReasoning(t *testing.T
 	}, []byte(`{"response":{"output":[{"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{\"q\":\"weather\"}"}]}}`))
 
 	body := []byte(`{"model":"grok-4.3","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"call lookup"}]},{"type":"function_call_output","call_id":"call_1","output":"sunny"}]}`)
-	updated, scope, errReplay := applyXAIReasoningReplayCacheRequired(context.Background(), sdktranslator.FormatClaude, tosunexecutor.Request{
+	updated, scope, errReplay := applyXAIReasoningReplayCacheRequired(context.Background(), sdktranslator.FormatClaude, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: body,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: executionSessionID,
+			ayexecutor.ExecutionSessionMetadataKey: executionSessionID,
 		},
 	}, body)
 	if errReplay != nil {
@@ -6413,7 +6413,7 @@ func TestXAIExecutorReasoningReplayCacheReplaysFunctionCallForClaudeToolResult(t
 	defer server.Close()
 
 	executor := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "xai-auth-replay-tool",
 		Provider: "xai",
 		Attributes: map[string]string{
@@ -6424,13 +6424,13 @@ func TestXAIExecutorReasoningReplayCacheReplaysFunctionCallForClaudeToolResult(t
 			"access_token": "xai-token",
 		},
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Stream:       false,
 	}
 	ctx := testContextWithAPIKey("xai-tool-replay-caller")
 
-	_, err := executor.Execute(ctx, auth, tosunexecutor.Request{
+	_, err := executor.Execute(ctx, auth, ayexecutor.Request{
 		Model: "grok-4.3",
 		Payload: []byte(`{
 			"model":"grok-4.3",
@@ -6443,7 +6443,7 @@ func TestXAIExecutorReasoningReplayCacheReplaysFunctionCallForClaudeToolResult(t
 		t.Fatalf("first Execute error: %v", err)
 	}
 
-	_, err = executor.Execute(ctx, auth, tosunexecutor.Request{
+	_, err = executor.Execute(ctx, auth, ayexecutor.Request{
 		Model: "grok-4.3",
 		Payload: []byte(`{
 			"model":"grok-4.3",
@@ -6508,7 +6508,7 @@ func TestXAIBaseURLSource(t *testing.T) {
 func TestXAIChatBaseURL(t *testing.T) {
 	tests := []struct {
 		name string
-		auth *tosunauth.Auth
+		auth *ayauth.Auth
 		want string
 	}{
 		{
@@ -6518,19 +6518,19 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "empty base url defaults to official api without using_api",
-			auth: &tosunauth.Auth{Provider: "xai"},
+			auth: &ayauth.Auth{Provider: "xai"},
 			want: xaiauth.DefaultAPIBaseURL,
 		},
 		{
 			name: "official default stays official without using_api",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{"base_url": xaiauth.DefaultAPIBaseURL},
 			},
 			want: xaiauth.DefaultAPIBaseURL,
 		},
 		{
 			name: "OAuth credentials default to chat proxy without using_api",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
 					"base_url":  xaiauth.DefaultAPIBaseURL,
@@ -6540,7 +6540,7 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "metadata-only OAuth credentials default to chat proxy without using_api",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Metadata: map[string]any{
 					"auth_kind": "oauth",
 					"base_url":  xaiauth.DefaultAPIBaseURL,
@@ -6550,7 +6550,7 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "using_api false empty base url rewrites to chat proxy",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider:   "xai",
 				Attributes: map[string]string{xaiUsingAPIAttr: "false"},
 			},
@@ -6558,7 +6558,7 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "using_api false official default rewrites to chat proxy",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"base_url":      xaiauth.DefaultAPIBaseURL,
 					xaiUsingAPIAttr: "false",
@@ -6568,7 +6568,7 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "using_api false official default with trailing slash rewrites to chat proxy",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"base_url":      xaiauth.DefaultAPIBaseURL + "/",
 					xaiUsingAPIAttr: "false",
@@ -6578,7 +6578,7 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "metadata using_api false official default rewrites to chat proxy",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Metadata: map[string]any{
 					"base_url":      xaiauth.DefaultAPIBaseURL,
 					xaiUsingAPIAttr: false,
@@ -6588,7 +6588,7 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "using_api false custom base url is honored",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"base_url":      "https://gateway.example.com/v1",
 					xaiUsingAPIAttr: "false",
@@ -6598,14 +6598,14 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "custom base url is honored without using_api",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{"base_url": "https://gateway.example.com/v1"},
 			},
 			want: "https://gateway.example.com/v1",
 		},
 		{
 			name: "using_api false explicit chat proxy base url is preserved",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"base_url":      xaiauth.CLIChatProxyBaseURL,
 					xaiUsingAPIAttr: "false",
@@ -6615,7 +6615,7 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "using_api true keeps official api",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"base_url":      xaiauth.DefaultAPIBaseURL,
 					xaiUsingAPIAttr: "true",
@@ -6625,7 +6625,7 @@ func TestXAIChatBaseURL(t *testing.T) {
 		},
 		{
 			name: "OAuth using_api true keeps official api",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"auth_kind":     "oauth",
 					"base_url":      xaiauth.DefaultAPIBaseURL,
@@ -6648,17 +6648,17 @@ func TestXAIChatBaseURL(t *testing.T) {
 func TestXAICompactBaseURL(t *testing.T) {
 	tests := []struct {
 		name string
-		auth *tosunauth.Auth
+		auth *ayauth.Auth
 		want string
 	}{
 		{
 			name: "empty base url defaults to official api",
-			auth: &tosunauth.Auth{Provider: "xai"},
+			auth: &ayauth.Auth{Provider: "xai"},
 			want: xaiauth.DefaultAPIBaseURL,
 		},
 		{
 			name: "OAuth official default stays on official api for compact",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
 					"base_url":  xaiauth.DefaultAPIBaseURL,
@@ -6668,7 +6668,7 @@ func TestXAICompactBaseURL(t *testing.T) {
 		},
 		{
 			name: "metadata OAuth official default stays on official api for compact",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Metadata: map[string]any{
 					"auth_kind": "oauth",
 					"base_url":  xaiauth.DefaultAPIBaseURL,
@@ -6678,7 +6678,7 @@ func TestXAICompactBaseURL(t *testing.T) {
 		},
 		{
 			name: "using_api false official default stays on official api for compact",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"base_url":      xaiauth.DefaultAPIBaseURL,
 					xaiUsingAPIAttr: "false",
@@ -6688,7 +6688,7 @@ func TestXAICompactBaseURL(t *testing.T) {
 		},
 		{
 			name: "explicit CLI chat proxy is rewritten to official api for compact",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
 					"base_url":  xaiauth.CLIChatProxyBaseURL,
@@ -6698,7 +6698,7 @@ func TestXAICompactBaseURL(t *testing.T) {
 		},
 		{
 			name: "explicit CLI chat proxy trailing slash is rewritten",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"base_url": xaiauth.CLIChatProxyBaseURL + "/",
 				},
@@ -6707,7 +6707,7 @@ func TestXAICompactBaseURL(t *testing.T) {
 		},
 		{
 			name: "custom gateway is honored for compact",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
 					"base_url":  "https://gateway.example.com/v1",
@@ -6735,7 +6735,7 @@ func TestXAICompactBaseURL(t *testing.T) {
 func TestApplyXAIChatHeaders(t *testing.T) {
 	t.Run("non OAuth defaults to official API headers", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "https://example.invalid/responses", nil)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Attributes: map[string]string{"base_url": xaiauth.DefaultAPIBaseURL},
 		}
 		applyXAIChatHeaders(req, auth, "xai-token", true, "conv-1")
@@ -6764,7 +6764,7 @@ func TestApplyXAIChatHeaders(t *testing.T) {
 
 	t.Run("OAuth defaults to cli chat proxy headers", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "https://example.invalid/responses", nil)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Attributes: map[string]string{
 				"auth_kind": "oauth",
 				"base_url":  xaiauth.DefaultAPIBaseURL,
@@ -6797,7 +6797,7 @@ func TestApplyXAIChatHeaders(t *testing.T) {
 
 	t.Run("no cli headers on custom gateway with using_api false", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "https://gateway.example.com/responses", nil)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Attributes: map[string]string{
 				"base_url":      "https://gateway.example.com/v1",
 				xaiUsingAPIAttr: "false",
@@ -6825,7 +6825,7 @@ func TestApplyXAIChatHeaders(t *testing.T) {
 		clientHeaders := http.Header{"User-Agent": []string{"downstream-client/2.0"}}
 
 		apiReq := httptest.NewRequest(http.MethodPost, "https://api.x.ai/v1/responses", nil)
-		apiAuth := &tosunauth.Auth{
+		apiAuth := &ayauth.Auth{
 			Attributes: map[string]string{"base_url": xaiauth.DefaultAPIBaseURL},
 		}
 		applyXAIChatHeaders(apiReq, apiAuth, "xai-token", true, "conv-1", clientHeaders)
@@ -6834,7 +6834,7 @@ func TestApplyXAIChatHeaders(t *testing.T) {
 		}
 
 		customReq := httptest.NewRequest(http.MethodPost, "https://gateway.example.com/responses", nil)
-		customAuth := &tosunauth.Auth{
+		customAuth := &ayauth.Auth{
 			Attributes: map[string]string{
 				"base_url":      "https://gateway.example.com/v1",
 				xaiUsingAPIAttr: "false",
@@ -6846,7 +6846,7 @@ func TestApplyXAIChatHeaders(t *testing.T) {
 		}
 
 		proxyReq := httptest.NewRequest(http.MethodPost, xaiauth.CLIChatProxyBaseURL+"/responses", nil)
-		proxyAuth := &tosunauth.Auth{
+		proxyAuth := &ayauth.Auth{
 			Attributes: map[string]string{
 				"auth_kind": "oauth",
 				"base_url":  xaiauth.DefaultAPIBaseURL,
@@ -6860,7 +6860,7 @@ func TestApplyXAIChatHeaders(t *testing.T) {
 
 	t.Run("custom headers override cli chat proxy defaults", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, xaiauth.CLIChatProxyBaseURL+"/responses", nil)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Attributes: map[string]string{
 				"base_url":                         xaiauth.CLIChatProxyBaseURL,
 				xaiUsingAPIAttr:                    "false",
@@ -6888,7 +6888,7 @@ func TestApplyXAIChatHeaders(t *testing.T) {
 
 	t.Run("cli headers on explicit chat proxy base with using_api false", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, xaiauth.CLIChatProxyBaseURL+"/responses", nil)
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Attributes: map[string]string{
 				"base_url":      xaiauth.CLIChatProxyBaseURL + "/",
 				xaiUsingAPIAttr: "false",
@@ -6917,7 +6917,7 @@ func TestXAIExecutorExecuteChatUsesProxyHeadersOnlyForChatProxy(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "xai",
 		Attributes: map[string]string{
 			"base_url":      server.URL,
@@ -6926,10 +6926,10 @@ func TestXAIExecutorExecuteChatUsesProxyHeadersOnlyForChatProxy(t *testing.T) {
 		Metadata: map[string]any{"access_token": "xai-token"},
 	}
 
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.3",
 		Payload: []byte(`{"model":"grok-4.3","input":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	})
 	if err != nil {
@@ -6984,12 +6984,12 @@ func TestXAIPatchCompletedOutput_EnsuresUsageDetails(t *testing.T) {
 func TestXAIExecutorExecuteImagesOAuthBaseURLResolution(t *testing.T) {
 	tests := []struct {
 		name    string
-		auth    *tosunauth.Auth
+		auth    *ayauth.Auth
 		wantURL string
 	}{
 		{
 			name: "oauth credential defaults to cli-chat-proxy",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "xai",
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
@@ -7001,7 +7001,7 @@ func TestXAIExecutorExecuteImagesOAuthBaseURLResolution(t *testing.T) {
 		},
 		{
 			name: "oauth credential with empty base_url defaults to cli-chat-proxy",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "xai",
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
@@ -7012,7 +7012,7 @@ func TestXAIExecutorExecuteImagesOAuthBaseURLResolution(t *testing.T) {
 		},
 		{
 			name: "api key credential defaults to official api",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "xai",
 				Attributes: map[string]string{
 					"api_key": "xai-api-key",
@@ -7022,7 +7022,7 @@ func TestXAIExecutorExecuteImagesOAuthBaseURLResolution(t *testing.T) {
 		},
 		{
 			name: "oauth credential with custom base_url honors custom base_url",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "xai",
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
@@ -7046,16 +7046,16 @@ func TestXAIExecutorExecuteImagesOAuthBaseURLResolution(t *testing.T) {
 				}, nil
 			})
 
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", rt)
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", rt)
 			exec := NewXAIExecutor(&config.Config{})
 
-			_, err := exec.Execute(ctx, tt.auth, tosunexecutor.Request{
+			_, err := exec.Execute(ctx, tt.auth, ayexecutor.Request{
 				Model:   "grok-imagine-image",
 				Payload: []byte(`{"model":"grok-imagine-image","prompt":"a red apple"}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FromString("openai-image"),
 				Metadata: map[string]any{
-					tosunexecutor.RequestPathMetadataKey: "/v1/images/generations",
+					ayexecutor.RequestPathMetadataKey: "/v1/images/generations",
 				},
 			})
 			if err != nil {
@@ -7071,12 +7071,12 @@ func TestXAIExecutorExecuteImagesOAuthBaseURLResolution(t *testing.T) {
 func TestXAIExecutorExecuteVideosOAuthBaseURLResolution(t *testing.T) {
 	tests := []struct {
 		name    string
-		auth    *tosunauth.Auth
+		auth    *ayauth.Auth
 		wantURL string
 	}{
 		{
 			name: "oauth credential defaults to cli-chat-proxy",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "xai",
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
@@ -7088,7 +7088,7 @@ func TestXAIExecutorExecuteVideosOAuthBaseURLResolution(t *testing.T) {
 		},
 		{
 			name: "oauth credential with empty base_url defaults to cli-chat-proxy",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "xai",
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
@@ -7099,7 +7099,7 @@ func TestXAIExecutorExecuteVideosOAuthBaseURLResolution(t *testing.T) {
 		},
 		{
 			name: "api key credential defaults to official api",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "xai",
 				Attributes: map[string]string{
 					"api_key": "xai-api-key",
@@ -7109,7 +7109,7 @@ func TestXAIExecutorExecuteVideosOAuthBaseURLResolution(t *testing.T) {
 		},
 		{
 			name: "oauth credential with custom base_url honors custom base_url",
-			auth: &tosunauth.Auth{
+			auth: &ayauth.Auth{
 				Provider: "xai",
 				Attributes: map[string]string{
 					"auth_kind": "oauth",
@@ -7133,16 +7133,16 @@ func TestXAIExecutorExecuteVideosOAuthBaseURLResolution(t *testing.T) {
 				}, nil
 			})
 
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", rt)
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", rt)
 			exec := NewXAIExecutor(&config.Config{})
 
-			_, err := exec.Execute(ctx, tt.auth, tosunexecutor.Request{
+			_, err := exec.Execute(ctx, tt.auth, ayexecutor.Request{
 				Model:   "grok-imagine-video",
 				Payload: []byte(`{"model":"grok-imagine-video","prompt":"a flying bird"}`),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat: sdktranslator.FromString("openai-video"),
 				Metadata: map[string]any{
-					tosunexecutor.RequestPathMetadataKey: "/v1/videos/generations",
+					ayexecutor.RequestPathMetadataKey: "/v1/videos/generations",
 				},
 			})
 			if err != nil {
@@ -7159,7 +7159,7 @@ func TestXAIExecutorAliasesClientWebSearchFunctionInRequest(t *testing.T) {
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -7173,7 +7173,7 @@ func TestXAIExecutorAliasesClientWebSearchFunctionInRequest(t *testing.T) {
 			],
 			"tool_choice":{"type":"function","name":"web_search"}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	}, true)
@@ -7199,14 +7199,14 @@ func TestXAIExecutorAliasesClientWebSearchFunctionInRequest(t *testing.T) {
 	}
 
 	// Also verify allowed_tools mode
-	preparedAllowed, errAllowed := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	preparedAllowed, errAllowed := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
 			"tools":[{"type":"function","name":"web_search","parameters":{"type":"object"}}],
 			"tool_choice":{"type":"allowed_tools","tools":[{"type":"function","name":"web_search"}]}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	}, true)
@@ -7222,7 +7222,7 @@ func TestXAIExecutorPreservesHostedWebSearchToolType(t *testing.T) {
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -7231,7 +7231,7 @@ func TestXAIExecutorPreservesHostedWebSearchToolType(t *testing.T) {
 				{"type":"web_search"}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	}, true)
@@ -7261,21 +7261,21 @@ func TestXAIExecutorRestoresAliasedWebSearchInStreamAndExecute(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
 	// 1. Verify streaming restoration
-	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
 			"tools":[{"type":"function","name":"web_search","parameters":{"type":"object"}}],
 			"input":"search query"
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -7300,14 +7300,14 @@ func TestXAIExecutorRestoresAliasedWebSearchInStreamAndExecute(t *testing.T) {
 	}
 
 	// 2. Verify non-streaming restoration
-	execRes, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	execRes, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
 			"tools":[{"type":"function","name":"web_search","parameters":{"type":"object"}}],
 			"input":"search query"
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       false,
 	})
@@ -7326,7 +7326,7 @@ func TestXAIExecutorAliasesClientWebSearchWithExistingAliasCollision(t *testing.
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -7339,7 +7339,7 @@ func TestXAIExecutorAliasesClientWebSearchWithExistingAliasCollision(t *testing.
 				{"type":"function_call","name":"web_search","call_id":"call_2","arguments":"{}"}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	}, true)
@@ -7385,7 +7385,7 @@ func TestXAIExecutorDoesNotAliasNamespacedWebSearchToolChoice(t *testing.T) {
 	t.Parallel()
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -7398,7 +7398,7 @@ func TestXAIExecutorDoesNotAliasNamespacedWebSearchToolChoice(t *testing.T) {
 				{"type":"function","name":"web_search"}
 			]}
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	}, true)
@@ -7434,10 +7434,10 @@ func TestXAIExecutorAliasesClientWebSearchBeyond100Collisions(t *testing.T) {
 	payload := fmt.Sprintf(`{"model":"grok-4.6","tools":[%s]}`, strings.Join(tools, ","))
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model:   "grok-4.6",
 		Payload: []byte(payload),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	}, true)
@@ -7463,13 +7463,13 @@ func TestXAIExecutorDoesNotRestoreNamespacedClientfnWebSearch(t *testing.T) {
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 
-	result, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -7478,7 +7478,7 @@ func TestXAIExecutorDoesNotRestoreNamespacedClientfnWebSearch(t *testing.T) {
 				{"type":"namespace","name":"acme","tools":[{"type":"function","name":"clientfn_web_search","parameters":{"type":"object"}}]}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -7519,7 +7519,7 @@ func TestXAIExecutorAliasesReplayedReasoningCacheWebSearchCall(t *testing.T) {
 	}, []byte(`{"response":{"output":[{"type":"function_call","call_id":"call_search_1","name":"web_search","arguments":"{\"query\":\"artificial analysis ranking\"}"}]}}`))
 
 	exec := NewXAIExecutor(&config.Config{})
-	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), tosunexecutor.Request{
+	prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), ayexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
 			"model":"grok-4.6",
@@ -7529,10 +7529,10 @@ func TestXAIExecutorAliasesReplayedReasoningCacheWebSearchCall(t *testing.T) {
 				{"type":"function_call_output","call_id":"call_search_1","output":"rankings text"}
 			]
 		}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Metadata: map[string]any{
-			tosunexecutor.ExecutionSessionMetadataKey: executionSessionID,
+			ayexecutor.ExecutionSessionMetadataKey: executionSessionID,
 		},
 		Stream: true,
 	}, true)
@@ -7583,7 +7583,7 @@ func TestXAIExecutorFoldsNamespaceNamedWebSearchWithoutAliasing(t *testing.T) {
 	nsList = append(nsList, `{"type":"namespace","name":"web_search","tools":[{"type":"function","name":"query_web","parameters":{"type":"object"}}]}`)
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
@@ -7595,10 +7595,10 @@ func TestXAIExecutorFoldsNamespaceNamedWebSearchWithoutAliasing(t *testing.T) {
 		"input":[{"role":"user","content":"search query"}]
 	}`, strings.Join(nsList, ","))
 
-	resp, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.6",
 		Payload: []byte(turnPayload),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         false,
@@ -7633,8 +7633,8 @@ func TestXAIExecutorFoldsNamespaceNamedWebSearchWithoutAliasing(t *testing.T) {
 
 // Removing request normalization or restoring the same-format bypass breaks these wire assertions.
 func testApplyPatchResponsesExecutor(t *testing.T, provider string, exec interface {
-	Execute(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (tosunexecutor.Response, error)
-	ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
+	Execute(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (ayexecutor.Response, error)
+	ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
 }, model string) {
 	t.Helper()
 	for _, stream := range []bool{false, true} {
@@ -7654,9 +7654,9 @@ func testApplyPatchResponsesExecutor(t *testing.T, provider string, exec interfa
 				_, _ = fmt.Fprintf(w, "data: %s\n\ndata: %s\n\n", `{"type":"response.output_item.done","output_index":0,"item":`+item+`}`, completed)
 			}))
 			defer server.Close()
-			auth := &tosunauth.Auth{Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-			req := tosunexecutor.Request{Model: model, Payload: request}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: stream}
+			auth := &ayauth.Auth{Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+			req := ayexecutor.Request{Model: model, Payload: request}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: stream}
 			var output []byte
 			if stream {
 				result, errExecute := exec.ExecuteStream(t.Context(), auth, req, opts)
@@ -7724,8 +7724,8 @@ func TestApplyPatchActualCodexExecutorNativePassthrough(t *testing.T) {
 			}))
 			defer server.Close()
 			exec := NewCodexExecutor(&config.Config{Codex: config.CodexConfig{DisableCodexCloaking: true}})
-			req := tosunexecutor.Request{Model: "gpt-5.6-sol", Payload: []byte(`{"input":[` + history + `],"tools":[` + tool + `]}`)}
-			result, errExecute := exec.ExecuteStream(t.Context(), codexTestAuth(server.URL), req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: responseFormat, Headers: http.Header{codexResponsesLiteHeader: {"true"}}})
+			req := ayexecutor.Request{Model: "gpt-5.6-sol", Payload: []byte(`{"input":[` + history + `],"tools":[` + tool + `]}`)}
+			result, errExecute := exec.ExecuteStream(t.Context(), codexTestAuth(server.URL), req, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: responseFormat, Headers: http.Header{codexResponsesLiteHeader: {"true"}}})
 			if errExecute != nil {
 				t.Fatal(errExecute)
 			}
@@ -7804,9 +7804,9 @@ func TestXAIApplyPatchFoldedNamespaceHTTP(t *testing.T) {
 			}))
 			defer server.Close()
 			exec := NewXAIExecutor(&config.Config{})
-			auth := &tosunauth.Auth{Provider: "xai", Attributes: map[string]string{"base_url": server.URL, "api_key": "test"}}
-			req := tosunexecutor.Request{Model: "grok-4", Payload: request}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+			auth := &ayauth.Auth{Provider: "xai", Attributes: map[string]string{"base_url": server.URL, "api_key": "test"}}
+			req := ayexecutor.Request{Model: "grok-4", Payload: request}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 			var final, output []byte
 			if stream {
 				result, errExecute := exec.ExecuteStream(t.Context(), auth, req, opts)
@@ -7934,9 +7934,9 @@ func TestXAIApplyPatchDispatcherEvidenceLifecycle(t *testing.T) {
 					declarations = append(declarations, fmt.Sprintf(`{"type":"function","name":"lookup%d","parameters":{"type":"object"}}`, i))
 				}
 				request := []byte(`{"input":[],"tools":[{"type":"function","name":"plain","parameters":{"type":"object"}},{"type":"namespace","name":"n","tools":[` + strings.Join(declarations, ",") + `]}]}`)
-				auth := &tosunauth.Auth{Provider: "xai", Attributes: map[string]string{"base_url": server.URL, "api_key": "test", "websockets": "true"}}
-				req := tosunexecutor.Request{Model: "grok-4", Payload: request}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+				auth := &ayauth.Auth{Provider: "xai", Attributes: map[string]string{"base_url": server.URL, "api_key": "test", "websockets": "true"}}
+				req := ayexecutor.Request{Model: "grok-4", Payload: request}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 				var output, final []byte
 				var resultErr error
 				if mode == "http" {
@@ -7944,7 +7944,7 @@ func TestXAIApplyPatchDispatcherEvidenceLifecycle(t *testing.T) {
 					final, resultErr = result.Payload, errExecute
 				} else {
 					var exec interface {
-						ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
+						ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
 					} = NewXAIExecutor(&config.Config{})
 					ctx := t.Context()
 					if strings.HasPrefix(mode, "ws_") {
@@ -7953,7 +7953,7 @@ func TestXAIApplyPatchDispatcherEvidenceLifecycle(t *testing.T) {
 						exec = wsExec
 					}
 					if mode == "ws_raw" {
-						ctx = tosunexecutor.WithDownstreamWebsocket(ctx)
+						ctx = ayexecutor.WithDownstreamWebsocket(ctx)
 					}
 					result, errExecuteStream := exec.ExecuteStream(ctx, auth, req, opts)
 					if errExecuteStream != nil {
@@ -8018,8 +8018,8 @@ func TestApplyPatchResponsesExecutorLocalFailures(t *testing.T) {
 				}))
 				defer server.Close()
 				var exec interface {
-					Execute(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (tosunexecutor.Response, error)
-					ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
+					Execute(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (ayexecutor.Response, error)
+					ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
 				}
 				model := "grok-4"
 				switch provider {
@@ -8032,11 +8032,11 @@ func TestApplyPatchResponsesExecutorLocalFailures(t *testing.T) {
 					exec = NewKimiExecutor(&config.Config{})
 					model = "kimi-k2.5"
 				}
-				auth := &tosunauth.Auth{ID: "task6-owned", Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				auth := &ayauth.Auth{ID: "task6-owned", Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
 				checkUsage := task6CaptureFailureUsage(t, auth.ID)
 				defer checkUsage()
-				req := tosunexecutor.Request{Model: model, Payload: []byte(`{"input":[],"tools":[{"type":"custom","name":"apply_patch"}]}`)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+				req := ayexecutor.Request{Model: model, Payload: []byte(`{"input":[],"tools":[{"type":"custom","name":"apply_patch"}]}`)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 				if stream {
 					result, errExecute := exec.ExecuteStream(t.Context(), auth, req, opts)
 					if errExecute != nil {
@@ -8093,10 +8093,10 @@ func TestXAIWebsocketUsagePreservesFilteredSearch(t *testing.T) {
 	capture := &multiProviderUsageCapture{alias: alias, records: make(chan usage.Record, 4)}
 	usage.RegisterNamedPlugin(t.Name(), capture)
 	t.Cleanup(func() { usage.RegisterNamedPlugin(t.Name(), multiProviderNoopUsagePlugin{}) })
-	ctx := usage.WithRequestedModelAlias(tosunexecutor.WithDownstreamWebsocket(context.Background()), alias)
+	ctx := usage.WithRequestedModelAlias(ayexecutor.WithDownstreamWebsocket(context.Background()), alias)
 	exec := NewXAIWebsocketsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Provider: "xai", Attributes: map[string]string{"base_url": server.URL, "websockets": "true"}, Metadata: map[string]any{"access_token": "test"}}
-	result, err := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: "grok-4.5", Payload: []byte(`{"model":"grok-4.5","input":"search","tools":[{"type":"x_search"}]}`)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, Stream: true})
+	auth := &ayauth.Auth{Provider: "xai", Attributes: map[string]string{"base_url": server.URL, "websockets": "true"}, Metadata: map[string]any{"access_token": "test"}}
+	result, err := exec.ExecuteStream(ctx, auth, ayexecutor.Request{Model: "grok-4.5", Payload: []byte(`{"model":"grok-4.5","input":"search","tools":[{"type":"x_search"}]}`)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, Stream: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -8216,16 +8216,16 @@ func TestXAIExecutorExecuteReturnsTerminalStreamFailures(t *testing.T) {
 			defer server.Close()
 
 			exec := NewXAIExecutor(&config.Config{})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider:   "xai",
 				Attributes: map[string]string{"base_url": server.URL},
 				Metadata:   map[string]any{"access_token": "xai-token"},
 			}
 			payload := []byte(`{"model":"grok-4.7","stream":false,"messages":[{"role":"user","content":"Reply with one word: ready."}]}`)
-			_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "grok-4.7",
 				Payload: payload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatOpenAI,
 				ResponseFormat:  sdktranslator.FormatOpenAI,
 				OriginalRequest: payload,
@@ -8235,11 +8235,11 @@ func TestXAIExecutorExecuteReturnsTerminalStreamFailures(t *testing.T) {
 				t.Fatal("Execute() error = nil, want terminal stream error")
 			}
 
-			var statusCoder tosunexecutor.StatusError
+			var statusCoder ayexecutor.StatusError
 			if !errors.As(err, &statusCoder) || statusCoder.StatusCode() != tc.wantStatus {
 				t.Fatalf("status = %v, want %d; err=%v", statusCoder, tc.wantStatus, err)
 			}
-			var scopedErr tosunexecutor.RequestScopedError
+			var scopedErr ayexecutor.RequestScopedError
 			if errors.As(err, &scopedErr) && scopedErr.IsRequestScoped() {
 				t.Fatalf("explicit upstream terminal error must not set IsRequestScoped() = true: %T (%v)", err, err)
 			}
@@ -8289,16 +8289,16 @@ func TestXAIExecutorExecuteEmptyStreamReturns502(t *testing.T) {
 			defer server.Close()
 
 			exec := NewXAIExecutor(&config.Config{})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider:   "xai",
 				Attributes: map[string]string{"base_url": server.URL},
 				Metadata:   map[string]any{"access_token": "xai-token"},
 			}
 			payload := []byte(`{"model":"grok-4.7","stream":false,"messages":[{"role":"user","content":"hello"}]}`)
-			_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "grok-4.7",
 				Payload: payload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatOpenAI,
 				ResponseFormat:  sdktranslator.FormatOpenAI,
 				OriginalRequest: payload,
@@ -8308,7 +8308,7 @@ func TestXAIExecutorExecuteEmptyStreamReturns502(t *testing.T) {
 				t.Fatal("Execute() error = nil, want 502 empty stream error")
 			}
 
-			var statusCoder tosunexecutor.StatusError
+			var statusCoder ayexecutor.StatusError
 			if !errors.As(err, &statusCoder) || statusCoder.StatusCode() != http.StatusBadGateway {
 				t.Fatalf("status = %v, want %d; err=%v", statusCoder, http.StatusBadGateway, err)
 			}
@@ -8319,7 +8319,7 @@ func TestXAIExecutorExecuteEmptyStreamReturns502(t *testing.T) {
 			if strings.Contains(lower, "timeout") {
 				t.Fatalf("error = %q, must not claim timeout", err.Error())
 			}
-			var scopedErr tosunexecutor.RequestScopedError
+			var scopedErr ayexecutor.RequestScopedError
 			if !errors.As(err, &scopedErr) || !scopedErr.IsRequestScoped() {
 				t.Fatalf("empty stream error %T (%v) must implement IsRequestScoped() = true", err, err)
 			}
@@ -8348,16 +8348,16 @@ func TestXAIExecutorExecuteIncompleteStreamDoesNotCooldownCredential(t *testing.
 		RequestRetry:     3,
 		MaxRetryInterval: 30,
 	}
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(cfg)
 	manager.SetRetryConfig(3, 30*time.Second, 0)
 	manager.RegisterExecutor(NewXAIExecutor(cfg))
 
 	authID := "xai-single-cred-issue-7419"
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         authID,
 		Provider:   "xai",
-		Status:     tosunauth.StatusActive,
+		Status:     ayauth.StatusActive,
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
@@ -8368,13 +8368,13 @@ func TestXAIExecutorExecuteIncompleteStreamDoesNotCooldownCredential(t *testing.
 	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(authID) })
 
 	payload := []byte(`{"model":"grok-4.7","stream":false,"messages":[{"role":"user","content":"hello"}]}`)
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAI,
 		ResponseFormat:  sdktranslator.FormatOpenAI,
 		OriginalRequest: payload,
 		Stream:          false,
 	}
-	_, err := manager.Execute(context.Background(), []string{"xai"}, tosunexecutor.Request{
+	_, err := manager.Execute(context.Background(), []string{"xai"}, ayexecutor.Request{
 		Model:   "grok-4.7",
 		Payload: payload,
 	}, opts)
@@ -8385,14 +8385,14 @@ func TestXAIExecutorExecuteIncompleteStreamDoesNotCooldownCredential(t *testing.
 		t.Fatalf("upstream calls on request-scoped incomplete stream = %d, want 1", gotCalls)
 	}
 
-	var statusCoder tosunexecutor.StatusError
+	var statusCoder ayexecutor.StatusError
 	if !errors.As(err, &statusCoder) || statusCoder.StatusCode() != http.StatusBadGateway {
 		t.Fatalf("status = %v, want %d; err=%v", statusCoder, http.StatusBadGateway, err)
 	}
 	if strings.Contains(strings.ToLower(err.Error()), "timeout") {
 		t.Fatalf("error = %q, must not claim timeout", err.Error())
 	}
-	var scopedErr tosunexecutor.RequestScopedError
+	var scopedErr ayexecutor.RequestScopedError
 	if !errors.As(err, &scopedErr) || !scopedErr.IsRequestScoped() {
 		t.Fatalf("incomplete stream error %T (%v) must implement IsRequestScoped() = true", err, err)
 	}
@@ -8410,7 +8410,7 @@ func TestXAIExecutorExecuteIncompleteStreamDoesNotCooldownCredential(t *testing.
 	}
 
 	// Verify the single credential remains immediately selectable without a 60s transient cooldown.
-	resp, errNext := manager.Execute(context.Background(), []string{"xai"}, tosunexecutor.Request{
+	resp, errNext := manager.Execute(context.Background(), []string{"xai"}, ayexecutor.Request{
 		Model:   "grok-4.7",
 		Payload: payload,
 	}, opts)
@@ -8435,16 +8435,16 @@ func TestXAIExecutorExecuteTruncatedCompletedFrameReturnsIncompleteStream(t *tes
 	defer server.Close()
 
 	exec := NewXAIExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
 		Metadata:   map[string]any{"access_token": "xai-token"},
 	}
 	payload := []byte(`{"model":"grok-4.7","input":"hello"}`)
-	_, err := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "grok-4.7",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,
@@ -8453,7 +8453,7 @@ func TestXAIExecutorExecuteTruncatedCompletedFrameReturnsIncompleteStream(t *tes
 	if err == nil {
 		t.Fatal("Execute() error = nil, want incomplete stream error on truncated response.completed")
 	}
-	var scopedErr tosunexecutor.RequestScopedError
+	var scopedErr ayexecutor.RequestScopedError
 	if !errors.As(err, &scopedErr) || !scopedErr.IsRequestScoped() {
 		t.Fatalf("truncated stream error %T (%v) must implement IsRequestScoped() = true", err, err)
 	}
@@ -8517,14 +8517,14 @@ func TestXAIExecutorExecuteCustomApplyPatchEmptyAndIncompleteStreamsDoNotCooldow
 			}))
 			defer server.Close()
 
-			manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+			manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 			manager.RegisterExecutor(NewXAIExecutor(&config.Config{}))
 
 			authID := "xai-patch-cooldown-" + tc.name
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:         authID,
 				Provider:   "xai",
-				Status:     tosunauth.StatusActive,
+				Status:     ayauth.StatusActive,
 				Attributes: map[string]string{"base_url": server.URL},
 				Metadata:   map[string]any{"access_token": "xai-token"},
 			}
@@ -8537,21 +8537,21 @@ func TestXAIExecutorExecuteCustomApplyPatchEmptyAndIncompleteStreamsDoNotCooldow
 			})
 
 			payload := []byte(`{"model":"grok-4.7","input":"hello","tools":[{"type":"custom","name":"apply_patch"}]}`)
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatOpenAIResponse,
 				ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 				OriginalRequest: payload,
 				Stream:          false,
 			}
 
-			_, errFirst := manager.Execute(context.Background(), []string{"xai"}, tosunexecutor.Request{
+			_, errFirst := manager.Execute(context.Background(), []string{"xai"}, ayexecutor.Request{
 				Model:   "grok-4.7",
 				Payload: payload,
 			}, opts)
 			if errFirst == nil {
 				t.Fatal("first manager.Execute() error = nil, want failure")
 			}
-			var statusErrVal tosunexecutor.StatusError
+			var statusErrVal ayexecutor.StatusError
 			if !errors.As(errFirst, &statusErrVal) || statusErrVal.StatusCode() != tc.wantStatus {
 				t.Fatalf("first error status = %v (%T), want %d", errFirst, errFirst, tc.wantStatus)
 			}
@@ -8563,12 +8563,12 @@ func TestXAIExecutorExecuteCustomApplyPatchEmptyAndIncompleteStreamsDoNotCooldow
 				return
 			}
 
-			var scopedErr tosunexecutor.RequestScopedError
+			var scopedErr ayexecutor.RequestScopedError
 			if !errors.As(errFirst, &scopedErr) || !scopedErr.IsRequestScoped() {
 				t.Fatalf("first error %T (%v) must implement IsRequestScoped() = true", errFirst, errFirst)
 			}
 
-			resp, errSecond := manager.Execute(context.Background(), []string{"xai"}, tosunexecutor.Request{
+			resp, errSecond := manager.Execute(context.Background(), []string{"xai"}, ayexecutor.Request{
 				Model:   "grok-4.7",
 				Payload: payload,
 			}, opts)
@@ -8623,7 +8623,7 @@ func TestXAIExecutorPreservesPartialUpstreamBodyOnReadErrorWhenRequestLogDisable
 			ginCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
 			ctx := context.WithValue(context.Background(), "gin", ginCtx)
 			exec := NewXAIExecutor(&config.Config{})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Provider:   "xai",
 				Attributes: map[string]string{"base_url": server.URL},
 				Metadata:   map[string]any{"access_token": "test-token"},
@@ -8631,11 +8631,11 @@ func TestXAIExecutorPreservesPartialUpstreamBodyOnReadErrorWhenRequestLogDisable
 			_, errExec := exec.Execute(
 				ctx,
 				auth,
-				tosunexecutor.Request{
+				ayexecutor.Request{
 					Model:   "grok-4.7",
 					Payload: []byte(`{"model":"grok-4.7","messages":[{"role":"user","content":"hi"}],"stream":false}`),
 				},
-				tosunexecutor.Options{
+				ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatOpenAI,
 					ResponseFormat: sdktranslator.FormatOpenAI,
 				},

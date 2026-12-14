@@ -3,7 +3,7 @@ package main
 import (
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
 const (

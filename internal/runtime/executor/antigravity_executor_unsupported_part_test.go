@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // A user turn that only holds a file Antigravity cannot receive must be refused
@@ -50,7 +50,7 @@ func TestAntigravityExecutorRefusesAFileOnlyTurnBeforeCallingUpstream(t *testing
 		{"openai source to claude model", "claude-sonnet-4-5", "openai", openAIFile, "file"},
 	}
 	for _, tc := range cases {
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Metadata: map[string]any{
 				"access_token": "token-123",
 				"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
@@ -59,9 +59,9 @@ func TestAntigravityExecutorRefusesAFileOnlyTurnBeforeCallingUpstream(t *testing
 			Attributes: map[string]string{"base_url": server.URL},
 		}
 		exec := NewAntigravityExecutor(&config.Config{})
-		req := tosunexecutor.Request{Model: tc.model, Payload: []byte(tc.payload)}
-		opts := func(stream bool) tosunexecutor.Options {
-			return tosunexecutor.Options{SourceFormat: sdktranslator.FromString(tc.source), Stream: stream}
+		req := ayexecutor.Request{Model: tc.model, Payload: []byte(tc.payload)}
+		opts := func(stream bool) ayexecutor.Options {
+			return ayexecutor.Options{SourceFormat: sdktranslator.FromString(tc.source), Stream: stream}
 		}
 		calls := map[string]func() error{
 			"Execute": func() error {

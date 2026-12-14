@@ -11,11 +11,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/sdk/httptransport"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/httptransport"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type auditTestTransport struct {
@@ -132,10 +132,10 @@ func TestExecutorAttemptDecoratorObservesTranslatedPayloadAndStatusWithoutReques
 		})
 	})
 
-	resp, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+	resp, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-4o-mini",
 		Payload: []byte(`{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 	})
 	if errExec != nil {

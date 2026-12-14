@@ -9,8 +9,8 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func isAntigravityVertexSearchRedirect(rawURL string) bool {
@@ -23,7 +23,7 @@ func isAntigravityVertexSearchRedirect(rawURL string) bool {
 		strings.HasPrefix(parsed.Path, "/grounding-api-redirect/")
 }
 
-func resolveAntigravityGroundingURL(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth, rawURL string) string {
+func resolveAntigravityGroundingURL(ctx context.Context, cfg *config.Config, auth *ayauth.Auth, rawURL string) string {
 	if !isAntigravityVertexSearchRedirect(rawURL) {
 		return rawURL
 	}
@@ -62,7 +62,7 @@ func resolveAntigravityGroundingURL(ctx context.Context, cfg *config.Config, aut
 }
 
 // ResolveAntigravityGroundingURLs replaces Vertex Search redirect URLs in grounding chunks with their target URLs.
-func ResolveAntigravityGroundingURLs(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth, payload []byte) []byte {
+func ResolveAntigravityGroundingURLs(ctx context.Context, cfg *config.Config, auth *ayauth.Auth, payload []byte) []byte {
 	if len(payload) == 0 {
 		return payload
 	}
@@ -74,7 +74,7 @@ func ResolveAntigravityGroundingURLs(ctx context.Context, cfg *config.Config, au
 }
 
 // ResolveAntigravityGroundingURLsDoc replaces Vertex Search redirect URLs in grounding chunks in place on doc.
-func ResolveAntigravityGroundingURLsDoc(ctx context.Context, cfg *config.Config, auth *tosunauth.Auth, doc *ojson.Doc) bool {
+func ResolveAntigravityGroundingURLsDoc(ctx context.Context, cfg *config.Config, auth *ayauth.Auth, doc *ojson.Doc) bool {
 	if doc == nil || doc.Len() == 0 {
 		return false
 	}

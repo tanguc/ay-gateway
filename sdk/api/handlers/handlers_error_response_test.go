@@ -14,13 +14,13 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
 
 type directResponseTestError struct {
@@ -636,7 +636,7 @@ func TestExtractUpstreamErrorSummary_SanitizationAndTruncation(t *testing.T) {
 		},
 		{
 			name:         "opt unix path redacted",
-			input:        `open /opt/tosun-gateway/auth/alice.json: failed`,
+			input:        `open /opt/ay-gateway/auth/alice.json: failed`,
 			wantMask:     "[REDACTED_PATH]",
 			forbiddenRaw: "alice",
 		},

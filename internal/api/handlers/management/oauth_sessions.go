@@ -12,7 +12,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/sdk/proxyutil"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 const (

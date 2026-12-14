@@ -13,13 +13,13 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	internalcache "github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/wsrelay"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	internalcache "github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/wsrelay"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func issue7513RequestPayload(format sdktranslator.Format, model string, stream bool) []byte {
@@ -75,7 +75,7 @@ func TestIssue7513_AntigravityZeroOutputAbnormalFinishReturns502BeforeBootstrap(
 					}))
 					defer server.Close()
 
-					auth := &tosunauth.Auth{
+					auth := &ayauth.Auth{
 						ID:       "ag-" + t.Name(),
 						Provider: "antigravity",
 						Metadata: map[string]any{
@@ -92,11 +92,11 @@ func TestIssue7513_AntigravityZeroOutputAbnormalFinishReturns502BeforeBootstrap(
 					})
 
 					exec := NewAntigravityExecutor(&config.Config{})
-					nonStreamReq := tosunexecutor.Request{
+					nonStreamReq := ayexecutor.Request{
 						Model:   model,
 						Payload: issue7513RequestPayload(format, model, false),
 					}
-					nonStreamOpts := tosunexecutor.Options{
+					nonStreamOpts := ayexecutor.Options{
 						SourceFormat:   format,
 						ResponseFormat: format,
 					}
@@ -110,11 +110,11 @@ func TestIssue7513_AntigravityZeroOutputAbnormalFinishReturns502BeforeBootstrap(
 					}
 					assertMalformedFunctionCallFailedUsage(t, capture.records)
 
-					streamReq := tosunexecutor.Request{
+					streamReq := ayexecutor.Request{
 						Model:   model,
 						Payload: issue7513RequestPayload(format, model, true),
 					}
-					streamOpts := tosunexecutor.Options{
+					streamOpts := ayexecutor.Options{
 						SourceFormat:   format,
 						ResponseFormat: format,
 						Stream:         true,
@@ -162,7 +162,7 @@ func TestIssue7513_AntigravityLeadingEmptyAndSplitUsageZeroOutputReturns502Witho
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -179,10 +179,10 @@ func TestIssue7513_AntigravityLeadingEmptyAndSplitUsageZeroOutputReturns502Witho
 	})
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-4-hydrogen",
 		Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-hydrogen", true),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 		Stream:         true,
@@ -215,11 +215,11 @@ func TestIssue7513_AntigravityLeadingEmptyAndSplitUsageZeroOutputReturns502Witho
 	assertMalformedFunctionCallFailedUsage(t, capture.records)
 }
 
-func issue7513GeminiOrVertexExecutor(t *testing.T, provider, baseURL, authID string) (context.Context, tosunauth.ProviderExecutor, *tosunauth.Auth) {
+func issue7513GeminiOrVertexExecutor(t *testing.T, provider, baseURL, authID string) (context.Context, ayauth.ProviderExecutor, *ayauth.Auth) {
 	t.Helper()
 	ctx := t.Context()
 	cfg := &config.Config{}
-	auth := &tosunauth.Auth{ID: authID, Attributes: map[string]string{"api_key": "test-key", "base_url": baseURL}}
+	auth := &ayauth.Auth{ID: authID, Attributes: map[string]string{"api_key": "test-key", "base_url": baseURL}}
 	switch provider {
 	case "gemini":
 		auth.Provider = "gemini"
@@ -248,7 +248,7 @@ func issue7513GeminiOrVertexExecutor(t *testing.T, provider, baseURL, authID str
 		transport := http.DefaultTransport.(*http.Transport).Clone()
 		transport.Proxy = nil
 		t.Cleanup(transport.CloseIdleConnections)
-		ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+		ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 		return ctx, NewGeminiVertexExecutor(cfg), auth
 	default:
 		t.Fatalf("unknown provider %q", provider)
@@ -293,10 +293,10 @@ func TestIssue7513_GeminiVertexAIStudioZeroOutputAbnormalFinishReturns502BeforeB
 						usage.RegisterNamedPlugin(t.Name(), malformedFunctionCallUsageNoop{})
 					})
 
-					_, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+					_, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 						Model:   "gemini-4-argon",
 						Payload: issue7513RequestPayload(format, "gemini-4-argon", false),
-					}, tosunexecutor.Options{
+					}, ayexecutor.Options{
 						SourceFormat:   format,
 						ResponseFormat: format,
 					})
@@ -309,10 +309,10 @@ func TestIssue7513_GeminiVertexAIStudioZeroOutputAbnormalFinishReturns502BeforeB
 					}
 					assertMalformedFunctionCallFailedUsage(t, capture.records)
 
-					streamRes, errStream := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+					streamRes, errStream := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 						Model:   "gemini-4-argon",
 						Payload: issue7513RequestPayload(format, "gemini-4-argon", true),
-					}, tosunexecutor.Options{
+					}, ayexecutor.Options{
 						SourceFormat:   format,
 						ResponseFormat: format,
 						Stream:         true,
@@ -429,12 +429,12 @@ func TestIssue7513_AIStudioZeroOutputAbnormalFinishReturns502BeforeBootstrap(t *
 				})
 
 				exec := NewAIStudioExecutor(&config.Config{}, "aistudio", relay)
-				auth := &tosunauth.Auth{ID: authID, Provider: "aistudio"}
+				auth := &ayauth.Auth{ID: authID, Provider: "aistudio"}
 
-				_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+				_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 					Model:   "gemini-4-argon",
 					Payload: issue7513RequestPayload(format, "gemini-4-argon", false),
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   format,
 					ResponseFormat: format,
 				})
@@ -448,10 +448,10 @@ func TestIssue7513_AIStudioZeroOutputAbnormalFinishReturns502BeforeBootstrap(t *
 				assertMalformedFunctionCallFailedUsage(t, capture.records)
 
 				for _, mode := range []string{"stream_chunk", "http_resp"} {
-					streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+					streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 						Model:   "gemini-4-argon",
 						Payload: issue7513RequestPayload(format, "gemini-4-argon", true),
-					}, tosunexecutor.Options{
+					}, ayexecutor.Options{
 						SourceFormat:   format,
 						ResponseFormat: format,
 						Stream:         true,
@@ -504,7 +504,7 @@ func TestIssue7513_ZeroOutputGuardsPreserveValidContentAndToolCalls(t *testing.T
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -516,10 +516,10 @@ func TestIssue7513_ZeroOutputGuardsPreserveValidContentAndToolCalls(t *testing.T
 	}
 	exec := NewAntigravityExecutor(&config.Config{})
 
-	resp, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-4-hydrogen",
 		Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-hydrogen", false),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 	})
@@ -530,10 +530,10 @@ func TestIssue7513_ZeroOutputGuardsPreserveValidContentAndToolCalls(t *testing.T
 		t.Fatalf("functionCall.name = %q, want bash; payload=%s", got, resp.Payload)
 	}
 
-	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-4-hydrogen",
 		Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-hydrogen", true),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 		Stream:         true,
@@ -562,7 +562,7 @@ func TestIssue7513_AntigravityPostThinkingZeroOutputEmitsTerminalError(t *testin
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -579,10 +579,10 @@ func TestIssue7513_AntigravityPostThinkingZeroOutputEmitsTerminalError(t *testin
 	})
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-4-hydrogen",
 		Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-hydrogen", true),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 		Stream:         true,
@@ -632,13 +632,13 @@ func TestIssue7513_PostThinkingSplitUsageClaudeEmitsBlockStopAndError(t *testing
 			}))
 			defer server.Close()
 
-			var exec tosunauth.ProviderExecutor
-			var auth *tosunauth.Auth
+			var exec ayauth.ProviderExecutor
+			var auth *ayauth.Auth
 			model := "gemini-4-argon"
 			if provider == "antigravity" {
 				model = "gemini-4-hydrogen"
 				exec = NewAntigravityExecutor(&config.Config{})
-				auth = &tosunauth.Auth{
+				auth = &ayauth.Auth{
 					ID:       "split-ag-" + t.Name(),
 					Provider: "antigravity",
 					Metadata: map[string]any{
@@ -650,7 +650,7 @@ func TestIssue7513_PostThinkingSplitUsageClaudeEmitsBlockStopAndError(t *testing
 				}
 			} else {
 				exec = NewGeminiExecutor(&config.Config{})
-				auth = &tosunauth.Auth{
+				auth = &ayauth.Auth{
 					ID:         "split-gem-" + t.Name(),
 					Provider:   "gemini",
 					Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL},
@@ -663,10 +663,10 @@ func TestIssue7513_PostThinkingSplitUsageClaudeEmitsBlockStopAndError(t *testing
 				usage.RegisterNamedPlugin(t.Name(), malformedFunctionCallUsageNoop{})
 			})
 
-			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   model,
 				Payload: issue7513RequestPayload(sdktranslator.FormatClaude, model, true),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -722,13 +722,13 @@ func TestIssue7513_EarlyPreliminaryUsageDoesNotLoseFinalUsageOnZeroOutputFailure
 			}))
 			defer server.Close()
 
-			var exec tosunauth.ProviderExecutor
-			var auth *tosunauth.Auth
+			var exec ayauth.ProviderExecutor
+			var auth *ayauth.Auth
 			model := "gemini-4-argon"
 			if provider == "antigravity" {
 				model = "gemini-4-hydrogen"
 				exec = NewAntigravityExecutor(&config.Config{})
-				auth = &tosunauth.Auth{
+				auth = &ayauth.Auth{
 					ID:       "prelim-ag-" + t.Name(),
 					Provider: "antigravity",
 					Metadata: map[string]any{
@@ -740,7 +740,7 @@ func TestIssue7513_EarlyPreliminaryUsageDoesNotLoseFinalUsageOnZeroOutputFailure
 				}
 			} else {
 				exec = NewGeminiExecutor(&config.Config{})
-				auth = &tosunauth.Auth{
+				auth = &ayauth.Auth{
 					ID:         "prelim-gem-" + t.Name(),
 					Provider:   "gemini",
 					Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL},
@@ -753,10 +753,10 @@ func TestIssue7513_EarlyPreliminaryUsageDoesNotLoseFinalUsageOnZeroOutputFailure
 				usage.RegisterNamedPlugin(t.Name(), malformedFunctionCallUsageNoop{})
 			})
 
-			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   model,
 				Payload: issue7513RequestPayload(sdktranslator.FormatClaude, model, true),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -801,11 +801,11 @@ func TestIssue7513_EmptyFunctionCallPlaceholderReturns502(t *testing.T) {
 			}))
 			defer server.Close()
 
-			var exec tosunauth.ProviderExecutor
-			var auth *tosunauth.Auth
+			var exec ayauth.ProviderExecutor
+			var auth *ayauth.Auth
 			if provider == "antigravity" {
 				exec = NewAntigravityExecutor(&config.Config{})
-				auth = &tosunauth.Auth{
+				auth = &ayauth.Auth{
 					ID:       "empty-fc-ag-" + t.Name(),
 					Provider: "antigravity",
 					Metadata: map[string]any{
@@ -817,17 +817,17 @@ func TestIssue7513_EmptyFunctionCallPlaceholderReturns502(t *testing.T) {
 				}
 			} else {
 				exec = NewGeminiExecutor(&config.Config{})
-				auth = &tosunauth.Auth{
+				auth = &ayauth.Auth{
 					ID:         "empty-fc-gem-" + t.Name(),
 					Provider:   "gemini",
 					Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL},
 				}
 			}
 
-			resp, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+			resp, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   model,
 				Payload: issue7513RequestPayload(sdktranslator.FormatClaude, model, false),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 			})
@@ -839,10 +839,10 @@ func TestIssue7513_EmptyFunctionCallPlaceholderReturns502(t *testing.T) {
 				t.Fatalf("Execute() error = %T %v, want 502", errExec, errExec)
 			}
 
-			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   model,
 				Payload: issue7513RequestPayload(sdktranslator.FormatClaude, model, true),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatClaude,
 				ResponseFormat: sdktranslator.FormatClaude,
 				Stream:         true,
@@ -850,7 +850,7 @@ func TestIssue7513_EmptyFunctionCallPlaceholderReturns502(t *testing.T) {
 			if errStream != nil {
 				t.Fatalf("ExecuteStream() error = %v", errStream)
 			}
-			var chunks []tosunexecutor.StreamChunk
+			var chunks []ayexecutor.StreamChunk
 			var streamErr error
 			for chunk := range streamRes.Chunks {
 				if chunk.Err != nil {
@@ -899,11 +899,11 @@ func TestIssue7513_PartialVisibleTextWithAbnormalFinishIsPreserved(t *testing.T)
 				}))
 				defer server.Close()
 
-				var exec tosunauth.ProviderExecutor
-				var auth *tosunauth.Auth
+				var exec ayauth.ProviderExecutor
+				var auth *ayauth.Auth
 				if provider == "antigravity" {
 					exec = NewAntigravityExecutor(&config.Config{})
-					auth = &tosunauth.Auth{
+					auth = &ayauth.Auth{
 						ID:       "partial-ag-" + t.Name(),
 						Provider: "antigravity",
 						Metadata: map[string]any{
@@ -915,17 +915,17 @@ func TestIssue7513_PartialVisibleTextWithAbnormalFinishIsPreserved(t *testing.T)
 					}
 				} else {
 					exec = NewGeminiExecutor(&config.Config{})
-					auth = &tosunauth.Auth{
+					auth = &ayauth.Auth{
 						ID:         "partial-gem-" + t.Name(),
 						Provider:   "gemini",
 						Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL},
 					}
 				}
 
-				resp, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+				resp, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 					Model:   model,
 					Payload: issue7513RequestPayload(format, model, false),
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   format,
 					ResponseFormat: format,
 				})
@@ -936,10 +936,10 @@ func TestIssue7513_PartialVisibleTextWithAbnormalFinishIsPreserved(t *testing.T)
 					t.Fatalf("Execute() payload missing partial answer: %s", resp.Payload)
 				}
 
-				streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+				streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 					Model:   model,
 					Payload: issue7513RequestPayload(format, model, true),
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   format,
 					ResponseFormat: format,
 					Stream:         true,
@@ -985,7 +985,7 @@ func TestIssue7513_ThoughtChunkStreamsSynchronouslyBeforeNextChunkForTTFT(t *tes
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -996,10 +996,10 @@ func TestIssue7513_ThoughtChunkStreamsSynchronouslyBeforeNextChunkForTTFT(t *tes
 		Attributes: map[string]string{"base_url": server.URL},
 	}
 	exec := NewAntigravityExecutor(&config.Config{})
-	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-4-hydrogen",
 		Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-hydrogen", true),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 		Stream:         true,
@@ -1047,7 +1047,7 @@ func TestIssue7513_ZeroOutputAbnormalFinishDoesNotCommitReasoningReplay(t *testi
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "antigravity",
 		Metadata: map[string]any{
@@ -1058,13 +1058,13 @@ func TestIssue7513_ZeroOutputAbnormalFinishDoesNotCommitReasoningReplay(t *testi
 		Attributes: map[string]string{"base_url": server.URL},
 	}
 	exec := NewAntigravityExecutor(&config.Config{})
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
-		Metadata:       map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessionKey},
+		Metadata:       map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessionKey},
 	}
 
-	_, errExec := exec.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExec := exec.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3-flash-agent",
 		Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-3-flash-agent", false),
 	}, opts)
@@ -1076,7 +1076,7 @@ func TestIssue7513_ZeroOutputAbnormalFinishDoesNotCommitReasoningReplay(t *testi
 	}
 
 	opts.Stream = true
-	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3-flash-agent",
 		Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-3-flash-agent", true),
 	}, opts)
@@ -1136,11 +1136,11 @@ func TestIssue7513_AIStudioMixedStreamChunkAndHTTPResp(t *testing.T) {
 		}()
 
 		exec := NewAIStudioExecutor(&config.Config{}, "aistudio", relay)
-		auth := &tosunauth.Auth{ID: authID, Provider: "aistudio"}
-		streamRes, errStream := exec.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+		auth := &ayauth.Auth{ID: authID, Provider: "aistudio"}
+		streamRes, errStream := exec.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 			Model:   "gemini-4-argon",
 			Payload: issue7513RequestPayload(format, "gemini-4-argon", true),
-		}, tosunexecutor.Options{
+		}, ayexecutor.Options{
 			SourceFormat:   format,
 			ResponseFormat: format,
 			Stream:         true,
@@ -1258,10 +1258,10 @@ func TestIssue7513_ThoughtMediaOnlyWithMalformedResponseReturns502(t *testing.T)
 		usage.RegisterNamedPlugin(t.Name(), malformedFunctionCallUsageNoop{})
 	})
 
-	resp, errExec := exec.Execute(ctx, auth, tosunexecutor.Request{
+	resp, errExec := exec.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "gemini-4-argon",
 		Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-argon", false),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 	})
@@ -1274,10 +1274,10 @@ func TestIssue7513_ThoughtMediaOnlyWithMalformedResponseReturns502(t *testing.T)
 	}
 	assertMalformedFunctionCallFailedUsage(t, capture.records)
 
-	streamRes, errStream := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	streamRes, errStream := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gemini-4-argon",
 		Payload: issue7513RequestPayload(sdktranslator.FormatGemini, "gemini-4-argon", true),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 		Stream:         true,

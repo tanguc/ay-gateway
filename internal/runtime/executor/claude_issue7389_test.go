@@ -11,10 +11,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 var claudeIssue7389PropertyKeyPattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
@@ -83,15 +83,15 @@ func claudeIssue7389RunRoundTrip(t *testing.T, attrs map[string]string, format s
 		}
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{contentType}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: attrs}
+	auth := &ayauth.Auth{Attributes: attrs}
 	payload := sourcePayload
 	if stream && format == sdktranslator.FormatClaude {
 		payload = strings.Replace(payload, `"max_tokens":256,`, `"max_tokens":256,"stream":true,`, 1)
 	}
-	request := tosunexecutor.Request{Model: "claude-opus-5-5", Payload: []byte(payload)}
-	options := tosunexecutor.Options{SourceFormat: format, Stream: stream}
+	request := ayexecutor.Request{Model: "claude-opus-5-5", Payload: []byte(payload)}
+	options := ayexecutor.Options{SourceFormat: format, Stream: stream}
 
 	var output []byte
 	if stream {
@@ -131,11 +131,11 @@ func TestClaudeIssue7389CountTokensDoesNotSendRejectedPropertyNames(t *testing.T
 		upstreamBody, _ = io.ReadAll(req.Body)
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"input_tokens":12}`)), Request: req}, nil
 	})
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-7389"}}
-	request := tosunexecutor.Request{Model: "claude-opus-5-5", Payload: []byte(claudeIssue7389ClaudePayload)}
-	if _, err := executor.CountTokens(ctx, auth, request, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}); err != nil {
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-7389"}}
+	request := ayexecutor.Request{Model: "claude-opus-5-5", Payload: []byte(claudeIssue7389ClaudePayload)}
+	if _, err := executor.CountTokens(ctx, auth, request, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}); err != nil {
 		t.Fatalf("CountTokens() error = %v", err)
 	}
 	claudeIssue7389AssertUpstream(t, upstreamBody)
@@ -152,16 +152,16 @@ func TestClaudeIssue7389PayloadRulesRunAfterSchemaFallback(t *testing.T) {
 				body := claudeIssue7389SSEResponse("list_merge_requests")
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			models := []config.PayloadModelRule{{Name: "claude-opus-5-5"}}
 			cfg := &config.Config{Payload: config.PayloadConfig{
 				Override:    []config.PayloadRule{{Models: models, Params: map[string]any{"tools.0.description": "configured"}}},
 				OverrideRaw: []config.PayloadRule{{Models: models, Params: map[string]any{"tools.0.input_schema": `{"type":"object","properties":{"configured[x]":{"type":"string"}}}`}}},
 			}}
 			executor := NewClaudeExecutor(cfg)
-			auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-7389"}}
-			request := tosunexecutor.Request{Model: "claude-opus-5-5", Payload: []byte(claudeIssue7389ResponsesPayload)}
-			options := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: stream}
+			auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-7389"}}
+			request := ayexecutor.Request{Model: "claude-opus-5-5", Payload: []byte(claudeIssue7389ResponsesPayload)}
+			options := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: stream}
 			if stream {
 				result, err := executor.ExecuteStream(ctx, auth, request, options)
 				if err != nil {

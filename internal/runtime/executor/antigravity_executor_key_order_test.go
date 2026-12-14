@@ -12,11 +12,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestAntigravityAgentHTTPKeyOrder(t *testing.T) {
@@ -102,20 +102,20 @@ func TestAntigravityAgentHTTPKeyOrder(t *testing.T) {
 				}}},
 				Filter: []config.PayloadFilterRule{{Models: models, Params: []string{"generationConfig.candidateCount"}}},
 			}})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID: t.Name(), Provider: "antigravity", Attributes: map[string]string{"base_url": server.URL},
 				Metadata: map[string]any{"project_id": "example-project", "access_token": "token", "expired": time.Now().Add(time.Hour).Format(time.RFC3339)},
 			}
 			modelEnums := map[string]string{tc.model: "MODEL_ORDER_TEST"}
 			if !tc.retry {
-				tosunauth.StoreAntigravityModelEnums(t.Context(), auth, modelEnums)
+				ayauth.StoreAntigravityModelEnums(t.Context(), auth, modelEnums)
 			}
 			payload := []byte(strings.Replace(request, `"requestType":"agent"`, `"requestType":"`+tc.requestType+`"`, 1))
-			req := tosunexecutor.Request{Model: tc.model, Payload: payload}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity, Stream: tc.stream}
+			req := ayexecutor.Request{Model: tc.model, Payload: payload}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity, Stream: tc.stream}
 			switch {
 			case tc.retry:
-				manager := tosunauth.NewManager(nil, &tosunauth.FillFirstSelector{}, nil)
+				manager := ayauth.NewManager(nil, &ayauth.FillFirstSelector{}, nil)
 				manager.RegisterExecutor(executor)
 				manager.SetRetryConfig(0, 0, attempts)
 				first := auth.Clone()
@@ -124,14 +124,14 @@ func TestAntigravityAgentHTTPKeyOrder(t *testing.T) {
 				first.Metadata["project_id"] = "unavailable-project"
 				auth.ID += "/2"
 				reg := registry.GetGlobalRegistry()
-				for _, candidate := range []*tosunauth.Auth{first, auth} {
+				for _, candidate := range []*ayauth.Auth{first, auth} {
 					reg.RegisterClient(candidate.ID, "antigravity", []*registry.ModelInfo{{ID: tc.model}})
 					t.Cleanup(func() { reg.UnregisterClient(candidate.ID) })
 					registered, errRegister := manager.Register(t.Context(), candidate)
 					if errRegister != nil {
 						t.Fatal(errRegister)
 					}
-					tosunauth.StoreAntigravityModelEnums(t.Context(), registered, modelEnums)
+					ayauth.StoreAntigravityModelEnums(t.Context(), registered, modelEnums)
 				}
 				if _, errExec := manager.Execute(t.Context(), []string{"antigravity"}, req, opts); errExec != nil {
 					t.Fatal(errExec)

@@ -1,4 +1,4 @@
-module github.com/tanguc/tosun-gateway
+module github.com/tanguc/ay-gateway
 
 go 1.26.10
 

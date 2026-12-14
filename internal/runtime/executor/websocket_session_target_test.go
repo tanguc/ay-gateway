@@ -17,12 +17,12 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	internalhome "github.com/tanguc/tosun-gateway/internal/home"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	internalhome "github.com/tanguc/ay-gateway/internal/home"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type rejectSecondBindLifecycle struct {
@@ -132,17 +132,17 @@ func TestClearRetryActiveStateClearsOriginalConnection(t *testing.T) {
 func TestWebsocketRetryBindFailureClearsActiveSessionState(t *testing.T) {
 	tests := []struct {
 		name string
-		run  func(t *testing.T, baseURL string) (func(tosunexecutor.Options) error, *codexWebsocketSession)
+		run  func(t *testing.T, baseURL string) (func(ayexecutor.Options) error, *codexWebsocketSession)
 	}{
 		{
 			name: "Codex nonstream",
-			run: func(t *testing.T, baseURL string) (func(tosunexecutor.Options) error, *codexWebsocketSession) {
+			run: func(t *testing.T, baseURL string) (func(ayexecutor.Options) error, *codexWebsocketSession) {
 				executor := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 				executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-				auth := &tosunauth.Auth{ID: "retry-bind-codex", Provider: "codex", Attributes: map[string]string{"api_key": "test-key", "base_url": baseURL}}
-				req := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
+				auth := &ayauth.Auth{ID: "retry-bind-codex", Provider: "codex", Attributes: map[string]string{"api_key": "test-key", "base_url": baseURL}}
+				req := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
 				primed := false
-				return func(runOpts tosunexecutor.Options) error {
+				return func(runOpts ayexecutor.Options) error {
 					if !primed {
 						wsURL := "ws" + strings.TrimPrefix(baseURL, "http") + "/responses"
 						conn, _, _, errEnsure := executor.ensureUpstreamConn(context.Background(), auth, executor.getOrCreateSession("retry-bind"), auth.ID, wsURL, http.Header{})
@@ -161,13 +161,13 @@ func TestWebsocketRetryBindFailureClearsActiveSessionState(t *testing.T) {
 		},
 		{
 			name: "Codex stream",
-			run: func(t *testing.T, baseURL string) (func(tosunexecutor.Options) error, *codexWebsocketSession) {
+			run: func(t *testing.T, baseURL string) (func(ayexecutor.Options) error, *codexWebsocketSession) {
 				executor := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 				executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-				auth := &tosunauth.Auth{ID: "retry-bind-codex", Provider: "codex", Attributes: map[string]string{"api_key": "test-key", "base_url": baseURL}}
-				req := tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
+				auth := &ayauth.Auth{ID: "retry-bind-codex", Provider: "codex", Attributes: map[string]string{"api_key": "test-key", "base_url": baseURL}}
+				req := ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}
 				primed := false
-				return func(runOpts tosunexecutor.Options) error {
+				return func(runOpts ayexecutor.Options) error {
 					if !primed {
 						wsURL := "ws" + strings.TrimPrefix(baseURL, "http") + "/responses"
 						conn, _, _, errEnsure := executor.ensureUpstreamConn(context.Background(), auth, executor.getOrCreateSession("retry-bind"), auth.ID, wsURL, http.Header{})
@@ -194,13 +194,13 @@ func TestWebsocketRetryBindFailureClearsActiveSessionState(t *testing.T) {
 		},
 		{
 			name: "xAI stream",
-			run: func(t *testing.T, baseURL string) (func(tosunexecutor.Options) error, *codexWebsocketSession) {
+			run: func(t *testing.T, baseURL string) (func(ayexecutor.Options) error, *codexWebsocketSession) {
 				executor := NewXAIWebsocketsExecutor(&config.Config{})
 				executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
-				auth := &tosunauth.Auth{ID: "retry-bind-xai", Provider: "xai", Attributes: map[string]string{"base_url": baseURL, "websockets": "true"}, Metadata: map[string]any{"access_token": "test-token"}}
-				req := tosunexecutor.Request{Model: "grok-4", Payload: []byte(`{"model":"grok-4","input":[{"type":"message","role":"user","content":"hello"}]}`)}
+				auth := &ayauth.Auth{ID: "retry-bind-xai", Provider: "xai", Attributes: map[string]string{"base_url": baseURL, "websockets": "true"}, Metadata: map[string]any{"access_token": "test-token"}}
+				req := ayexecutor.Request{Model: "grok-4", Payload: []byte(`{"model":"grok-4","input":[{"type":"message","role":"user","content":"hello"}]}`)}
 				primed := false
-				return func(runOpts tosunexecutor.Options) error {
+				return func(runOpts ayexecutor.Options) error {
 					if !primed {
 						wsURL := "ws" + strings.TrimPrefix(baseURL, "http") + "/responses"
 						conn, _, _, errEnsure := executor.ensureUpstreamConn(context.Background(), auth, executor.getOrCreateSession("retry-bind"), auth.ID, wsURL, http.Header{})
@@ -261,7 +261,7 @@ func TestWebsocketRetryBindFailureClearsActiveSessionState(t *testing.T) {
 			defer server.Close()
 
 			lifecycle := &rejectSecondBindLifecycle{}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, ExecutionLifecycle: lifecycle, Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "retry-bind"}}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, ExecutionLifecycle: lifecycle, Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "retry-bind"}}
 			run, sess := test.run(t, server.URL)
 			if errRun := run(opts); errRun == nil {
 				t.Fatal("first request error = nil, want retry lifecycle bind rejection")
@@ -294,11 +294,11 @@ func TestWebsocketSessionCloseEndsRetainedLifecycleOnce(t *testing.T) {
 	defer server.Close()
 
 	sess := exec.getOrCreateSession("retained-lifecycle")
-	auth := &tosunauth.Auth{ID: "auth-a"}
+	auth := &ayauth.Auth{ID: "auth-a"}
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
 	conn := ensureWebsocketTargetConn(t, exec.ensureUpstreamConn, auth, sess, auth.ID, wsURL)
 	lifecycle := &trackedWebsocketLifecycle{}
-	if errBind := sess.bindExecutionLifecycle(tosunexecutor.Options{ExecutionLifecycle: lifecycle}, conn, sess.connCloser, "model-a"); errBind != nil {
+	if errBind := sess.bindExecutionLifecycle(ayexecutor.Options{ExecutionLifecycle: lifecycle}, conn, sess.connCloser, "model-a"); errBind != nil {
 		t.Fatalf("bind execution lifecycle: %v", errBind)
 	}
 
@@ -349,7 +349,7 @@ func TestSessionlessWebsocketSelectionEndAndDirectCloseRaceClosesOnce(t *testing
 	conn, physical := newCloseCountingWebsocketConn(t, wsURL)
 	closer := newWebsocketConnectionCloser(conn)
 	lifecycle := &trackedWebsocketLifecycle{}
-	if errBind := (*codexWebsocketSession)(nil).bindExecutionLifecycle(tosunexecutor.Options{ExecutionLifecycle: lifecycle}, conn, closer, "model-a"); errBind != nil {
+	if errBind := (*codexWebsocketSession)(nil).bindExecutionLifecycle(ayexecutor.Options{ExecutionLifecycle: lifecycle}, conn, closer, "model-a"); errBind != nil {
 		t.Fatalf("bind sessionless lifecycle: %v", errBind)
 	}
 
@@ -381,7 +381,7 @@ func TestWebsocketDrainDuringBindClosesOwnedConnectionOnce(t *testing.T) {
 	closer := newWebsocketConnectionCloser(conn)
 	sess := &codexWebsocketSession{conn: conn, connCloser: closer, wsURL: wsURL, authID: "auth-a", readerConn: conn}
 
-	errBind := sess.bindExecutionLifecycle(tosunexecutor.Options{ExecutionLifecycle: drainDuringBindWebsocketLifecycle{}}, conn, closer, "model-a")
+	errBind := sess.bindExecutionLifecycle(ayexecutor.Options{ExecutionLifecycle: drainDuringBindWebsocketLifecycle{}}, conn, closer, "model-a")
 	if errBind == nil {
 		t.Fatal("bind execution lifecycle error = nil, want drain error")
 	}
@@ -412,7 +412,7 @@ func TestWebsocketTargetReplacementPhysicallyClosesOwnedConnectionOnce(t *testin
 			serverB, _ := newWebsocketTargetServer(t)
 			defer serverB.Close()
 
-			var ensure func(context.Context, *tosunauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error)
+			var ensure func(context.Context, *ayauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error)
 			var closeSession func(string)
 			var sess *codexWebsocketSession
 			switch test.name {
@@ -442,11 +442,11 @@ func TestWebsocketTargetReplacementPhysicallyClosesOwnedConnectionOnce(t *testin
 			sess.readerConn = connA
 			sess.connMu.Unlock()
 			lifecycle := &trackedWebsocketLifecycle{}
-			if errBind := sess.bindExecutionLifecycle(tosunexecutor.Options{ExecutionLifecycle: lifecycle}, connA, sess.connCloser, "model-a"); errBind != nil {
+			if errBind := sess.bindExecutionLifecycle(ayexecutor.Options{ExecutionLifecycle: lifecycle}, connA, sess.connCloser, "model-a"); errBind != nil {
 				t.Fatalf("bind execution lifecycle: %v", errBind)
 			}
 
-			if _, _, _, errEnsure := ensure(context.Background(), &tosunauth.Auth{ID: "auth-b"}, sess, "auth-b", wsURLB, nil); errEnsure != nil {
+			if _, _, _, errEnsure := ensure(context.Background(), &ayauth.Auth{ID: "auth-b"}, sess, "auth-b", wsURLB, nil); errEnsure != nil {
 				t.Fatalf("replace websocket target: %v", errEnsure)
 			}
 			if got := physical.closes.Load(); got != 1 {
@@ -468,7 +468,7 @@ func TestWebsocketLifecycleEndThenInvalidateAndCloseAllPhysicallyClosesOnce(t *t
 				exec.store = &codexWebsocketSessionStore{sessions: map[string]*codexWebsocketSession{sess.sessionID: sess}}
 				lifecycle.End("lifecycle_ended")
 				exec.invalidateUpstreamConn(sess, conn, "invalidated", nil)
-				exec.CloseExecutionSession(tosunauth.CloseAllExecutionSessionsID)
+				exec.CloseExecutionSession(ayauth.CloseAllExecutionSessionsID)
 			},
 		},
 		{
@@ -478,7 +478,7 @@ func TestWebsocketLifecycleEndThenInvalidateAndCloseAllPhysicallyClosesOnce(t *t
 				exec.store = &codexWebsocketSessionStore{sessions: map[string]*codexWebsocketSession{sess.sessionID: sess}}
 				lifecycle.End("lifecycle_ended")
 				exec.invalidateUpstreamConn(sess, conn, "invalidated", nil)
-				exec.CloseExecutionSession(tosunauth.CloseAllExecutionSessionsID)
+				exec.CloseExecutionSession(ayauth.CloseAllExecutionSessionsID)
 			},
 		},
 	}
@@ -491,7 +491,7 @@ func TestWebsocketLifecycleEndThenInvalidateAndCloseAllPhysicallyClosesOnce(t *t
 			conn, physical := newCloseCountingWebsocketConn(t, wsURL)
 			sess := &codexWebsocketSession{sessionID: "counted-lifecycle", conn: conn, connCloser: newWebsocketConnectionCloser(conn), wsURL: wsURL, authID: "auth-a", readerConn: conn}
 			lifecycle := &trackedWebsocketLifecycle{}
-			if errBind := sess.bindExecutionLifecycle(tosunexecutor.Options{ExecutionLifecycle: lifecycle}, conn, sess.connCloser, "model-a"); errBind != nil {
+			if errBind := sess.bindExecutionLifecycle(ayexecutor.Options{ExecutionLifecycle: lifecycle}, conn, sess.connCloser, "model-a"); errBind != nil {
 				t.Fatalf("bind execution lifecycle: %v", errBind)
 			}
 
@@ -533,7 +533,7 @@ func testWebsocketExecutorReconnectsWhenSessionTargetChanges(
 	t *testing.T,
 	disconnectChan func(string) <-chan error,
 	getSession func(string) *codexWebsocketSession,
-	ensureConn func(context.Context, *tosunauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error),
+	ensureConn func(context.Context, *ayauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error),
 	closeSession func(string),
 ) {
 	t.Helper()
@@ -551,8 +551,8 @@ func testWebsocketExecutorReconnectsWhenSessionTargetChanges(
 	}
 	defer closeSession(sessionID)
 
-	authA := &tosunauth.Auth{ID: "auth-a"}
-	authB := &tosunauth.Auth{ID: "auth-b"}
+	authA := &ayauth.Auth{ID: "auth-a"}
+	authB := &ayauth.Auth{ID: "auth-b"}
 	wsURLA := "ws" + strings.TrimPrefix(serverA.URL, "http")
 	wsURLB := "ws" + strings.TrimPrefix(serverB.URL, "http")
 
@@ -595,8 +595,8 @@ func testWebsocketExecutorReconnectsWhenSessionTargetChanges(
 
 func ensureWebsocketTargetConn(
 	t *testing.T,
-	ensureConn func(context.Context, *tosunauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error),
-	auth *tosunauth.Auth,
+	ensureConn func(context.Context, *ayauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error),
+	auth *ayauth.Auth,
 	sess *codexWebsocketSession,
 	authID string,
 	wsURL string,
@@ -729,12 +729,12 @@ func TestAuditAccountedCodexXAIReconnectReuseAndTargetChange(t *testing.T) {
 	tests := []struct {
 		name        string
 		provider    string
-		newExecutor func() tosunauth.ProviderExecutor
+		newExecutor func() ayauth.ProviderExecutor
 	}{
 		{
 			name:     "Codex",
 			provider: "codex",
-			newExecutor: func() tosunauth.ProviderExecutor {
+			newExecutor: func() ayauth.ProviderExecutor {
 				executor := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 				executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 				return executor
@@ -743,7 +743,7 @@ func TestAuditAccountedCodexXAIReconnectReuseAndTargetChange(t *testing.T) {
 		{
 			name:     "xAI",
 			provider: "xai",
-			newExecutor: func() tosunauth.ProviderExecutor {
+			newExecutor: func() ayauth.ProviderExecutor {
 				executor := NewXAIWebsocketsExecutor(&config.Config{})
 				executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 				executor.idStore = &xaiWebsocketIDStateStore{sessions: make(map[string]*xaiWebsocketIDState)}
@@ -783,25 +783,25 @@ func TestAuditAccountedCodexXAIReconnectReuseAndTargetChange(t *testing.T) {
 				dispatcher.releases.Add(1)
 				releaseGroups = append(releaseGroups, group)
 			})
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.SetConfig(&config.Config{Home: config.HomeConfig{Enabled: true}})
 			manager.PublishHomeDispatch(dispatcher, registry, 1)
 			manager.RegisterExecutor(test.newExecutor())
 			t.Cleanup(func() { manager.CloseExecutionSession("accounted-websocket-session") })
 
-			ctx := tosunexecutor.WithDownstreamWebsocket(context.Background())
-			opts := tosunexecutor.Options{
+			ctx := ayexecutor.WithDownstreamWebsocket(context.Background())
+			opts := ayexecutor.Options{
 				Stream:         true,
 				SourceFormat:   sdktranslator.FormatOpenAIResponse,
 				ResponseFormat: sdktranslator.FormatOpenAIResponse,
 				Metadata: map[string]any{
-					tosunexecutor.ExecutionSessionMetadataKey: "accounted-websocket-session",
-					tosunexecutor.PinnedAuthMetadataKey:       "accounted-websocket-auth",
+					ayexecutor.ExecutionSessionMetadataKey: "accounted-websocket-session",
+					ayexecutor.PinnedAuthMetadataKey:       "accounted-websocket-auth",
 				},
 			}
 			execute := func(model string) {
 				t.Helper()
-				result, errExecute := manager.ExecuteStream(ctx, []string{test.provider}, tosunexecutor.Request{Model: model, Payload: []byte(`{"model":"model-a","input":[]}`)}, opts)
+				result, errExecute := manager.ExecuteStream(ctx, []string{test.provider}, ayexecutor.Request{Model: model, Payload: []byte(`{"model":"model-a","input":[]}`)}, opts)
 				if errExecute != nil {
 					t.Fatalf("ExecuteStream(%q) error = %v", model, errExecute)
 				}
@@ -846,12 +846,12 @@ func TestHomeSelectionRegistryDrainClosesRealWebsocketSessions(t *testing.T) {
 	tests := []struct {
 		name        string
 		provider    string
-		newExecutor func() (tosunauth.ProviderExecutor, func(string) *codexWebsocketSession, func(context.Context, *tosunauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error))
+		newExecutor func() (ayauth.ProviderExecutor, func(string) *codexWebsocketSession, func(context.Context, *ayauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error))
 	}{
 		{
 			name:     "Codex",
 			provider: "codex",
-			newExecutor: func() (tosunauth.ProviderExecutor, func(string) *codexWebsocketSession, func(context.Context, *tosunauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error)) {
+			newExecutor: func() (ayauth.ProviderExecutor, func(string) *codexWebsocketSession, func(context.Context, *ayauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error)) {
 				executor := NewCodexWebsocketsExecutor(&config.Config{})
 				executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 				return executor, executor.getOrCreateSession, executor.ensureUpstreamConn
@@ -860,7 +860,7 @@ func TestHomeSelectionRegistryDrainClosesRealWebsocketSessions(t *testing.T) {
 		{
 			name:     "xAI",
 			provider: "xai",
-			newExecutor: func() (tosunauth.ProviderExecutor, func(string) *codexWebsocketSession, func(context.Context, *tosunauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error)) {
+			newExecutor: func() (ayauth.ProviderExecutor, func(string) *codexWebsocketSession, func(context.Context, *ayauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error)) {
 				executor := NewXAIWebsocketsExecutor(&config.Config{})
 				executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 				return executor, executor.getOrCreateSession, executor.ensureUpstreamConn
@@ -875,11 +875,11 @@ func TestHomeSelectionRegistryDrainClosesRealWebsocketSessions(t *testing.T) {
 
 			executor, getSession, ensureConn := test.newExecutor()
 			registry := executionregistry.New()
-			manager := tosunauth.NewManager(nil, nil, nil)
+			manager := ayauth.NewManager(nil, nil, nil)
 			manager.SetConfig(&config.Config{Home: config.HomeConfig{Enabled: true}})
 			manager.PublishHomeDispatch(websocketHomeDispatcher{provider: test.provider}, registry, 1)
 			manager.RegisterExecutor(executor)
-			selection, errSelect := manager.SelectHomeAuthByKind(context.Background(), test.provider, "model-a", tosunauth.AuthKindAPIKey, tosunexecutor.Options{})
+			selection, errSelect := manager.SelectHomeAuthByKind(context.Background(), test.provider, "model-a", ayauth.AuthKindAPIKey, ayexecutor.Options{})
 			if errSelect != nil {
 				t.Fatalf("SelectHomeAuthByKind() error = %v", errSelect)
 			}
@@ -887,7 +887,7 @@ func TestHomeSelectionRegistryDrainClosesRealWebsocketSessions(t *testing.T) {
 			sess := getSession("real-home-drain")
 			wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
 			conn := ensureWebsocketTargetConn(t, ensureConn, auth, sess, auth.ID, wsURL)
-			if errBind := sess.bindExecutionLifecycle(tosunexecutor.Options{ExecutionLifecycle: selection}, conn, sess.connCloser, "model-a"); errBind != nil {
+			if errBind := sess.bindExecutionLifecycle(ayexecutor.Options{ExecutionLifecycle: selection}, conn, sess.connCloser, "model-a"); errBind != nil {
 				t.Fatalf("bind execution lifecycle: %v", errBind)
 			}
 
@@ -1001,13 +1001,13 @@ func TestAuditHomeCodex426WebsocketToHTTPFreshSelection(t *testing.T) {
 		cancelRelease()
 		<-releaseDone
 	}()
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(&config.Config{Home: config.HomeConfig{Enabled: true}})
 	manager.PublishHomeDispatch(dispatcher, registry, 1)
 	manager.RegisterExecutor(executor)
 
-	ctx := tosunexecutor.WithDownstreamWebsocket(context.Background())
-	result, errExecute := manager.ExecuteStream(ctx, []string{"codex"}, tosunexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}, tosunexecutor.Options{Stream: true, SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, Metadata: map[string]any{tosunexecutor.ExecutionSessionMetadataKey: "home-426"}})
+	ctx := ayexecutor.WithDownstreamWebsocket(context.Background())
+	result, errExecute := manager.ExecuteStream(ctx, []string{"codex"}, ayexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":"hello"}]}`)}, ayexecutor.Options{Stream: true, SourceFormat: sdktranslator.FormatOpenAIResponse, ResponseFormat: sdktranslator.FormatOpenAIResponse, Metadata: map[string]any{ayexecutor.ExecutionSessionMetadataKey: "home-426"}})
 	if errExecute != nil {
 		t.Fatalf("ExecuteStream() error = %v", errExecute)
 	}
@@ -1053,7 +1053,7 @@ func TestWebsocketRegistryDrainClosesAndEndsRetainedSession(t *testing.T) {
 	tests := []struct {
 		name       string
 		getSession func(string) *codexWebsocketSession
-		ensureConn func(context.Context, *tosunauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error)
+		ensureConn func(context.Context, *ayauth.Auth, *codexWebsocketSession, string, string, http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error)
 	}{
 		{
 			name: "Codex",
@@ -1062,7 +1062,7 @@ func TestWebsocketRegistryDrainClosesAndEndsRetainedSession(t *testing.T) {
 				executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 				return executor.getOrCreateSession(sessionID)
 			},
-			ensureConn: func(ctx context.Context, auth *tosunauth.Auth, sess *codexWebsocketSession, authID, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
+			ensureConn: func(ctx context.Context, auth *ayauth.Auth, sess *codexWebsocketSession, authID, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
 				executor := NewCodexWebsocketsExecutor(&config.Config{})
 				return executor.ensureUpstreamConn(ctx, auth, sess, authID, wsURL, headers)
 			},
@@ -1074,7 +1074,7 @@ func TestWebsocketRegistryDrainClosesAndEndsRetainedSession(t *testing.T) {
 				executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 				return executor.getOrCreateSession(sessionID)
 			},
-			ensureConn: func(ctx context.Context, auth *tosunauth.Auth, sess *codexWebsocketSession, authID, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
+			ensureConn: func(ctx context.Context, auth *ayauth.Auth, sess *codexWebsocketSession, authID, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
 				executor := NewXAIWebsocketsExecutor(&config.Config{})
 				return executor.ensureUpstreamConn(ctx, auth, sess, authID, wsURL, headers)
 			},
@@ -1096,11 +1096,11 @@ func TestWebsocketRegistryDrainClosesAndEndsRetainedSession(t *testing.T) {
 				t.Fatalf("Install() error = %v", errInstall)
 			}
 			lifecycle := &registryDrainWebsocketLifecycle{scope: scope}
-			auth := &tosunauth.Auth{ID: "auth-a"}
+			auth := &ayauth.Auth{ID: "auth-a"}
 			wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
 			sess := test.getSession("drain-retained-session")
 			conn := ensureWebsocketTargetConn(t, test.ensureConn, auth, sess, auth.ID, wsURL)
-			if errBind := sess.bindExecutionLifecycle(tosunexecutor.Options{ExecutionLifecycle: lifecycle}, conn, sess.connCloser, "model-a"); errBind != nil {
+			if errBind := sess.bindExecutionLifecycle(ayexecutor.Options{ExecutionLifecycle: lifecycle}, conn, sess.connCloser, "model-a"); errBind != nil {
 				t.Fatalf("bind execution lifecycle: %v", errBind)
 			}
 

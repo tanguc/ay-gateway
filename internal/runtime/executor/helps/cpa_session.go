@@ -3,15 +3,15 @@ package helps
 import (
 	"context"
 
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // EnsureSessionContext ensures that ctx carries the internal session identity
 // for $CPA-SESSION-ID expansion in custom headers.
-func EnsureSessionContext(ctx context.Context, opts tosunexecutor.Options, payload []byte) context.Context {
+func EnsureSessionContext(ctx context.Context, opts ayexecutor.Options, payload []byte) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -28,7 +28,7 @@ func EnsureSessionContext(ctx context.Context, opts tosunexecutor.Options, paylo
 	if len(evalPayload) == 0 {
 		evalPayload = payload
 	}
-	canonical := tosunauth.CanonicalSessionID(opts.Headers, evalPayload, opts.Metadata)
+	canonical := ayauth.CanonicalSessionID(opts.Headers, evalPayload, opts.Metadata)
 	if canonical != "" {
 		return util.WithSessionID(ctx, canonical)
 	}

@@ -12,11 +12,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	auth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	core "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	translator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	auth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	core "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	translator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexDuplexLaterCredentialFailure(t *testing.T) {

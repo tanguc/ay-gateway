@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	proxyconfig "github.com/tanguc/tosun-gateway/internal/config"
+	proxyconfig "github.com/tanguc/ay-gateway/internal/config"
 )
 
 // TestConfigV8ETagExposedForCORS covers issue #6666 through the real server:

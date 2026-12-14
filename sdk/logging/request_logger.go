@@ -1,7 +1,7 @@
 // Package logging re-exports request logging primitives for SDK consumers.
 package logging
 
-import internallogging "github.com/tanguc/tosun-gateway/internal/logging"
+import internallogging "github.com/tanguc/ay-gateway/internal/logging"
 
 const defaultErrorLogsMaxFiles = 10
 

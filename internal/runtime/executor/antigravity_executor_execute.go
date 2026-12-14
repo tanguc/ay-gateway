@@ -12,18 +12,18 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Execute performs a non-streaming request to the Antigravity API.
-func (e *AntigravityExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *AntigravityExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	if helps.HasResponsesCompactionItem(req.Payload) {
 		expanded, errExpand := helps.ExpandAntigravityCompactionCapsules(req.Payload)
 		if errExpand != nil {
@@ -56,7 +56,7 @@ func (e *AntigravityExecutor) Execute(ctx context.Context, auth *tosunauth.Auth,
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("antigravity")
 
 	prepared, errPrepare := e.prepareAntigravityRequest(ctx, auth, req, opts, baseModel, false, false)
@@ -87,7 +87,7 @@ func (e *AntigravityExecutor) Execute(ctx context.Context, auth *tosunauth.Auth,
 	e.obfuscateSensitiveWordsDoc(doc)
 	sanitizeAntigravityGeminiRequestSignaturesDoc(selection.ID, doc)
 
-	useCredits := tosunauth.AntigravityCreditsRequested(ctx) && antigravityCreditsRetryEnabled(e.cfg)
+	useCredits := ayauth.AntigravityCreditsRequested(ctx) && antigravityCreditsRetryEnabled(e.cfg)
 
 	baseURL := resolveAntigravityRequestBaseURL(auth)
 	httpClient := newAntigravityHTTPClient(ctx, e.cfg, auth, 0)
@@ -169,21 +169,21 @@ func (e *AntigravityExecutor) Execute(ctx context.Context, auth *tosunauth.Auth,
 		err = newGeminiZeroOutputStatusErr(zeroErrMsg)
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
 		reporter.PublishFailureWithDetail(ctx, antiDetail, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	rawResponseBody := bodyBytes
 	bodyBytes = e.resolveWebSearchGroundingURLs(ctx, auth, from, originalPayload, translated, bodyBytes)
 	var param any
 	converted := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, bodyBytes, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(converted) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	if errPayload, okErr := helps.TranslatedClaudeErrorPayload(responseFormat, converted); okErr {
 		err = newGeminiTranslatedClaudeErrorStatusErr(errPayload)
 		antiDetail := helps.ParseAntigravityUsage(bodyBytes)
 		helps.ApplyGeminiRequestImageConfig(&antiDetail, requestPayload)
 		reporter.PublishFailureWithDetail(ctx, antiDetail, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	if len(replayRequestPayload) == 0 {
 		replayRequestPayload = requestPayload
@@ -198,12 +198,12 @@ func (e *AntigravityExecutor) Execute(ctx context.Context, auth *tosunauth.Auth,
 	if responseFormat == sdktranslator.FormatOpenAIResponse {
 		converted = helps.EnsureResponsesUsageDetails(converted)
 	}
-	resp = tosunexecutor.Response{Payload: converted, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: converted, Headers: httpResp.Header.Clone()}
 	reporter.EnsurePublished(ctx)
 	return resp, nil
 }
 
-func (e *AntigravityExecutor) executeCompaction(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *AntigravityExecutor) executeCompaction(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	payload := req.Payload
 	if len(payload) == 0 && len(opts.OriginalRequest) > 0 {
@@ -211,7 +211,7 @@ func (e *AntigravityExecutor) executeCompaction(ctx context.Context, auth *tosun
 	}
 	summaryPayload := helps.PrepareAntigravityCompactionSummaryPayload(payload, baseModel)
 
-	summaryReq := tosunexecutor.Request{
+	summaryReq := ayexecutor.Request{
 		Model:    req.Model,
 		Payload:  summaryPayload,
 		Metadata: req.Metadata,
@@ -232,14 +232,14 @@ func (e *AntigravityExecutor) executeCompaction(ctx context.Context, auth *tosun
 	if errBuild != nil {
 		return resp, statusErr{code: http.StatusBadGateway, msg: errBuild.Error()}
 	}
-	return tosunexecutor.Response{
+	return ayexecutor.Response{
 		Payload: respBytes,
 		Headers: summaryResp.Headers,
 	}, nil
 }
 
 // executeClaudeNonStream performs a claude non-streaming request to the Antigravity API.
-func (e *AntigravityExecutor) executeClaudeNonStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *AntigravityExecutor) executeClaudeNonStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	if antigravityInTOSPause(e.cfg, auth) {
 		return resp, newAntigravityTOSPauseStatusErr()
@@ -248,7 +248,7 @@ func (e *AntigravityExecutor) executeClaudeNonStream(ctx context.Context, auth *
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
 
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("antigravity")
 
 	prepared, errPrepare := e.prepareAntigravityRequest(ctx, auth, req, opts, baseModel, true, false)
@@ -279,7 +279,7 @@ func (e *AntigravityExecutor) executeClaudeNonStream(ctx context.Context, auth *
 	e.obfuscateSensitiveWordsDoc(doc)
 	sanitizeAntigravityGeminiRequestSignaturesDoc(selection.ID, doc)
 
-	useCredits := tosunauth.AntigravityCreditsRequested(ctx) && antigravityCreditsRetryEnabled(e.cfg)
+	useCredits := ayauth.AntigravityCreditsRequested(ctx) && antigravityCreditsRetryEnabled(e.cfg)
 
 	baseURL := resolveAntigravityRequestBaseURL(auth)
 	httpClient := newAntigravityHTTPClient(ctx, e.cfg, auth, 0)
@@ -414,12 +414,12 @@ func (e *AntigravityExecutor) executeClaudeNonStream(ctx context.Context, auth *
 			helps.RecordAPIResponseError(ctx, e.cfg, errCtx)
 			reporter.PublishFailure(ctx, errCtx)
 			err = errCtx
-			return tosunexecutor.Response{}, err
+			return ayexecutor.Response{}, err
 		}
 		err = newGeminiZeroOutputStatusErr(helps.GeminiZeroOutputErrorMessage(responseFormat, ""))
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
 		reporter.PublishFailure(ctx, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	aggregatedPayload := e.convertStreamChunksToNonStream(rawPayloads)
 	reporter.ObserveResponseModel(aggregatedPayload)
@@ -429,23 +429,23 @@ func (e *AntigravityExecutor) executeClaudeNonStream(ctx context.Context, auth *
 		err = newGeminiZeroOutputStatusErr(zeroErrMsg)
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
 		reporter.PublishFailureWithDetail(ctx, antiDetail, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
-	resp = tosunexecutor.Response{Payload: aggregatedPayload}
+	resp = ayexecutor.Response{Payload: aggregatedPayload}
 
 	resp.Payload = e.resolveWebSearchGroundingURLs(ctx, auth, from, originalPayload, translated, resp.Payload)
 	reporter.ObserveResponseModel(resp.Payload)
 	var param any
 	converted := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, resp.Payload, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(converted) == 0 {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
+		return ayexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 	}
 	if errPayload, okErr := helps.TranslatedClaudeErrorPayload(responseFormat, converted); okErr {
 		err = newGeminiTranslatedClaudeErrorStatusErr(errPayload)
 		antiDetail := helps.ParseAntigravityUsage(resp.Payload)
 		helps.ApplyGeminiRequestImageConfig(&antiDetail, requestPayload)
 		reporter.PublishFailureWithDetail(ctx, antiDetail, err)
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	if replayAccumulator != nil {
 		if ctx.Err() == nil && !sseJSON.HasPending() {
@@ -462,7 +462,7 @@ func (e *AntigravityExecutor) executeClaudeNonStream(ctx context.Context, auth *
 	if responseFormat == sdktranslator.FormatOpenAIResponse {
 		converted = helps.EnsureResponsesUsageDetails(converted)
 	}
-	resp = tosunexecutor.Response{Payload: converted, Headers: httpResp.Header.Clone()}
+	resp = ayexecutor.Response{Payload: converted, Headers: httpResp.Header.Clone()}
 	reporter.EnsurePublished(ctx)
 
 	return resp, nil

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	claudeinteractions "github.com/tanguc/tosun-gateway/internal/translator/claude/interactions"
-	openairesponses "github.com/tanguc/tosun-gateway/internal/translator/openai/interactions/responses"
+	claudeinteractions "github.com/tanguc/ay-gateway/internal/translator/claude/interactions"
+	openairesponses "github.com/tanguc/ay-gateway/internal/translator/openai/interactions/responses"
 )
 
 func TestConvertClaudeRequestToInteractionsMapsMessagesToolsAndStream(t *testing.T) {

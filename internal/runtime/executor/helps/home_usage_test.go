@@ -3,7 +3,7 @@ package helps
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
 func TestUsageReporterHomeAdditionalModelAccounting(t *testing.T) {

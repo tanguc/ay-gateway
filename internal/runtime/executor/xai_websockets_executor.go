@@ -19,12 +19,12 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
-	xaiauth "github.com/tanguc/tosun-gateway/internal/auth/xai"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	xaiauth "github.com/tanguc/ay-gateway/internal/auth/xai"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 // XAIWebsocketsExecutor executes xAI Responses requests using a WebSocket transport.
@@ -622,14 +622,14 @@ func rewriteXAIWebsocketDownstreamIDString(value string, key string, upstreamRes
 	return value
 }
 
-func (e *XAIWebsocketsExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *XAIWebsocketsExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	if e == nil || e.XAIExecutor == nil {
-		return tosunexecutor.Response{}, fmt.Errorf("xai websockets executor: executor is nil")
+		return ayexecutor.Response{}, fmt.Errorf("xai websockets executor: executor is nil")
 	}
 	return e.XAIExecutor.Execute(ctx, auth, req, opts)
 }
 
-func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	if e == nil || e.XAIExecutor == nil {
 		return nil, fmt.Errorf("xai websockets executor: executor is nil")
 	}
@@ -673,8 +673,8 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 		}
 	}()
 	if xaiInputHasItemType(req.Payload, "compaction_trigger") {
-		if tosunexecutor.RequiredUpstreamWebsocket(ctx) {
-			return nil, tosunexecutor.NewUpstreamWebsocketReplayRequiredError()
+		if ayexecutor.RequiredUpstreamWebsocket(ctx) {
+			return nil, ayexecutor.NewUpstreamWebsocketReplayRequiredError()
 		}
 		if executionSessionID != "" {
 			var sess *codexWebsocketSession
@@ -775,11 +775,11 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 	var closer *websocketConnectionCloser
 	var respHS *http.Response
 	var errDial error
-	if tosunexecutor.RequiredUpstreamWebsocket(ctx) {
+	if ayexecutor.RequiredUpstreamWebsocket(ctx) {
 		conn, closer = existingWebsocketSessionConn(sess, authID, wsURL, executionProxyURL(ctx, sessCfg, auth))
 		if conn == nil {
 			unlockStreamSession()
-			return nil, tosunexecutor.NewUpstreamWebsocketReplayRequiredError()
+			return nil, ayexecutor.NewUpstreamWebsocketReplayRequiredError()
 		}
 	} else {
 		conn, closer, respHS, errDial = e.ensureUpstreamConn(ctx, auth, sess, authID, wsURL, wsHeaders)
@@ -814,19 +814,19 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 		readCh = sess.activate(conn)
 	}
 
-	tosunexecutor.MarkUpstreamAttempt(ctx)
+	ayexecutor.MarkUpstreamAttempt(ctx)
 	if errSend := writeWebsocketPayloadMessage("xai", sess, conn, wsReqBody); errSend != nil {
 		errSend = mapXAIWebsocketWriteError(sess, conn, errSend)
 		helps.RecordAPIWebsocketError(ctx, e.cfg, "send", errSend)
 		if sess != nil && !isEphemeralSession {
-			if tosunexecutor.RequiredUpstreamWebsocket(ctx) {
+			if ayexecutor.RequiredUpstreamWebsocket(ctx) {
 				e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "send_error", errSend)
 				sess.clearActive(conn, readCh)
 				sess.reqMu.Unlock()
 				if !shouldRetryXAIWebsocketSend(errSend) {
 					return nil, errSend
 				}
-				return nil, tosunexecutor.NewUpstreamWebsocketReplayRequiredError()
+				return nil, ayexecutor.NewUpstreamWebsocketReplayRequiredError()
 			}
 			e.invalidateUpstreamConn(sess, conn, "send_error", errSend)
 			if !shouldRetryXAIWebsocketSend(errSend) {
@@ -870,7 +870,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 			logXAIWebsocketRequest(executionSessionID, authID, wsURL, wsReqBodyRetry)
 			recordAPIWebsocketHandshake(ctx, e.cfg, respHSRetry)
 			reporter.StartResponseTTFT()
-			tosunexecutor.MarkUpstreamAttempt(ctx)
+			ayexecutor.MarkUpstreamAttempt(ctx)
 			if errSendRetry := writeWebsocketPayloadMessage("xai", sess, conn, wsReqBodyRetry); errSendRetry != nil {
 				errSendRetry = mapXAIWebsocketWriteError(sess, connRetry, errSendRetry)
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "send_retry", errSendRetry)
@@ -897,7 +897,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 		}
 	}
 
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	stateTransferred = true
 	go func() {
 		terminateReason := "completed"
@@ -920,7 +920,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 			}
 		}()
 
-		send := func(chunk tosunexecutor.StreamChunk) bool {
+		send := func(chunk ayexecutor.StreamChunk) bool {
 			if ctx == nil {
 				out <- chunk
 				return true
@@ -957,7 +957,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 			if ctx != nil && ctx.Err() != nil {
 				terminateReason = "context_done"
 				terminateErr = ctx.Err()
-				_ = send(tosunexecutor.StreamChunk{Err: ctx.Err()})
+				_ = send(ayexecutor.StreamChunk{Err: ctx.Err()})
 				return
 			}
 			msgType, payload, errRead := readXAIWebsocketMessage(ctx, sess, conn, readCh)
@@ -965,7 +965,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 				if sess != nil && ctx != nil && ctx.Err() != nil {
 					terminateReason = "context_done"
 					terminateErr = ctx.Err()
-					_ = send(tosunexecutor.StreamChunk{Err: ctx.Err()})
+					_ = send(ayexecutor.StreamChunk{Err: ctx.Err()})
 					return
 				}
 				if ctx == nil || ctx.Err() == nil {
@@ -974,13 +974,13 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 						errBridge = statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 						invalidatePatchAttempt()
 						for _, event := range events {
-							if tosunexecutor.DownstreamWebsocket(ctx) {
-								_ = send(tosunexecutor.StreamChunk{Payload: event})
+							if ayexecutor.DownstreamWebsocket(ctx) {
+								_ = send(ayexecutor.StreamChunk{Payload: event})
 							} else {
-								_ = send(tosunexecutor.StreamChunk{Payload: encodeCodexWebsocketAsSSE(event)})
+								_ = send(ayexecutor.StreamChunk{Payload: encodeCodexWebsocketAsSSE(event)})
 							}
 						}
-						_ = send(tosunexecutor.StreamChunk{Err: errBridge})
+						_ = send(ayexecutor.StreamChunk{Err: errBridge})
 						return
 					}
 				}
@@ -989,7 +989,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 				terminateErr = mappedErr
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "read", mappedErr)
 				reporter.PublishFailure(ctx, mappedErr)
-				_ = send(tosunexecutor.StreamChunk{Err: mappedErr})
+				_ = send(ayexecutor.StreamChunk{Err: mappedErr})
 				return
 			}
 			if msgType != websocket.TextMessage {
@@ -1002,7 +1002,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 					if sess != nil {
 						e.invalidateUpstreamConn(sess, conn, "unexpected_binary", errBinary)
 					}
-					_ = send(tosunexecutor.StreamChunk{Err: errBinary})
+					_ = send(ayexecutor.StreamChunk{Err: errBinary})
 					return
 				}
 				continue
@@ -1024,7 +1024,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 				if sess != nil {
 					e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "upstream_error", wsErr)
 				}
-				_ = send(tosunexecutor.StreamChunk{Err: wsErr})
+				_ = send(ayexecutor.StreamChunk{Err: wsErr})
 				return
 			}
 
@@ -1046,14 +1046,14 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 					errBridge = statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
 					invalidatePatchAttempt()
 					for _, event := range events {
-						if tosunexecutor.DownstreamWebsocket(ctx) {
-							_ = send(tosunexecutor.StreamChunk{Payload: event})
+						if ayexecutor.DownstreamWebsocket(ctx) {
+							_ = send(ayexecutor.StreamChunk{Payload: event})
 						} else {
-							_ = send(tosunexecutor.StreamChunk{Payload: encodeCodexWebsocketAsSSE(event)})
+							_ = send(ayexecutor.StreamChunk{Payload: encodeCodexWebsocketAsSSE(event)})
 						}
 					}
 					reporter.PublishFailure(ctx, errBridge)
-					_ = send(tosunexecutor.StreamChunk{Err: errBridge})
+					_ = send(ayexecutor.StreamChunk{Err: errBridge})
 					return
 				}
 				for _, payload := range events {
@@ -1091,7 +1091,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 						}
 					}
 
-					if tosunexecutor.DownstreamWebsocket(ctx) {
+					if ayexecutor.DownstreamWebsocket(ctx) {
 						downstreamPayload := helps.EnsureResponsesUsageDetails(payload)
 						downstreamWarmupCompletedPayload := helps.EnsureResponsesUsageDetails(warmupCompletedPayload)
 						if idMapper != nil {
@@ -1100,13 +1100,13 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 								downstreamWarmupCompletedPayload = idMapper.downstreamResponsePayload(downstreamWarmupCompletedPayload)
 							}
 						}
-						if !send(tosunexecutor.StreamChunk{Payload: downstreamPayload}) {
+						if !send(ayexecutor.StreamChunk{Payload: downstreamPayload}) {
 							terminateReason = "context_done"
 							terminateErr = ctx.Err()
 							return
 						}
 						if len(downstreamWarmupCompletedPayload) > 0 {
-							if !send(tosunexecutor.StreamChunk{Payload: downstreamWarmupCompletedPayload}) {
+							if !send(ayexecutor.StreamChunk{Payload: downstreamWarmupCompletedPayload}) {
 								terminateReason = "context_done"
 								terminateErr = ctx.Err()
 								return
@@ -1126,7 +1126,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 						invalidatePatchAttempt()
 					}
 					for i := range chunks {
-						if !send(tosunexecutor.StreamChunk{Payload: chunks[i]}) {
+						if !send(ayexecutor.StreamChunk{Payload: chunks[i]}) {
 							terminateReason = "context_done"
 							terminateErr = ctx.Err()
 							return
@@ -1144,7 +1144,7 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 							invalidatePatchAttempt()
 						}
 						for i := range chunks {
-							if !send(tosunexecutor.StreamChunk{Payload: chunks[i]}) {
+							if !send(ayexecutor.StreamChunk{Payload: chunks[i]}) {
 								terminateReason = "context_done"
 								terminateErr = ctx.Err()
 								return
@@ -1160,10 +1160,10 @@ func (e *XAIWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunau
 			}
 		}
 	}()
-	return &tosunexecutor.StreamResult{Headers: upstreamHeaders, Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: upstreamHeaders, Chunks: out}, nil
 }
 
-func (e *XAIWebsocketsExecutor) executeCompactionTriggerFromWebsocketContext(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, idMapper *xaiWebsocketRequestIDMapper) (*tosunexecutor.StreamResult, error) {
+func (e *XAIWebsocketsExecutor) executeCompactionTriggerFromWebsocketContext(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, idMapper *xaiWebsocketRequestIDMapper) (*ayexecutor.StreamResult, error) {
 	if idMapper == nil || idMapper.state == nil {
 		return nil, statusErr{code: http.StatusBadRequest, msg: "xai websocket compaction context is unavailable"}
 	}
@@ -1239,12 +1239,12 @@ func (e *XAIWebsocketsExecutor) executeCompactionTriggerFromWebsocketContext(ctx
 	headers.Set("Content-Type", "text/event-stream")
 
 	chunks := xaiBuildCompactionTriggerStreamChunks(prepared, data)
-	out := make(chan tosunexecutor.StreamChunk, len(chunks))
+	out := make(chan ayexecutor.StreamChunk, len(chunks))
 	for _, chunk := range chunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	close(out)
-	return &tosunexecutor.StreamResult{Headers: headers, Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: headers, Chunks: out}, nil
 }
 
 func validateXAIWebsocketCompactionResponse(data []byte) (string, []byte, error) {
@@ -1361,7 +1361,7 @@ func xaiBareWebsocketErrorStatus(payload []byte) int {
 	return http.StatusInternalServerError
 }
 
-func (e *XAIWebsocketsExecutor) prepareResponsesWebsocketRequest(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options) (*xaiPreparedRequest, error) {
+func (e *XAIWebsocketsExecutor) prepareResponsesWebsocketRequest(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options) (*xaiPreparedRequest, error) {
 	prepared, err := e.prepareResponsesWebsocketRequestDoc(ctx, req, opts)
 	if err != nil {
 		return nil, err
@@ -1372,7 +1372,7 @@ func (e *XAIWebsocketsExecutor) prepareResponsesWebsocketRequest(ctx context.Con
 	return prepared, nil
 }
 
-func (e *XAIWebsocketsExecutor) prepareResponsesWebsocketRequestDoc(ctx context.Context, req tosunexecutor.Request, opts tosunexecutor.Options) (*xaiPreparedRequest, error) {
+func (e *XAIWebsocketsExecutor) prepareResponsesWebsocketRequestDoc(ctx context.Context, req ayexecutor.Request, opts ayexecutor.Options) (*xaiPreparedRequest, error) {
 	prepared, err := e.prepareResponsesRequestDoc(ctx, req, opts, true)
 	if err != nil {
 		return nil, err
@@ -1383,7 +1383,7 @@ func (e *XAIWebsocketsExecutor) prepareResponsesWebsocketRequestDoc(ctx context.
 	return prepared, nil
 }
 
-func (e *XAIWebsocketsExecutor) dialXAIWebsocket(ctx context.Context, auth *tosunauth.Auth, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
+func (e *XAIWebsocketsExecutor) dialXAIWebsocket(ctx context.Context, auth *ayauth.Auth, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
 	dialer := newProxyAwareWebsocketDialer(ctx, e.cfg, auth)
 	dialer.HandshakeTimeout = codexResponsesWebsocketHandshakeTO
 	dialer.EnableCompression = true
@@ -1392,7 +1392,7 @@ func (e *XAIWebsocketsExecutor) dialXAIWebsocket(ctx context.Context, auth *tosu
 	}
 	conn, resp, err := dialer.DialContext(ctx, wsURL, headers)
 	if err != nil {
-		tosunexecutor.MarkUpstreamAttempt(ctx)
+		ayexecutor.MarkUpstreamAttempt(ctx)
 	}
 	closer := newWebsocketConnectionCloser(conn)
 	if conn != nil {
@@ -1408,11 +1408,11 @@ func (e *XAIWebsocketsExecutor) dialXAIWebsocket(ctx context.Context, auth *tosu
 	return conn, closer, resp, err
 }
 
-func explicitXAIExecutionSessionID(req tosunexecutor.Request, opts tosunexecutor.Options) string {
+func explicitXAIExecutionSessionID(req ayexecutor.Request, opts ayexecutor.Options) string {
 	if value := executionSessionIDFromOptions(opts); value != "" {
 		return value
 	}
-	return xaiMetadataString(req.Metadata, tosunexecutor.ExecutionSessionMetadataKey)
+	return xaiMetadataString(req.Metadata, ayexecutor.ExecutionSessionMetadataKey)
 }
 
 func (e *XAIWebsocketsExecutor) acquireSessionAndIDState(sessionID string) (*codexWebsocketSession, *xaiWebsocketIDState) {
@@ -1472,7 +1472,7 @@ func (e *XAIWebsocketsExecutor) UpstreamDisconnectChan(sessionID string) <-chan 
 	return sess.upstreamDisconnectCh
 }
 
-func (e *XAIWebsocketsExecutor) ensureUpstreamConn(ctx context.Context, auth *tosunauth.Auth, sess *codexWebsocketSession, authID string, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
+func (e *XAIWebsocketsExecutor) ensureUpstreamConn(ctx context.Context, auth *ayauth.Auth, sess *codexWebsocketSession, authID string, wsURL string, headers http.Header) (*websocket.Conn, *websocketConnectionCloser, *http.Response, error) {
 	if sess == nil {
 		return e.dialXAIWebsocket(ctx, auth, wsURL, headers)
 	}
@@ -1758,7 +1758,7 @@ func (e *XAIWebsocketsExecutor) idStateStore() *xaiWebsocketIDStateStore {
 	return globalXAIWebsocketIDStates
 }
 
-func (e *XAIWebsocketsExecutor) SharesExecutionSessionsWith(other tosunauth.ProviderExecutor) bool {
+func (e *XAIWebsocketsExecutor) SharesExecutionSessionsWith(other ayauth.ProviderExecutor) bool {
 	if e == nil || other == nil {
 		return false
 	}
@@ -1789,7 +1789,7 @@ func (e *XAIWebsocketsExecutor) CloseExecutionSession(sessionID string) {
 	if e == nil || sessionID == "" {
 		return
 	}
-	if sessionID == tosunauth.CloseAllExecutionSessionsID {
+	if sessionID == ayauth.CloseAllExecutionSessionsID {
 		e.closeAllExecutionSessions("executor_shutdown")
 		return
 	}
@@ -1900,7 +1900,7 @@ func buildXAIResponsesWebsocketURL(httpURL string) (string, error) {
 	return parsed.String(), nil
 }
 
-func applyXAIWebsocketHeaders(ctx context.Context, headers http.Header, auth *tosunauth.Auth, token string, sessionID string, clientHeaders ...http.Header) http.Header {
+func applyXAIWebsocketHeaders(ctx context.Context, headers http.Header, auth *ayauth.Auth, token string, sessionID string, clientHeaders ...http.Header) http.Header {
 	if headers == nil {
 		headers = http.Header{}
 	}
@@ -2093,50 +2093,50 @@ func (e *XAIAutoExecutor) UsesConfig(cfg *config.Config) bool {
 	return e != nil && e.httpExec != nil && e.httpExec.cfg == cfg
 }
 
-func (e *XAIAutoExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *XAIAutoExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	if e == nil || e.httpExec == nil {
 		return nil
 	}
 	return e.httpExec.PrepareRequest(req, auth)
 }
 
-func (e *XAIAutoExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *XAIAutoExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if e == nil || e.httpExec == nil {
 		return nil, fmt.Errorf("xai auto executor: http executor is nil")
 	}
 	return e.httpExec.HttpRequest(ctx, auth, req)
 }
 
-func (e *XAIAutoExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *XAIAutoExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	if e == nil || e.httpExec == nil {
-		return tosunexecutor.Response{}, fmt.Errorf("xai auto executor: executor is nil")
+		return ayexecutor.Response{}, fmt.Errorf("xai auto executor: executor is nil")
 	}
 	return e.httpExec.Execute(ctx, auth, req, opts)
 }
 
-func (e *XAIAutoExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *XAIAutoExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	if e == nil || e.httpExec == nil || e.wsExec == nil {
 		return nil, fmt.Errorf("xai auto executor: executor is nil")
 	}
-	if tosunexecutor.DownstreamWebsocket(ctx) && xaiWebsocketsEnabled(auth) {
+	if ayexecutor.DownstreamWebsocket(ctx) && xaiWebsocketsEnabled(auth) {
 		return e.wsExec.ExecuteStream(ctx, auth, req, opts)
 	}
-	if tosunexecutor.RequiredUpstreamWebsocket(ctx) {
-		return nil, tosunexecutor.NewUpstreamWebsocketReplayRequiredError()
+	if ayexecutor.RequiredUpstreamWebsocket(ctx) {
+		return nil, ayexecutor.NewUpstreamWebsocketReplayRequiredError()
 	}
 	return e.httpExec.ExecuteStream(ctx, auth, req, opts)
 }
 
-func (e *XAIAutoExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *XAIAutoExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if e == nil || e.httpExec == nil {
 		return nil, fmt.Errorf("xai auto executor: http executor is nil")
 	}
 	return e.httpExec.Refresh(ctx, auth)
 }
 
-func (e *XAIAutoExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *XAIAutoExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	if e == nil || e.httpExec == nil {
-		return tosunexecutor.Response{}, fmt.Errorf("xai auto executor: http executor is nil")
+		return ayexecutor.Response{}, fmt.Errorf("xai auto executor: http executor is nil")
 	}
 	return e.httpExec.CountTokens(ctx, auth, req, opts)
 }
@@ -2148,7 +2148,7 @@ func (e *XAIAutoExecutor) CloseExecutionSession(sessionID string) {
 	e.wsExec.CloseExecutionSession(sessionID)
 }
 
-func (e *XAIAutoExecutor) SharesExecutionSessionsWith(other tosunauth.ProviderExecutor) bool {
+func (e *XAIAutoExecutor) SharesExecutionSessionsWith(other ayauth.ProviderExecutor) bool {
 	if e == nil || e.wsExec == nil {
 		return false
 	}
@@ -2169,7 +2169,7 @@ func (e *XAIAutoExecutor) UpstreamDisconnectChan(sessionID string) <-chan error 
 	return e.wsExec.UpstreamDisconnectChan(sessionID)
 }
 
-func xaiWebsocketsEnabled(auth *tosunauth.Auth) bool {
+func xaiWebsocketsEnabled(auth *ayauth.Auth) bool {
 	if auth == nil {
 		return false
 	}

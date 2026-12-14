@@ -14,39 +14,39 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	sdkconfig "github.com/tanguc/tosun-gateway/sdk/config"
-	"github.com/tanguc/tosun-gateway/sdk/httptransport"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/sdk/httptransport"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type issue7749ContextKey struct{}
 
 type issue7749MemoryStore struct {
 	mu    sync.Mutex
-	auths map[string]*tosunauth.Auth
+	auths map[string]*ayauth.Auth
 	saves int
 }
 
 func newIssue7749MemoryStore() *issue7749MemoryStore {
-	return &issue7749MemoryStore{auths: make(map[string]*tosunauth.Auth)}
+	return &issue7749MemoryStore{auths: make(map[string]*ayauth.Auth)}
 }
 
-func (s *issue7749MemoryStore) List(context.Context) ([]*tosunauth.Auth, error) {
+func (s *issue7749MemoryStore) List(context.Context) ([]*ayauth.Auth, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]*tosunauth.Auth, 0, len(s.auths))
+	out := make([]*ayauth.Auth, 0, len(s.auths))
 	for _, a := range s.auths {
 		out = append(out, a.Clone())
 	}
 	return out, nil
 }
 
-func (s *issue7749MemoryStore) Save(_ context.Context, auth *tosunauth.Auth) (string, error) {
+func (s *issue7749MemoryStore) Save(_ context.Context, auth *ayauth.Auth) (string, error) {
 	if auth == nil {
 		return "", nil
 	}
@@ -64,7 +64,7 @@ func (s *issue7749MemoryStore) Delete(_ context.Context, id string) error {
 	return nil
 }
 
-func (s *issue7749MemoryStore) get(id string) *tosunauth.Auth {
+func (s *issue7749MemoryStore) get(id string) *ayauth.Auth {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if a := s.auths[id]; a != nil {
@@ -74,21 +74,21 @@ func (s *issue7749MemoryStore) get(id string) *tosunauth.Auth {
 }
 
 type issue7749ResultHook struct {
-	tosunauth.NoopHook
+	ayauth.NoopHook
 	mu      sync.Mutex
-	results []tosunauth.Result
+	results []ayauth.Result
 }
 
-func (h *issue7749ResultHook) OnResult(_ context.Context, result tosunauth.Result) {
+func (h *issue7749ResultHook) OnResult(_ context.Context, result ayauth.Result) {
 	h.mu.Lock()
 	h.results = append(h.results, result)
 	h.mu.Unlock()
 }
 
-func (h *issue7749ResultHook) snapshot() []tosunauth.Result {
+func (h *issue7749ResultHook) snapshot() []ayauth.Result {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	out := make([]tosunauth.Result, len(h.results))
+	out := make([]ayauth.Result, len(h.results))
 	copy(out, h.results)
 	return out
 }
@@ -97,7 +97,7 @@ type issue7749StaticRTProvider struct {
 	rt http.RoundTripper
 }
 
-func (p issue7749StaticRTProvider) RoundTripperFor(*tosunauth.Auth) http.RoundTripper {
+func (p issue7749StaticRTProvider) RoundTripperFor(*ayauth.Auth) http.RoundTripper {
 	return p.rt
 }
 
@@ -172,17 +172,17 @@ func TestIssue7749AntigravityExpiringTokenPersistsOnceAcrossConsecutiveRequests(
 	store := newIssue7749MemoryStore()
 	hook := &issue7749ResultHook{}
 	exec := NewAntigravityExecutor(&config.Config{})
-	manager := tosunauth.NewManager(store, nil, hook)
+	manager := ayauth.NewManager(store, nil, hook)
 	manager.SetRoundTripperProvider(issue7749StaticRTProvider{rt: transport})
 	manager.RegisterExecutor(exec)
 
 	authID := "ag-issue-7749-persist-" + uuid.NewString()
 	initialExpiry := time.Now().UTC().Add(antigravityRequestTokenSafetyWindow - time.Minute)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		FileName: authID + ".json",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":          "antigravity",
 			"email":         "ag-7749@example.com",
@@ -213,12 +213,12 @@ func TestIssue7749AntigravityExpiringTokenPersistsOnceAcrossConsecutiveRequests(
 	})
 
 	payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`)
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatAntigravity,
 	}
 
 	// Request 1: non-stream Gemini (Execute).
-	if _, errExec := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+	if _, errExec := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 		Model:   geminiModelID,
 		Payload: payload,
 	}, opts); errExec != nil {
@@ -226,7 +226,7 @@ func TestIssue7749AntigravityExpiringTokenPersistsOnceAcrossConsecutiveRequests(
 	}
 
 	// Request 2: non-stream Claude (executeClaudeNonStream).
-	if _, errExec := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+	if _, errExec := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 		Model:   claudeModelID,
 		Payload: payload,
 	}, opts); errExec != nil {
@@ -236,7 +236,7 @@ func TestIssue7749AntigravityExpiringTokenPersistsOnceAcrossConsecutiveRequests(
 	// Request 3: streaming Gemini (ExecuteStream).
 	streamOpts := opts
 	streamOpts.Stream = true
-	streamRes, errStream := manager.ExecuteStream(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+	streamRes, errStream := manager.ExecuteStream(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 		Model:   geminiModelID,
 		Payload: payload,
 	}, streamOpts)
@@ -340,16 +340,16 @@ func TestIssue7749AntigravityFailedRequestRecordsRefreshedAccessTokenInMarkResul
 
 	hook := &issue7749ResultHook{}
 	exec := NewAntigravityExecutor(&config.Config{})
-	manager := tosunauth.NewManager(newIssue7749MemoryStore(), nil, hook)
+	manager := ayauth.NewManager(newIssue7749MemoryStore(), nil, hook)
 	manager.SetRoundTripperProvider(issue7749StaticRTProvider{rt: transport})
 	manager.RegisterExecutor(exec)
 
 	authID := "ag-issue-7749-fail-" + uuid.NewString()
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		FileName: authID + ".json",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":          "antigravity",
 			"project_id":    "proj-fail-7749",
@@ -373,10 +373,10 @@ func TestIssue7749AntigravityFailedRequestRecordsRefreshedAccessTokenInMarkResul
 		registry.GetGlobalRegistry().UnregisterClient(authID)
 	})
 
-	_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+	_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 		Model:   modelID,
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatAntigravity,
 	})
 	if errExec == nil {
@@ -394,11 +394,11 @@ func TestIssue7749AntigravityFailedRequestRecordsRefreshedAccessTokenInMarkResul
 
 	// Verify ExecuteStream failure also records the refreshed AccessToken in MarkResult.
 	streamAuthID := "ag-issue-7749-fail-stream-" + uuid.NewString()
-	streamAuth := &tosunauth.Auth{
+	streamAuth := &ayauth.Auth{
 		ID:       streamAuthID,
 		FileName: streamAuthID + ".json",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":          "antigravity",
 			"email":         "ag-7749-fail-stream@example.com",
@@ -418,16 +418,16 @@ func TestIssue7749AntigravityFailedRequestRecordsRefreshedAccessTokenInMarkResul
 		registry.GetGlobalRegistry().UnregisterClient(streamAuthID)
 	})
 	streamHook := &issue7749ResultHook{}
-	streamManager := tosunauth.NewManager(newIssue7749MemoryStore(), nil, streamHook)
+	streamManager := ayauth.NewManager(newIssue7749MemoryStore(), nil, streamHook)
 	streamManager.SetRoundTripperProvider(issue7749StaticRTProvider{rt: transport})
 	streamManager.RegisterExecutor(exec)
 	if _, errReg := streamManager.Register(context.Background(), streamAuth); errReg != nil {
 		t.Fatalf("Register stream auth: %v", errReg)
 	}
-	if _, errStream := streamManager.ExecuteStream(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+	if _, errStream := streamManager.ExecuteStream(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 		Model:   modelID,
 		Payload: []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatAntigravity,
 		Stream:       true,
 	}); errStream == nil {
@@ -458,7 +458,7 @@ func TestIssue7749EnsureAccessTokenPreservesContextValuesAndExcludesRequestProxy
 			switch {
 			case req.URL.String() == "https://oauth2.googleapis.com/token":
 				seenCustomVal.Store(fmt.Sprint(req.Context().Value(issue7749ContextKey{})))
-				seenReqProxy.Store(tosunexecutor.RequestProxyURL(req.Context()))
+				seenReqProxy.Store(ayexecutor.RequestProxyURL(req.Context()))
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Header:     http.Header{"Content-Type": {"application/json"}},
@@ -477,8 +477,8 @@ func TestIssue7749EnsureAccessTokenPreservesContextValuesAndExcludesRequestProxy
 
 		ctx := context.Background()
 		ctx = context.WithValue(ctx, issue7749ContextKey{}, "marker-7749")
-		ctx = context.WithValue(ctx, "tosun.roundtripper", http.RoundTripper(baseRT))
-		ctx = tosunexecutor.WithRequestProxyURL(ctx, "http://request-proxy.example:8081")
+		ctx = context.WithValue(ctx, "ay.roundtripper", http.RoundTripper(baseRT))
+		ctx = ayexecutor.WithRequestProxyURL(ctx, "http://request-proxy.example:8081")
 		ctx = httptransport.WithDecorator(ctx, func(next http.RoundTripper) http.RoundTripper {
 			return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				if req.URL.String() == "https://oauth2.googleapis.com/token" {
@@ -489,7 +489,7 @@ func TestIssue7749EnsureAccessTokenPreservesContextValuesAndExcludesRequestProxy
 		})
 
 		authID := "ag-ctx-7749-" + uuid.NewString()
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       authID,
 			Provider: "antigravity",
 			Metadata: map[string]any{
@@ -543,11 +543,11 @@ func TestIssue7749EnsureAccessTokenPreservesContextValuesAndExcludesRequestProxy
 		}))
 		defer globalProxy.Close()
 
-		ctx := tosunexecutor.WithRequestProxyURL(context.Background(), requestProxy.URL)
+		ctx := ayexecutor.WithRequestProxyURL(context.Background(), requestProxy.URL)
 		exec := NewAntigravityExecutor(&config.Config{
 			SDKConfig: sdkconfig.SDKConfig{ProxyURL: globalProxy.URL},
 		})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       "ag-proxy-iso-7749-" + uuid.NewString(),
 			Provider: "antigravity",
 			ProxyURL: authProxy.URL,
@@ -576,8 +576,8 @@ func TestIssue7749CreditsRefreshPreservesContextValuesAndExcludesRequestProxy(t 
 	resetAntigravityCreditsRetryState()
 	t.Cleanup(resetAntigravityCreditsRetryState)
 
-	newAuth := func(prefix string) *tosunauth.Auth {
-		return &tosunauth.Auth{
+	newAuth := func(prefix string) *ayauth.Auth {
+		return &ayauth.Auth{
 			ID:       prefix + "-" + uuid.NewString(),
 			Provider: "antigravity",
 			Metadata: map[string]any{
@@ -596,7 +596,7 @@ func TestIssue7749CreditsRefreshPreservesContextValuesAndExcludesRequestProxy(t 
 		)
 		baseRT := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			seenCustomVal.Store(fmt.Sprint(req.Context().Value(issue7749ContextKey{})))
-			seenReqProxy.Store(tosunexecutor.RequestProxyURL(req.Context()))
+			seenReqProxy.Store(ayexecutor.RequestProxyURL(req.Context()))
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     http.Header{"Content-Type": {"application/json"}},
@@ -604,8 +604,8 @@ func TestIssue7749CreditsRefreshPreservesContextValuesAndExcludesRequestProxy(t 
 			}, nil
 		})
 		ctx := context.WithValue(context.Background(), issue7749ContextKey{}, "credits-local-7749")
-		ctx = context.WithValue(ctx, "tosun.roundtripper", http.RoundTripper(baseRT))
-		ctx = tosunexecutor.WithRequestProxyURL(ctx, "http://request-proxy.example:8081")
+		ctx = context.WithValue(ctx, "ay.roundtripper", http.RoundTripper(baseRT))
+		ctx = ayexecutor.WithRequestProxyURL(ctx, "http://request-proxy.example:8081")
 		ctx = httptransport.WithDecorator(ctx, func(next http.RoundTripper) http.RoundTripper {
 			return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				decoratorCalled.Store(true)
@@ -648,7 +648,7 @@ func TestIssue7749CreditsRefreshPreservesContextValuesAndExcludesRequestProxy(t 
 		)
 		baseRT := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			seenCustomVal.Store(fmt.Sprint(req.Context().Value(issue7749ContextKey{})))
-			seenReqProxy.Store(tosunexecutor.RequestProxyURL(req.Context()))
+			seenReqProxy.Store(ayexecutor.RequestProxyURL(req.Context()))
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     http.Header{"Content-Type": {"application/json"}},
@@ -659,8 +659,8 @@ func TestIssue7749CreditsRefreshPreservesContextValuesAndExcludesRequestProxy(t 
 			}, nil
 		})
 		ctx := context.WithValue(context.Background(), issue7749ContextKey{}, "credits-home-7749")
-		ctx = context.WithValue(ctx, "tosun.roundtripper", http.RoundTripper(baseRT))
-		ctx = tosunexecutor.WithRequestProxyURL(ctx, "http://request-proxy.example:8081")
+		ctx = context.WithValue(ctx, "ay.roundtripper", http.RoundTripper(baseRT))
+		ctx = ayexecutor.WithRequestProxyURL(ctx, "http://request-proxy.example:8081")
 		ctx = httptransport.WithDecorator(ctx, func(next http.RoundTripper) http.RoundTripper {
 			return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				decoratorCalled.Store(true)
@@ -699,7 +699,7 @@ func TestIssue7749CreditsRefreshPreservesContextValuesAndExcludesRequestProxy(t 
 		)
 		baseRT := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			seenCustomVal.Store(fmt.Sprint(req.Context().Value(issue7749ContextKey{})))
-			seenReqProxy.Store(tosunexecutor.RequestProxyURL(req.Context()))
+			seenReqProxy.Store(ayexecutor.RequestProxyURL(req.Context()))
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     http.Header{"Content-Type": {"application/json"}},
@@ -707,8 +707,8 @@ func TestIssue7749CreditsRefreshPreservesContextValuesAndExcludesRequestProxy(t 
 			}, nil
 		})
 		ctx := context.WithValue(context.Background(), issue7749ContextKey{}, "credits-postrefresh-7749")
-		ctx = context.WithValue(ctx, "tosun.roundtripper", http.RoundTripper(baseRT))
-		ctx = tosunexecutor.WithRequestProxyURL(ctx, "http://request-proxy.example:8081")
+		ctx = context.WithValue(ctx, "ay.roundtripper", http.RoundTripper(baseRT))
+		ctx = ayexecutor.WithRequestProxyURL(ctx, "http://request-proxy.example:8081")
 		ctx = httptransport.WithDecorator(ctx, func(next http.RoundTripper) http.RoundTripper {
 			return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				decoratorCalled.Store(true)
@@ -809,7 +809,7 @@ func TestIssue7749ClientCancelDuringRefreshStillPersistsRotatedToken(t *testing.
 			})
 
 			store := newIssue7749MemoryStore()
-			manager := tosunauth.NewManager(store, nil, nil)
+			manager := ayauth.NewManager(store, nil, nil)
 			manager.SetRoundTripperProvider(issue7749StaticRTProvider{rt: transport})
 			exec := NewAntigravityExecutor(&config.Config{})
 			manager.RegisterExecutor(exec)
@@ -824,11 +824,11 @@ func TestIssue7749ClientCancelDuringRefreshStillPersistsRotatedToken(t *testing.
 			if tc.projectID != "" {
 				meta["project_id"] = tc.projectID
 			}
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       authID,
 				FileName: authID + ".json",
 				Provider: "antigravity",
-				Status:   tosunauth.StatusActive,
+				Status:   ayauth.StatusActive,
 				Metadata: meta,
 			}
 			if _, errReg := manager.Register(context.Background(), auth); errReg != nil {
@@ -845,12 +845,12 @@ func TestIssue7749ClientCancelDuringRefreshStillPersistsRotatedToken(t *testing.
 			})
 
 			payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`)
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
 
 			reqCtx, cancelReq := context.WithCancel(context.Background())
 			errCh := make(chan error, 1)
 			go func() {
-				_, errExec := manager.Execute(reqCtx, []string{"antigravity"}, tosunexecutor.Request{
+				_, errExec := manager.Execute(reqCtx, []string{"antigravity"}, ayexecutor.Request{
 					Model:   modelID,
 					Payload: payload,
 				}, opts)
@@ -898,7 +898,7 @@ func TestIssue7749ClientCancelDuringRefreshStillPersistsRotatedToken(t *testing.
 			}
 
 			// A follow-up request must reuse the persisted refreshed token with zero extra OAuth calls.
-			if _, errNext := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+			if _, errNext := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 				Model:   modelID,
 				Payload: payload,
 			}, opts); errNext != nil {
@@ -1004,16 +1004,16 @@ func TestIssue7749ProjectDiscoveryFailureStillPersistsRotatedToken(t *testing.T)
 			})
 
 			store := newIssue7749MemoryStore()
-			manager := tosunauth.NewManager(store, nil, nil)
+			manager := ayauth.NewManager(store, nil, nil)
 			manager.SetRoundTripperProvider(issue7749StaticRTProvider{rt: transport})
 			exec := NewAntigravityExecutor(&config.Config{})
 			manager.RegisterExecutor(exec)
 
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       authID,
 				FileName: authID + ".json",
 				Provider: "antigravity",
-				Status:   tosunauth.StatusActive,
+				Status:   ayauth.StatusActive,
 				Metadata: map[string]any{
 					"type":          "antigravity",
 					"email":         "ag-projfail-7749@example.com",
@@ -1036,9 +1036,9 @@ func TestIssue7749ProjectDiscoveryFailureStillPersistsRotatedToken(t *testing.T)
 			})
 
 			payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`)
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
 
-			if _, errFirst := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+			if _, errFirst := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 				Model:   modelID,
 				Payload: payload,
 			}, opts); errFirst == nil {
@@ -1067,7 +1067,7 @@ func TestIssue7749ProjectDiscoveryFailureStillPersistsRotatedToken(t *testing.T)
 			clearIssue7749Cooldown(t, manager, gotAuth, modelID)
 
 			allowDiscovery.Store(true)
-			if _, errSecond := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+			if _, errSecond := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 				Model:   modelID,
 				Payload: payload,
 			}, opts); errSecond != nil {
@@ -1153,17 +1153,17 @@ func TestIssue7749TokenCrossingSafetyWindowAfterPrepareStillPersistsAndUpdatesMa
 
 	store := newIssue7749MemoryStore()
 	hook := &issue7749ResultHook{}
-	manager := tosunauth.NewManager(store, nil, hook)
+	manager := ayauth.NewManager(store, nil, hook)
 	manager.SetRoundTripperProvider(issue7749StaticRTProvider{rt: transport})
 	exec := NewAntigravityExecutor(&config.Config{})
 	manager.RegisterExecutor(exec)
 
 	// Token starts 10s OUTSIDE the 5m safety window during PrepareRequestAuth.
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		FileName: authID + ".json",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":          "antigravity",
 			"email":         "ag-window-7749@example.com",
@@ -1187,18 +1187,18 @@ func TestIssue7749TokenCrossingSafetyWindowAfterPrepareStillPersistsAndUpdatesMa
 	})
 
 	payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`)
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatAntigravity,
-		RequestAfterAuthInterceptor: func(_ context.Context, _ tosunexecutor.RequestAfterAuthInterceptRequest) tosunexecutor.RequestAfterAuthInterceptResponse {
+		RequestAfterAuthInterceptor: func(_ context.Context, _ ayexecutor.RequestAfterAuthInterceptRequest) ayexecutor.RequestAfterAuthInterceptResponse {
 			// Advance clock across the 5m safety window AFTER PrepareRequestAuth and BEFORE Execute.
 			clockMu.Lock()
 			currentNow = baseNow.Add(20 * time.Second)
 			clockMu.Unlock()
-			return tosunexecutor.RequestAfterAuthInterceptResponse{}
+			return ayexecutor.RequestAfterAuthInterceptResponse{}
 		},
 	}
 
-	if _, errFirst := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+	if _, errFirst := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 		Model:   modelID,
 		Payload: payload,
 	}, opts); errFirst == nil {
@@ -1231,10 +1231,10 @@ func TestIssue7749TokenCrossingSafetyWindowAfterPrepareStillPersistsAndUpdatesMa
 	// Second request must reuse the persisted refreshed token with zero additional OAuth calls.
 	failNext.Store(false)
 	clearIssue7749Cooldown(t, manager, gotAuth, modelID)
-	if _, errSecond := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+	if _, errSecond := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 		Model:   modelID,
 		Payload: payload,
-	}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}); errSecond != nil {
+	}, ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}); errSecond != nil {
 		t.Fatalf("second Execute error = %v", errSecond)
 	}
 	if got := oauthCalls.Load(); got != 1 {
@@ -1263,16 +1263,16 @@ func TestIssue7749UnsupportedAttachmentWithExpiringTokenFailsLocallyWithoutOAuth
 	})
 
 	store := newIssue7749MemoryStore()
-	manager := tosunauth.NewManager(store, nil, nil)
+	manager := ayauth.NewManager(store, nil, nil)
 	manager.SetRoundTripperProvider(issue7749StaticRTProvider{rt: transport})
 	exec := NewAntigravityExecutor(&config.Config{})
 	manager.RegisterExecutor(exec)
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		FileName: authID + ".json",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":          "antigravity",
 			"email":         "ag-unsupported-7749@example.com",
@@ -1306,9 +1306,9 @@ func TestIssue7749UnsupportedAttachmentWithExpiringTokenFailsLocallyWithoutOAuth
 	}
 
 	for _, tc := range cases {
-		req := tosunexecutor.Request{Model: tc.model, Payload: []byte(tc.payload)}
-		opts := func(stream bool) tosunexecutor.Options {
-			return tosunexecutor.Options{SourceFormat: sdktranslator.FromString(tc.source), Stream: stream}
+		req := ayexecutor.Request{Model: tc.model, Payload: []byte(tc.payload)}
+		opts := func(stream bool) ayexecutor.Options {
+			return ayexecutor.Options{SourceFormat: sdktranslator.FromString(tc.source), Stream: stream}
 		}
 		calls := map[string]func() error{
 			"Execute": func() error {
@@ -1338,9 +1338,9 @@ func TestIssue7749UnsupportedAttachmentWithExpiringTokenFailsLocallyWithoutOAuth
 	}
 }
 
-func clearIssue7749Cooldown(t *testing.T, manager *tosunauth.Manager, auth *tosunauth.Auth, modelID string) {
+func clearIssue7749Cooldown(t *testing.T, manager *ayauth.Manager, auth *ayauth.Auth, modelID string) {
 	t.Helper()
-	manager.MarkResult(context.Background(), tosunauth.Result{
+	manager.MarkResult(context.Background(), ayauth.Result{
 		AuthID:            auth.ID,
 		Provider:          auth.Provider,
 		Model:             modelID,
@@ -1413,16 +1413,16 @@ func TestIssue7749ConcurrentRequestsRefreshOnceAndSharePersistedToken(t *testing
 	})
 
 	store := newIssue7749MemoryStore()
-	manager := tosunauth.NewManager(store, nil, nil)
+	manager := ayauth.NewManager(store, nil, nil)
 	manager.SetRoundTripperProvider(issue7749StaticRTProvider{rt: transport})
 	exec := NewAntigravityExecutor(&config.Config{})
 	manager.RegisterExecutor(exec)
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		FileName: authID + ".json",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":          "antigravity",
 			"email":         "ag-concurrent-7749@example.com",
@@ -1446,7 +1446,7 @@ func TestIssue7749ConcurrentRequestsRefreshOnceAndSharePersistedToken(t *testing
 	})
 
 	payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatAntigravity}
 
 	// Delay the second request inside RequestAfterAuthInterceptor until the first
 	// request is already inside OAuth, then release both to exercise both the
@@ -1456,7 +1456,7 @@ func TestIssue7749ConcurrentRequestsRefreshOnceAndSharePersistedToken(t *testing
 
 	errCh := make(chan error, 2)
 	go func() {
-		_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+		_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 			Model:   modelID,
 			Payload: payload,
 		}, opts)
@@ -1471,12 +1471,12 @@ func TestIssue7749ConcurrentRequestsRefreshOnceAndSharePersistedToken(t *testing
 
 	go func() {
 		secondOpts := opts
-		secondOpts.RequestAfterAuthInterceptor = func(_ context.Context, _ tosunexecutor.RequestAfterAuthInterceptRequest) tosunexecutor.RequestAfterAuthInterceptResponse {
+		secondOpts.RequestAfterAuthInterceptor = func(_ context.Context, _ ayexecutor.RequestAfterAuthInterceptRequest) ayexecutor.RequestAfterAuthInterceptResponse {
 			close(secondEnteredInterceptor)
 			<-releaseSecond
-			return tosunexecutor.RequestAfterAuthInterceptResponse{}
+			return ayexecutor.RequestAfterAuthInterceptResponse{}
 		}
-		_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, tosunexecutor.Request{
+		_, errExec := manager.Execute(context.Background(), []string{"antigravity"}, ayexecutor.Request{
 			Model:   modelID,
 			Payload: payload,
 		}, secondOpts)
@@ -1541,15 +1541,15 @@ func TestIssue7749PrepareHttpRequestPersistsRefreshedToken(t *testing.T) {
 	})
 
 	store := newIssue7749MemoryStore()
-	manager := tosunauth.NewManager(store, nil, nil)
+	manager := ayauth.NewManager(store, nil, nil)
 	exec := NewAntigravityExecutor(&config.Config{})
 	manager.RegisterExecutor(exec)
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       authID,
 		FileName: authID + ".json",
 		Provider: "antigravity",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"type":          "antigravity",
 			"email":         "ag-prep-http-7749@example.com",
@@ -1571,7 +1571,7 @@ func TestIssue7749PrepareHttpRequestPersistsRefreshedToken(t *testing.T) {
 		}
 	})
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	req1, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.test/one", nil)
 	if errPrep := manager.PrepareHttpRequest(ctx, registered.Clone(), req1); errPrep != nil {
 		t.Fatalf("PrepareHttpRequest #1 error = %v", errPrep)
@@ -1610,14 +1610,14 @@ func TestIssue7749PrepareRequestAuthProjectDiscoveryExcludesRequestProxy(t *test
 		baseRT := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			switch {
 			case strings.Contains(req.URL.String(), "oauth2.googleapis.com/token"):
-				oauthReqProxy.Store(tosunexecutor.RequestProxyURL(req.Context()))
+				oauthReqProxy.Store(ayexecutor.RequestProxyURL(req.Context()))
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Header:     http.Header{"Content-Type": {"application/json"}},
 					Body:       io.NopCloser(strings.NewReader(`{"access_token":"fresh-disc-access","refresh_token":"rotated-disc-refresh","expires_in":3600,"token_type":"Bearer"}`)),
 				}, nil
 			case strings.Contains(req.URL.String(), "loadCodeAssist"):
-				discoveryReqProxy.Store(tosunexecutor.RequestProxyURL(req.Context()))
+				discoveryReqProxy.Store(ayexecutor.RequestProxyURL(req.Context()))
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Header:     http.Header{"Content-Type": {"application/json"}},
@@ -1628,8 +1628,8 @@ func TestIssue7749PrepareRequestAuthProjectDiscoveryExcludesRequestProxy(t *test
 			}
 		})
 
-		ctx := tosunexecutor.WithRequestProxyURL(context.Background(), "http://127.0.0.1:19999")
-		ctx = context.WithValue(ctx, "tosun.roundtripper", http.RoundTripper(baseRT))
+		ctx := ayexecutor.WithRequestProxyURL(context.Background(), "http://127.0.0.1:19999")
+		ctx = context.WithValue(ctx, "ay.roundtripper", http.RoundTripper(baseRT))
 		ctx = httptransport.WithDecorator(ctx, func(base http.RoundTripper) http.RoundTripper {
 			return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				decoratorCallCount.Add(1)
@@ -1638,7 +1638,7 @@ func TestIssue7749PrepareRequestAuthProjectDiscoveryExcludesRequestProxy(t *test
 		})
 
 		authID := "ag-proj-ctx-7749-" + uuid.NewString()
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       authID,
 			Provider: "antigravity",
 			Metadata: map[string]any{
@@ -1702,7 +1702,7 @@ func TestIssue7749PrepareRequestAuthProjectDiscoveryExcludesRequestProxy(t *test
 			SDKConfig: sdkconfig.SDKConfig{ProxyURL: globalProxy.URL},
 		})
 		authID := "ag-proj-proxy-7749-" + uuid.NewString()
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			ID:       authID,
 			Provider: "antigravity",
 			ProxyURL: authProxy.URL,
@@ -1719,7 +1719,7 @@ func TestIssue7749PrepareRequestAuthProjectDiscoveryExcludesRequestProxy(t *test
 			}
 		})
 
-		ctx := tosunexecutor.WithRequestProxyURL(context.Background(), requestProxy.URL)
+		ctx := ayexecutor.WithRequestProxyURL(context.Background(), requestProxy.URL)
 		_, _ = exec.PrepareRequestAuth(ctx, auth)
 		if requestProxyHits.Load() != 0 {
 			t.Fatalf("project discovery used RequestProxyURL %d times, want 0", requestProxyHits.Load())
@@ -1732,7 +1732,7 @@ func TestIssue7749PrepareRequestAuthProjectDiscoveryExcludesRequestProxy(t *test
 		}
 
 		// Caller cancellation must still abort project discovery.
-		canceledCtx, cancel := context.WithCancel(tosunexecutor.WithRequestProxyURL(context.Background(), requestProxy.URL))
+		canceledCtx, cancel := context.WithCancel(ayexecutor.WithRequestProxyURL(context.Background(), requestProxy.URL))
 		cancel()
 		if _, errCancel := exec.PrepareRequestAuth(canceledCtx, auth.Clone()); !errors.Is(errCancel, context.Canceled) {
 			t.Fatalf("PrepareRequestAuth(canceledCtx) error = %v, want context.Canceled", errCancel)

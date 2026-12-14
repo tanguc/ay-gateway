@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexWebsocketsExecutorRestoresMultiAgentV2NamespaceAcrossIncrementalTurns(t *testing.T) {
@@ -61,24 +61,24 @@ func TestCodexWebsocketsExecutorRestoresMultiAgentV2NamespaceAcrossIncrementalTu
 			executor := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{Client: config.ClientConfig{Codex: config.CodexClientConfig{OptimizeMultiAgentV2: true}}}})
 			const executionSessionID = "multi-agent-v2-incremental"
 			t.Cleanup(func() { executor.CloseExecutionSession(executionSessionID) })
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID: "codex-test",
 				Attributes: map[string]string{
 					"base_url": server.URL,
 					"api_key":  "test",
 				},
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FromString("openai-response"),
 				ResponseFormat: sdktranslator.FromString("openai-response"),
 				Headers:        http.Header{"User-Agent": []string{"overridden-client/1.0"}},
 				Metadata: map[string]any{
-					tosunexecutor.ExecutionSessionMetadataKey: executionSessionID,
+					ayexecutor.ExecutionSessionMetadataKey: executionSessionID,
 				},
 			}
 			execute := func(payload []byte) []byte {
 				t.Helper()
-				req := tosunexecutor.Request{Model: "gpt-5.4", Payload: payload}
+				req := ayexecutor.Request{Model: "gpt-5.4", Payload: payload}
 				if !tt.stream {
 					response, errExecute := executor.Execute(codexSpawnAgentTestContext(), auth, req, opts)
 					if errExecute != nil {
@@ -194,12 +194,12 @@ func TestCodexWebsocketsExecutorOptimizeMultiAgentV2(t *testing.T) {
 	}))
 	defer server.Close()
 
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"base_url": server.URL,
 		"api_key":  "test",
 	}}
-	req := tosunexecutor.Request{Model: "gpt-5.4", Payload: codexSpawnAgentTestPayload()}
-	opts := tosunexecutor.Options{
+	req := ayexecutor.Request{Model: "gpt-5.4", Payload: codexSpawnAgentTestPayload()}
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"overridden-client/1.0"}},
 	}

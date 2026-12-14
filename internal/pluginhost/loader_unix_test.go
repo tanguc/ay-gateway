@@ -17,7 +17,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func testHostCallbackID(t *testing.T, client *dynamicLibraryClient) uintptr {
@@ -683,8 +683,8 @@ func TestUnixPluginProbeDoesNotBlockOnInheritedStdioGrandchild(t *testing.T) {
 
 	pidFile := filepath.Join(dir, "grandchild.pid")
 	lockFile := filepath.Join(dir, "grandchild.lock")
-	t.Setenv("TOSUN_TEST_GRANDCHILD_PID_FILE", pidFile)
-	t.Setenv("TOSUN_TEST_GRANDCHILD_LOCK_FILE", lockFile)
+	t.Setenv("AY_TEST_GRANDCHILD_PID_FILE", pidFile)
+	t.Setenv("AY_TEST_GRANDCHILD_LOCK_FILE", lockFile)
 	probeAttempted := false
 	t.Cleanup(func() {
 		cleanupGrandchildPIDs(t, pidFile, lockFile, probeAttempted)

@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -59,7 +59,7 @@ func devinCompactionContext(frames []byte, seenBodies *[][]byte) context.Context
 			Body:       io.NopCloser(bytes.NewReader(frames)),
 		}, nil
 	})
-	return context.WithValue(context.Background(), "tosun.roundtripper", mockRT)
+	return context.WithValue(context.Background(), "ay.roundtripper", mockRT)
 }
 
 // devinCompactionWireField returns the first length-delimited field value.
@@ -182,7 +182,7 @@ func TestDevinExecutor_ResponsesCompactionTriggerAndReplay_Issue7291(t *testing.
 			}},
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "devin-compaction",
 		Provider: "devin",
 		Attributes: map[string]string{
@@ -205,10 +205,10 @@ func TestDevinExecutor_ResponsesCompactionTriggerAndReplay_Issue7291(t *testing.
 		]
 	}`)
 
-	streamResult, errStream := executor.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	streamResult, errStream := executor.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "devin/swe-2",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -244,10 +244,10 @@ func TestDevinExecutor_ResponsesCompactionTriggerAndReplay_Issue7291(t *testing.
 	}
 	devinCompactionAssertSummaryRequest(t, seenBodies[0], "streaming")
 
-	nonStreamResp, errExec := executor.Execute(ctx, auth, tosunexecutor.Request{
+	nonStreamResp, errExec := executor.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "devin/swe-2",
 		Payload: triggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,
@@ -283,10 +283,10 @@ func TestDevinExecutor_ResponsesCompactionTriggerAndReplay_Issue7291(t *testing.
 		]
 	}`, itemID, capsule))
 
-	replayStream, errReplay := executor.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	replayStream, errReplay := executor.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "devin/swe-2",
 		Payload: replayPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -328,10 +328,10 @@ func TestDevinExecutor_ResponsesCompactionTriggerAndReplay_Issue7291(t *testing.
 		]
 	}`, itemID, capsule))
 
-	secondResp, errSecond := executor.Execute(ctx, auth, tosunexecutor.Request{
+	secondResp, errSecond := executor.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "devin/swe-2",
 		Payload: secondTriggerPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: secondTriggerPayload,
@@ -383,10 +383,10 @@ func TestDevinExecutor_ResponsesCompactionTriggerAndReplay_Issue7291(t *testing.
 			}
 		]
 	}`, secondItemID, secondCapsule))
-	if _, errSecondReplay := executor.Execute(ctx, auth, tosunexecutor.Request{
+	if _, errSecondReplay := executor.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "devin/swe-2",
 		Payload: secondReplayPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: secondReplayPayload,
@@ -404,10 +404,10 @@ func TestDevinExecutor_ResponsesCompactionTriggerAndReplay_Issue7291(t *testing.
 	// OriginalRequest-only trigger: the pipeline may deliver a translated
 	// payload without the trigger while the original Responses request still
 	// carries it; compaction must still be synthesized.
-	origOnlyResp, errOrigOnly := executor.Execute(ctx, auth, tosunexecutor.Request{
+	origOnlyResp, errOrigOnly := executor.Execute(ctx, auth, ayexecutor.Request{
 		Model:   "devin/swe-2",
 		Payload: []byte(`{"model":"devin/swe-2"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: triggerPayload,

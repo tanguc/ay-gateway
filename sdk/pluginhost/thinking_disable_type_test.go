@@ -3,7 +3,7 @@ package pluginhost
 import (
 	"testing"
 
-	internalregistry "github.com/tanguc/tosun-gateway/internal/registry"
+	internalregistry "github.com/tanguc/ay-gateway/internal/registry"
 )
 
 func TestRegistryModelToPluginModelKeepsDisableType(t *testing.T) {

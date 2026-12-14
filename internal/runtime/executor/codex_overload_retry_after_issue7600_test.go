@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -309,7 +309,7 @@ func TestIssue7600CodexWebsocketsExecuteStreamPreservesOverloadRetryAfter(t *tes
 					StreamBootstrapBuffering: tc.buffering,
 				},
 			})
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "codex-issue7600",
 				Provider: "codex",
 				Attributes: map[string]string{
@@ -318,11 +318,11 @@ func TestIssue7600CodexWebsocketsExecuteStreamPreservesOverloadRetryAfter(t *tes
 					"api_key":    "sk-test",
 				},
 			}
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   "gpt-6.1-sol",
 				Payload: []byte(`{"model":"gpt-6.1-sol","input":[{"type":"message","id":"msg-1"}]}`),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat:   sdktranslator.FromString("openai-response"),
 				ResponseFormat: sdktranslator.FromString("openai-response"),
 				Stream:         true,
@@ -408,21 +408,21 @@ func TestIssue7600ManagerAppliesNestedOverloadCooldownInsteadOf60sFallback(t *te
 			StreamBootstrapBuffering: false,
 		},
 	}
-	manager := tosunauth.NewManager(nil, &tosunauth.RoundRobinSelector{}, nil)
+	manager := ayauth.NewManager(nil, &ayauth.RoundRobinSelector{}, nil)
 	manager.RegisterExecutor(NewCodexWebsocketsExecutor(cfg))
 
 	model := "gpt-6.1-sol-issue7600-mgr"
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "codex-issue7600-mgr",
 		Provider: "codex",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Attributes: map[string]string{
 			"base_url":   server.URL,
 			"websockets": "true",
 			"api_key":    "sk-test",
 		},
 	}
-	if _, errReg := manager.Register(tosunauth.WithSkipPersist(context.Background()), auth); errReg != nil {
+	if _, errReg := manager.Register(ayauth.WithSkipPersist(context.Background()), auth); errReg != nil {
 		t.Fatalf("Register() error = %v", errReg)
 	}
 	registry.GetGlobalRegistry().RegisterClient(auth.ID, auth.Provider, []*registry.ModelInfo{{ID: model}})
@@ -431,10 +431,10 @@ func TestIssue7600ManagerAppliesNestedOverloadCooldownInsteadOf60sFallback(t *te
 	})
 
 	before := time.Now()
-	result, errStream := manager.ExecuteStream(context.Background(), []string{"codex"}, tosunexecutor.Request{
+	result, errStream := manager.ExecuteStream(context.Background(), []string{"codex"}, ayexecutor.Request{
 		Model:   model,
 		Payload: []byte(`{"model":"gpt-6.1-sol-issue7600-mgr","input":[{"type":"message","id":"msg-1"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FromString("openai-response"),
 		ResponseFormat: sdktranslator.FromString("openai-response"),
 		Stream:         true,

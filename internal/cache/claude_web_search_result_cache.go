@@ -11,7 +11,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
 )
 
 const (

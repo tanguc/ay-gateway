@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/sdk/httptransport"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/httptransport"
 	"golang.org/x/net/http2"
 )
 
@@ -167,9 +167,9 @@ func TestAntigravityRefreshTokenSingleFlightNegotiatesHTTP2WithMatchingUserAgent
 	baseTransport := newLocalDialTransport(server.Listener.Addr().String())
 	defer baseTransport.CloseIdleConnections()
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(baseTransport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(baseTransport))
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: "oauth-refresh-h2"}
+	auth := &ayauth.Auth{ID: "oauth-refresh-h2"}
 
 	tokenResp, errRefresh := exec.refreshTokenSingleFlight(ctx, auth, "refresh-token-h2")
 	if errRefresh != nil {
@@ -210,9 +210,9 @@ func TestAntigravityRefreshTokenSingleFlightAlignsUserAgentOnHTTP11Fallback(t *t
 	baseTransport := newLocalDialTransport(server.Listener.Addr().String())
 	defer baseTransport.CloseIdleConnections()
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(baseTransport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(baseTransport))
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: "oauth-refresh-h1-fallback"}
+	auth := &ayauth.Auth{ID: "oauth-refresh-h1-fallback"}
 
 	if _, errRefresh := exec.refreshTokenSingleFlight(ctx, auth, "refresh-token-h1"); errRefresh != nil {
 		t.Fatalf("refreshTokenSingleFlight() error = %v", errRefresh)
@@ -250,7 +250,7 @@ func TestAntigravityRefreshTokenSingleFlightHTTP2ViaCONNECTProxy(t *testing.T) {
 	})
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "oauth-refresh-connect-proxy",
 		ProxyURL: proxySrv.URL,
 	}
@@ -302,8 +302,8 @@ func TestAntigravityRefreshTokenSingleFlightIsolatesDirectCredentialsAndClosesId
 	})
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	authA := &tosunauth.Auth{ID: "oauth-direct-a"}
-	authB := &tosunauth.Auth{ID: "oauth-direct-b"}
+	authA := &ayauth.Auth{ID: "oauth-direct-a"}
+	authB := &ayauth.Auth{ID: "oauth-direct-b"}
 
 	if _, errA := exec.refreshTokenSingleFlight(context.Background(), authA, "refresh-a"); errA != nil {
 		t.Fatalf("refreshTokenSingleFlight(authA) error = %v", errA)
@@ -354,7 +354,7 @@ func TestAntigravityRefreshTokenSingleFlightDecoratorSeesHTTP2AndCloudCodeStaysH
 	sawTransport := false
 	forceAttemptHTTP2 := false
 	tlsNextProtoWasNil := false
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(baseTransport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(baseTransport))
 	ctx = httptransport.WithDecorator(ctx, func(next http.RoundTripper) http.RoundTripper {
 		decoratorCalls++
 		if tr, ok := next.(*http.Transport); ok && tr != nil {
@@ -366,7 +366,7 @@ func TestAntigravityRefreshTokenSingleFlightDecoratorSeesHTTP2AndCloudCodeStaysH
 	})
 
 	exec := NewAntigravityExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: "oauth-decorator-check"}
+	auth := &ayauth.Auth{ID: "oauth-decorator-check"}
 	if _, errRefresh := exec.refreshTokenSingleFlight(ctx, auth, "refresh-decorator"); errRefresh != nil {
 		t.Fatalf("refreshTokenSingleFlight() error = %v", errRefresh)
 	}
@@ -406,8 +406,8 @@ func TestAntigravityRefreshTokenSingleFlightDecoratorSeesHTTP2AndCloudCodeStaysH
 func TestNewAntigravityOAuthHTTPClientFallbackAndCustomRoundTripper(t *testing.T) {
 	t.Run("typed nil context transport falls back to isolated default clone", func(t *testing.T) {
 		var typedNil *http.Transport
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(typedNil))
-		client, cleanup := newAntigravityOAuthHTTPClient(ctx, &config.Config{}, &tosunauth.Auth{ID: "typed-nil"}, 0)
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(typedNil))
+		client, cleanup := newAntigravityOAuthHTTPClient(ctx, &config.Config{}, &ayauth.Auth{ID: "typed-nil"}, 0)
 		defer cleanup()
 
 		tr, ok := client.Transport.(*http.Transport)
@@ -426,8 +426,8 @@ func TestNewAntigravityOAuthHTTPClientFallbackAndCustomRoundTripper(t *testing.T
 		customRT := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 			return nil, io.EOF
 		})
-		ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(customRT))
-		client, cleanup := newAntigravityOAuthHTTPClient(ctx, &config.Config{}, &tosunauth.Auth{ID: "custom-rt"}, 0)
+		ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(customRT))
+		client, cleanup := newAntigravityOAuthHTTPClient(ctx, &config.Config{}, &ayauth.Auth{ID: "custom-rt"}, 0)
 		defer cleanup()
 
 		if _, isTransport := client.Transport.(*http.Transport); isTransport {
@@ -444,7 +444,7 @@ func TestNewAntigravityOAuthHTTPClientFallbackAndCustomRoundTripper(t *testing.T
 			http.DefaultTransport = origDefault
 		})
 
-		client, cleanup := newAntigravityOAuthHTTPClient(context.Background(), &config.Config{}, &tosunauth.Auth{ID: "custom-default"}, 0)
+		client, cleanup := newAntigravityOAuthHTTPClient(context.Background(), &config.Config{}, &ayauth.Auth{ID: "custom-default"}, 0)
 		defer cleanup()
 
 		if client.Transport != nil {
@@ -468,10 +468,10 @@ func TestAntigravityRefreshTokenSingleFlightIsolatesConfiguredHTTP2BaseTransport
 	}
 	defer baseTransport.CloseIdleConnections()
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(baseTransport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(baseTransport))
 	exec := NewAntigravityExecutor(&config.Config{})
-	authA := &tosunauth.Auth{ID: "oauth-xnet-h2-a"}
-	authB := &tosunauth.Auth{ID: "oauth-xnet-h2-b"}
+	authA := &ayauth.Auth{ID: "oauth-xnet-h2-a"}
+	authB := &ayauth.Auth{ID: "oauth-xnet-h2-b"}
 
 	if _, errA := exec.refreshTokenSingleFlight(ctx, authA, "refresh-xnet-a"); errA != nil {
 		t.Fatalf("refreshTokenSingleFlight(authA) error = %v", errA)
@@ -574,7 +574,7 @@ func TestAntigravityFetchProjectIDSOCKS5CancellationClosesProxyConn(t *testing.T
 			proxyAddr, greetingRead, serverDone := startBlackholeSOCKS5GreetingProxy(t)
 
 			cfg := &config.Config{}
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "ag-project-discovery-" + scheme,
 				ProxyURL: scheme + "://" + proxyAddr,
 			}
@@ -646,7 +646,7 @@ func TestAntigravityRefreshTokenSingleFlightSOCKS5CancellationClosesProxyConn(t 
 			proxyAddr, greetingRead, serverDone := startBlackholeSOCKS5GreetingProxy(t)
 
 			cfg := &config.Config{}
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				ID:       "ag-oauth-refresh-" + scheme,
 				ProxyURL: scheme + "://" + proxyAddr,
 			}

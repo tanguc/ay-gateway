@@ -9,9 +9,9 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	homekv "github.com/tanguc/tosun-gateway/internal/home"
-	"github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	homekv "github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 const (
@@ -165,7 +165,7 @@ func GetXAIReasoningReplayItemsRequired(ctx context.Context, modelName, sessionK
 		}
 		homeItems, errUnmarshal := unmarshalReasoningReplayRawJSONArray(raw)
 		if errUnmarshal != nil {
-			log.Warnf("xai reasoning replay KV decode failed (please upgrade tosun-gateway): %v", errUnmarshal)
+			log.Warnf("xai reasoning replay KV decode failed (please upgrade ay-gateway): %v", errUnmarshal)
 			return nil, false, errUnmarshal
 		}
 		if _, errExpire := client.KVExpire(ctx, xaiReasoningReplayKVKey(modelName, sessionKey), XAIReasoningReplayCacheTTL); errExpire != nil {

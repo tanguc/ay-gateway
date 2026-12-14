@@ -17,16 +17,16 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	_ "github.com/tanguc/tosun-gateway/internal/thinking/provider/codex"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	_ "github.com/tanguc/ay-gateway/internal/thinking/provider/codex"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 func TestParseOpenAIUsageChatCompletions(t *testing.T) {
@@ -654,7 +654,7 @@ func TestUsageReporterBuildRecordIncludesLatency(t *testing.T) {
 
 func TestUsageReporterTrackHTTPClientStartsTTFTBeforeRoundTrip(t *testing.T) {
 	delay := 40 * time.Millisecond
-	ctx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+	ctx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 	reporter := NewUsageReporter(ctx, "openai", "gpt-5.4", nil)
 	client := reporter.TrackHTTPClient(&http.Client{
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -686,7 +686,7 @@ func TestUsageReporterTrackHTTPClientStartsTTFTBeforeRoundTrip(t *testing.T) {
 	if got := reporter.ttftDuration(); got < delay {
 		t.Fatalf("ttft = %v, want >= %v", got, delay)
 	}
-	if !tosunexecutor.UpstreamAttempted(ctx) {
+	if !ayexecutor.UpstreamAttempted(ctx) {
 		t.Fatal("HTTP RoundTrip did not mark an upstream attempt")
 	}
 }
@@ -1280,7 +1280,7 @@ func TestUsageReporterPropagatesSessionHierarchy(t *testing.T) {
 
 func TestUsageReporterPropagatesBaseURL(t *testing.T) {
 	ctx := context.Background()
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "auth-base-url-test",
 		Provider: "codex",
 		Attributes: map[string]string{
@@ -1294,7 +1294,7 @@ func TestUsageReporterPropagatesBaseURL(t *testing.T) {
 		t.Fatalf("record.BaseURL = %q, want %q", record.BaseURL, "https://custom.endpoint.example.com/v1")
 	}
 
-	authMeta := &tosunauth.Auth{
+	authMeta := &ayauth.Auth{
 		ID:       "auth-meta-base-url-test",
 		Provider: "openai",
 		Metadata: map[string]any{
@@ -1308,7 +1308,7 @@ func TestUsageReporterPropagatesBaseURL(t *testing.T) {
 	}
 
 	// Attribute precedence over metadata
-	authBoth := &tosunauth.Auth{
+	authBoth := &ayauth.Auth{
 		ID:       "auth-both-test",
 		Provider: "openai",
 		Attributes: map[string]string{
@@ -1325,7 +1325,7 @@ func TestUsageReporterPropagatesBaseURL(t *testing.T) {
 	}
 
 	// Blank attribute falls back to metadata
-	authBlankAttr := &tosunauth.Auth{
+	authBlankAttr := &ayauth.Auth{
 		ID:       "auth-blank-test",
 		Provider: "openai",
 		Attributes: map[string]string{
@@ -1507,14 +1507,14 @@ func TestFailFromErrorsCarriesStreamTruncatedCode(t *testing.T) {
 }
 
 func TestFailFromErrorsCarriesRequestScopedCode(t *testing.T) {
-	errRequest := tosunauth.NewRequestScopedError("Use /v1/images/generations for forced image generation.", http.StatusBadRequest)
+	errRequest := ayauth.NewRequestScopedError("Use /v1/images/generations for forced image generation.", http.StatusBadRequest)
 	for _, err := range []error{errRequest, fmt.Errorf("validate payload: %w", errRequest)} {
 		fail := failFromErrors(err)
 		if fail.Code != usage.FailureRequestScopedCode || fail.StatusCode != http.StatusBadRequest {
 			t.Fatalf("request-scoped classification lost during usage reporting: %+v", fail)
 		}
 	}
-	plain := failFromErrors(&tosunauth.Error{HTTPStatus: http.StatusBadRequest, Message: "model_not_found"})
+	plain := failFromErrors(&ayauth.Error{HTTPStatus: http.StatusBadRequest, Message: "model_not_found"})
 	if plain.Code != "" {
 		t.Fatalf("upstream model rejection gained request-scoped classification: %+v", plain)
 	}
@@ -1523,34 +1523,34 @@ func TestFailFromErrorsCarriesRequestScopedCode(t *testing.T) {
 		{
 			Status: http.StatusNotFound,
 			Match:  []string{"model_not_found"},
-			Action: tosunauth.RequestScopedActionStop,
+			Action: ayauth.RequestScopedActionStop,
 		},
 		{
 			Status: http.StatusBadRequest,
 			Match:  []string{"force_cool_marker"},
-			Action: tosunauth.RequestScopedActionStopAndCooldown,
+			Action: ayauth.RequestScopedActionStopAndCooldown,
 		},
 	}
-	authWithMetadataRules := &tosunauth.Auth{
+	authWithMetadataRules := &ayauth.Auth{
 		ID:       "auth-rule-test",
 		Provider: "codex",
 		Metadata: map[string]any{"request_scoped_errors": rules},
 	}
 	reporter := NewUsageReporter(context.Background(), "codex", "gpt-5.4", authWithMetadataRules)
-	var errNotFound error = &tosunauth.Error{HTTPStatus: http.StatusNotFound, Message: "model_not_found"}
+	var errNotFound error = &ayauth.Error{HTTPStatus: http.StatusNotFound, Message: "model_not_found"}
 	failMatched := reporter.failFromErrors(context.Background(), errNotFound)
 	if failMatched.Code != usage.FailureRequestScopedCode || failMatched.StatusCode != http.StatusNotFound {
 		t.Fatalf("matched request-scoped rule must set fail.Code=%q, got %+v", usage.FailureRequestScopedCode, failMatched)
 	}
 
-	var errForceCool error = &tosunauth.Error{HTTPStatus: http.StatusBadRequest, Message: "force_cool_marker"}
+	var errForceCool error = &ayauth.Error{HTTPStatus: http.StatusBadRequest, Message: "force_cool_marker"}
 	failCooldown := reporter.failFromErrors(context.Background(), errForceCool)
 	if failCooldown.Code != usage.FailureForceCooldownCode {
 		t.Fatalf("cooldown action rule must set fail.Code=%q, got %+v", usage.FailureForceCooldownCode, failCooldown)
 	}
 
 	// A configured cooldown rule must also override an error that intrinsically implements RequestScopedError.
-	reqScopedForceCool := tosunauth.NewRequestScopedError("force_cool_marker", http.StatusBadRequest)
+	reqScopedForceCool := ayauth.NewRequestScopedError("force_cool_marker", http.StatusBadRequest)
 	if failOverride := reporter.failFromErrors(context.Background(), reqScopedForceCool); failOverride.Code != usage.FailureForceCooldownCode {
 		t.Fatalf("cooldown rule must override intrinsic RequestScopedError: got %+v", failOverride)
 	}
@@ -1562,7 +1562,7 @@ func TestFailFromErrorsCarriesRequestScopedCode(t *testing.T) {
 		t.Fatalf("reporter rule snapshot was mutated by caller slice modification: %+v", failIsolated)
 	}
 
-	oauthAuth := &tosunauth.Auth{
+	oauthAuth := &ayauth.Auth{
 		ID:         "oauth-rule-test",
 		Provider:   "codex",
 		Attributes: map[string]string{"auth_kind": "oauth"},
@@ -1573,21 +1573,21 @@ func TestFailFromErrorsCarriesRequestScopedCode(t *testing.T) {
 				{
 					Status: http.StatusNotFound,
 					Match:  []string{"endpoint_unsupported"},
-					Action: tosunauth.RequestScopedActionContinue,
+					Action: ayauth.RequestScopedActionContinue,
 				},
 			},
 		},
 	}
-	ctxWithCfg := tosunauth.WithRequestScopedErrorConfig(context.Background(), cfg)
+	ctxWithCfg := ayauth.WithRequestScopedErrorConfig(context.Background(), cfg)
 	oauthReporter := NewUsageReporter(ctxWithCfg, "codex", "gpt-5.4", oauthAuth)
 	// Updating token fingerprint with an OAuth auth that has no per-auth metadata rules
 	// must preserve the OAuth rules resolved from the context config at reporter creation.
-	oauthReporter.UpdateAccessTokenFingerprint(&tosunauth.Auth{
+	oauthReporter.UpdateAccessTokenFingerprint(&ayauth.Auth{
 		ID:         "oauth-rule-test",
 		Provider:   "codex",
 		Attributes: map[string]string{"auth_kind": "oauth", "api_key": "rotated-token"},
 	})
-	failOAuth := oauthReporter.failFromErrors(ctxWithCfg, &tosunauth.Error{HTTPStatus: http.StatusNotFound, Message: "endpoint_unsupported"})
+	failOAuth := oauthReporter.failFromErrors(ctxWithCfg, &ayauth.Error{HTTPStatus: http.StatusNotFound, Message: "endpoint_unsupported"})
 	if failOAuth.Code != usage.FailureRequestScopedCode {
 		t.Fatalf("OAuth request-scoped rule from context config must set fail.Code=%q after token update, got %+v", usage.FailureRequestScopedCode, failOAuth)
 	}

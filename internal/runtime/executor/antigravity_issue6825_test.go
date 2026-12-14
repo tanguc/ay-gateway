@@ -13,13 +13,13 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/session"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
-	_ "github.com/tanguc/tosun-gateway/sdk/translator/builtin"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/session"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
+	_ "github.com/tanguc/ay-gateway/sdk/translator/builtin"
 )
 
 const issue6825FirstRequest = `{"model":"gemini-3-flash","tool_choice":"auto","messages":[{"role":"user","content":"What time is it?"}],"tools":[{"type":"function","function":{"name":"get_time","parameters":{"type":"object","properties":{"tz":{"type":"string"}}}}}]}`
@@ -55,7 +55,7 @@ func TestIssue6825StreamToolIndicesAcrossChunks(t *testing.T) {
 type issue6825Conversation struct {
 	t        *testing.T
 	executor *AntigravityExecutor
-	auth     *tosunauth.Auth
+	auth     *ayauth.Auth
 	requests chan issue6825UpstreamRequest
 }
 
@@ -102,13 +102,13 @@ func issue6825ToolResponse(signature, prefix string) string {
 	return `{"response":{"candidates":[{"index":0,"content":{"role":"model","parts":[` + prefix + `{"functionCall":{"name":"get_time","args":{"tz":"UTC"}},"thoughtSignature":"` + signature + `"}]},"finishReason":"STOP"}],"modelVersion":"gemini-3-flash","usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"thoughtsTokenCount":2,"totalTokenCount":17}}}`
 }
 
-func (c *issue6825Conversation) callWithContext(ctx context.Context, payload []byte, opts tosunexecutor.Options, enrich bool, reqMetadata map[string]any) ([]byte, issue6825UpstreamRequest) {
+func (c *issue6825Conversation) callWithContext(ctx context.Context, payload []byte, opts ayexecutor.Options, enrich bool, reqMetadata map[string]any) ([]byte, issue6825UpstreamRequest) {
 	c.t.Helper()
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	opts.SourceFormat = sdktranslator.FormatOpenAI
-	req := tosunexecutor.Request{Model: "gemini-3-flash", Payload: payload, Metadata: reqMetadata}
+	req := ayexecutor.Request{Model: "gemini-3-flash", Payload: payload, Metadata: reqMetadata}
 	if enrich {
 		req, opts = session.Enrich(req, opts)
 	}
@@ -162,7 +162,7 @@ func (c *issue6825Conversation) callWithContext(ctx context.Context, payload []b
 	return message, <-c.requests
 }
 
-func (c *issue6825Conversation) call(payload []byte, opts tosunexecutor.Options, enrich bool, reqMetadata map[string]any) ([]byte, issue6825UpstreamRequest) {
+func (c *issue6825Conversation) call(payload []byte, opts ayexecutor.Options, enrich bool, reqMetadata map[string]any) ([]byte, issue6825UpstreamRequest) {
 	return c.callWithContext(context.Background(), payload, opts, enrich, reqMetadata)
 }
 
@@ -205,7 +205,7 @@ func TestIssue6825ToolPolicyKeepsHistoricalSignature(t *testing.T) {
 		t.Run(policy, func(t *testing.T) {
 			signature := issue4959GeminiThoughtSignature()
 			conversation := newIssue6825Conversation(t, issue6825ToolResponse(signature, ""))
-			opts := tosunexecutor.Options{Stream: true, Headers: http.Header{"Session-Id": {t.Name()}}}
+			opts := ayexecutor.Options{Stream: true, Headers: http.Header{"Session-Id": {t.Name()}}}
 			assistant, _ := conversation.call([]byte(issue6825FirstRequest), opts, false, nil)
 			followup := issue6825Followup(t, assistant)
 			if policy == "omitted_tools" {
@@ -261,7 +261,7 @@ func TestIssue6825NonStreamTwoTurnSignatureReplay(t *testing.T) {
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			conversation := newIssue6825Conversation(t, fixture.response)
-			opts := tosunexecutor.Options{Headers: http.Header{"Session-Id": {t.Name()}}}
+			opts := ayexecutor.Options{Headers: http.Header{"Session-Id": {t.Name()}}}
 			assistant, first := conversation.call([]byte(issue6825FirstRequest), opts, false, nil)
 			if !strings.HasSuffix(first.path, ":generateContent") {
 				t.Fatalf("first upstream path = %q, want generateContent", first.path)
@@ -290,9 +290,9 @@ func TestIssue6825PolicyReplayRejectsChangedContext(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			signature := issue4959GeminiThoughtSignature()
 			conversation := newIssue6825Conversation(t, issue6825ToolResponse(signature, ""))
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				Headers:  http.Header{"Session-Id": {t.Name()}},
-				Metadata: map[string]any{tosunexecutor.CallerScopeMetadataKey: session.CallerScope("trusted-caller-A")},
+				Metadata: map[string]any{ayexecutor.CallerScopeMetadataKey: session.CallerScope("trusted-caller-A")},
 			}
 			assistant, _ := conversation.call([]byte(issue6825FirstRequest), opts, false, nil)
 			followupDoc := ojson.NewDoc(issue6825Followup(t, assistant))
@@ -309,7 +309,7 @@ func TestIssue6825PolicyReplayRejectsChangedContext(t *testing.T) {
 				// Untrusted body metadata must not override the trusted execution scope.
 				_ = followupDoc.Set("tool_choice", "auto")
 				_ = followupDoc.Set("metadata.caller_scope", session.CallerScope("trusted-caller-A"))
-				opts.Metadata = map[string]any{tosunexecutor.CallerScopeMetadataKey: session.CallerScope("trusted-caller-B")}
+				opts.Metadata = map[string]any{ayexecutor.CallerScopeMetadataKey: session.CallerScope("trusted-caller-B")}
 			}
 			followup := followupDoc.Bytes()
 			_, second := conversation.call(followup, opts, false, nil)
@@ -328,7 +328,7 @@ func TestIssue6825PayloadRulesRemainFinal(t *testing.T) {
 	for _, streaming := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stream=%t", streaming), func(t *testing.T) {
 			conversation := newIssue6825Conversation(t, issue6825ToolResponse(issue4959GeminiThoughtSignature(), ""))
-			opts := tosunexecutor.Options{Stream: streaming, Headers: http.Header{"Session-Id": {t.Name()}}}
+			opts := ayexecutor.Options{Stream: streaming, Headers: http.Header{"Session-Id": {t.Name()}}}
 			assistant, _ := conversation.call([]byte(issue6825FirstRequest), opts, false, nil)
 			conversation.executor.cfg.Payload = config.PayloadConfig{
 				Override: []config.PayloadRule{{Models: []config.PayloadModelRule{{Name: "gemini-*"}}, Params: map[string]any{"toolConfig.functionCallingConfig.mode": "NONE"}}},
@@ -368,12 +368,12 @@ func TestIssue6825SDKCallerReplayIsolation(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			sigA, sigB := issue4959GeminiThoughtSignature(), testGeminiSignaturePayload()
 			conversation := newIssue6825Conversation(t, issue6825ToolResponse(sigA, ""), issue6825ToolResponse(sigB, ""))
-			options := func(caller string) (tosunexecutor.Options, map[string]any) {
-				metadata := map[string]any{tosunexecutor.CallerScopeMetadataKey: session.CallerScope("downstream-api-key-" + caller)}
+			options := func(caller string) (ayexecutor.Options, map[string]any) {
+				metadata := map[string]any{ayexecutor.CallerScopeMetadataKey: session.CallerScope("downstream-api-key-" + caller)}
 				if scenario.derived {
-					metadata[tosunexecutor.DerivedSessionIDMetadataKey] = "same-derived-id"
+					metadata[ayexecutor.DerivedSessionIDMetadataKey] = "same-derived-id"
 				}
-				opts := tosunexecutor.Options{}
+				opts := ayexecutor.Options{}
 				if scenario.header != "" {
 					sessionID := "conversation-" + caller
 					if scenario.shared {

@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type geminiTerminalDisconnectUsageCapture struct {
@@ -97,16 +97,16 @@ func TestGeminiStream_TerminalDisconnectUsage(t *testing.T) {
 				})
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
-				result, errExecute := NewGeminiExecutor(&config.Config{}).ExecuteStream(ctx, &tosunauth.Auth{
+				result, errExecute := NewGeminiExecutor(&config.Config{}).ExecuteStream(ctx, &ayauth.Auth{
 					ID: capture.authID,
 					Attributes: map[string]string{
 						"api_key":  "test-key",
 						"base_url": server.URL,
 					},
-				}, tosunexecutor.Request{
+				}, ayexecutor.Request{
 					Model:   model,
 					Payload: []byte(fmt.Sprintf(`{"model":%q,"input":"Reply only OK.","stream":true,"max_output_tokens":32}`, model)),
-				}, tosunexecutor.Options{
+				}, ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatOpenAIResponse,
 					ResponseFormat: sdktranslator.FormatOpenAIResponse,
 					Stream:         true,

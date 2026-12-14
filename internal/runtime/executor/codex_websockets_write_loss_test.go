@@ -13,10 +13,10 @@ import (
 
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // A reused upstream connection whose write fails is invalidated before any reader sees the
@@ -70,25 +70,25 @@ func TestCodexWebsocketWriteLossIsRecordedForNextContinuation(t *testing.T) {
 		t.Fatal(errClose)
 	}
 
-	auth := &tosunauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "k", "base_url": server.URL}}
-	opts := tosunexecutor.Options{
+	auth := &ayauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "k", "base_url": server.URL}}
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
-		Metadata:     map[string]any{tosunexecutor.ExecutionSessionMetadataKey: sessionID},
+		Metadata:     map[string]any{ayexecutor.ExecutionSessionMetadataKey: sessionID},
 	}
-	ctx := tosunexecutor.WithDownstreamWebsocket(context.Background())
-	_, errCreate := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	ctx := ayexecutor.WithDownstreamWebsocket(context.Background())
+	_, errCreate := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","input":[{"type":"message","role":"user","content":"hi"}]}`),
 	}, opts)
-	if !tosunexecutor.IsUpstreamWebsocketTurnError(errCreate) {
+	if !ayexecutor.IsUpstreamWebsocketTurnError(errCreate) {
 		t.Fatalf("create error = %v, want upstream websocket turn error", errCreate)
 	}
 
-	_, errContinue := exec.ExecuteStream(tosunexecutor.WithRequiredUpstreamWebsocket(ctx), auth, tosunexecutor.Request{
+	_, errContinue := exec.ExecuteStream(ayexecutor.WithRequiredUpstreamWebsocket(ctx), auth, ayexecutor.Request{
 		Model:   "gpt-5.4",
 		Payload: []byte(`{"model":"gpt-5.4","previous_response_id":"r1","input":[{"type":"message","role":"user","content":"hi"}]}`),
 	}, opts)
-	var turnErr *tosunexecutor.UpstreamWebsocketTurnError
+	var turnErr *ayexecutor.UpstreamWebsocketTurnError
 	if !errors.As(errContinue, &turnErr) || !turnErr.FullContextRequired || turnErr.StatusCode() != http.StatusConflict {
 		t.Fatalf("continuation error = %v, want full context required with status 409", errContinue)
 	}
@@ -154,8 +154,8 @@ func TestCodexWebsocketInvalidatePublishesLossEpochBeforeReleasingConnLock(t *te
 
 	const sessionID = "epoch-under-lock-session"
 	var epoch atomic.Uint64
-	turn1Ctx := tosunexecutor.WithWebsocketInputEpoch(
-		tosunexecutor.WithDownstreamWebsocket(context.Background()),
+	turn1Ctx := ayexecutor.WithWebsocketInputEpoch(
+		ayexecutor.WithDownstreamWebsocket(context.Background()),
 		&epoch,
 		0,
 	)
@@ -188,17 +188,17 @@ func TestCodexWebsocketInvalidatePublishesLossEpochBeforeReleasingConnLock(t *te
 	}()
 
 	<-enteredLog
-	preLossCtx := tosunexecutor.WithWebsocketInputEpoch(
-		tosunexecutor.WithDownstreamWebsocket(context.Background()),
+	preLossCtx := ayexecutor.WithWebsocketInputEpoch(
+		ayexecutor.WithDownstreamWebsocket(context.Background()),
 		&epoch,
 		0,
 	)
-	auth := &tosunauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "k", "base_url": server.URL}}
+	auth := &ayauth.Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"api_key": "k", "base_url": server.URL}}
 	_, _, _, errEnsure := exec.ensureUpstreamConnWithSIWC(preLossCtx, auth, sess, "auth-a", wsURL, http.Header{}, false)
 	close(releaseLog)
 	<-invalidateDone
 
-	var turnErr *tosunexecutor.UpstreamWebsocketTurnError
+	var turnErr *ayexecutor.UpstreamWebsocketTurnError
 	if !errors.As(errEnsure, &turnErr) || !turnErr.NotSent {
 		t.Fatalf("ensureUpstreamConnWithSIWC error = %v, want NotSent turn error", errEnsure)
 	}

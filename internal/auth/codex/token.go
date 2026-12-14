@@ -12,7 +12,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/misc"
+	"github.com/tanguc/ay-gateway/internal/misc"
 )
 
 var codexFileLocks sync.Map

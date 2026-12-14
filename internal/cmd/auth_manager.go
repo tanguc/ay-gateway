@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
 )
 
 // newAuthManager creates a new authentication manager instance with all supported

@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -28,7 +28,7 @@ func TestClaudeExecutor_CompactionTriggerReturnsSingleCompactionItem(t *testing.
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -37,10 +37,10 @@ func TestClaudeExecutor_CompactionTriggerReturnsSingleCompactionItem(t *testing.
 		`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK, I will check the build."}]},` +
 		`{"type":"compaction_trigger"}]}`)
 
-	resp, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,
@@ -58,7 +58,7 @@ func TestClaudeExecutor_CompactionTriggerStreamReturnsSingleCompactionItem(t *te
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -67,10 +67,10 @@ func TestClaudeExecutor_CompactionTriggerStreamReturnsSingleCompactionItem(t *te
 		`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK, I will check the build."}]},` +
 		`{"type":"compaction_trigger"}]}`)
 
-	streamResult, errStream := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamResult, errStream := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		Stream:          true,
@@ -103,7 +103,7 @@ func TestClaudeExecutor_ReplayedCompactionCapsuleIsExpanded(t *testing.T) {
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -111,10 +111,10 @@ func TestClaudeExecutor_ReplayedCompactionCapsuleIsExpanded(t *testing.T) {
 		`{"type":"compaction","encrypted_content":` + ojson.Get(`{"v":"`+capsule+`"}`, "v").Raw + `},` +
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]}]}`)
 
-	_, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,
@@ -136,7 +136,7 @@ func TestClaudeExecutor_CompactionTriggerKeepsToolsForToolHistory(t *testing.T) 
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -146,10 +146,10 @@ func TestClaudeExecutor_CompactionTriggerKeepsToolsForToolHistory(t *testing.T) 
 		`{"type":"function_call_output","call_id":"call_1","output":"build ok"},` +
 		`{"type":"compaction_trigger"}]}`)
 
-	resp, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,
@@ -176,7 +176,7 @@ func TestClaudeExecutor_CompactionTriggerFlattensToolHistoryWithoutTools(t *test
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -186,10 +186,10 @@ func TestClaudeExecutor_CompactionTriggerFlattensToolHistoryWithoutTools(t *test
 		`{"type":"function_call_output","call_id":"call_1","output":"build ok"},` +
 		`{"type":"compaction_trigger"}]}`)
 
-	_, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,
@@ -221,7 +221,7 @@ func TestClaudeExecutor_CompactionSummaryPayloadRuleIsLast(t *testing.T) {
 			}},
 		},
 	})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -231,10 +231,10 @@ func TestClaudeExecutor_CompactionSummaryPayloadRuleIsLast(t *testing.T) {
 		`{"type":"function_call_output","call_id":"call_1","output":"build ok"},` +
 		`{"type":"compaction_trigger"}]}`)
 
-	_, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,
@@ -260,7 +260,7 @@ func TestClaudeExecutor_CompactionTriggerIncludesPreviousCapsule(t *testing.T) {
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -270,10 +270,10 @@ func TestClaudeExecutor_CompactionTriggerIncludesPreviousCapsule(t *testing.T) {
 		`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"continued"}]},` +
 		`{"type":"compaction_trigger"}]}`)
 
-	resp, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,
@@ -294,7 +294,7 @@ func TestClaudeExecutor_ForeignCompactionCapsuleIsDropped(t *testing.T) {
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -303,10 +303,10 @@ func TestClaudeExecutor_ForeignCompactionCapsuleIsDropped(t *testing.T) {
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]},` +
 		`{"type":"compaction_trigger"}]}`)
 
-	resp, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,
@@ -335,7 +335,7 @@ func TestClaudeExecutor_CompactionUsageMatchesResponsesAccounting(t *testing.T) 
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -343,10 +343,10 @@ func TestClaudeExecutor_CompactionUsageMatchesResponsesAccounting(t *testing.T) 
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"Check the build next."}]},` +
 		`{"type":"compaction_trigger"}]}`)
 
-	resp, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	resp, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,
@@ -369,7 +369,7 @@ func TestClaudeExecutor_InvalidCompactionCapsuleReturns400(t *testing.T) {
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-compaction",
 		"base_url": server.URL,
 	}}
@@ -377,10 +377,10 @@ func TestClaudeExecutor_InvalidCompactionCapsuleReturns400(t *testing.T) {
 		`{"type":"compaction","encrypted_content":"cpa-ag-compact-v1:not-valid-base64"},` +
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]}]}`)
 
-	_, errExecute := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecute := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-haiku-4-5-20251001",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		ResponseFormat:  sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: payload,

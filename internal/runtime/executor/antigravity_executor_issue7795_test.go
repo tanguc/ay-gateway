@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestAntigravityCreditsStateDoesNotCrossRegistrationEpoch(t *testing.T) {
 	resetAntigravityCreditsRetryState()
 	t.Cleanup(resetAntigravityCreditsRetryState)
 
-	oldAuth := &tosunauth.Auth{
+	oldAuth := &ayauth.Auth{
 		ID:                "antigravity-issue7795-reuse.json",
 		Provider:          "antigravity",
 		RegistrationEpoch: 1,
@@ -29,11 +29,11 @@ func TestAntigravityCreditsStateDoesNotCrossRegistrationEpoch(t *testing.T) {
 		t.Fatalf("markAntigravityShortCooldownRequired() error = %v", errMark)
 	}
 	t.Cleanup(func() {
-		tosunauth.SetAntigravityCreditsHint(oldAuth.ID, tosunauth.AntigravityCreditsHint{}, oldAuth.RegistrationEpoch)
-		tosunauth.SetAntigravityCreditsHint(newAuth.ID, tosunauth.AntigravityCreditsHint{}, newAuth.RegistrationEpoch)
+		ayauth.SetAntigravityCreditsHint(oldAuth.ID, ayauth.AntigravityCreditsHint{}, oldAuth.RegistrationEpoch)
+		ayauth.SetAntigravityCreditsHint(newAuth.ID, ayauth.AntigravityCreditsHint{}, newAuth.RegistrationEpoch)
 	})
 
-	if _, loaded := antigravityCreditsFailureByAuth.Load(newAntigravityCreditsCacheKey(newAuth.ID, tosunauth.AntigravityCreditsScope(newAuth))); loaded {
+	if _, loaded := antigravityCreditsFailureByAuth.Load(newAntigravityCreditsCacheKey(newAuth.ID, ayauth.AntigravityCreditsScope(newAuth))); loaded {
 		t.Error("replacement auth inherited permanent credits failure state")
 	}
 	inCooldown, _, errCooldown := antigravityIsInShortCooldownRequired(context.Background(), newAuth, "gemini-3-flash", time.Now())
@@ -50,13 +50,13 @@ func TestAntigravityCreditsStateDoesNotCrossRegistrationEpoch(t *testing.T) {
 	if !hasCredits {
 		t.Error("replacement auth inherited exhausted credits balance")
 	}
-	if hint, ok := tosunauth.GetAntigravityCreditsHintForAuth(newAuth); ok && hint.Known {
+	if hint, ok := ayauth.GetAntigravityCreditsHintForAuth(newAuth); ok && hint.Known {
 		t.Errorf("replacement auth inherited credits hint: %+v", hint)
 	}
-	if _, loaded := antigravityCreditsFailureByAuth.Load(newAntigravityCreditsCacheKey(oldAuth.ID, tosunauth.AntigravityCreditsScope(oldAuth))); loaded {
+	if _, loaded := antigravityCreditsFailureByAuth.Load(newAntigravityCreditsCacheKey(oldAuth.ID, ayauth.AntigravityCreditsScope(oldAuth))); loaded {
 		t.Error("old registration failure state was not reclaimed")
 	}
-	if _, loaded := antigravityCreditsBalanceByAuth.Load(newAntigravityCreditsCacheKey(oldAuth.ID, tosunauth.AntigravityCreditsScope(oldAuth))); loaded {
+	if _, loaded := antigravityCreditsBalanceByAuth.Load(newAntigravityCreditsCacheKey(oldAuth.ID, ayauth.AntigravityCreditsScope(oldAuth))); loaded {
 		t.Error("old registration balance state was not reclaimed")
 	}
 }

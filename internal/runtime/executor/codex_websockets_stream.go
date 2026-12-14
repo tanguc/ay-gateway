@@ -11,15 +11,15 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	authID := ""
 	if auth != nil {
 		authID = auth.ID
@@ -77,7 +77,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 	}
 	if sess != nil {
 		sess.connMu.Lock()
-		sess.recoverTransport = tosunexecutor.DownstreamWebsocket(ctx)
+		sess.recoverTransport = ayexecutor.DownstreamWebsocket(ctx)
 		sess.turnContext = ctx
 		sess.connMu.Unlock()
 	}
@@ -136,26 +136,26 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 	var respHS *http.Response
 	var errDial error
 	dialCtx := ctx
-	if tosunexecutor.RequiredUpstreamWebsocket(ctx) || prepared.sessionInstructions.ConnectionBound() {
+	if ayexecutor.RequiredUpstreamWebsocket(ctx) || prepared.sessionInstructions.ConnectionBound() {
 		conn, closer = existingWebsocketSessionConn(sess, authID, wsURL, executionProxyURL(ctx, sess.effectiveConfig(authID, e.cfg), auth), useSIWC)
 		if conn == nil {
 			unlockStreamSession()
 			if errConn := prepared.sessionInstructions.OnConnection(nil); errConn != nil {
 				return nil, codexWebsocketTurnEventID(errConn, originalPayload)
 			}
-			if tosunexecutor.DownstreamWebsocket(ctx) && sess != nil {
+			if ayexecutor.DownstreamWebsocket(ctx) && sess != nil {
 				sess.activeMu.Lock()
-				lost := tosunexecutor.IsUpstreamWebsocketTurnError(sess.terminalErr)
+				lost := ayexecutor.IsUpstreamWebsocketTurnError(sess.terminalErr)
 				sess.activeMu.Unlock()
 				if lost {
 					// The socket this continuation refers to was lost, not replaced.
-					return nil, &tosunexecutor.UpstreamWebsocketTurnError{FullContextRequired: true}
+					return nil, &ayexecutor.UpstreamWebsocketTurnError{FullContextRequired: true}
 				}
 			}
-			return nil, tosunexecutor.NewUpstreamWebsocketReplayRequiredError()
+			return nil, ayexecutor.NewUpstreamWebsocketReplayRequiredError()
 		}
 	} else {
-		dialCtx = tosunexecutor.WithUpstreamAttemptTracker(ctx)
+		dialCtx = ayexecutor.WithUpstreamAttemptTracker(ctx)
 		conn, closer, respHS, errDial = e.ensureUpstreamConnWithSIWC(dialCtx, auth, sess, authID, wsURL, wsHeaders, useSIWC)
 	}
 	var upstreamHeaders http.Header
@@ -163,23 +163,23 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 		upstreamHeaders = respHS.Header.Clone()
 	}
 	if errDial != nil {
-		if tosunexecutor.IsUpstreamWebsocketTurnError(errDial) {
+		if ayexecutor.IsUpstreamWebsocketTurnError(errDial) {
 			unlockStreamSession()
 			return nil, codexWebsocketTurnEventID(errDial, originalPayload)
 		}
 		bodyErr := recordWebsocketDialFailure(ctx, e.cfg, wsReqLog, respHS, errDial)
 		if respHS != nil && respHS.StatusCode == http.StatusUpgradeRequired {
 			unlockStreamSession()
-			if opts.ExecutionLifecycle == nil && !tosunexecutor.DownstreamWebsocket(ctx) {
+			if opts.ExecutionLifecycle == nil && !ayexecutor.DownstreamWebsocket(ctx) {
 				return e.CodexExecutor.ExecuteStream(ctx, auth, req, opts)
 			}
-			if tosunexecutor.UpstreamAttempted(dialCtx) {
-				tosunexecutor.MarkUpstreamAttempt(ctx)
+			if ayexecutor.UpstreamAttempted(dialCtx) {
+				ayexecutor.MarkUpstreamAttempt(ctx)
 			}
 			return nil, statusErr{code: respHS.StatusCode, msg: string(bodyErr)}
 		}
-		if tosunexecutor.UpstreamAttempted(dialCtx) {
-			tosunexecutor.MarkUpstreamAttempt(ctx)
+		if ayexecutor.UpstreamAttempted(dialCtx) {
+			ayexecutor.MarkUpstreamAttempt(ctx)
 		}
 		if respHS != nil && respHS.StatusCode > 0 {
 			unlockStreamSession()
@@ -210,22 +210,22 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 	}
 	restoreMultiAgentV2 := !multiAgentV2Conflict && (optimizeMultiAgentV2 || sess.isMultiAgentV2Optimized(conn))
 
-	if sess != nil && !isEphemeralSession && tosunexecutor.DownstreamWebsocket(ctx) {
-		if errLoss := tosunexecutor.WebsocketInputLossError(ctx); errLoss != nil {
+	if sess != nil && !isEphemeralSession && ayexecutor.DownstreamWebsocket(ctx) {
+		if errLoss := ayexecutor.WebsocketInputLossError(ctx); errLoss != nil {
 			sess.clearActive(conn, readCh)
 			unlockStreamSession()
 			return nil, codexWebsocketTurnEventID(errLoss, originalPayload)
 		}
 	}
 	prepared.sessionReceipt = sess.sessionInstructions.Sent(conn, prepared.sessionInstructions)
-	tosunexecutor.MarkUpstreamAttempt(ctx)
+	ayexecutor.MarkUpstreamAttempt(ctx)
 	if errSend := writeCodexWebsocketMessage(sess, conn, wsReqBody); errSend != nil {
 		errSend = mapCodexWebsocketWriteError(sess, conn, errSend)
 		helps.RecordAPIWebsocketError(ctx, e.cfg, "send", errSend)
-		if sess != nil && !isEphemeralSession && tosunexecutor.DownstreamWebsocket(ctx) {
+		if sess != nil && !isEphemeralSession && ayexecutor.DownstreamWebsocket(ctx) {
 			// A failed write may still have delivered the create: never send it again.
 			errSend = codexWebsocketTurnEventID(codexWebsocketTurnTransportError(errSend), originalPayload)
-			if tosunexecutor.IsUpstreamWebsocketTurnError(errSend) {
+			if ayexecutor.IsUpstreamWebsocketTurnError(errSend) {
 				// The reader may not see the failure before the invalidation: record the loss
 				// so the next continuation answers 409 instead of requiring a replay.
 				sess.markTerminalError(conn, errSend)
@@ -236,14 +236,14 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 			}
 		}
 		if sess != nil && !isEphemeralSession {
-			if tosunexecutor.RequiredUpstreamWebsocket(ctx) {
+			if ayexecutor.RequiredUpstreamWebsocket(ctx) {
 				e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "send_error", errSend)
 				sess.clearActive(conn, readCh)
 				sess.reqMu.Unlock()
 				if !shouldRetryCodexWebsocketSend(errSend) {
 					return nil, errSend
 				}
-				return nil, tosunexecutor.NewUpstreamWebsocketReplayRequiredError()
+				return nil, ayexecutor.NewUpstreamWebsocketReplayRequiredError()
 			}
 			e.invalidateUpstreamConn(sess, conn, "send_error", errSend)
 			if !shouldRetryCodexWebsocketSend(errSend) {
@@ -292,7 +292,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 			recordAPIWebsocketHandshake(ctx, e.cfg, respHSRetry)
 			reporter.StartResponseTTFT()
 			prepared.sessionReceipt = sess.sessionInstructions.Sent(conn, prepared.sessionInstructions)
-			tosunexecutor.MarkUpstreamAttempt(ctx)
+			ayexecutor.MarkUpstreamAttempt(ctx)
 			if errSendRetry := writeCodexWebsocketMessage(sess, conn, wsReqBodyRetry); errSendRetry != nil {
 				errSendRetry = mapCodexWebsocketWriteError(sess, conn, errSendRetry)
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "send_retry", errSendRetry)
@@ -323,7 +323,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 		sess.setMultiAgentV2Optimized(conn, optimizeMultiAgentV2 && !multiAgentV2Conflict)
 	}
 
-	if input := tosunexecutor.WebsocketInputFromContext(ctx); input != nil && e.cfg != nil && (e.cfg.Codex.ResponseSteering || e.cfg.CodexResponseSteering) {
+	if input := ayexecutor.WebsocketInputFromContext(ctx); input != nil && e.cfg != nil && (e.cfg.Codex.ResponseSteering || e.cfg.CodexResponseSteering) {
 		return e.streamCodexDuplex(ctx, auth, req, opts, sess, conn, readCh, input, prepared, reporter, upstreamHeaders, unlockStreamSession), nil
 	}
 
@@ -577,7 +577,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 			}
 
 			var currentChunks [][]byte
-			if tosunexecutor.DownstreamWebsocket(ctx) {
+			if ayexecutor.DownstreamWebsocket(ctx) {
 				if eventType == "response.completed" || eventType == "response.done" || eventType == "response.incomplete" {
 					payload = completedPayload
 				}
@@ -621,15 +621,15 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 	if bootstrapTerminalErr != nil || (immediateIncomplete && len(initialChunks) == 0) {
 		chanCapacity++
 	}
-	out := make(chan tosunexecutor.StreamChunk, chanCapacity)
+	out := make(chan ayexecutor.StreamChunk, chanCapacity)
 	for _, chunk := range bufferedChunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	for _, chunk := range initialChunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk, Incomplete: immediateIncomplete}
+		out <- ayexecutor.StreamChunk{Payload: chunk, Incomplete: immediateIncomplete}
 	}
 	if immediateIncomplete && len(initialChunks) == 0 {
-		out <- tosunexecutor.StreamChunk{Incomplete: true}
+		out <- ayexecutor.StreamChunk{Incomplete: true}
 	}
 	if bootstrapTerminalErr != nil {
 		if isEphemeralSession {
@@ -637,9 +637,9 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 		}
 		// The upstream connection was already invalidated and released in the terminal-failure
 		// branch above, so only the buffered payloads plus the in-stream error remain to emit.
-		out <- tosunexecutor.StreamChunk{Err: bootstrapTerminalErr}
+		out <- ayexecutor.StreamChunk{Err: bootstrapTerminalErr}
 		close(out)
-		return &tosunexecutor.StreamResult{Headers: upstreamHeaders, Chunks: out}, nil
+		return &ayexecutor.StreamResult{Headers: upstreamHeaders, Chunks: out}, nil
 	}
 	if immediateTerminal {
 		if sess != nil {
@@ -655,7 +655,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 			}
 		}
 		close(out)
-		return &tosunexecutor.StreamResult{Headers: upstreamHeaders, Chunks: out}, nil
+		return &ayexecutor.StreamResult{Headers: upstreamHeaders, Chunks: out}, nil
 	}
 
 	emittedPayload := len(bufferedChunks) > 0 || len(initialChunks) > 0
@@ -680,7 +680,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 			}
 		}()
 
-		send := func(chunk tosunexecutor.StreamChunk) bool {
+		send := func(chunk ayexecutor.StreamChunk) bool {
 			if ctx == nil {
 				out <- chunk
 				return true
@@ -697,7 +697,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 			if ctx != nil && ctx.Err() != nil {
 				terminateReason = "context_done"
 				terminateErr = ctx.Err()
-				_ = send(tosunexecutor.StreamChunk{Err: ctx.Err()})
+				_ = send(ayexecutor.StreamChunk{Err: ctx.Err()})
 				return
 			}
 			msgType, payload, errRead := readCodexWebsocketMessage(ctx, sess, conn, readCh)
@@ -705,7 +705,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 				if sess != nil && ctx != nil && ctx.Err() != nil {
 					terminateReason = "context_done"
 					terminateErr = ctx.Err()
-					_ = send(tosunexecutor.StreamChunk{Err: ctx.Err()})
+					_ = send(ayexecutor.StreamChunk{Err: ctx.Err()})
 					return
 				}
 				mappedErr := codexWebsocketTurnEventID(mapCodexWebsocketReadError(errRead), originalPayload)
@@ -713,7 +713,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 				terminateErr = mappedErr
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "read", mappedErr)
 				reporter.PublishFailure(ctx, mappedErr)
-				_ = send(tosunexecutor.StreamChunk{Err: mappedErr})
+				_ = send(ayexecutor.StreamChunk{Err: mappedErr})
 				return
 			}
 			if msgType != websocket.TextMessage {
@@ -726,7 +726,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 					if sess != nil {
 						e.invalidateUpstreamConn(sess, conn, "unexpected_binary", unexpectedErr)
 					}
-					_ = send(tosunexecutor.StreamChunk{Err: unexpectedErr})
+					_ = send(ayexecutor.StreamChunk{Err: unexpectedErr})
 					return
 				}
 				continue
@@ -758,7 +758,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 					terminateErr = errClearReplay
 					helps.RecordAPIWebsocketError(ctx, e.cfg, "replay_clear_error", errClearReplay)
 					reporter.PublishFailure(ctx, errClearReplay)
-					_ = send(tosunexecutor.StreamChunk{Err: errClearReplay})
+					_ = send(ayexecutor.StreamChunk{Err: errClearReplay})
 					if emittedPayload {
 						sess.notifyUpstreamDisconnect(wsErr)
 					}
@@ -766,7 +766,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 				}
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", wsErr)
 				reporter.PublishFailure(ctx, wsErr)
-				_ = send(tosunexecutor.StreamChunk{Err: wsErr})
+				_ = send(ayexecutor.StreamChunk{Err: wsErr})
 				if emittedPayload {
 					sess.notifyUpstreamDisconnect(wsErr)
 				}
@@ -786,7 +786,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 					terminateErr = errClearReplay
 					helps.RecordAPIWebsocketError(ctx, e.cfg, "replay_clear_error", errClearReplay)
 					reporter.PublishFailure(ctx, errClearReplay)
-					_ = send(tosunexecutor.StreamChunk{Err: errClearReplay})
+					_ = send(ayexecutor.StreamChunk{Err: errClearReplay})
 					if emittedPayload {
 						sess.notifyUpstreamDisconnect(streamErr)
 					}
@@ -794,7 +794,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 				}
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", streamErr)
 				reporter.PublishFailure(ctx, streamErr)
-				_ = send(tosunexecutor.StreamChunk{Err: streamErr})
+				_ = send(ayexecutor.StreamChunk{Err: streamErr})
 				if emittedPayload {
 					sess.notifyUpstreamDisconnect(streamErr)
 				}
@@ -815,7 +815,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 					e.invalidateUpstreamConn(sess, conn, "terminal_empty_incomplete", streamErr)
 					unlockStreamSession()
 				}
-				_ = send(tosunexecutor.StreamChunk{Err: streamErr})
+				_ = send(ayexecutor.StreamChunk{Err: streamErr})
 				terminateReason = "terminal_empty_incomplete"
 				terminateErr = streamErr
 				return
@@ -840,12 +840,12 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 				publishCodexImageToolUsageWithOutputItems(ctx, reporter, clientBody, completedPayload, outputItemsByIndex, outputItemsFallback)
 			}
 
-			if tosunexecutor.DownstreamWebsocket(ctx) {
+			if ayexecutor.DownstreamWebsocket(ctx) {
 				if eventType == "response.completed" || eventType == "response.done" || eventType == "response.incomplete" {
 					payload = completedPayload
 				}
 				downstreamPayload := helps.EnsureResponsesUsageDetails(payload)
-				if !send(tosunexecutor.StreamChunk{Payload: downstreamPayload, Incomplete: eventType == "response.incomplete"}) {
+				if !send(ayexecutor.StreamChunk{Payload: downstreamPayload, Incomplete: eventType == "response.incomplete"}) {
 					terminateReason = "context_done"
 					terminateErr = ctx.Err()
 					return
@@ -866,7 +866,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 			line := encodeCodexWebsocketAsSSE(payload)
 			chunks := helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, req.Model, originalPayload, clientBody, line, &param, claudeInputTokens)
 			for i := range chunks {
-				if !send(tosunexecutor.StreamChunk{Payload: chunks[i], Incomplete: isIncomplete}) {
+				if !send(ayexecutor.StreamChunk{Payload: chunks[i], Incomplete: isIncomplete}) {
 					terminateReason = "context_done"
 					terminateErr = ctx.Err()
 					return
@@ -874,7 +874,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 				emittedPayload = true
 			}
 			if isIncomplete && len(chunks) == 0 {
-				if !send(tosunexecutor.StreamChunk{Incomplete: true}) {
+				if !send(ayexecutor.StreamChunk{Incomplete: true}) {
 					terminateReason = "context_done"
 					terminateErr = ctx.Err()
 					return
@@ -886,7 +886,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *tosun
 		}
 	}()
 
-	return &tosunexecutor.StreamResult{Headers: upstreamHeaders, Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: upstreamHeaders, Chunks: out}, nil
 }
 
 // codexWebsocketPrepared contains the request pipeline output shared by the
@@ -913,7 +913,7 @@ type codexWebsocketPrepared struct {
 	unconfiguredInstructions string
 }
 
-func (e *CodexWebsocketsExecutor) prepareCodexWebsocketStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, sessions ...*codexWebsocketSession) (*codexWebsocketPrepared, error) {
+func (e *CodexWebsocketsExecutor) prepareCodexWebsocketStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, sessions ...*codexWebsocketSession) (*codexWebsocketPrepared, error) {
 	if errPrev := rejectSyntheticCompactionPreviousResponseID(ctx, req.Payload); errPrev != nil {
 		return nil, errPrev
 	}
@@ -936,7 +936,7 @@ func (e *CodexWebsocketsExecutor) prepareCodexWebsocketStream(ctx context.Contex
 	}
 	var err error
 	from := opts.SourceFormat
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	preserveNativeOutput := helps.IsNativeCodexRequest(req.Payload, opts)
 	to := sdktranslator.FromString("codex")
 	originalPayloadSource := req.Payload
@@ -1010,7 +1010,7 @@ func (e *CodexWebsocketsExecutor) prepareCodexWebsocketStream(ctx context.Contex
 		unconfiguredInstructions = strings.Clone(doc.Get("instructions").Raw)
 	}
 	if useSIWC {
-		applyCodexSIWCWebsocketBodyRulesDoc(doc, hasExplicitInstructions, tosunexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
+		applyCodexSIWCWebsocketBodyRulesDoc(doc, hasExplicitInstructions, ayexecutor.Options{KeepTopLevelEffort: thinking.HasThinkingSuffix(req.Model)})
 	}
 	var sess *codexWebsocketSession
 	if len(sessions) > 0 {

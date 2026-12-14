@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 type capabilityRecord struct {

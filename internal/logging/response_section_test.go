@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
 )
 
 func TestResponseSectionLayout(t *testing.T) {

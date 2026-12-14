@@ -11,10 +11,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Issue #5551: Tool schema with 13-branch oneOf causes ChatGPT Codex upstream
@@ -34,7 +34,7 @@ func TestCodexExecutorSimplifiesComplexOneOfToolSchema(t *testing.T) {
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":   "test",
@@ -86,10 +86,10 @@ func TestCodexExecutorSimplifiesComplexOneOfToolSchema(t *testing.T) {
 		}]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: requestPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       false,
 	})
@@ -146,7 +146,7 @@ func TestCodexExecutorExecuteStream_ZeroTokenIncompleteResponseIsFailure(t *test
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -154,10 +154,10 @@ func TestCodexExecutorExecuteStream_ZeroTokenIncompleteResponseIsFailure(t *test
 		},
 	}
 
-	res, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	res, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: []byte(`{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       true,
 	})
@@ -190,7 +190,7 @@ func TestCodexExecutorExecuteStream_PartialDeltasIncompleteResponseIsSuccessful(
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -198,10 +198,10 @@ func TestCodexExecutorExecuteStream_PartialDeltasIncompleteResponseIsSuccessful(
 		},
 	}
 
-	res, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	res, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: []byte(`{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       true,
 	})
@@ -242,7 +242,7 @@ func TestCodexExecutorExecuteStream_BufferingPartialDeltasIncompleteResponseIsSu
 			StreamBootstrapBuffering: true,
 		},
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -250,10 +250,10 @@ func TestCodexExecutorExecuteStream_BufferingPartialDeltasIncompleteResponseIsSu
 		},
 	}
 
-	res, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	res, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: []byte(`{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       true,
 	})
@@ -290,7 +290,7 @@ func TestCodexExecutorExecuteStream_EmptyDeltaDoesNotBypassZeroTokenFailure(t *t
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"base_url": server.URL,
@@ -298,10 +298,10 @@ func TestCodexExecutorExecuteStream_EmptyDeltaDoesNotBypassZeroTokenFailure(t *t
 		},
 	}
 
-	res, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	res, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: []byte(`{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Stream:       true,
 	})
@@ -335,7 +335,7 @@ func TestCodexExecutor_DoesNotNormalizeToolIntegerTypesForCodexUserAgent(t *test
 	defer server.Close()
 
 	executor := NewCodexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":  "test",
@@ -490,10 +490,10 @@ func TestCodexExecutor_DoesNotNormalizeToolIntegerTypesForCodexUserAgent(t *test
 	}`)
 
 	// 1. With non-Codex User-Agent, tool types must remain unchanged (number).
-	_, errExecuteNonCodex := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecuteNonCodex := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: requestPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"curl/8.7.1"}},
 		Stream:       false,
@@ -512,10 +512,10 @@ func TestCodexExecutor_DoesNotNormalizeToolIntegerTypesForCodexUserAgent(t *test
 
 	// 2. With Codex User-Agent, tool parameter number types must NOT be rewritten to integer for Codex executor (Issue #6244).
 	gotBody = nil
-	_, errExecuteCodex := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExecuteCodex := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: requestPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"codex_cli_rs/0.1.0"}},
 		Stream:       false,
@@ -573,10 +573,10 @@ func TestCodexExecutor_DoesNotNormalizeToolIntegerTypesForCodexUserAgent(t *test
 
 	// 3. HTTP Stream: must also retain number
 	gotBody = nil
-	streamRes, errStream := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamRes, errStream := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: requestPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"codex_cli_rs/0.1.0"}},
 	})
@@ -597,10 +597,10 @@ func TestCodexExecutor_DoesNotNormalizeToolIntegerTypesForCodexUserAgent(t *test
 
 	// 4. HTTP Compact (/responses/compact): must also retain number
 	gotBody = nil
-	_, errCompact := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errCompact := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "gpt-5.5",
 		Payload: requestPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"codex_cli_rs/0.1.0"}},
 		Alt:          "responses/compact",
@@ -645,7 +645,7 @@ func TestCodexWebsocketsExecutor_DoesNotNormalizeToolIntegerTypesForCodexUserAge
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":   "sk-test",
@@ -721,11 +721,11 @@ func TestCodexWebsocketsExecutor_DoesNotNormalizeToolIntegerTypesForCodexUserAge
 		]
 	}`)
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-luna",
 		Payload: requestPayload,
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"codex_cli_rs/0.1.0"}},
 	}
@@ -808,7 +808,7 @@ func TestCodexWebsocketsExecutor_UpgradeFallbackToHTTP_PreservesNumber(t *testin
 	defer server.Close()
 
 	exec := NewCodexWebsocketsExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "codex",
 		Attributes: map[string]string{
 			"api_key":   "sk-test",
@@ -867,11 +867,11 @@ func TestCodexWebsocketsExecutor_UpgradeFallbackToHTTP_PreservesNumber(t *testin
 		]
 	}`)
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gpt-5.6-luna",
 		Payload: requestPayload,
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-response"),
 		Headers:      http.Header{"User-Agent": []string{"codex_cli_rs/0.1.0"}},
 	}
@@ -925,7 +925,7 @@ func TestOpenAICompatExecutor_NormalizesToolIntegerTypesForCodexUserAgent_NonCod
 	defer server.Close()
 
 	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
 			"api_key":  "test-key",
@@ -953,10 +953,10 @@ func TestOpenAICompatExecutor_NormalizesToolIntegerTypesForCodexUserAgent_NonCod
 		]
 	}`)
 
-	_, errExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, errExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "test-model",
 		Payload: requestPayload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai"),
 		Headers:      http.Header{"User-Agent": []string{"codex-tui/0.154.0"}},
 		Stream:       false,
@@ -1071,7 +1071,7 @@ func TestCodexExecutor_StripsUniqueItemsFromToolSchemas(t *testing.T) {
 		defer server.Close()
 
 		executor := NewCodexExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"api_key":   "test",
@@ -1079,8 +1079,8 @@ func TestCodexExecutor_StripsUniqueItemsFromToolSchemas(t *testing.T) {
 				"plan_type": "pro",
 			},
 		}
-		req := tosunexecutor.Request{Model: "gpt-6.2-astra", Payload: requestPayload}
-		opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")}
+		req := ayexecutor.Request{Model: "gpt-6.2-astra", Payload: requestPayload}
+		opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")}
 
 		gotBody = nil
 		if _, errExec := executor.Execute(context.Background(), auth, req, opts); errExec != nil {
@@ -1132,7 +1132,7 @@ func TestCodexExecutor_StripsUniqueItemsFromToolSchemas(t *testing.T) {
 		defer server.Close()
 
 		exec := NewCodexWebsocketsExecutor(&config.Config{})
-		auth := &tosunauth.Auth{
+		auth := &ayauth.Auth{
 			Provider: "codex",
 			Attributes: map[string]string{
 				"api_key":   "sk-test",
@@ -1140,8 +1140,8 @@ func TestCodexExecutor_StripsUniqueItemsFromToolSchemas(t *testing.T) {
 				"plan_type": "pro",
 			},
 		}
-		req := tosunexecutor.Request{Model: "gpt-6.2-astra", Payload: requestPayload}
-		opts := tosunexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")}
+		req := ayexecutor.Request{Model: "gpt-6.2-astra", Payload: requestPayload}
+		opts := ayexecutor.Options{SourceFormat: sdktranslator.FromString("openai-response")}
 
 		streamRes, errStream := exec.ExecuteStream(context.Background(), auth, req, opts)
 		if errStream != nil {

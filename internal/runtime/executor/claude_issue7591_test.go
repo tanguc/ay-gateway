@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func claudeIssue7591Payload(reqModel, advisorModel string, stream bool) []byte {
@@ -72,21 +72,21 @@ func TestClaudeIssue7591AdvisorToolModelSuffixStripped(t *testing.T) {
 
 	authConfigs := []struct {
 		name      string
-		newAuth   func() *tosunauth.Auth
+		newAuth   func() *ayauth.Auth
 		wantAuthz string
 		wantKey   string
 	}{
 		{
 			name: "api_key",
-			newAuth: func() *tosunauth.Auth {
-				return &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-7591"}}
+			newAuth: func() *ayauth.Auth {
+				return &ayauth.Auth{Attributes: map[string]string{"api_key": "key-7591"}}
 			},
 			wantKey: "key-7591",
 		},
 		{
 			name: "oauth",
-			newAuth: func() *tosunauth.Auth {
-				return &tosunauth.Auth{
+			newAuth: func() *ayauth.Auth {
+				return &ayauth.Auth{
 					Metadata: map[string]any{
 						"access_token": "sk-ant-oat-issue-7591",
 						"account_uuid": "11111111-1111-4111-8111-111111111111",
@@ -131,15 +131,15 @@ func TestClaudeIssue7591AdvisorToolModelSuffixStripped(t *testing.T) {
 						}, nil
 					})
 
-					ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+					ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 					executor := NewClaudeExecutor(&config.Config{})
 					auth := authCfg.newAuth()
 					stream := method == "ExecuteStream"
-					req := tosunexecutor.Request{
+					req := ayexecutor.Request{
 						Model:   tc.reqModel,
 						Payload: claudeIssue7591Payload(tc.reqModel, tc.advisorModel, stream),
 					}
-					opts := tosunexecutor.Options{
+					opts := ayexecutor.Options{
 						SourceFormat: sdktranslator.FormatClaude,
 						Stream:       stream,
 					}
@@ -197,15 +197,15 @@ func TestClaudeIssue7591AdvisorToolModelSuffixStripped(t *testing.T) {
 
 func TestClaudeIssue7591LocalCountTokens(t *testing.T) {
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-7591-local",
 		"base_url": "https://custom.gateway.example",
 	}}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "claude-opus-5-5(high)",
 		Payload: claudeIssue7591Payload("claude-opus-5-5(high)", "claude-opus-5-5(high)", false),
 	}
-	resp, err := executor.CountTokens(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude})
+	resp, err := executor.CountTokens(context.Background(), auth, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude})
 	if err != nil {
 		t.Fatalf("local CountTokens() error = %v", err)
 	}
@@ -240,7 +240,7 @@ func TestClaudeIssue7591PayloadRuleWinsOverAdvisorSanitizer(t *testing.T) {
 					Request:    req,
 				}, nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			cfg := &config.Config{
 				Payload: config.PayloadConfig{
 					Override: []config.PayloadRule{{
@@ -250,12 +250,12 @@ func TestClaudeIssue7591PayloadRuleWinsOverAdvisorSanitizer(t *testing.T) {
 				},
 			}
 			executor := NewClaudeExecutor(cfg)
-			auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-7591"}}
-			req := tosunexecutor.Request{
+			auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-7591"}}
+			req := ayexecutor.Request{
 				Model:   "claude-opus-5-5(high)",
 				Payload: claudeIssue7591Payload("claude-opus-5-5(high)", "claude-opus-5-5(high)", stream),
 			}
-			opts := tosunexecutor.Options{
+			opts := ayexecutor.Options{
 				SourceFormat: sdktranslator.FormatClaude,
 				Stream:       stream,
 			}

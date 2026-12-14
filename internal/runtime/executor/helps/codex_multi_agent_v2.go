@@ -5,17 +5,17 @@ import (
 	"net/http"
 
 	"github.com/MoeForge/moego/ojson"
-	multiagentv2 "github.com/tanguc/tosun-gateway/internal/client/codex/optimize-multi-agent-v2"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	openaichatclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/chat-completions"
-	responsesclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/responses"
-	codexclaude "github.com/tanguc/tosun-gateway/internal/translator/codex/claude"
-	geminiclaude "github.com/tanguc/tosun-gateway/internal/translator/gemini/claude"
-	interactionsclaude "github.com/tanguc/tosun-gateway/internal/translator/interactions/claude"
-	openaiclaude "github.com/tanguc/tosun-gateway/internal/translator/openai/claude"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	multiagentv2 "github.com/tanguc/ay-gateway/internal/client/codex/optimize-multi-agent-v2"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	openaichatclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/chat-completions"
+	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
+	codexclaude "github.com/tanguc/ay-gateway/internal/translator/codex/claude"
+	geminiclaude "github.com/tanguc/ay-gateway/internal/translator/gemini/claude"
+	interactionsclaude "github.com/tanguc/ay-gateway/internal/translator/interactions/claude"
+	openaiclaude "github.com/tanguc/ay-gateway/internal/translator/openai/claude"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // RewriteCodexSpawnAgentDescription optimizes spawn_agent definitions for
@@ -276,7 +276,7 @@ func OptimizeCodexMultiAgentV2RequestDoc(doc *ojson.Doc, ctx context.Context, he
 // request optimization and uses the execution attempt's resolved compatibility
 // flag to convert agent_message items into portable message/user input,
 // proactively stripping author, recipient, and internal passthrough metadata.
-func OptimizeCodexMultiAgentV2RequestForAuth(ctx context.Context, headers http.Header, payload []byte, cfg *config.Config, auth *tosunauth.Auth, isCompat bool) ([]byte, bool) {
+func OptimizeCodexMultiAgentV2RequestForAuth(ctx context.Context, headers http.Header, payload []byte, cfg *config.Config, auth *ayauth.Auth, isCompat bool) ([]byte, bool) {
 	if len(payload) == 0 {
 		return payload, false
 	}
@@ -288,11 +288,11 @@ func OptimizeCodexMultiAgentV2RequestForAuth(ctx context.Context, headers http.H
 // OptimizeCodexMultiAgentV2RequestForAuthDoc applies the standard Codex MultiAgentV2
 // request optimization in place on doc and reports whether the collaboration namespace
 // was renamed for upstream use.
-func OptimizeCodexMultiAgentV2RequestForAuthDoc(doc *ojson.Doc, ctx context.Context, headers http.Header, cfg *config.Config, auth *tosunauth.Auth, isCompat bool) bool {
+func OptimizeCodexMultiAgentV2RequestForAuthDoc(doc *ojson.Doc, ctx context.Context, headers http.Header, cfg *config.Config, auth *ayauth.Auth, isCompat bool) bool {
 	if doc == nil || doc.Len() == 0 {
 		return false
 	}
-	if auth != nil && auth.AuthKind() == tosunauth.AuthKindAPIKey {
+	if auth != nil && auth.AuthKind() == ayauth.AuthKindAPIKey {
 		cfg = cfg.ForAPIKey()
 	}
 	multiagentv2.RewriteCodexOrphanDelegationInputForConfigDoc(doc, ctx, headers, cfg)

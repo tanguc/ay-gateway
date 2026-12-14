@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type issue8223UsageCapture struct {
@@ -95,7 +95,7 @@ func (r *issue8223CallbackReadCloser) Close() error {
 }
 
 func TestXAIStream_CancelAfterUsageBeforeTerminalDeliveredPublishesFailure(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         t.Name(),
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": "https://xai.example/v1"},
@@ -108,7 +108,7 @@ func TestXAIStream_CancelAfterUsageBeforeTerminalDeliveredPublishesFailure(t *te
 
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
 				func(p []byte) (int, error) {
@@ -128,10 +128,10 @@ func TestXAIStream_CancelAfterUsageBeforeTerminalDeliveredPublishesFailure(t *te
 		}, nil
 	}))
 
-	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"hi","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -161,7 +161,7 @@ func TestXAIStream_CancelAfterUsageBeforeTerminalDeliveredPublishesFailure(t *te
 }
 
 func TestXAIStream_CancelAfterTerminalDeliveredIsNotFailed(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         t.Name(),
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": "https://xai.example/v1"},
@@ -174,7 +174,7 @@ func TestXAIStream_CancelAfterTerminalDeliveredIsNotFailed(t *testing.T) {
 
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
 				func(p []byte) (int, error) {
@@ -194,10 +194,10 @@ func TestXAIStream_CancelAfterTerminalDeliveredIsNotFailed(t *testing.T) {
 		}, nil
 	}))
 
-	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"hi","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -230,7 +230,7 @@ func TestXAIStream_CancelAfterTerminalDeliveredIsNotFailed(t *testing.T) {
 }
 
 func TestXAIStream_CleanEOFBeforeTerminalEventIsFailed(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         t.Name(),
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": "https://xai.example/v1"},
@@ -239,7 +239,7 @@ func TestXAIStream_CleanEOFBeforeTerminalEventIsFailed(t *testing.T) {
 	capture := registerIssue8223UsageCapture(t, auth.ID)
 
 	sse := "data: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"partial\"}\n\n"
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": {"text/event-stream"}},
@@ -248,10 +248,10 @@ func TestXAIStream_CleanEOFBeforeTerminalEventIsFailed(t *testing.T) {
 		}, nil
 	}))
 
-	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"hi","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -272,7 +272,7 @@ func TestXAIStream_CleanEOFBeforeTerminalEventIsFailed(t *testing.T) {
 	if !okStatus || statusCodeErr.StatusCode() != http.StatusBadGateway {
 		t.Fatalf("stream error = %v, want HTTP 502 statusErr", streamErr)
 	}
-	truncatedErr, okTruncated := streamErr.(tosunexecutor.StreamTruncatedError)
+	truncatedErr, okTruncated := streamErr.(ayexecutor.StreamTruncatedError)
 	if !okTruncated || !truncatedErr.IsStreamTruncated() {
 		t.Fatalf("stream error = %T (%v), want IsStreamTruncated() = true", streamErr, streamErr)
 	}
@@ -290,7 +290,7 @@ func TestXAIStream_CleanEOFBeforeTerminalEventIsFailed(t *testing.T) {
 }
 
 func TestMetaStream_CancelAfterUsageBeforeTerminalDeliveredPublishesFailure(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "meta",
 		Attributes: map[string]string{
@@ -304,7 +304,7 @@ func TestMetaStream_CancelAfterUsageBeforeTerminalDeliveredPublishesFailure(t *t
 
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
 				func(p []byte) (int, error) {
@@ -324,10 +324,10 @@ func TestMetaStream_CancelAfterUsageBeforeTerminalDeliveredPublishesFailure(t *t
 		}, nil
 	}))
 
-	result, errExec := NewMetaExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := NewMetaExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "muse-wonder-1.0",
 		Payload: []byte(`{"model":"muse-wonder-1.0","input":"hello","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -357,7 +357,7 @@ func TestMetaStream_CancelAfterUsageBeforeTerminalDeliveredPublishesFailure(t *t
 }
 
 func TestOpenAICompatStream_CancelAfterUsagePublishesFailure(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -374,7 +374,7 @@ func TestOpenAICompatStream_CancelAfterUsagePublishesFailure(t *testing.T) {
 
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
 				func(p []byte) (int, error) {
@@ -397,10 +397,10 @@ func TestOpenAICompatStream_CancelAfterUsagePublishesFailure(t *testing.T) {
 	exec := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
 		OpenAICompatibility: []config.OpenAICompatibility{{Name: "compat"}},
 	})
-	result, errExec := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-4o",
 		Payload: []byte(`{"model":"gpt-4o","stream":true,"messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Stream:       true,
 	})
@@ -427,7 +427,7 @@ func TestOpenAICompatStream_CancelAfterUsagePublishesFailure(t *testing.T) {
 }
 
 func TestOpenAICompatImageStream_CancelMidStreamPublishesFailure(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -442,7 +442,7 @@ func TestOpenAICompatImageStream_CancelMidStreamPublishesFailure(t *testing.T) {
 	firstRead := make(chan struct{})
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		chunk := "data: {\"type\":\"image_generation.partial_image\",\"model\":\"gpt-image-1\",\"b64_json\":\"AA==\"}\n\n"
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
@@ -468,10 +468,10 @@ func TestOpenAICompatImageStream_CancelMidStreamPublishesFailure(t *testing.T) {
 	exec := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
 		OpenAICompatibility: []config.OpenAICompatibility{{Name: "compat"}},
 	})
-	_, errExec := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	_, errExec := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-image-1",
 		Payload: []byte(`{"model":"gpt-image-1","prompt":"sunset"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Stream:       true,
 	})
@@ -498,7 +498,7 @@ func TestCopilotStream_CancelBeforeTerminalOnCleanEOFPublishesFailure(t *testing
 
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		delta := "data: {\"id\":\"chat-1\",\"model\":\"claude-opus-5\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":2,\"total_tokens\":11}}\n\n"
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
@@ -519,10 +519,10 @@ func TestCopilotStream_CancelBeforeTerminalOnCleanEOFPublishesFailure(t *testing
 		}, nil
 	}))
 
-	result, errExec := NewCopilotExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := NewCopilotExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   copilot.ModelPrefix + model,
 		Payload: []byte(`{"model":"claude-opus-5","stream":true,"messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Stream:       true,
 	})
@@ -553,7 +553,7 @@ func TestCopilotStream_CancelDuringEmitBeforeTerminalPublishesFailure(t *testing
 	firstRead := make(chan struct{})
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		delta := "data: {\"id\":\"chat-1\",\"model\":\"claude-opus-5\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"}}],\"usage\":{\"prompt_tokens\":6,\"completion_tokens\":1,\"total_tokens\":7}}\n\n"
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
@@ -576,10 +576,10 @@ func TestCopilotStream_CancelDuringEmitBeforeTerminalPublishesFailure(t *testing
 		}, nil
 	}))
 
-	_, errExec := NewCopilotExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	_, errExec := NewCopilotExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   copilot.ModelPrefix + model,
 		Payload: []byte(`{"model":"claude-opus-5","stream":true,"messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Stream:       true,
 	})
@@ -603,7 +603,7 @@ func TestCopilotStream_CancelDuringEmitBeforeTerminalPublishesFailure(t *testing
 }
 
 func TestXAIStream_UpstreamErrorEventDoesNotEmitTruncatedError(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         t.Name(),
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": "https://xai.example/v1"},
@@ -613,7 +613,7 @@ func TestXAIStream_UpstreamErrorEventDoesNotEmitTruncatedError(t *testing.T) {
 
 	sse := "event: response.failed\n" +
 		"data: {\"type\":\"response.failed\",\"response\":{\"id\":\"resp_err\",\"status\":\"failed\",\"error\":{\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\",\"message\":\"Too many requests\"}}}\n\n"
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": {"text/event-stream"}},
@@ -622,10 +622,10 @@ func TestXAIStream_UpstreamErrorEventDoesNotEmitTruncatedError(t *testing.T) {
 		}, nil
 	}))
 
-	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","input":"hi","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:       true,
 	})
@@ -642,7 +642,7 @@ func TestXAIStream_UpstreamErrorEventDoesNotEmitTruncatedError(t *testing.T) {
 	if len(errs) != 1 {
 		t.Fatalf("expected exactly 1 upstream error chunk, got %d: %v", len(errs), errs)
 	}
-	if truncatedErr, okTrunc := errs[0].(tosunexecutor.StreamTruncatedError); okTrunc && truncatedErr.IsStreamTruncated() {
+	if truncatedErr, okTrunc := errs[0].(ayexecutor.StreamTruncatedError); okTrunc && truncatedErr.IsStreamTruncated() {
 		t.Fatalf("upstream failure was misclassified as stream truncated: %v", errs[0])
 	}
 	statusCodeErr, okStatus := errs[0].(interface{ StatusCode() int })
@@ -663,7 +663,7 @@ func TestXAIStream_UpstreamErrorEventDoesNotEmitTruncatedError(t *testing.T) {
 }
 
 func TestXAIStream_ResponseDoneTranslatesToOpenAIChat(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         t.Name(),
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": "https://xai.example/v1"},
@@ -678,7 +678,7 @@ func TestXAIStream_ResponseDoneTranslatesToOpenAIChat(t *testing.T) {
 		"event: response.done\n" +
 		"data: {\"type\":\"response.done\",\"response\":{\"id\":\"resp_done\",\"object\":\"response\",\"status\":\"completed\",\"model\":\"grok-4.5\",\"output\":[{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"hello\"}]}],\"usage\":{\"input_tokens\":8,\"output_tokens\":3,\"total_tokens\":11}}}\n\n"
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": {"text/event-stream"}},
@@ -687,10 +687,10 @@ func TestXAIStream_ResponseDoneTranslatesToOpenAIChat(t *testing.T) {
 		}, nil
 	}))
 
-	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := NewXAIExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "grok-4.5",
 		Payload: []byte(`{"model":"grok-4.5","stream":true,"messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Stream:       true,
 	})
@@ -719,7 +719,7 @@ func TestXAIStream_ResponseDoneTranslatesToOpenAIChat(t *testing.T) {
 }
 
 func TestOpenAICompatStream_ClaudeCancelWithCauseAfterMessageStopBeforeDoneIsNotFailed(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -738,7 +738,7 @@ func TestOpenAICompatStream_ClaudeCancelWithCauseAfterMessageStopBeforeDoneIsNot
 	customCancelCause := errors.New("client closed connection after message_stop")
 	baseCtx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
 				func(p []byte) (int, error) {
@@ -761,10 +761,10 @@ func TestOpenAICompatStream_ClaudeCancelWithCauseAfterMessageStopBeforeDoneIsNot
 	exec := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
 		OpenAICompatibility: []config.OpenAICompatibility{{Name: "compat"}},
 	})
-	result, errExec := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-4o",
 		Payload: []byte(`{"model":"gpt-4o","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Stream:       true,
 	})
@@ -797,7 +797,7 @@ func TestOpenAICompatStream_ClaudeCancelWithCauseAfterMessageStopBeforeDoneIsNot
 }
 
 func TestOpenAICompatImageStream_CancelWithCauseAfterCompletedEventBeforeEOFIsNotFailed(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -812,7 +812,7 @@ func TestOpenAICompatImageStream_CancelWithCauseAfterCompletedEventBeforeEOFIsNo
 	customCancelCause := errors.New("client closed connection after image_generation.completed")
 	baseCtx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		completed := "event: image_generation.completed\ndata: {\"type\":\"image_generation.completed\",\"model\":\"gpt-image-1\",\"b64_json\":\"AA==\"}\n\n"
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
@@ -836,10 +836,10 @@ func TestOpenAICompatImageStream_CancelWithCauseAfterCompletedEventBeforeEOFIsNo
 	exec := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
 		OpenAICompatibility: []config.OpenAICompatibility{{Name: "compat"}},
 	})
-	result, errExec := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-image-1",
 		Payload: []byte(`{"model":"gpt-image-1","prompt":"sunset"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Stream:       true,
 	})
@@ -863,7 +863,7 @@ func TestOpenAICompatImageStream_CancelWithCauseAfterCompletedEventBeforeEOFIsNo
 }
 
 func TestOpenAICompatStream_ClaudeCancelAfterMessageStopBeforeDoneIsNotFailed(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -881,7 +881,7 @@ func TestOpenAICompatStream_ClaudeCancelAfterMessageStopBeforeDoneIsNotFailed(t 
 
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
 				func(p []byte) (int, error) {
@@ -904,10 +904,10 @@ func TestOpenAICompatStream_ClaudeCancelAfterMessageStopBeforeDoneIsNotFailed(t 
 	exec := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
 		OpenAICompatibility: []config.OpenAICompatibility{{Name: "compat"}},
 	})
-	result, errExec := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-4o",
 		Payload: []byte(`{"model":"gpt-4o","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 		Stream:       true,
 	})
@@ -940,7 +940,7 @@ func TestOpenAICompatStream_ClaudeCancelAfterMessageStopBeforeDoneIsNotFailed(t 
 }
 
 func TestOpenAICompatImageStream_CancelAfterCompletedEventBeforeEOFIsNotFailed(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       t.Name(),
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -954,7 +954,7 @@ func TestOpenAICompatImageStream_CancelAfterCompletedEventBeforeEOFIsNotFailed(t
 
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		completed := "event: image_generation.completed\ndata: {\"type\":\"image_generation.completed\",\"model\":\"gpt-image-1\",\"b64_json\":\"AA==\"}\n\n"
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
@@ -978,10 +978,10 @@ func TestOpenAICompatImageStream_CancelAfterCompletedEventBeforeEOFIsNotFailed(t
 	exec := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
 		OpenAICompatibility: []config.OpenAICompatibility{{Name: "compat"}},
 	})
-	result, errExec := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gpt-image-1",
 		Payload: []byte(`{"model":"gpt-image-1","prompt":"sunset"}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FromString("openai-image"),
 		Stream:       true,
 	})
@@ -1011,7 +1011,7 @@ func TestCopilotStream_CancelAfterFinishReasonOnEOFPublishesFailure(t *testing.T
 
 	baseCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(baseCtx, "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(baseCtx, "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		finishChunk := "data: {\"id\":\"chat-1\",\"model\":\"claude-opus-5\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\n"
 		body := &issue8223CallbackReadCloser{
 			reads: []func([]byte) (int, error){
@@ -1032,10 +1032,10 @@ func TestCopilotStream_CancelAfterFinishReasonOnEOFPublishesFailure(t *testing.T
 		}, nil
 	}))
 
-	result, errExec := NewCopilotExecutor(&config.Config{}).ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExec := NewCopilotExecutor(&config.Config{}).ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   copilot.ModelPrefix + model,
 		Payload: []byte(`{"model":"claude-opus-5","stream":true,"messages":[{"role":"user","content":"hi"}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Stream:       true,
 	})

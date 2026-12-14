@@ -1,4 +1,4 @@
-// Package cmd provides command-line interface functionality for the tosun-gateway server.
+// Package cmd provides command-line interface functionality for the ay-gateway server.
 // It includes authentication flows for various AI service providers, service startup,
 // and other command-line operations.
 package cmd
@@ -11,10 +11,10 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/api"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/pluginhost"
-	"github.com/tanguc/tosun-gateway/sdk/tosun"
+	"github.com/tanguc/ay-gateway/internal/api"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/sdk/ay"
 )
 
 // StartService builds and runs the proxy service using the exported SDK.
@@ -32,7 +32,7 @@ func StartService(cfg *config.Config, configPath string, localPassword string) e
 // StartServiceWithPluginHost builds and runs the proxy service with a shared plugin host.
 // Startup and runtime failures are returned after cleanup; cancellation is a normal shutdown.
 func StartServiceWithPluginHost(cfg *config.Config, configPath string, localPassword string, host *pluginhost.Host, serverOptions ...api.ServerOption) error {
-	builder := tosun.NewBuilder().
+	builder := ay.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath(configPath).
 		WithLocalManagementPassword(localPassword)
@@ -78,7 +78,7 @@ func StartServiceBackground(cfg *config.Config, configPath string, localPassword
 
 // StartServiceBackgroundWithPluginHost starts the proxy service with a shared plugin host.
 func StartServiceBackgroundWithPluginHost(cfg *config.Config, configPath string, localPassword string, host *pluginhost.Host, serverOptions ...api.ServerOption) (cancel func(), done <-chan struct{}) {
-	builder := tosun.NewBuilder().
+	builder := ay.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath(configPath).
 		WithLocalManagementPassword(localPassword)

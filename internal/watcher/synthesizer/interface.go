@@ -5,7 +5,7 @@
 package synthesizer
 
 import (
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // AuthSynthesizer defines the interface for generating Auth entries from various sources.

@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // ApplyThinkingWithSourcePayload preserves summary visibility from the original

@@ -6,9 +6,9 @@
 #include <string.h>
 
 #if defined(_WIN32)
-#define TOSUN_EXPORT __declspec(dllexport)
+#define AY_EXPORT __declspec(dllexport)
 #else
-#define TOSUN_EXPORT __attribute__((visibility("default")))
+#define AY_EXPORT __attribute__((visibility("default")))
 #endif
 
 #define ABI_VERSION 1
@@ -16,36 +16,36 @@
 typedef struct {
     void* ptr;
     size_t len;
-} tosun_buffer;
+} ay_buffer;
 
-typedef int (*tosun_host_call_fn)(void*, const char*, const uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_host_free_fn)(void*, size_t);
+typedef int (*ay_host_call_fn)(void*, const char*, const uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_host_free_fn)(void*, size_t);
 
 typedef struct {
     uint32_t abi_version;
     void* host_ctx;
-    tosun_host_call_fn call;
-    tosun_host_free_fn free_buffer;
-} tosun_host_api;
+    ay_host_call_fn call;
+    ay_host_free_fn free_buffer;
+} ay_host_api;
 
-typedef int (*tosun_plugin_call_fn)(const char*, const uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_plugin_free_fn)(void*, size_t);
-typedef void (*tosun_plugin_shutdown_fn)(void);
+typedef int (*ay_plugin_call_fn)(const char*, const uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_plugin_free_fn)(void*, size_t);
+typedef void (*ay_plugin_shutdown_fn)(void);
 
 typedef struct {
     uint32_t abi_version;
-    tosun_plugin_call_fn call;
-    tosun_plugin_free_fn free_buffer;
-    tosun_plugin_shutdown_fn shutdown;
-} tosun_plugin_api;
+    ay_plugin_call_fn call;
+    ay_plugin_free_fn free_buffer;
+    ay_plugin_shutdown_fn shutdown;
+} ay_plugin_api;
 
 static long usage_count = 0;
 
 static const char* REGISTRATION_RESPONSE =
     "{\"ok\":true,\"result\":{\"schema_version\":1,\"metadata\":{\"Name\":\"example-simple-c\","
     "\"Version\":\"0.1.0\",\"Author\":\"tanguc\","
-    "\"GitHubRepository\":\"https://github.com/tanguc/tosun-gateway\","
-    "\"Logo\":\"https://raw.githubusercontent.com/tanguc/tosun-gateway/main/docs/logo.png\","
+    "\"GitHubRepository\":\"https://github.com/tanguc/ay-gateway\","
+    "\"Logo\":\"https://raw.githubusercontent.com/tanguc/ay-gateway/main/docs/logo.png\","
     "\"ConfigFields\":["
     "{\"Name\":\"config1\",\"Type\":\"boolean\",\"Description\":\"Enables the example boolean option.\"},"
     "{\"Name\":\"config2\",\"Type\":\"string\",\"Description\":\"Stores the example string option.\"},"
@@ -524,7 +524,7 @@ static char* make_usage_response(void) {
     return out;
 }
 
-static void write_response(tosun_buffer* response, const char* text) {
+static void write_response(ay_buffer* response, const char* text) {
     if (response == NULL || text == NULL) {
         return;
     }
@@ -540,7 +540,7 @@ static void write_response(tosun_buffer* response, const char* text) {
     response->len = len;
 }
 
-static int plugin_call(const char* method, const uint8_t* request, size_t request_len, tosun_buffer* response) {
+static int plugin_call(const char* method, const uint8_t* request, size_t request_len, ay_buffer* response) {
     if (response != NULL) {
         response->ptr = NULL;
         response->len = 0;
@@ -602,7 +602,7 @@ static void plugin_free(void* ptr, size_t len) {
 
 static void plugin_shutdown(void) {}
 
-TOSUN_EXPORT int tosun_plugin_init(const tosun_host_api* host, tosun_plugin_api* plugin) {
+AY_EXPORT int ay_plugin_init(const ay_host_api* host, ay_plugin_api* plugin) {
     if (plugin == NULL) {
         return 1;
     }

@@ -1,5 +1,5 @@
 // Package main demonstrates how to create a custom AI provider executor
-// and integrate it with the tosun-gateway server. This example shows how to:
+// and integrate it with the ay-gateway server. This example shows how to:
 // - Create a custom executor that implements the Executor interface
 // - Register custom translators for request/response transformation
 // - Integrate the custom provider with the SDK server
@@ -24,14 +24,14 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/sdk/api"
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
-	"github.com/tanguc/tosun-gateway/sdk/config"
-	"github.com/tanguc/tosun-gateway/sdk/logging"
-	"github.com/tanguc/tosun-gateway/sdk/tosun"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	clipexec "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktr "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/sdk/api"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	clipexec "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/config"
+	"github.com/tanguc/ay-gateway/sdk/logging"
+	sdktr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const (
@@ -185,19 +185,19 @@ func main() {
 	core := coreauth.NewManager(tokenStore, nil, nil)
 	core.RegisterExecutor(MyExecutor{})
 
-	hooks := tosun.Hooks{
-		OnAfterStart: func(s *tosun.Service) {
+	hooks := ay.Hooks{
+		OnAfterStart: func(s *ay.Service) {
 			// Register demo models for the custom provider so they appear in /v1/models.
-			models := []*tosun.ModelInfo{{ID: "myprov-pro-1", Object: "model", Type: providerKey, DisplayName: "MyProv Pro 1"}}
+			models := []*ay.ModelInfo{{ID: "myprov-pro-1", Object: "model", Type: providerKey, DisplayName: "MyProv Pro 1"}}
 			for _, a := range core.List() {
 				if strings.EqualFold(a.Provider, providerKey) {
-					tosun.GlobalModelRegistry().RegisterClient(a.ID, providerKey, models)
+					ay.GlobalModelRegistry().RegisterClient(a.ID, providerKey, models)
 				}
 			}
 		},
 	}
 
-	svc, err := tosun.NewBuilder().
+	svc, err := ay.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath("config.yaml").
 		WithCoreAuthManager(core).

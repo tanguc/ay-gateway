@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Meta documents the same nested input_audio {data, format} part for Chat and
@@ -55,10 +55,10 @@ func TestMetaExecutor_ChatAudioReachesUpstream(t *testing.T) {
 				defer server.Close()
 
 				exec := NewMetaExecutor(&config.Config{})
-				auth := &tosunauth.Auth{Provider: "meta", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
+				auth := &ayauth.Auth{Provider: "meta", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
 				payload := []byte(fmt.Sprintf(`{"model":"muse-ember-1.0","messages":[{"role":"user","content":[{"type":"text","text":"Transcribe this audio."},{"type":"input_audio","input_audio":{"data":"YXVkaW8=","format":%q}}]}]}`, format))
-				req := tosunexecutor.Request{Model: "muse-ember-1.0", Payload: payload}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Stream: stream}
+				req := ayexecutor.Request{Model: "muse-ember-1.0", Payload: payload}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, Stream: stream}
 				if stream {
 					result, err := exec.ExecuteStream(context.Background(), auth, req, opts)
 					if err != nil {

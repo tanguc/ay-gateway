@@ -1,4 +1,4 @@
-// Package constant defines provider name constants used throughout the tosun-gateway.
+// Package constant defines provider name constants used throughout the ay-gateway.
 // These constants identify different AI service providers and their variants,
 // ensuring consistent naming across the application.
 package constant

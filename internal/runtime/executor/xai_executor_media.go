@@ -10,12 +10,12 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
-func (e *XAIExecutor) executeImages(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, endpointPath string) (resp tosunexecutor.Response, err error) {
+func (e *XAIExecutor) executeImages(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, endpointPath string) (resp ayexecutor.Response, err error) {
 	model := strings.TrimSpace(ojson.GetBytesNoCopy(req.Payload, "model").String())
 	if model == "" {
 		model = strings.TrimSpace(req.Model)
@@ -77,10 +77,10 @@ func (e *XAIExecutor) executeImages(ctx context.Context, auth *tosunauth.Auth, r
 
 	reporter.ObserveResponseModel(data)
 	reporter.Publish(ctx, helps.ParseXAIImageUsage(payload, data))
-	return tosunexecutor.Response{Payload: data, Headers: httpResp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: data, Headers: httpResp.Header.Clone()}, nil
 }
 
-func (e *XAIExecutor) executeVideos(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *XAIExecutor) executeVideos(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	model := strings.TrimSpace(ojson.GetBytesNoCopy(req.Payload, "model").String())
 	if model == "" {
 		model = strings.TrimSpace(req.Model)
@@ -158,5 +158,5 @@ func (e *XAIExecutor) executeVideos(ctx context.Context, auth *tosunauth.Auth, r
 
 	reporter.ObserveResponseModel(data)
 	reporter.Publish(ctx, helps.ParseXAIVideoUsage(payload, data))
-	return tosunexecutor.Response{Payload: data, Headers: httpResp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: data, Headers: httpResp.Header.Clone()}, nil
 }

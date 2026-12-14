@@ -10,8 +10,8 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestAntigravityProjectDiscoveryConnectionTrace(t *testing.T) {
@@ -27,10 +27,10 @@ func TestAntigravityProjectDiscoveryConnectionTrace(t *testing.T) {
 		logger.ReplaceHooks(oldHooks)
 		logger.SetOutput(oldOutput)
 	})
-	auth := &tosunauth.Auth{Index: "discovery-index"}
+	auth := &ayauth.Auth{Index: "discovery-index"}
 	requests := 0
 	ctx := logging.WithRequestID(context.Background(), "discovery-request-id")
-	ctx = context.WithValue(ctx, "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	ctx = context.WithValue(ctx, "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
 		trace := httptrace.ContextClientTrace(req.Context())
 		if trace == nil || trace.GotConn == nil {

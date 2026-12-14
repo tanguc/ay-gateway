@@ -10,11 +10,11 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/internal/logging"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	coreexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/logging"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 	"golang.org/x/net/context"
 )
 
@@ -696,7 +696,7 @@ func (h *BaseAPIHandler) applyResponseInterceptors(ctx context.Context, kind, re
 }
 
 // ModelDetailIDContextKey requests selection from the final, plugin-filtered catalog.
-const ModelDetailIDContextKey = "tosun.model_detail_id"
+const ModelDetailIDContextKey = "ay.model_detail_id"
 
 // Metadata keys carrying downstream caller identity to model-directory interceptors.
 const (

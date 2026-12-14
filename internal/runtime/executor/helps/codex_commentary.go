@@ -3,8 +3,8 @@ package helps
 import (
 	"context"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/config"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
 )
 
 // WithCodexCommentaryPolicy keeps an in-flight stream's policy stable across

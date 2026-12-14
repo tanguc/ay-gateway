@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestClaudeExecutorIssue7279GeminiToolResultsAndPayloadRules(t *testing.T) {
@@ -37,13 +37,13 @@ func TestClaudeExecutorIssue7279GeminiToolResultsAndPayloadRules(t *testing.T) {
 					Request:    req,
 				}, nil
 			})
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			models := []config.PayloadModelRule{{Name: model, Match: []map[string]any{{"messages.2.role": "user", "messages.2.content.0.type": "tool_result"}}}}
 			cfg := &config.Config{Payload: config.PayloadConfig{Override: []config.PayloadRule{{Models: models, Params: map[string]any{"messages.2.content.0.content": "configured"}}}}}
 			executor := NewClaudeExecutor(cfg)
-			auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "key-issue7279", "cloak_mode": "never"}}
-			request := tosunexecutor.Request{Model: model, Payload: []byte(payload)}
-			options := tosunexecutor.Options{SourceFormat: sdktranslator.FormatGemini, Stream: stream}
+			auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "key-issue7279", "cloak_mode": "never"}}
+			request := ayexecutor.Request{Model: model, Payload: []byte(payload)}
+			options := ayexecutor.Options{SourceFormat: sdktranslator.FormatGemini, Stream: stream}
 			if stream {
 				result, errStream := executor.ExecuteStream(ctx, auth, request, options)
 				if errStream != nil {

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	sdkAuth "github.com/tanguc/tosun-gateway/sdk/auth"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
+	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 type commandLineFlagRecord struct {

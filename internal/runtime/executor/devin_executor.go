@@ -20,17 +20,17 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	devinauth "github.com/tanguc/tosun-gateway/internal/auth/devin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	devinauth "github.com/tanguc/ay-gateway/internal/auth/devin"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // DevinExecutor executes requests against the Codeium/Devin Connect-RPC backend.
@@ -89,12 +89,12 @@ func (e *DevinExecutor) Identifier() string {
 }
 
 // RequestToFormat specifies that Devin expects the interactions intermediate format.
-func (e *DevinExecutor) RequestToFormat(_ tosunexecutor.Request, _ tosunexecutor.Options) sdktranslator.Format {
+func (e *DevinExecutor) RequestToFormat(_ ayexecutor.Request, _ ayexecutor.Options) sdktranslator.Format {
 	return sdktranslator.FormatInteractions
 }
 
 // PrepareRequest decorates the outgoing HTTP request with Devin Connect-RPC headers.
-func (e *DevinExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) error {
+func (e *DevinExecutor) PrepareRequest(req *http.Request, auth *ayauth.Auth) error {
 	if req == nil {
 		return nil
 	}
@@ -124,7 +124,7 @@ func (e *DevinExecutor) PrepareRequest(req *http.Request, auth *tosunauth.Auth) 
 }
 
 // HttpRequest injects Devin credentials into the request and executes it.
-func (e *DevinExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *DevinExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("devin executor: request is nil")
 	}
@@ -140,7 +140,7 @@ func (e *DevinExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, r
 }
 
 // Refresh updates Devin user status, plan, and quota signals.
-func (e *DevinExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *DevinExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if auth == nil {
 		return nil, errors.New("devin executor: auth is nil")
 	}
@@ -227,15 +227,15 @@ func (e *DevinExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tos
 }
 
 // CountTokens provides token counting for Devin requests.
-func (e *DevinExecutor) CountTokens(_ context.Context, _ *tosunauth.Auth, req tosunexecutor.Request, _ tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *DevinExecutor) CountTokens(_ context.Context, _ *ayauth.Auth, req ayexecutor.Request, _ ayexecutor.Options) (ayexecutor.Response, error) {
 	// Devin has no standalone token count endpoint; estimate via length heuristic.
 	promptTokens := int64(len(req.Payload) / 4)
 	out := []byte(fmt.Sprintf(`{"total_tokens":%d,"input_tokens":%d}`, promptTokens, promptTokens))
-	return tosunexecutor.Response{Payload: out}, nil
+	return ayexecutor.Response{Payload: out}, nil
 }
 
 // Execute performs non-streaming execution against the Devin backend.
-func (e *DevinExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (resp tosunexecutor.Response, err error) {
+func (e *DevinExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (resp ayexecutor.Response, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, "devin"); errExpand != nil {
 		return resp, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
@@ -315,7 +315,7 @@ func (e *DevinExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 			}
 			if patchDiagnostics.HasPatchActivity() {
 				wrappedPatchErr := devinApplyPatchStatusError(patchDiagnostics.Render(nil, devinApplyPatchConsumeReason(respLog, errConsume)))
-				var truncErr tosunexecutor.StreamTruncatedError
+				var truncErr ayexecutor.StreamTruncatedError
 				if errors.As(errConsume, &truncErr) && truncErr.IsStreamTruncated() {
 					wrappedPatchErr.streamTruncated = true
 				}
@@ -341,7 +341,7 @@ func (e *DevinExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 		reporter.SetResponseModel(respLog.Usage.ModelName)
 	}
 
-	targetFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	targetFormat := ayexecutor.ResponseFormatOrSource(opts)
 	var param any
 	out := sdktranslator.TranslateNonStream(ctx, sdktranslator.FormatInteractions, targetFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), req.Payload, interactionsJSON, &param)
 	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
@@ -352,17 +352,17 @@ func (e *DevinExecutor) Execute(ctx context.Context, auth *tosunauth.Auth, req t
 		if ctx.Err() == nil {
 			helps.RecordAPIResponseError(ctx, e.cfg, patchErr)
 		}
-		return tosunexecutor.Response{}, patchErr
+		return ayexecutor.Response{}, patchErr
 	}
 	reporter.Publish(ctx, helps.ParseInteractionsUsage(interactionsJSON))
 	if targetFormat == sdktranslator.FormatOpenAIResponse {
 		out = helps.EnsureResponsesUsageDetails(out)
 	}
-	return tosunexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
+	return ayexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}, nil
 }
 
 // ExecuteStream performs streaming execution against the Devin backend.
-func (e *DevinExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (_ *tosunexecutor.StreamResult, err error) {
+func (e *DevinExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (_ *ayexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, "devin"); errExpand != nil {
 		return nil, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
@@ -413,8 +413,8 @@ func (e *DevinExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 		return nil, newDevinStatusErrorForAuth(httpResp.StatusCode, httpResp.Header, errData, auth)
 	}
 
-	out := make(chan tosunexecutor.StreamChunk)
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	out := make(chan ayexecutor.StreamChunk)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 
 	streamCtx, cancelStream := context.WithCancel(ctx)
 
@@ -435,13 +435,13 @@ func (e *DevinExecutor) ExecuteStream(ctx context.Context, auth *tosunauth.Auth,
 		e.streamDevinFramesForAuth(streamCtx, httpResp.Body, req, opts, chatModelUID, responseFormat, reporter, out, auth)
 	}()
 
-	return &tosunexecutor.StreamResult{
+	return &ayexecutor.StreamResult{
 		Headers: httpResp.Header.Clone(),
 		Chunks:  out,
 	}, nil
 }
 
-func (e *DevinExecutor) prepareDevinHTTPRequest(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*http.Request, string, []byte, error) {
+func (e *DevinExecutor) prepareDevinHTTPRequest(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*http.Request, string, []byte, error) {
 	apiKey, baseURL, deviceSeed := devinAuthCredentials(auth)
 	if apiKey == "" {
 		return nil, "", nil, fmt.Errorf("devin credentials missing: api_key or session_token required")
@@ -551,12 +551,12 @@ const maxDevinToolCalls = 128
 func (e *DevinExecutor) streamDevinFrames(
 	ctx context.Context,
 	body io.Reader,
-	req tosunexecutor.Request,
-	opts tosunexecutor.Options,
+	req ayexecutor.Request,
+	opts ayexecutor.Options,
 	chatModelUID string,
 	responseFormat sdktranslator.Format,
 	reporter *helps.UsageReporter,
-	out chan<- tosunexecutor.StreamChunk,
+	out chan<- ayexecutor.StreamChunk,
 ) {
 	e.streamDevinFramesForAuth(ctx, body, req, opts, chatModelUID, responseFormat, reporter, out, nil)
 }
@@ -566,13 +566,13 @@ func (e *DevinExecutor) streamDevinFrames(
 func (e *DevinExecutor) streamDevinFramesForAuth(
 	ctx context.Context,
 	body io.Reader,
-	req tosunexecutor.Request,
-	opts tosunexecutor.Options,
+	req ayexecutor.Request,
+	opts ayexecutor.Options,
 	chatModelUID string,
 	responseFormat sdktranslator.Format,
 	reporter *helps.UsageReporter,
-	out chan<- tosunexecutor.StreamChunk,
-	auth *tosunauth.Auth,
+	out chan<- ayexecutor.StreamChunk,
+	auth *ayauth.Auth,
 ) {
 	completedPublished := false
 	if reporter != nil {
@@ -691,7 +691,7 @@ func (e *DevinExecutor) streamDevinFramesForAuth(
 		if responseFormat == sdktranslator.FormatInteractions {
 			frame := []byte(fmt.Sprintf("data: %s\n\n", string(trimmed)))
 			select {
-			case out <- tosunexecutor.StreamChunk{Payload: frame}:
+			case out <- ayexecutor.StreamChunk{Payload: frame}:
 				return true
 			case <-ctx.Done():
 				return false
@@ -719,7 +719,7 @@ func (e *DevinExecutor) streamDevinFramesForAuth(
 		}
 		for _, line := range lines {
 			select {
-			case out <- tosunexecutor.StreamChunk{Payload: line}:
+			case out <- ayexecutor.StreamChunk{Payload: line}:
 			case <-ctx.Done():
 				return false
 			}
@@ -736,7 +736,7 @@ func (e *DevinExecutor) streamDevinFramesForAuth(
 			return
 		}
 		select {
-		case out <- tosunexecutor.StreamChunk{Err: err}:
+		case out <- ayexecutor.StreamChunk{Err: err}:
 		case <-ctx.Done():
 		}
 	}
@@ -1082,7 +1082,7 @@ func (e *DevinExecutor) streamDevinFramesForAuth(
 						appendStreamResponseSummary(trailerStatus)
 						for _, chunk := range chunks {
 							select {
-							case out <- tosunexecutor.StreamChunk{Payload: chunk}:
+							case out <- ayexecutor.StreamChunk{Payload: chunk}:
 							case <-ctx.Done():
 								return
 							}
@@ -1321,7 +1321,7 @@ func (e *DevinExecutor) streamDevinFramesForAuth(
 			appendStreamResponseSummary(summaryStatus)
 			for _, chunk := range chunks {
 				select {
-				case out <- tosunexecutor.StreamChunk{Payload: chunk}:
+				case out <- ayexecutor.StreamChunk{Payload: chunk}:
 				case <-ctx.Done():
 					return
 				}
@@ -1459,7 +1459,7 @@ func (e *DevinExecutor) streamDevinFramesForAuth(
 	// 6. Terminate stream with [DONE]
 	if responseFormat == sdktranslator.FormatInteractions {
 		select {
-		case out <- tosunexecutor.StreamChunk{Payload: []byte("data: [DONE]\n\n")}:
+		case out <- ayexecutor.StreamChunk{Payload: []byte("data: [DONE]\n\n")}:
 		case <-ctx.Done():
 		}
 	} else {
@@ -1479,7 +1479,7 @@ func (e *DevinExecutor) streamDevinFramesForAuth(
 		}
 		for _, line := range lines {
 			select {
-			case out <- tosunexecutor.StreamChunk{Payload: line}:
+			case out <- ayexecutor.StreamChunk{Payload: line}:
 			case <-ctx.Done():
 			}
 		}
@@ -1490,7 +1490,7 @@ func consumeDevinFramesToInteractions(body io.Reader, model, chatModelUID string
 	return consumeDevinFramesToInteractionsForAuth(body, model, chatModelUID, nil, original...)
 }
 
-func consumeDevinFramesToInteractionsForAuth(body io.Reader, model, chatModelUID string, auth *tosunauth.Auth, original ...[]byte) ([]byte, *helps.DevinUpstreamResponseLog, error) {
+func consumeDevinFramesToInteractionsForAuth(body io.Reader, model, chatModelUID string, auth *ayauth.Auth, original ...[]byte) ([]byte, *helps.DevinUpstreamResponseLog, error) {
 	interactionID := fmt.Sprintf("interaction_%s", uuid.New().String()[:12])
 	var preToolTextParts []string
 	var postToolTextParts []string
@@ -3005,7 +3005,7 @@ type devinTransientStreamError struct {
 }
 
 func (devinTransientStreamError) ErrorCode() string {
-	return tosunauth.ErrorCodeTransientTransport
+	return ayauth.ErrorCodeTransientTransport
 }
 
 func (e devinTransientStreamError) Unwrap() error {
@@ -3082,7 +3082,7 @@ func publishDevinUsageFailure(ctx context.Context, reporter *helps.UsageReporter
 // #6690) is credential-scoped and, when auth carries a valid observed reset
 // timestamp for that window, retries only after the reset. Transient
 // capacity and generic rate-limit 429s stay model-scoped.
-func devinTrailerStatusError(code int, msg string, auth *tosunauth.Auth) statusErr {
+func devinTrailerStatusError(code int, msg string, auth *ayauth.Auth) statusErr {
 	return devinQuotaScopedStatusError(statusErr{code: code, msg: msg}, auth, time.Now())
 }
 
@@ -3090,7 +3090,7 @@ func devinTrailerStatusError(code int, msg string, auth *tosunauth.Auth) statusE
 // message reports daily/weekly usage quota exhaustion, deriving RetryAfter
 // from the matching observed reset signal. An explicit Retry-After already
 // carried by err is preserved and never overwritten by signal data.
-func devinQuotaScopedStatusError(err statusErr, auth *tosunauth.Auth, now time.Time) statusErr {
+func devinQuotaScopedStatusError(err statusErr, auth *ayauth.Auth, now time.Time) statusErr {
 	if err.code != http.StatusTooManyRequests {
 		return err
 	}
@@ -3116,7 +3116,7 @@ func newDevinStatusError(code int, headers http.Header, body []byte) statusErr {
 // newDevinStatusErrorForAuth builds the scheduling view of a direct HTTP
 // (non-trailer) upstream failure. Daily/weekly quota exhaustion becomes
 // credential-scoped and, when auth is known, retries at the observed reset.
-func newDevinStatusErrorForAuth(code int, headers http.Header, body []byte, auth *tosunauth.Auth) statusErr {
+func newDevinStatusErrorForAuth(code int, headers http.Header, body []byte, auth *ayauth.Auth) statusErr {
 	err := statusErr{code: code, msg: string(body)}
 	if code == http.StatusTooManyRequests && headers != nil {
 		if raw := strings.TrimSpace(headers.Get("Retry-After")); raw != "" {
@@ -3136,7 +3136,7 @@ func newDevinStatusErrorForAuth(code int, headers http.Header, body []byte, auth
 	return devinQuotaScopedStatusError(err, auth, time.Now())
 }
 
-func devinAuthCredentials(auth *tosunauth.Auth) (apiKey string, baseURL string, deviceSeed string) {
+func devinAuthCredentials(auth *ayauth.Auth) (apiKey string, baseURL string, deviceSeed string) {
 	if auth == nil {
 		return "", helps.DevinDefaultBaseURL, ""
 	}
@@ -3175,7 +3175,7 @@ func devinAuthCredentials(auth *tosunauth.Auth) (apiKey string, baseURL string, 
 	return
 }
 
-func devinAuthLogFields(auth *tosunauth.Auth) (authID, authLabel, authType, authValue string) {
+func devinAuthLogFields(auth *ayauth.Auth) (authID, authLabel, authType, authValue string) {
 	if auth == nil {
 		return "", "", "devin", ""
 	}
@@ -3193,11 +3193,11 @@ func devinAuthLogFields(auth *tosunauth.Auth) (authID, authLabel, authType, auth
 	return
 }
 
-func resolveDevinSessionAndCascadeIDs(ctx context.Context, sessionID, cascadeID string, opts tosunexecutor.Options) (string, string) {
+func resolveDevinSessionAndCascadeIDs(ctx context.Context, sessionID, cascadeID string, opts ayexecutor.Options) (string, string) {
 	if sessionID == "" {
 		if ctxSession := util.SessionIDFromContext(ctx); ctxSession != "" {
 			sessionID = ctxSession
-		} else if canon := tosunauth.CanonicalSessionID(opts.Headers, opts.OriginalRequest, opts.Metadata); canon != "" {
+		} else if canon := ayauth.CanonicalSessionID(opts.Headers, opts.OriginalRequest, opts.Metadata); canon != "" {
 			sessionID = canon
 		}
 	}

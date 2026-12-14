@@ -11,19 +11,19 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func claudeIssue7638OAuthAuth(id, token, accountUUID string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func claudeIssue7638OAuthAuth(id, token, accountUUID string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:       id,
 		Provider: "claude",
-		Status:   tosunauth.StatusActive,
+		Status:   ayauth.StatusActive,
 		Metadata: map[string]any{
 			"access_token": token,
 			"account_uuid": accountUUID,
@@ -101,15 +101,15 @@ func TestClaudeIssue7638_ExecuteStripsForeignAdvisorBlocksAndPreservesOwn(t *tes
 		}
 	})
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	exec := NewClaudeExecutor(&config.Config{})
 	authA := claudeIssue7638OAuthAuth("cred-a", "sk-ant-oat-a", "11111111-1111-4111-8111-111111111111")
 	authB := claudeIssue7638OAuthAuth("cred-b", "sk-ant-oat-b", "22222222-2222-4222-8222-222222222222")
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
 	// Turn 1 on A: mints srvtoolu_adv_a.
 	turn1 := []byte(`{"model":"claude-opus-5-5","max_tokens":256,"messages":[{"role":"user","content":"turn 1"}]}`)
-	if _, err := exec.Execute(ctx, authA, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: turn1}, opts); err != nil {
+	if _, err := exec.Execute(ctx, authA, ayexecutor.Request{Model: "claude-opus-5-5", Payload: turn1}, opts); err != nil {
 		t.Fatalf("turn 1 Execute() error = %v", err)
 	}
 
@@ -130,7 +130,7 @@ func TestClaudeIssue7638_ExecuteStripsForeignAdvisorBlocksAndPreservesOwn(t *tes
 			{"role": "user", "content": "turn 2"}
 		]
 	}`)
-	if _, err := exec.Execute(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: turn2}, opts); err != nil {
+	if _, err := exec.Execute(ctx, authB, ayexecutor.Request{Model: "claude-opus-5-5", Payload: turn2}, opts); err != nil {
 		t.Fatalf("turn 2 Execute() error = %v", err)
 	}
 
@@ -167,7 +167,7 @@ func TestClaudeIssue7638_ExecuteStripsForeignAdvisorBlocksAndPreservesOwn(t *tes
 			{"role": "user", "content": "turn 3"}
 		]
 	}`)
-	if _, err := exec.Execute(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: turn3}, opts); err != nil {
+	if _, err := exec.Execute(ctx, authB, ayexecutor.Request{Model: "claude-opus-5-5", Payload: turn3}, opts); err != nil {
 		t.Fatalf("turn 3 Execute() error = %v", err)
 	}
 
@@ -202,14 +202,14 @@ func TestClaudeIssue7638_ExecuteStreamTracksMintedAdvisorAndStripsOnRebind(t *te
 		), nil
 	})
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	exec := NewClaudeExecutor(&config.Config{})
 	authA := claudeIssue7638OAuthAuth("cred-stream-a", "sk-ant-oat-sa", "11111111-1111-4111-8111-111111111112")
 	authB := claudeIssue7638OAuthAuth("cred-stream-b", "sk-ant-oat-sb", "22222222-2222-4222-8222-222222222223")
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: true}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: true}
 
 	// Turn 1 streaming on A: mints srvtoolu_stream_a.
-	res1, err := exec.ExecuteStream(ctx, authA, tosunexecutor.Request{
+	res1, err := exec.ExecuteStream(ctx, authA, ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: []byte(`{"model":"claude-opus-5-5","max_tokens":256,"stream":true,"messages":[{"role":"user","content":"turn 1"}]}`),
 	}, opts)
@@ -245,7 +245,7 @@ func TestClaudeIssue7638_ExecuteStreamTracksMintedAdvisorAndStripsOnRebind(t *te
 			{"role": "user", "content": "turn 2"}
 		]
 	}`)
-	res2, err := exec.ExecuteStream(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: turn2}, opts)
+	res2, err := exec.ExecuteStream(ctx, authB, ayexecutor.Request{Model: "claude-opus-5-5", Payload: turn2}, opts)
 	if err != nil {
 		t.Fatalf("turn 2 ExecuteStream() error = %v", err)
 	}
@@ -314,7 +314,7 @@ func TestClaudeIssue7638_InRequestFailover429StripsForeignAdvisorOnRetry(t *test
 		}
 	})
 
-	manager := tosunauth.NewManager(nil, &tosunauth.FillFirstSelector{}, nil)
+	manager := ayauth.NewManager(nil, &ayauth.FillFirstSelector{}, nil)
 	manager.SetRetryConfig(2, 0, 0)
 	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{}))
 	authA := claudeIssue7638OAuthAuth("cred-issue7638-a", "sk-ant-oat-a", "11111111-1111-4111-8111-111111111111")
@@ -333,11 +333,11 @@ func TestClaudeIssue7638_InRequestFailover429StripsForeignAdvisorOnRetry(t *test
 		t.Fatal(err)
 	}
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
 	// Turn 1: A serves and mints srvtoolu_failover.
-	if _, err := manager.Execute(ctx, []string{"claude"}, tosunexecutor.Request{
+	if _, err := manager.Execute(ctx, []string{"claude"}, ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: []byte(`{"model":"claude-opus-5-5","max_tokens":256,"messages":[{"role":"user","content":"turn 1"}]}`),
 	}, opts); err != nil {
@@ -361,7 +361,7 @@ func TestClaudeIssue7638_InRequestFailover429StripsForeignAdvisorOnRetry(t *test
 			{"role": "user", "content": "turn 2"}
 		]
 	}`)
-	if _, err := manager.Execute(ctx, []string{"claude"}, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: turn2}, opts); err != nil {
+	if _, err := manager.Execute(ctx, []string{"claude"}, ayexecutor.Request{Model: "claude-opus-5-5", Payload: turn2}, opts); err != nil {
 		t.Fatalf("turn 2 failover manager.Execute() error = %v", err)
 	}
 
@@ -402,13 +402,13 @@ func TestClaudeIssue7638_CountTokensAndKVPersistenceAcrossRestart(t *testing.T) 
 		return claudeIssue7638JSONResponse(req, claudeIssue7638AdvisorMintJSON("srvtoolu_persist", "persisted")), nil
 	})
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	authA := claudeIssue7638OAuthAuth("cred-persist-a", "sk-ant-oat-pa", "11111111-1111-4111-8111-111111111113")
 	authB := claudeIssue7638OAuthAuth("cred-persist-b", "sk-ant-oat-pb", "22222222-2222-4222-8222-222222222224")
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
 	exec1 := NewClaudeExecutor(&config.Config{})
-	if _, err := exec1.Execute(ctx, authA, tosunexecutor.Request{
+	if _, err := exec1.Execute(ctx, authA, ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: []byte(`{"model":"claude-opus-5-5","max_tokens":256,"messages":[{"role":"user","content":"turn 1"}]}`),
 	}, opts); err != nil {
@@ -441,14 +441,14 @@ func TestClaudeIssue7638_CountTokensAndKVPersistenceAcrossRestart(t *testing.T) 
 		]
 	}`)
 
-	if _, err := exec2.CountTokens(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: replayPayload}, opts); err != nil {
+	if _, err := exec2.CountTokens(ctx, authB, ayexecutor.Request{Model: "claude-opus-5-5", Payload: replayPayload}, opts); err != nil {
 		t.Fatalf("exec2.CountTokens() error = %v", err)
 	}
 	if strings.Contains(string(captured[1]), "srvtoolu_persist") {
 		t.Fatalf("post-restart CountTokens on cred-persist-b still contained foreign advisor block: %s", captured[1])
 	}
 
-	if _, err := exec2.Execute(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: replayPayload}, opts); err != nil {
+	if _, err := exec2.Execute(ctx, authB, ayexecutor.Request{Model: "claude-opus-5-5", Payload: replayPayload}, opts); err != nil {
 		t.Fatalf("exec2.Execute() error = %v", err)
 	}
 	if strings.Contains(string(captured[2]), "srvtoolu_persist") {
@@ -478,11 +478,11 @@ func TestClaudeIssue7638_AllAdvisorBlockShapesAndRequestFallbackLearning(t *test
 		return claudeIssue7638JSONResponse(req, `{"id":"msg_ok","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`), nil
 	})
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	exec := NewClaudeExecutor(&config.Config{})
 	authA := claudeIssue7638OAuthAuth("cred-shape-a", "sk-ant-oat-sha", "11111111-1111-4111-8111-111111111114")
 	authB := claudeIssue7638OAuthAuth("cred-shape-b", "sk-ant-oat-shb", "22222222-2222-4222-8222-222222222225")
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
 	payload := []byte(`{
 		"model": "claude-opus-5-5",
@@ -517,17 +517,17 @@ func TestClaudeIssue7638_AllAdvisorBlockShapesAndRequestFallbackLearning(t *test
 	}`)
 
 	// Call 1: B fails with 400 -> must NOT claim ownership of srvtoolu_pre or toolu_mix.
-	if _, err := exec.Execute(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts); err == nil {
+	if _, err := exec.Execute(ctx, authB, ayexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts); err == nil {
 		t.Fatal("expected 400 error on first attempt")
 	}
 
 	// Call 2: A succeeds with 200 -> A learns ownership of srvtoolu_pre and toolu_mix via 2xx request fallback.
-	if _, err := exec.Execute(ctx, authA, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts); err != nil {
+	if _, err := exec.Execute(ctx, authA, ayexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts); err != nil {
 		t.Fatalf("A Execute() error = %v", err)
 	}
 
 	// Call 3: B retries -> foreign advisor blocks stripped; web_search and non-advisor tool_result text kept!
-	if _, err := exec.Execute(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts); err != nil {
+	if _, err := exec.Execute(ctx, authB, ayexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts); err != nil {
 		t.Fatalf("B Execute() error = %v", err)
 	}
 
@@ -558,15 +558,15 @@ func TestClaudeIssue7638_ForAPIKeyAndWithConfigShareAdvisorOwnerStore(t *testing
 		return claudeIssue7638JSONResponse(req, `{"id":"msg_2","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`), nil
 	})
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	base := NewClaudeExecutor(&config.Config{})
 	copyA := base.ForAPIKey().(*ClaudeExecutor)
 	copyB := base.WithConfig(&config.Config{})
 	authA := claudeIssue7638OAuthAuth("cred-share-a", "sk-ant-oat-sha1", "11111111-1111-4111-8111-111111111115")
 	authB := claudeIssue7638OAuthAuth("cred-share-b", "sk-ant-oat-shb1", "22222222-2222-4222-8222-222222222226")
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
-	if _, err := copyA.Execute(ctx, authA, tosunexecutor.Request{
+	if _, err := copyA.Execute(ctx, authA, ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: []byte(`{"model":"claude-opus-5-5","max_tokens":256,"messages":[{"role":"user","content":"turn 1"}]}`),
 	}, opts); err != nil {
@@ -589,7 +589,7 @@ func TestClaudeIssue7638_ForAPIKeyAndWithConfigShareAdvisorOwnerStore(t *testing
 			{"role": "user", "content": "turn 2"}
 		]
 	}`)
-	if _, err := copyB.Execute(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: replay}, opts); err != nil {
+	if _, err := copyB.Execute(ctx, authB, ayexecutor.Request{Model: "claude-opus-5-5", Payload: replay}, opts); err != nil {
 		t.Fatalf("copyB.Execute() error = %v", err)
 	}
 	if strings.Contains(string(captured[1]), "srvtoolu_shared") {
@@ -623,13 +623,13 @@ func TestClaudeIssue7638_PayloadRuleRemainsFinalSemanticBarrier(t *testing.T) {
 			},
 		},
 	}
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 	exec := NewClaudeExecutor(cfg)
 	authA := claudeIssue7638OAuthAuth("cred-bar-a", "sk-ant-oat-ba", "11111111-1111-4111-8111-111111111116")
 	authB := claudeIssue7638OAuthAuth("cred-bar-b", "sk-ant-oat-bb", "22222222-2222-4222-8222-222222222227")
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
-	if _, err := exec.Execute(ctx, authA, tosunexecutor.Request{
+	if _, err := exec.Execute(ctx, authA, ayexecutor.Request{
 		Model:   "claude-opus-5-5",
 		Payload: []byte(`{"model":"claude-opus-5-5","max_tokens":256,"messages":[{"role":"user","content":"turn 1"}]}`),
 	}, opts); err != nil {
@@ -652,7 +652,7 @@ func TestClaudeIssue7638_PayloadRuleRemainsFinalSemanticBarrier(t *testing.T) {
 			{"role": "user", "content": "turn 2"}
 		]
 	}`)
-	if _, err := exec.Execute(ctx, authB, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: replay}, opts); err != nil {
+	if _, err := exec.Execute(ctx, authB, ayexecutor.Request{Model: "claude-opus-5-5", Payload: replay}, opts); err != nil {
 		t.Fatalf("turn 2 error = %v", err)
 	}
 	if strings.Contains(string(captured[1]), "srvtoolu_barrier") {
@@ -690,7 +690,7 @@ func TestClaudeIssue7638_PayloadRuleRemovingUnknownAdvisorDoesNotClaimOwner(t *t
 				return claudeIssue7638JSONResponse(req, `{"id":"msg_f","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`), nil
 			})
 
-			ctx := context.WithValue(context.Background(), "tosun.roundtripper", http.RoundTripper(transport))
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(transport))
 			authA := claudeIssue7638OAuthAuth("cred-filt-a", "sk-ant-oat-fa", "11111111-1111-4111-8111-111111111117")
 			authB := claudeIssue7638OAuthAuth("cred-filt-b", "sk-ant-oat-fb", "22222222-2222-4222-8222-222222222228")
 
@@ -708,7 +708,7 @@ func TestClaudeIssue7638_PayloadRuleRemovingUnknownAdvisorDoesNotClaimOwner(t *t
 				},
 			}
 			exec := NewClaudeExecutor(overrideCfg)
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
 
 			streamField := ""
 			if stream {
@@ -732,9 +732,9 @@ func TestClaudeIssue7638_PayloadRuleRemovingUnknownAdvisorDoesNotClaimOwner(t *t
 				]
 			}`, streamField))
 
-			runReq := func(e *ClaudeExecutor, auth *tosunauth.Auth) {
+			runReq := func(e *ClaudeExecutor, auth *ayauth.Auth) {
 				if stream {
-					res, err := e.ExecuteStream(ctx, auth, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts)
+					res, err := e.ExecuteStream(ctx, auth, ayexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts)
 					if err != nil {
 						t.Fatalf("ExecuteStream() error = %v", err)
 					}
@@ -745,7 +745,7 @@ func TestClaudeIssue7638_PayloadRuleRemovingUnknownAdvisorDoesNotClaimOwner(t *t
 					}
 					return
 				}
-				if _, err := e.Execute(ctx, auth, tosunexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts); err != nil {
+				if _, err := e.Execute(ctx, auth, ayexecutor.Request{Model: "claude-opus-5-5", Payload: payload}, opts); err != nil {
 					t.Fatalf("Execute() error = %v", err)
 				}
 			}

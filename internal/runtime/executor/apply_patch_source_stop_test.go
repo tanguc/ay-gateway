@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // Run the R1 source trace through the actual Interactions HTTP executor and usage boundary.
@@ -47,7 +47,7 @@ func TestApplyPatchInteractionsSourceStopActualFailures(t *testing.T) {
 						exec, auth := applyPatchIdentityExecutor(t, "interactions", source)
 						checkUsage := task6CaptureFailureUsage(t, auth.ID)
 						defer checkUsage()
-						stream, errExecuteStream := exec.ExecuteStream(t.Context(), auth, tosunexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
+						stream, errExecuteStream := exec.ExecuteStream(t.Context(), auth, ayexecutor.Request{Model: "grok-4", Payload: []byte(task6PatchRequest)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 						if errExecuteStream != nil {
 							t.Fatal(errExecuteStream)
 						}

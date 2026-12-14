@@ -1,9 +1,9 @@
 package openai
 
 import (
-	codexmodels "github.com/tanguc/tosun-gateway/internal/client/codex/models"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	responsesclaude "github.com/tanguc/tosun-gateway/internal/translator/claude/openai/responses"
+	codexmodels "github.com/tanguc/ay-gateway/internal/client/codex/models"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
 )
 
 func (h *OpenAIAPIHandler) codexClientModelsResponse(clientVersion ...string) map[string]any {

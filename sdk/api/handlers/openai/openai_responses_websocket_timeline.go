@@ -13,8 +13,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
-	requestlogging "github.com/tanguc/tosun-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
+	requestlogging "github.com/tanguc/ay-gateway/internal/logging"
 )
 
 type websocketTimelineAppender interface {

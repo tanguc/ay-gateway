@@ -9,16 +9,16 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestV8SharedUpstreamRequestSettingsAffectBothAuthKinds(t *testing.T) {
 	for _, provider := range []string{"codex", "xai"} {
-		for _, kind := range []string{tosunauth.AuthKindAPIKey, tosunauth.AuthKindOAuth} {
+		for _, kind := range []string{ayauth.AuthKindAPIKey, ayauth.AuthKindOAuth} {
 			for _, stream := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/stream=%t", provider, kind, stream), func(t *testing.T) {
 					captured := make(chan []byte, 1)
@@ -42,17 +42,17 @@ upstream:
 					if err != nil {
 						t.Fatal(err)
 					}
-					auth := &tosunauth.Auth{ID: t.Name(), Provider: provider, Status: tosunauth.StatusActive, ProxyURL: "direct", Attributes: map[string]string{"auth_kind": kind, "base_url": server.URL}}
-					if kind == tosunauth.AuthKindAPIKey {
+					auth := &ayauth.Auth{ID: t.Name(), Provider: provider, Status: ayauth.StatusActive, ProxyURL: "direct", Attributes: map[string]string{"auth_kind": kind, "base_url": server.URL}}
+					if kind == ayauth.AuthKindAPIKey {
 						auth.Attributes["api_key"] = "test-key"
 					} else {
 						auth.Metadata = map[string]any{"access_token": "test-token"}
 					}
-					var executor tosunauth.ProviderExecutor = NewCodexExecutor(cfg)
+					var executor ayauth.ProviderExecutor = NewCodexExecutor(cfg)
 					if provider == "xai" {
 						executor = NewXAIExecutor(cfg)
 					}
-					manager := tosunauth.NewManager(nil, nil, nil)
+					manager := ayauth.NewManager(nil, nil, nil)
 					manager.SetConfig(cfg)
 					manager.RegisterExecutor(executor)
 					if _, err = manager.Register(context.Background(), auth); err != nil {
@@ -60,11 +60,11 @@ upstream:
 					}
 					registry.GetGlobalRegistry().RegisterClient(auth.ID, provider, []*registry.ModelInfo{{ID: "gpt-5.4"}})
 					t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })
-					req := tosunexecutor.Request{Model: "gpt-5.4", Payload: []byte(`{
+					req := ayexecutor.Request{Model: "gpt-5.4", Payload: []byte(`{
   "input":[{"type":"function_call_output","name":"create_thread","namespace":"codex_app","output":"<codex_delegation>task</codex_delegation>"}],
   "tools":[{"type":"namespace","name":"collaboration","tools":[{"type":"function","name":"spawn_agent","description":"Spawns an agent.","parameters":{"type":"object","properties":{"message":{"type":"string","encrypted":true}}}}]}]
 }`)}
-					opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Headers: http.Header{"User-Agent": {"codex_cli_rs/0.144.1"}, "X-Openai-Subagent": {"collab_spawn"}}}
+					opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Headers: http.Header{"User-Agent": {"codex_cli_rs/0.144.1"}, "X-Openai-Subagent": {"collab_spawn"}}}
 					if stream {
 						_, err = manager.ExecuteStream(context.Background(), []string{provider}, req, opts)
 					} else {

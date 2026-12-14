@@ -1,4 +1,4 @@
-// Package logging provides request logging functionality for the tosun-gateway server.
+// Package logging provides request logging functionality for the ay-gateway server.
 // It handles capturing and storing detailed HTTP request and response data when enabled
 // through configuration, supporting both regular and streaming responses.
 package logging
@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
 )
 
 const (

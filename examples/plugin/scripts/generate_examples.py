@@ -68,7 +68,7 @@ def registration_result(cap: Capability, lang: str) -> str:
         f'"Name":{json.dumps(pid)},'
         '"Version":"0.1.0",'
         '"Author":"tanguc",'
-        '"GitHubRepository":"https://github.com/tanguc/tosun-gateway",'
+        '"GitHubRepository":"https://github.com/tanguc/ay-gateway",'
         f'"Logo":"https://example.invalid/{pid}.png",'
         '"ConfigFields":[]'
         "},"
@@ -191,7 +191,7 @@ def generate_go(cap: Capability) -> None:
 \t\tcallHost("host.http.do", []byte(`{{"method":"GET","url":"https://example.com","headers":{{"user-agent":["{pid}"]}}}}`))
 """
         method_cases.append(f'\tcase "{method}":\n{host_callback_call}\t\treturn okEnvelopeJSON({json.dumps(result_for_method(cap, "go", method))})')
-    go_mod = f"""module github.com/tanguc/tosun-gateway/examples/plugin/{slug}/go
+    go_mod = f"""module github.com/tanguc/ay-gateway/examples/plugin/{slug}/go
 
 go 1.26
 """
@@ -204,40 +204,40 @@ go 1.26
 typedef struct {{
 \tvoid* ptr;
 \tsize_t len;
-}} tosun_buffer;
+}} ay_buffer;
 
-typedef int (*tosun_host_call_fn)(void*, const char*, const uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_host_free_fn)(void*, size_t);
+typedef int (*ay_host_call_fn)(void*, const char*, const uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_host_free_fn)(void*, size_t);
 
 typedef struct {{
 \tuint32_t abi_version;
 \tvoid* host_ctx;
-\ttosun_host_call_fn call;
-\ttosun_host_free_fn free_buffer;
-}} tosun_host_api;
+\tay_host_call_fn call;
+\tay_host_free_fn free_buffer;
+}} ay_host_api;
 
-typedef int (*tosun_plugin_call_fn)(char*, uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_plugin_free_fn)(void*, size_t);
-typedef void (*tosun_plugin_shutdown_fn)(void);
+typedef int (*ay_plugin_call_fn)(char*, uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_plugin_free_fn)(void*, size_t);
+typedef void (*ay_plugin_shutdown_fn)(void);
 
 typedef struct {{
 \tuint32_t abi_version;
-\ttosun_plugin_call_fn call;
-\ttosun_plugin_free_fn free_buffer;
-\ttosun_plugin_shutdown_fn shutdown;
-}} tosun_plugin_api;
+\tay_plugin_call_fn call;
+\tay_plugin_free_fn free_buffer;
+\tay_plugin_shutdown_fn shutdown;
+}} ay_plugin_api;
 
-extern int tosunPluginCall(char*, uint8_t*, size_t, tosun_buffer*);
-extern void tosunPluginFree(void*, size_t);
-extern void tosunPluginShutdown(void);
+extern int ayPluginCall(char*, uint8_t*, size_t, ay_buffer*);
+extern void ayPluginFree(void*, size_t);
+extern void ayPluginShutdown(void);
 
-static const tosun_host_api* stored_host;
+static const ay_host_api* stored_host;
 
-static void store_host_api(const tosun_host_api* host) {{
+static void store_host_api(const ay_host_api* host) {{
 \tstored_host = host;
 }}
 
-static int call_host_api(const char* method, const uint8_t* request, size_t request_len, tosun_buffer* response) {{
+static int call_host_api(const char* method, const uint8_t* request, size_t request_len, ay_buffer* response) {{
 \tif (stored_host == NULL || stored_host->call == NULL) {{
 \t\treturn 1;
 \t}}
@@ -276,21 +276,21 @@ type envelopeError struct {{
 
 func main() {{}}
 
-//export tosun_plugin_init
-func tosun_plugin_init(host *C.tosun_host_api, plugin *C.tosun_plugin_api) C.int {{
+//export ay_plugin_init
+func ay_plugin_init(host *C.ay_host_api, plugin *C.ay_plugin_api) C.int {{
 \tif plugin == nil {{
 \t\treturn 1
 \t}}
 \tC.store_host_api(host)
 \tplugin.abi_version = C.uint32_t(abiVersion)
-\tplugin.call = C.tosun_plugin_call_fn(C.tosunPluginCall)
-\tplugin.free_buffer = C.tosun_plugin_free_fn(C.tosunPluginFree)
-\tplugin.shutdown = C.tosun_plugin_shutdown_fn(C.tosunPluginShutdown)
+\tplugin.call = C.ay_plugin_call_fn(C.ayPluginCall)
+\tplugin.free_buffer = C.ay_plugin_free_fn(C.ayPluginFree)
+\tplugin.shutdown = C.ay_plugin_shutdown_fn(C.ayPluginShutdown)
 \treturn 0
 }}
 
-//export tosunPluginCall
-func tosunPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.tosun_buffer) C.int {{
+//export ayPluginCall
+func ayPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.ay_buffer) C.int {{
 \tif response != nil {{
 \t\tresponse.ptr = nil
 \t\tresponse.len = 0
@@ -316,16 +316,16 @@ func tosunPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, re
 \treturn 0
 }}
 
-//export tosunPluginFree
-func tosunPluginFree(ptr unsafe.Pointer, len C.size_t) {{
+//export ayPluginFree
+func ayPluginFree(ptr unsafe.Pointer, len C.size_t) {{
 \tif ptr != nil {{
 \t\tC.free(ptr)
 \t}}
 \t_ = len
 }}
 
-//export tosunPluginShutdown
-func tosunPluginShutdown() {{}}
+//export ayPluginShutdown
+func ayPluginShutdown() {{}}
 
 func handleMethod(method string) ([]byte, error) {{
 \t_ = http.StatusOK
@@ -350,7 +350,7 @@ func errorEnvelope(code, message string, httpStatus ...int) []byte {{
 \treturn raw
 }}
 
-func writeResponse(response *C.tosun_buffer, raw []byte) {{
+func writeResponse(response *C.ay_buffer, raw []byte) {{
 \tif response == nil || len(raw) == 0 {{
 \t\treturn
 \t}}
@@ -365,7 +365,7 @@ func writeResponse(response *C.tosun_buffer, raw []byte) {{
 func callHost(method string, payload []byte) {{
 \tcMethod := C.CString(method)
 \tdefer C.free(unsafe.Pointer(cMethod))
-\tvar response C.tosun_buffer
+\tvar response C.ay_buffer
 \tvar req *C.uint8_t
 \tif len(payload) > 0 {{
 \t\treq = (*C.uint8_t)(C.CBytes(payload))
@@ -402,10 +402,10 @@ def generate_c(cap: Capability) -> None:
 \t\treturn 0;
 \t}}""")
     cmake = f"""cmake_minimum_required(VERSION 3.16)
-project(tosun_{ident}_c C)
+project(ay_{ident}_c C)
 
-add_library(tosun_{ident}_c SHARED src/plugin.c)
-set_target_properties(tosun_{ident}_c PROPERTIES
+add_library(ay_{ident}_c SHARED src/plugin.c)
+set_target_properties(ay_{ident}_c PROPERTIES
     OUTPUT_NAME "{slug}-c"
     PREFIX ""
 )
@@ -415,9 +415,9 @@ set_target_properties(tosun_{ident}_c PROPERTIES
 #include <string.h>
 
 #if defined(_WIN32)
-#define TOSUN_EXPORT __declspec(dllexport)
+#define AY_EXPORT __declspec(dllexport)
 #else
-#define TOSUN_EXPORT __attribute__((visibility("default")))
+#define AY_EXPORT __attribute__((visibility("default")))
 #endif
 
 #define ABI_VERSION {ABI_VERSION}
@@ -425,32 +425,32 @@ set_target_properties(tosun_{ident}_c PROPERTIES
 typedef struct {{
 \tvoid* ptr;
 \tsize_t len;
-}} tosun_buffer;
+}} ay_buffer;
 
-typedef int (*tosun_host_call_fn)(void*, const char*, const uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_host_free_fn)(void*, size_t);
+typedef int (*ay_host_call_fn)(void*, const char*, const uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_host_free_fn)(void*, size_t);
 
 typedef struct {{
 \tuint32_t abi_version;
 \tvoid* host_ctx;
-\ttosun_host_call_fn call;
-\ttosun_host_free_fn free_buffer;
-}} tosun_host_api;
+\tay_host_call_fn call;
+\tay_host_free_fn free_buffer;
+}} ay_host_api;
 
-typedef int (*tosun_plugin_call_fn)(const char*, const uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_plugin_free_fn)(void*, size_t);
-typedef void (*tosun_plugin_shutdown_fn)(void);
+typedef int (*ay_plugin_call_fn)(const char*, const uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_plugin_free_fn)(void*, size_t);
+typedef void (*ay_plugin_shutdown_fn)(void);
 
 typedef struct {{
 \tuint32_t abi_version;
-\ttosun_plugin_call_fn call;
-\ttosun_plugin_free_fn free_buffer;
-\ttosun_plugin_shutdown_fn shutdown;
-}} tosun_plugin_api;
+\tay_plugin_call_fn call;
+\tay_plugin_free_fn free_buffer;
+\tay_plugin_shutdown_fn shutdown;
+}} ay_plugin_api;
 
-static const tosun_host_api* stored_host = NULL;
+static const ay_host_api* stored_host = NULL;
 
-static void write_response(tosun_buffer* response, const char* text) {{
+static void write_response(ay_buffer* response, const char* text) {{
 \tif (response == NULL || text == NULL) {{
 \t\treturn;
 \t}}
@@ -470,7 +470,7 @@ static void call_host(const char* method, const char* payload) {{
 \tif (stored_host == NULL || stored_host->call == NULL || method == NULL) {{
 \t\treturn;
 \t}}
-\ttosun_buffer response = {{0}};
+\tay_buffer response = {{0}};
 \tconst uint8_t* request = (const uint8_t*)payload;
 \tsize_t request_len = payload == NULL ? 0 : strlen(payload);
 \tif (stored_host->call(stored_host->host_ctx, method, request, request_len, &response) == 0 && response.ptr != NULL && stored_host->free_buffer != NULL) {{
@@ -478,7 +478,7 @@ static void call_host(const char* method, const char* payload) {{
 \t}}
 }}
 
-static int plugin_call(const char* method, const uint8_t* request, size_t request_len, tosun_buffer* response) {{
+static int plugin_call(const char* method, const uint8_t* request, size_t request_len, ay_buffer* response) {{
 \tif (response != NULL) {{
 \t\tresponse->ptr = NULL;
 \t\tresponse->len = 0;
@@ -501,7 +501,7 @@ static void plugin_free(void* ptr, size_t len) {{
 
 static void plugin_shutdown(void) {{}}
 
-TOSUN_EXPORT int tosun_plugin_init(const tosun_host_api* host, tosun_plugin_api* plugin) {{
+AY_EXPORT int ay_plugin_init(const ay_host_api* host, ay_plugin_api* plugin) {{
 \tif (plugin == NULL) {{
 \t\treturn 1;
 \t}}
@@ -532,7 +532,7 @@ def generate_rust(cap: Capability) -> None:
 """
         cases.append(f'{json.dumps(method)} => {{{host_call}            write_response(response, {json.dumps(result)}); 0 }}')
     cargo = f"""[package]
-name = "tosun-{slug}-rust"
+name = "ay-{slug}-rust"
 version = "0.1.0"
 edition = "2021"
 
@@ -544,7 +544,7 @@ crate-type = ["cdylib"]
 version = 4
 
 [[package]]
-name = "tosun-{slug}-rust"
+name = "ay-{slug}-rust"
 version = "0.1.0"
 """
     source = f"""use std::ffi::CStr;
@@ -554,19 +554,19 @@ use std::ptr;
 const ABI_VERSION: u32 = {ABI_VERSION};
 
 #[repr(C)]
-pub struct TosunBuffer {{
+pub struct AyBuffer {{
     ptr: *mut u8,
     len: usize,
 }}
 
-type HostCall = unsafe extern "C" fn(*mut std::ffi::c_void, *const c_char, *const u8, usize, *mut TosunBuffer) -> i32;
+type HostCall = unsafe extern "C" fn(*mut std::ffi::c_void, *const c_char, *const u8, usize, *mut AyBuffer) -> i32;
 type HostFree = unsafe extern "C" fn(*mut std::ffi::c_void, usize);
-type PluginCall = unsafe extern "C" fn(*const c_char, *const u8, usize, *mut TosunBuffer) -> i32;
+type PluginCall = unsafe extern "C" fn(*const c_char, *const u8, usize, *mut AyBuffer) -> i32;
 type PluginFree = unsafe extern "C" fn(*mut std::ffi::c_void, usize);
 type PluginShutdown = unsafe extern "C" fn();
 
 #[repr(C)]
-pub struct TosunHostApi {{
+pub struct AyHostApi {{
     abi_version: u32,
     host_ctx: *mut std::ffi::c_void,
     call: Option<HostCall>,
@@ -574,17 +574,17 @@ pub struct TosunHostApi {{
 }}
 
 #[repr(C)]
-pub struct TosunPluginApi {{
+pub struct AyPluginApi {{
     abi_version: u32,
     call: Option<PluginCall>,
     free_buffer: Option<PluginFree>,
     shutdown: Option<PluginShutdown>,
 }}
 
-static mut STORED_HOST: *const TosunHostApi = ptr::null();
+static mut STORED_HOST: *const AyHostApi = ptr::null();
 
 #[no_mangle]
-pub extern "C" fn tosun_plugin_init(host: *const TosunHostApi, plugin: *mut TosunPluginApi) -> i32 {{
+pub extern "C" fn ay_plugin_init(host: *const AyHostApi, plugin: *mut AyPluginApi) -> i32 {{
     if plugin.is_null() {{
         return 1;
     }}
@@ -598,7 +598,7 @@ pub extern "C" fn tosun_plugin_init(host: *const TosunHostApi, plugin: *mut Tosu
     0
 }}
 
-unsafe extern "C" fn plugin_call(method: *const c_char, request: *const u8, request_len: usize, response: *mut TosunBuffer) -> i32 {{
+unsafe extern "C" fn plugin_call(method: *const c_char, request: *const u8, request_len: usize, response: *mut AyBuffer) -> i32 {{
     if !response.is_null() {{
         (*response).ptr = ptr::null_mut();
         (*response).len = 0;
@@ -633,7 +633,7 @@ unsafe extern "C" fn plugin_free(ptr: *mut std::ffi::c_void, len: usize) {{
 
 unsafe extern "C" fn plugin_shutdown() {{}}
 
-fn write_response(response: *mut TosunBuffer, text: &str) {{
+fn write_response(response: *mut AyBuffer, text: &str) {{
     if response.is_null() {{
         return;
     }}
@@ -659,7 +659,7 @@ fn call_host(method: &str, payload: &str) {{
         }};
         let mut method_bytes = method.as_bytes().to_vec();
         method_bytes.push(0);
-        let mut response = TosunBuffer {{ ptr: ptr::null_mut(), len: 0 }};
+        let mut response = AyBuffer {{ ptr: ptr::null_mut(), len: 0 }};
         let rc = call(
             host.host_ctx,
             method_bytes.as_ptr() as *const c_char,

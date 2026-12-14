@@ -13,7 +13,7 @@ import (
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
 )
 
 const (

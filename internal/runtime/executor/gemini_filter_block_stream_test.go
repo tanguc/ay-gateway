@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func geminiFilterBlockFrameCases() []struct {
@@ -38,7 +38,7 @@ func TestGeminiExecuteStreamFilterBlockWithPromptFeedbackReturnsBadRequest(t *te
 				defer server.Close()
 
 				exec := NewGeminiExecutor(&config.Config{})
-				auth := &tosunauth.Auth{
+				auth := &ayauth.Auth{
 					ID:       t.Name(),
 					Provider: "gemini",
 					Attributes: map[string]string{
@@ -62,7 +62,7 @@ func TestGeminiVertexExecuteStreamFilterBlockWithPromptFeedbackReturnsBadRequest
 					defer server.Close()
 
 					ctx := context.Background()
-					auth := &tosunauth.Auth{ID: t.Name(), Provider: "vertex"}
+					auth := &ayauth.Auth{ID: t.Name(), Provider: "vertex"}
 					if authMode == "api_key" {
 						auth.Attributes = map[string]string{
 							"api_key":  "test-key",
@@ -85,7 +85,7 @@ func TestGeminiVertexExecuteStreamFilterBlockWithPromptFeedbackReturnsBadRequest
 						transport := http.DefaultTransport.(*http.Transport).Clone()
 						transport.Proxy = nil
 						t.Cleanup(transport.CloseIdleConnections)
-						ctx = context.WithValue(ctx, "tosun.roundtripper", issue6258RedirectTransport{target: target, base: transport})
+						ctx = context.WithValue(ctx, "ay.roundtripper", issue6258RedirectTransport{target: target, base: transport})
 					}
 
 					assertGeminiFilterBlockReturns400(t, NewGeminiVertexExecutor(&config.Config{}), ctx, auth)
@@ -111,13 +111,13 @@ func newGeminiFilterBlockStreamServer(t *testing.T, blockReason string, frameCou
 }
 
 func assertGeminiFilterBlockReturns400(t *testing.T, exec interface {
-	ExecuteStream(context.Context, *tosunauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error)
-}, ctx context.Context, auth *tosunauth.Auth) {
+	ExecuteStream(context.Context, *ayauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error)
+}, ctx context.Context, auth *ayauth.Auth) {
 	t.Helper()
-	result, errExecute := exec.ExecuteStream(ctx, auth, tosunexecutor.Request{
+	result, errExecute := exec.ExecuteStream(ctx, auth, ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{}}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatGemini,
 		OriginalRequest: []byte(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`),
 		Stream:          true,

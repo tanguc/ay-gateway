@@ -16,10 +16,10 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/buildinfo"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/buildinfo"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -115,7 +115,7 @@ func ResolveKimiAPIBaseURL(domain string) string {
 
 // ResolveKimiDomainFromAuth detects whether an Auth represents kimi.ai or kimi.com.
 // Explicit configurations (domain, base_url, type) take precedence over file names.
-func ResolveKimiDomainFromAuth(auth *tosunauth.Auth) string {
+func ResolveKimiDomainFromAuth(auth *ayauth.Auth) string {
 	if auth == nil {
 		return KimiDefaultDomain
 	}
@@ -212,7 +212,7 @@ func ResolveKimiDomainFromAuth(auth *tosunauth.Auth) string {
 }
 
 // IsKimiAIAuth reports whether the provided auth targets kimi.ai.
-func IsKimiAIAuth(auth *tosunauth.Auth) bool {
+func IsKimiAIAuth(auth *ayauth.Auth) bool {
 	return IsKimiAIDomain(ResolveKimiDomainFromAuth(auth))
 }
 
@@ -400,7 +400,7 @@ func getHostname() string {
 // commonHeaders returns headers required for Kimi API requests.
 func (c *DeviceFlowClient) commonHeaders() map[string]string {
 	return map[string]string{
-		"X-Msh-Platform":     "tosun-gateway",
+		"X-Msh-Platform":     "ay-gateway",
 		"X-Msh-Version":      buildinfo.Version,
 		"X-Msh-Device-Name":  getHostname(),
 		"X-Msh-Device-Model": getDeviceModel(),

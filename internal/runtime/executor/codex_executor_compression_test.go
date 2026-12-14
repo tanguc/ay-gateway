@@ -16,19 +16,19 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func codexCompressionConfig() *config.Config {
 	return &config.Config{Codex: config.CodexConfig{UpstreamRequestCompression: true}}
 }
 
-func codexCompressionAuth() *tosunauth.Auth {
-	return &tosunauth.Auth{Metadata: map[string]any{"access_token": "test-oauth"}}
+func codexCompressionAuth() *ayauth.Auth {
+	return &ayauth.Auth{Metadata: map[string]any{"access_token": "test-oauth"}}
 }
 
 func codexCompressionPayload() []byte {
@@ -54,7 +54,7 @@ func TestCodexUpstreamCompression_EligibleCompressed(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			executor := NewCodexExecutor(codexCompressionConfig())
 			payload := codexCompressionPayload()
-			req, upstreamBody, errCache := executor.cacheHelper(t.Context(), sdktranslator.FormatOpenAIResponse, target, tosunexecutor.Request{Payload: payload}, payload, codexCompressionAuth())
+			req, upstreamBody, errCache := executor.cacheHelper(t.Context(), sdktranslator.FormatOpenAIResponse, target, ayexecutor.Request{Payload: payload}, payload, codexCompressionAuth())
 			if errCache != nil {
 				t.Fatal(errCache)
 			}
@@ -111,7 +111,7 @@ func TestCodexUpstreamCompression_Gates(t *testing.T) {
 				payload = []byte(`{}`)
 			}
 			executor := NewCodexExecutor(cfg)
-			req, plain, errCache := executor.cacheHelper(t.Context(), sdktranslator.FormatOpenAIResponse, target, tosunexecutor.Request{Payload: payload}, payload, auth)
+			req, plain, errCache := executor.cacheHelper(t.Context(), sdktranslator.FormatOpenAIResponse, target, ayexecutor.Request{Payload: payload}, payload, auth)
 			if errCache != nil {
 				t.Fatal(errCache)
 			}
@@ -126,7 +126,7 @@ func TestCodexUpstreamCompression_ContentEncodingGuard(t *testing.T) {
 	executor, auth := NewCodexExecutor(codexCompressionConfig()), codexCompressionAuth()
 	auth.Attributes = map[string]string{"header:Content-Encoding": "identity"}
 	payload := codexCompressionPayload()
-	req, _, errCache := executor.cacheHelper(t.Context(), sdktranslator.FormatOpenAIResponse, "https://chatgpt.com/backend-api/codex/responses", tosunexecutor.Request{}, payload, auth)
+	req, _, errCache := executor.cacheHelper(t.Context(), sdktranslator.FormatOpenAIResponse, "https://chatgpt.com/backend-api/codex/responses", ayexecutor.Request{}, payload, auth)
 	if errCache != nil {
 		t.Fatal(errCache)
 	}
@@ -291,12 +291,12 @@ func TestCodexExecutor_CompressionRejectedFallback(t *testing.T) {
 					mapped.Host = localURL.Host
 					return http.DefaultTransport.RoundTrip(mapped)
 				})
-				ctx := context.WithValue(t.Context(), "tosun.roundtripper", transport)
+				ctx := context.WithValue(t.Context(), "ay.roundtripper", transport)
 				cfg := codexCompressionConfig()
 				cfg.Payload.Override = []config.PayloadRule{{Models: []config.PayloadModelRule{{Name: "*"}}, Params: map[string]any{"audit.-1": "once"}}}
 				executor := NewCodexExecutor(cfg)
-				req := tosunexecutor.Request{Model: "gpt-5.4", Payload: codexCompressionPayload()}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
+				req := ayexecutor.Request{Model: "gpt-5.4", Payload: codexCompressionPayload()}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}
 				if mode == "stream" {
 					result, errStream := executor.ExecuteStream(ctx, codexCompressionAuth(), req, opts)
 					if errStream != nil {
@@ -332,7 +332,7 @@ func TestCodexUpstreamCompression_FinalPayload(t *testing.T) {
 		calls++
 		return finalPayload
 	})
-	req, upstreamBody, errCache := executor.cacheHelper(ctx, sdktranslator.FormatOpenAIResponse, "https://chatgpt.com/backend-api/codex/responses", tosunexecutor.Request{}, payload, codexCompressionAuth())
+	req, upstreamBody, errCache := executor.cacheHelper(ctx, sdktranslator.FormatOpenAIResponse, "https://chatgpt.com/backend-api/codex/responses", ayexecutor.Request{}, payload, codexCompressionAuth())
 	if errCache != nil {
 		t.Fatal(errCache)
 	}
@@ -460,7 +460,7 @@ func TestCodexExecutor_CompressedImageResponsesDecoded(t *testing.T) {
 					if !direct {
 						auth.Metadata = map[string]any{"use_siwc": true, "siwc": map[string]any{"access_token": "siwc-test"}}
 					}
-					req := tosunexecutor.Request{Model: "gpt-image-1.5", Payload: []byte(`{"model":"gpt-image-1.5","prompt":"a cat"}`)}
+					req := ayexecutor.Request{Model: "gpt-image-1.5", Payload: []byte(`{"model":"gpt-image-1.5","prompt":"a cat"}`)}
 					opts := codexOpenAIImageTestOptions(codexImagesGenerationsPath, stream)
 					executor := NewCodexExecutor(&config.Config{})
 					var headers http.Header
@@ -514,8 +514,8 @@ func TestCodexUpstreamCompression_DirectImagePayloadRewrite(t *testing.T) {
 				}
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(output))}, nil
 			})
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", transport)
-			req := tosunexecutor.Request{Model: "gpt-image-1.5", Payload: []byte(`{"model":"gpt-image-1.5","prompt":"` + strings.Repeat("large prompt ", 400) + `"}`)}
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", transport)
+			req := ayexecutor.Request{Model: "gpt-image-1.5", Payload: []byte(`{"model":"gpt-image-1.5","prompt":"` + strings.Repeat("large prompt ", 400) + `"}`)}
 			opts := codexOpenAIImageTestOptions(codexImagesGenerationsPath, stream)
 			executor := NewCodexExecutor(cfg)
 			if stream {

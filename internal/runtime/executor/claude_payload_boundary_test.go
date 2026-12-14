@@ -9,11 +9,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestClaudeAndKimiPayloadCacheOptionsAreFinal(t *testing.T) {
@@ -44,13 +44,13 @@ func TestClaudeAndKimiPayloadCacheOptionsAreFinal(t *testing.T) {
 					Override: []config.PayloadRule{{Models: []config.PayloadModelRule{{Name: "*", NotExist: []string{"prompt_cache_options"}}}, Params: map[string]any{"prompt_cache_options.mode": "explicit", "betas": []string{"final-beta"}}}},
 					Filter:   []config.PayloadFilterRule{{Models: []config.PayloadModelRule{{Name: "*"}}, Params: []string{"messages.*.content.*.cache_control", "system.*.cache_control", "cache_control"}}},
 				}}
-				var executor tosunauth.ProviderExecutor = NewClaudeExecutor(cfg)
+				var executor ayauth.ProviderExecutor = NewClaudeExecutor(cfg)
 				if provider == "kimi" {
 					executor = NewKimiExecutor(cfg)
 				}
-				auth := &tosunauth.Auth{ID: t.Name(), Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
-				req := tosunexecutor.Request{Model: "claude-sonnet-4-5", Payload: []byte(`{"model":"claude-sonnet-4-5","betas":["obsolete-beta"],"prompt_cache_options":{"mode":"explicit"},"messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+				auth := &ayauth.Auth{ID: t.Name(), Provider: provider, Attributes: map[string]string{"api_key": "test", "base_url": server.URL}}
+				req := ayexecutor.Request{Model: "claude-sonnet-4-5", Payload: []byte(`{"model":"claude-sonnet-4-5","betas":["obsolete-beta"],"prompt_cache_options":{"mode":"explicit"},"messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 				before := helps.PayloadConfigEvaluationCount()
 				var errExecute error
 				switch operation {

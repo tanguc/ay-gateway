@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type interactionsTranslateHooks struct {
@@ -54,7 +54,7 @@ func TestTranslateGeminiInteractionsRequestPairReusesSameSlice(t *testing.T) {
 	for i, payload := range payloads {
 		for _, stream := range []bool{false, true} {
 			for _, compat := range []bool{false, true} {
-				opts := tosunexecutor.Options{SourceFormat: formats[i]}
+				opts := ayexecutor.Options{SourceFormat: formats[i]}
 				base, work, _ := translateGeminiInteractionsRequestPair(ctx, cfg, model, payload, opts, stream, compat)
 				want, _ := translateGeminiInteractionsRequestBody(ctx, cfg, model, payload, opts, stream, compat)
 				if !bytes.Equal(base, want) || !bytes.Equal(work, want) {
@@ -98,7 +98,7 @@ func TestTranslateGeminiInteractionsRequestPairTranslatesSameSliceOnce(t *testin
 		for _, compat := range []bool{false, true} {
 			wantStream = stream
 			calls = 0
-			opts := tosunexecutor.Options{SourceFormat: from}
+			opts := ayexecutor.Options{SourceFormat: from}
 			base, work, _ := translateGeminiInteractionsRequestPair(ctx, cfg, model, payload, opts, stream, compat)
 			if calls != 1 {
 				t.Fatalf("stream=%v compat=%v: same slice translations = %d, want 1", stream, compat, calls)
@@ -141,7 +141,7 @@ func TestTranslateGeminiInteractionsRequestPairTranslatesDistinctInputs(t *testi
 	detached := bytes.Clone(payload)
 
 	for _, original := range [][]byte{originalReq, detached} {
-		opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: original}
+		opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: original}
 		base, work, _ := translateGeminiInteractionsRequestPair(ctx, cfg, model, payload, opts, true, false)
 		wantWork, _ := translateGeminiInteractionsRequestBody(ctx, cfg, model, payload, opts, true, false)
 		wantBase, _ := geminiInteractionsPayloadConfigSource(ctx, cfg, model, payload, opts, true, false)
@@ -161,7 +161,7 @@ func TestTranslateGeminiInteractionsRequestPairInvokesPluginOncePerInput(t *test
 	cfg := &config.Config{}
 	const model = "gemini-3.1-flash-lite"
 	payload := []byte(`{"model":"gemini-3.1-flash-lite","messages":[{"role":"user","content":"same"}]}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: payload}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: payload}
 	for _, stream := range []bool{false, true} {
 		for _, compat := range []bool{false, true} {
 			hooks.calls = 0
@@ -199,7 +199,7 @@ func TestTranslateGeminiInteractionsRequestPairNativeCopy(t *testing.T) {
 	cfg := &config.Config{}
 	payload := []byte(`{"model":"gemini-3.1-flash-lite","input":"hi"}`)
 	for _, format := range []sdktranslator.Format{"", sdktranslator.FormatInteractions} {
-		opts := tosunexecutor.Options{SourceFormat: format}
+		opts := ayexecutor.Options{SourceFormat: format}
 		base, work, _ := translateGeminiInteractionsRequestPair(ctx, cfg, "gemini-3.1-flash-lite", payload, opts, false, false)
 		if !bytes.Equal(base, payload) || !bytes.Equal(work, payload) {
 			t.Fatalf("format=%q: native interactions payload was translated", format)
@@ -222,7 +222,7 @@ func TestTranslateGeminiInteractionsRequestPairNativeCopyIgnoresHooks(t *testing
 	t.Cleanup(func() { sdktranslator.SetPluginHooks(nil) })
 
 	payload := []byte(`{"model":"gemini-3.1-flash-lite","input":"hi"}`)
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatInteractions, OriginalRequest: payload}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatInteractions, OriginalRequest: payload}
 	base, work, _ := translateGeminiInteractionsRequestPair(context.Background(), &config.Config{}, "gemini-3.1-flash-lite", payload, opts, true, false)
 	if hooks.calls != 0 {
 		t.Fatalf("native copy invoked plugin hooks %d times", hooks.calls)

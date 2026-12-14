@@ -12,14 +12,14 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	"github.com/tanguc/tosun-gateway/internal/translator/common"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/translator/common"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const copilotRouteKey = "copilot_attempt_route"
@@ -47,7 +47,7 @@ type copilotAttemptRoute struct {
 	expiresAt time.Time
 }
 
-func (e *CopilotExecutor) PlanRequestRoute(auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) tosunexecutor.Options {
+func (e *CopilotExecutor) PlanRequestRoute(auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) ayexecutor.Options {
 	if auth == nil {
 		return opts
 	}
@@ -59,10 +59,10 @@ func (e *CopilotExecutor) PlanRequestRoute(auth *tosunauth.Auth, req tosunexecut
 	return opts
 }
 
-func (e *CopilotExecutor) resolveRoute(auth *tosunauth.Auth, req tosunexecutor.Request, now time.Time) copilotAttemptRoute {
+func (e *CopilotExecutor) resolveRoute(auth *ayauth.Auth, req ayexecutor.Request, now time.Time) copilotAttemptRoute {
 	model := strings.TrimPrefix(thinking.ParseSuffix(req.Model).ModelName, copilot.ModelPrefix)
 	if e.cfg != nil && e.cfg.Home.Enabled {
-		info, _ := tosunauth.ResolvedModelInfo(req)
+		info, _ := ayauth.ResolvedModelInfo(req)
 		route, _ := copilot.HomeRoute(model, info)
 		return copilotAttemptRoute{route: route}
 	}
@@ -71,12 +71,12 @@ func (e *CopilotExecutor) resolveRoute(auth *tosunauth.Auth, req tosunexecutor.R
 	return copilotAttemptRoute{catalog: catalog, route: route, expiresAt: catalog.ExpiresAt()}
 }
 
-func (*CopilotExecutor) RequestToFormat(_ tosunexecutor.Request, opts tosunexecutor.Options) sdktranslator.Format {
+func (*CopilotExecutor) RequestToFormat(_ ayexecutor.Request, opts ayexecutor.Options) sdktranslator.Format {
 	plan, _ := opts.Metadata[copilotRouteKey].(copilotAttemptRoute)
 	return plan.route.Format
 }
 
-func (e *CopilotExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*tosunauth.Auth, error) {
+func (e *CopilotExecutor) Refresh(ctx context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
 	if auth == nil {
 		return nil, statusErr{code: http.StatusUnauthorized, msg: "copilot: missing auth record"}
 	}
@@ -111,7 +111,7 @@ func (e *CopilotExecutor) Refresh(ctx context.Context, auth *tosunauth.Auth) (*t
 }
 
 // HttpRequest only sends the inference credential to the account's trusted origin.
-func (e *CopilotExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Response, error) {
+func (e *CopilotExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Response, error) {
 	authorizedReq, errPrepare := e.prepareAuthorizedRequest(ctx, auth, req)
 	if errPrepare != nil {
 		return nil, errPrepare
@@ -119,7 +119,7 @@ func (e *CopilotExecutor) HttpRequest(ctx context.Context, auth *tosunauth.Auth,
 	return e.doHTTPRequest(authorizedReq.Context(), auth, authorizedReq, nil)
 }
 
-func (e *CopilotExecutor) prepareAuthorizedRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request) (*http.Request, error) {
+func (e *CopilotExecutor) prepareAuthorizedRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request) (*http.Request, error) {
 	if req == nil || req.URL == nil || auth == nil {
 		return nil, fmt.Errorf("copilot: missing request or auth record")
 	}
@@ -144,7 +144,7 @@ func (e *CopilotExecutor) prepareAuthorizedRequest(ctx context.Context, auth *to
 	return req, nil
 }
 
-func (e *CopilotExecutor) doHTTPRequest(ctx context.Context, auth *tosunauth.Auth, req *http.Request, reporter *helps.UsageReporter) (*http.Response, error) {
+func (e *CopilotExecutor) doHTTPRequest(ctx context.Context, auth *ayauth.Auth, req *http.Request, reporter *helps.UsageReporter) (*http.Response, error) {
 	client := *helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 0)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	if reporter != nil {
@@ -164,7 +164,7 @@ type copilotPreparedRequest struct {
 	original, body      []byte
 }
 
-func (e *CopilotExecutor) prepare(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, stream, countOnly bool) (copilotPreparedRequest, error) {
+func (e *CopilotExecutor) prepare(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, stream, countOnly bool) (copilotPreparedRequest, error) {
 	if auth == nil {
 		return copilotPreparedRequest{}, statusErr{code: http.StatusUnauthorized, msg: "copilot: missing auth record"}
 	}
@@ -185,7 +185,7 @@ func (e *CopilotExecutor) prepare(ctx context.Context, auth *tosunauth.Auth, req
 	}
 	baseModel := route.Info.ID
 	from, to := opts.SourceFormat, route.Format
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	requestTranslators := helps.CopilotTranslationRegistry(from, to)
 	responseTranslators := helps.CopilotTranslationRegistry(responseFormat, to)
 	hasResponse := responseTranslators.HasNonStreamResponseTransformer
@@ -277,7 +277,7 @@ func (e *CopilotExecutor) prepare(ctx context.Context, auth *tosunauth.Auth, req
 	return copilotPreparedRequest{responseTranslators: responseTranslators, route: route, input: input, original: original, body: doc.Bytes(), messagesCapture: messagesCapture, responsesCapture: responsesCapture}, nil
 }
 
-func (e *CopilotExecutor) send(ctx context.Context, auth *tosunauth.Auth, opts tosunexecutor.Options, prepared *copilotPreparedRequest, reporter *helps.UsageReporter) (*http.Response, error) {
+func (e *CopilotExecutor) send(ctx context.Context, auth *ayauth.Auth, opts ayexecutor.Options, prepared *copilotPreparedRequest, reporter *helps.UsageReporter) (*http.Response, error) {
 	base, _ := auth.Metadata["base_url"].(string)
 	if !copilot.TrustedAPIFor(base, copilot.HostOf(auth.Metadata)) {
 		return nil, statusErr{code: http.StatusUnauthorized, msg: "copilot: missing trusted API endpoint"}
@@ -290,10 +290,10 @@ func (e *CopilotExecutor) send(ctx context.Context, auth *tosunauth.Auth, opts t
 	httpReq.Header.Set("Content-Type", "application/json")
 	input := prepared.input
 	wire := ojson.ParseBytes(prepared.body)
-	if prepared.route.Format == sdktranslator.FormatOpenAI && tosunexecutor.ResponseFormatOrSource(opts) != sdktranslator.FormatOpenAI {
+	if prepared.route.Format == sdktranslator.FormatOpenAI && ayexecutor.ResponseFormatOrSource(opts) != sdktranslator.FormatOpenAI {
 		prepared.capture = e.turns.NewChatCapture(auth.ID, opts, wire)
 	}
-	if prepared.route.Format == sdktranslator.FormatOpenAIResponse && tosunexecutor.ResponseFormatOrSource(opts) == sdktranslator.FormatOpenAI {
+	if prepared.route.Format == sdktranslator.FormatOpenAIResponse && ayexecutor.ResponseFormatOrSource(opts) == sdktranslator.FormatOpenAI {
 		prepared.responsesCapture = e.turns.NewResponsesCapture(auth.ID, opts, wire)
 	}
 	prepared.turn = e.turns.Resolve(auth.ID, input, opts, prepared.route.Format, wire)
@@ -348,10 +348,10 @@ func closeCopilotResponse(body io.Closer) {
 	}
 }
 
-func (e *CopilotExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *CopilotExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	prepared, err := e.prepare(ctx, auth, req, opts, false, true)
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	var count int64
 	if prepared.route.Format == sdktranslator.FormatClaude {
@@ -359,7 +359,7 @@ func (e *CopilotExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth,
 	} else {
 		enc, errTokenizer := helps.TokenizerForModel(prepared.route.Info.ID)
 		if errTokenizer != nil {
-			return tosunexecutor.Response{}, errTokenizer
+			return ayexecutor.Response{}, errTokenizer
 		}
 		if prepared.route.Format == sdktranslator.FormatOpenAIResponse {
 			count, err = countCodexInputTokens(enc, prepared.body)
@@ -368,10 +368,10 @@ func (e *CopilotExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth,
 		}
 	}
 	if err != nil {
-		return tosunexecutor.Response{}, err
+		return ayexecutor.Response{}, err
 	}
 	var payload []byte
-	switch tosunexecutor.ResponseFormatOrSource(opts) {
+	switch ayexecutor.ResponseFormatOrSource(opts) {
 	case sdktranslator.FormatGemini:
 		payload = common.GeminiTokenCountJSON(count)
 	case sdktranslator.FormatClaude, sdktranslator.FormatOpenAIResponse:
@@ -379,5 +379,5 @@ func (e *CopilotExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth,
 	default:
 		payload = helps.BuildOpenAIUsageJSON(count)
 	}
-	return tosunexecutor.Response{Payload: payload, Headers: http.Header{"X-Cpa-Token-Count": {"estimated"}}}, nil
+	return ayexecutor.Response{Payload: payload, Headers: http.Header{"X-Cpa-Token-Count": {"estimated"}}}, nil
 }

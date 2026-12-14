@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/go-git/go-git/v6"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func nativeStoreGit(t *testing.T, dir string, args ...string) string {
@@ -81,7 +81,7 @@ func TestGitRejectedPushLeavesUserCommitAndIndexThroughNextSync(t *testing.T) {
 		if _, errBootstrap := b.BootstrapConfig(ctx, ""); errBootstrap != nil {
 			t.Fatal(errBootstrap)
 		}
-		if _, errSave := b.Save(ctx, &tosunauth.Auth{ID: "peer.json", Metadata: map[string]any{"type": "codex"}}); errSave != nil {
+		if _, errSave := b.Save(ctx, &ayauth.Auth{ID: "peer.json", Metadata: map[string]any{"type": "codex"}}); errSave != nil {
 			t.Fatal(errSave)
 		}
 		writeSeedTestFile(t, filepath.Join(dir, "user.txt"), "my commit\n")
@@ -116,9 +116,9 @@ func TestGitPushLeaseIsPinnedBeforeIndependentFetch(t *testing.T) {
 	remote, a, b := gitWorkspacePair(t)
 	dir := a.repoDirSnapshot()
 	base := nativeStoreGit(t, dir, "rev-parse", "HEAD")
-	auth := &tosunauth.Auth{ID: "local.json", Metadata: map[string]any{"type": "codex"}}
+	auth := &ayauth.Auth{ID: "local.json", Metadata: map[string]any{"type": "codex"}}
 	auth.Storage = &callbackTokenStorage{save: func(path string) error {
-		if _, errSave := b.Save(context.Background(), &tosunauth.Auth{ID: "peer.json", Metadata: map[string]any{"type": "codex"}}); errSave != nil {
+		if _, errSave := b.Save(context.Background(), &ayauth.Auth{ID: "peer.json", Metadata: map[string]any{"type": "codex"}}); errSave != nil {
 			t.Fatal(errSave)
 		}
 		nativeStoreGit(t, dir, "fetch", "origin")
@@ -520,7 +520,7 @@ func TestGitRejectedPushPreservesStageWithoutBranchChange(t *testing.T) {
 	base := nativeStoreGit(t, dir, "rev-parse", "HEAD")
 	writeSeedTestFile(t, a.ConfigPath(), "port: 8317\n")
 	a.pushFn = func(ctx context.Context, repo *git.Repository, opts *git.PushOptions) error {
-		if _, errSave := b.Save(ctx, &tosunauth.Auth{ID: "peer.json", Metadata: map[string]any{"type": "codex"}}); errSave != nil {
+		if _, errSave := b.Save(ctx, &ayauth.Auth{ID: "peer.json", Metadata: map[string]any{"type": "codex"}}); errSave != nil {
 			t.Fatal(errSave)
 		}
 		writeSeedTestFile(t, a.ConfigPath(), "port: 8888\n")

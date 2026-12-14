@@ -3,7 +3,7 @@ package auth
 import (
 	"time"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func init() {
@@ -20,7 +20,7 @@ func init() {
 }
 
 func registerRefreshLead(provider string, factory func() Authenticator) {
-	tosunauth.RegisterRefreshLeadProvider(provider, func() *time.Duration {
+	ayauth.RegisterRefreshLeadProvider(provider, func() *time.Duration {
 		if factory == nil {
 			return nil
 		}

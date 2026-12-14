@@ -8,18 +8,18 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type claudeCompactionSummaryContextKey struct{}
 
 // expandClaudeResponsesCompaction rewrites sealed compaction items into context
 // before translation. Unrecognized capsules fail the request instead of being dropped.
-func expandClaudeResponsesCompaction(req *tosunexecutor.Request, opts *tosunexecutor.Options) error {
+func expandClaudeResponsesCompaction(req *ayexecutor.Request, opts *ayexecutor.Options) error {
 	return helps.ExpandResponsesCompactionCapsules(req, opts, "claude")
 }
 
@@ -27,19 +27,19 @@ func dropForeignClaudeCompactionItems(payload []byte) []byte {
 	return helps.DropForeignResponsesCompactionItems(payload, "claude")
 }
 
-func claudeResponsesCompactionRequested(req tosunexecutor.Request, opts tosunexecutor.Options) bool {
+func claudeResponsesCompactionRequested(req ayexecutor.Request, opts ayexecutor.Options) bool {
 	return opts.Alt == "responses/compact" || helps.HasResponsesCompactionTriggerRequest(req, opts)
 }
 
-func claudeCompactionSourcePayload(req tosunexecutor.Request, opts tosunexecutor.Options) []byte {
+func claudeCompactionSourcePayload(req ayexecutor.Request, opts ayexecutor.Options) []byte {
 	return helps.ResponsesCompactionSourcePayload(req, opts)
 }
 
-func (e *ClaudeExecutor) executeClaudeCompaction(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
-	var resp tosunexecutor.Response
+func (e *ClaudeExecutor) executeClaudeCompaction(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+	var resp ayexecutor.Response
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryPayload := prepareClaudeCompactionSummaryPayload(claudeCompactionSourcePayload(req, opts), baseModel)
-	summaryReq := tosunexecutor.Request{
+	summaryReq := ayexecutor.Request{
 		Model:    req.Model,
 		Payload:  summaryPayload,
 		Metadata: req.Metadata,
@@ -67,13 +67,13 @@ func (e *ClaudeExecutor) executeClaudeCompaction(ctx context.Context, auth *tosu
 	inputTokens, outputTokens, totalTokens, cachedTokens := claudeCompactionResponsesUsage(summaryResp.Payload)
 	respPayload := helps.BuildAntigravityCompactionResponse(baseModel, capsule, inputTokens, outputTokens, totalTokens)
 	respPayload, _ = ojson.SetBytes(respPayload, "usage.input_tokens_details.cached_tokens", cachedTokens)
-	return tosunexecutor.Response{
+	return ayexecutor.Response{
 		Payload: respPayload,
 		Headers: summaryResp.Headers,
 	}, nil
 }
 
-func (e *ClaudeExecutor) executeClaudeCompactionStream(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
+func (e *ClaudeExecutor) executeClaudeCompactionStream(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (*ayexecutor.StreamResult, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryResp, errSummary := e.executeClaudeCompaction(ctx, auth, req, opts)
 	if errSummary != nil {
@@ -93,9 +93,9 @@ func (e *ClaudeExecutor) executeClaudeCompactionStream(ctx context.Context, auth
 	for i := range chunks {
 		chunks[i] = patchClaudeCompactionStreamUsage(chunks[i], inputTokens, outputTokens, totalTokens, cachedTokens)
 	}
-	out := make(chan tosunexecutor.StreamChunk, len(chunks))
+	out := make(chan ayexecutor.StreamChunk, len(chunks))
 	for _, chunk := range chunks {
-		out <- tosunexecutor.StreamChunk{Payload: chunk}
+		out <- ayexecutor.StreamChunk{Payload: chunk}
 	}
 	close(out)
 
@@ -104,7 +104,7 @@ func (e *ClaudeExecutor) executeClaudeCompactionStream(ctx context.Context, auth
 		headers = make(http.Header)
 	}
 	headers.Set("Content-Type", "text/event-stream")
-	return &tosunexecutor.StreamResult{Headers: headers, Chunks: out}, nil
+	return &ayexecutor.StreamResult{Headers: headers, Chunks: out}, nil
 }
 
 func withClaudeCompactionSummary(ctx context.Context) context.Context {

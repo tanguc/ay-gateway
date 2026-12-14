@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // TestAntigravityStream_ClientDisconnectAfterTerminalChunkDoesNotReportFailure
@@ -60,7 +60,7 @@ func TestAntigravityStream_ClientDisconnectAfterTerminalChunkDoesNotReportFailur
 	ctx, cancel := context.WithCancel(deliveryCtx)
 	defer cancel()
 
-	result, errExecute := executor.ExecuteStream(ctx, &tosunauth.Auth{
+	result, errExecute := executor.ExecuteStream(ctx, &ayauth.Auth{
 		ID: authID,
 		Metadata: map[string]any{
 			"access_token": "token-123",
@@ -68,10 +68,10 @@ func TestAntigravityStream_ClientDisconnectAfterTerminalChunkDoesNotReportFailur
 			"project_id":   "project-1",
 		},
 		Attributes: map[string]string{"base_url": server.URL},
-	}, tosunexecutor.Request{
+	}, ayexecutor.Request{
 		Model:   "gemini-3.8-flash-high",
 		Payload: []byte(`{"model":"gemini-3.8-flash-high","input":"hello","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -151,7 +151,7 @@ func TestAntigravityStream_ClientDisconnectPlainContextAfterTerminalChunkDoesNot
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	result, errExecute := executor.ExecuteStream(ctx, &tosunauth.Auth{
+	result, errExecute := executor.ExecuteStream(ctx, &ayauth.Auth{
 		ID: authID,
 		Metadata: map[string]any{
 			"access_token": "token-123",
@@ -159,10 +159,10 @@ func TestAntigravityStream_ClientDisconnectPlainContextAfterTerminalChunkDoesNot
 			"project_id":   "project-1",
 		},
 		Attributes: map[string]string{"base_url": server.URL},
-	}, tosunexecutor.Request{
+	}, ayexecutor.Request{
 		Model:   "gemini-3.8-flash-high",
 		Payload: []byte(`{"model":"gemini-3.8-flash-high","input":"hello","stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -239,7 +239,7 @@ func TestAntigravityStream_OpenAIChatCompletions_ClientDisconnectAfterStopChunkD
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	result, errExecute := executor.ExecuteStream(ctx, &tosunauth.Auth{
+	result, errExecute := executor.ExecuteStream(ctx, &ayauth.Auth{
 		ID: authID,
 		Metadata: map[string]any{
 			"access_token": "token-123",
@@ -247,10 +247,10 @@ func TestAntigravityStream_OpenAIChatCompletions_ClientDisconnectAfterStopChunkD
 			"project_id":   "project-1",
 		},
 		Attributes: map[string]string{"base_url": server.URL},
-	}, tosunexecutor.Request{
+	}, ayexecutor.Request{
 		Model:   "gemini-3.8-flash-high",
 		Payload: []byte(`{"model":"gemini-3.8-flash-high","messages":[{"role":"user","content":"hello"}],"stream":true}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAI,
 		ResponseFormat: sdktranslator.FormatOpenAI,
 		Stream:         true,

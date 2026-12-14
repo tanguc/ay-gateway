@@ -11,16 +11,16 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/auth/copilot"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	tr "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/auth/copilot"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	tr "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
-func copilotTestAuth(t *testing.T, id, model, endpoint string) *tosunauth.Auth {
+func copilotTestAuth(t *testing.T, id, model, endpoint string) *ayauth.Auth {
 	t.Helper()
-	return &tosunauth.Auth{ID: id, Provider: copilot.Provider, Metadata: map[string]any{"access_token": "test-credential", "base_url": "https://api.individual.githubcopilot.com"}, CopilotCatalog: copilot.NewCatalog([]copilot.Model{{ID: model, Endpoints: []string{endpoint}}}, time.Now())}
+	return &ayauth.Auth{ID: id, Provider: copilot.Provider, Metadata: map[string]any{"access_token": "test-credential", "base_url": "https://api.individual.githubcopilot.com"}, CopilotCatalog: copilot.NewCatalog([]copilot.Model{{ID: model, Endpoints: []string{endpoint}}}, time.Now())}
 }
 
 // The default registry is also used by SDK callers and plugin capability discovery.
@@ -30,8 +30,8 @@ func TestCopilotResponsesRoutesArePrivate(t *testing.T) {
 	auth := copilotTestAuth(t, "account", model, copilot.Responses)
 	for _, source := range []tr.Format{tr.FormatOpenAI, tr.FormatClaude} {
 		const input = `{"model":"claude-opus-5","messages":[{"role":"user","content":"hi"}]}`
-		req := tosunexecutor.Request{Model: model, Payload: []byte(input)}
-		p, err := e.prepare(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: source}, false, false)
+		req := ayexecutor.Request{Model: model, Payload: []byte(input)}
+		p, err := e.prepare(context.Background(), auth, req, ayexecutor.Options{SourceFormat: source}, false, false)
 		if err != nil || !ojson.GetBytesNoCopy(p.body, "input.0").Exists() {
 			t.Fatalf("Copilot %s to Responses did not translate: %v", source, err)
 		}
@@ -66,7 +66,7 @@ func TestCopilotChatToClaudeExecuteStreamUsesExecutionMode(t *testing.T) {
 	auth := copilotTestAuth(t, "account", model, copilot.Chat)
 	for _, tc := range []struct{ name, field string }{{"omitted", ""}, {"true", `"stream":true,`}, {"false", `"stream":false,`}} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				body, err := io.ReadAll(r.Body)
 				if err != nil {
 					return nil, err
@@ -77,8 +77,8 @@ func TestCopilotChatToClaudeExecuteStreamUsesExecutionMode(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Request: r, Body: io.NopCloser(strings.NewReader(upstream))}, nil
 			}))
 			original := `{` + tc.field + `"messages":[{"role":"user","content":"hi"}],"max_tokens":16}`
-			req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(original)}
-			opts := tosunexecutor.Options{SourceFormat: tr.FormatClaude, OriginalRequest: req.Payload, Stream: true}
+			req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(original)}
+			opts := ayexecutor.Options{SourceFormat: tr.FormatClaude, OriginalRequest: req.Payload, Stream: true}
 			res, err := e.ExecuteStream(ctx, auth, req, opts)
 			if err != nil {
 				t.Fatal(err)
@@ -121,13 +121,13 @@ func TestCopilotProtocolMatrix(t *testing.T) {
 		for _, to := range versions {
 			t.Run(from.format.String()+" to "+to.format.String(), func(t *testing.T) {
 				auth := copilotTestAuth(t, to.path, model, to.path)
-				req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(from.req)}
+				req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(from.req)}
 				for _, stream := range []bool{false, true} {
-					opts := executor.PlanRequestRoute(auth, req, tosunexecutor.Options{SourceFormat: from.format, Stream: stream})
+					opts := executor.PlanRequestRoute(auth, req, ayexecutor.Options{SourceFormat: from.format, Stream: stream})
 					if got := executor.RequestToFormat(req, opts); got != to.format {
 						t.Fatalf("planned format = %s, want %s", got, to.format)
 					}
-					ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 						if r.URL.Path != to.path || r.Header.Get("Authorization") != "Bearer test-credential" || r.Header.Get("X-Initiator") != "user" {
 							t.Fatalf("unexpected request: %s %v", r.URL, r.Header)
 						}
@@ -207,8 +207,8 @@ func TestCopilotCountTokensGeminiResponse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			auth := copilotTestAuth(t, "account", model, tc.endpoint)
-			req := tosunexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(tc.body)}
-			resp, err := e.CountTokens(t.Context(), auth, req, tosunexecutor.Options{SourceFormat: tc.source, ResponseFormat: tc.response})
+			req := ayexecutor.Request{Model: copilot.ModelPrefix + model, Payload: []byte(tc.body)}
+			resp, err := e.CountTokens(t.Context(), auth, req, ayexecutor.Options{SourceFormat: tc.source, ResponseFormat: tc.response})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -229,8 +229,8 @@ func TestCopilotCLIRequestCompatibility(t *testing.T) {
 	for _, model := range []string{"gemini-4-argon", "kimi-k3"} {
 		t.Run(model, func(t *testing.T) {
 			auth := copilotTestAuth(t, "account", model, copilot.Chat)
-			req := tosunexecutor.Request{Model: model, Payload: []byte(`{"reasoning_effort":"high","store":true,"messages":[{"role":"developer","content":"instructions"},{"role":"user","content":"hello"}]}`)}
-			prepared, err := executor.prepare(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}, false, false)
+			req := ayexecutor.Request{Model: model, Payload: []byte(`{"reasoning_effort":"high","store":true,"messages":[{"role":"developer","content":"instructions"},{"role":"user","content":"hello"}]}`)}
+			prepared, err := executor.prepare(context.Background(), auth, req, ayexecutor.Options{SourceFormat: tr.FormatOpenAI}, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -243,8 +243,8 @@ func TestCopilotCLIRequestCompatibility(t *testing.T) {
 	t.Run("Claude adaptive thinking keeps temperature", func(t *testing.T) {
 		const model = "claude-sonnet-5.5"
 		auth := copilotTestAuth(t, "account", model, copilot.Messages)
-		req := tosunexecutor.Request{Model: model, Payload: []byte(`{"max_tokens":128,"temperature":1,"thinking":{"type":"adaptive"},"output_config":{"effort":"high"},"messages":[{"role":"user","content":"hello"}]}`)}
-		prepared, err := executor.prepare(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: tr.FormatClaude}, false, false)
+		req := ayexecutor.Request{Model: model, Payload: []byte(`{"max_tokens":128,"temperature":1,"thinking":{"type":"adaptive"},"output_config":{"effort":"high"},"messages":[{"role":"user","content":"hello"}]}`)}
+		prepared, err := executor.prepare(context.Background(), auth, req, ayexecutor.Options{SourceFormat: tr.FormatClaude}, false, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -272,8 +272,8 @@ func TestCopilotCLIDefaultsAndExplicitIntent(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			auth := copilotTestAuth(t, "account", tc.model, tc.path)
-			req := tosunexecutor.Request{Model: tc.model, Payload: []byte(tc.input)}
-			prepared, err := executor.prepare(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: tc.from}, true, false)
+			req := ayexecutor.Request{Model: tc.model, Payload: []byte(tc.input)}
+			prepared, err := executor.prepare(context.Background(), auth, req, ayexecutor.Options{SourceFormat: tc.from}, true, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -305,8 +305,8 @@ func TestCopilotVerifiedModelDefaults(t *testing.T) {
 		for _, model := range tc.models {
 			t.Run(model, func(t *testing.T) {
 				auth := copilotTestAuth(t, "account", model, tc.endpoint)
-				req := tosunexecutor.Request{Model: model, Payload: []byte(tc.input)}
-				p, err := executor.prepare(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: tc.format}, false, false)
+				req := ayexecutor.Request{Model: model, Payload: []byte(tc.input)}
+				p, err := executor.prepare(context.Background(), auth, req, ayexecutor.Options{SourceFormat: tc.format}, false, false)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -331,8 +331,8 @@ func TestCopilotInteractionsExplicitOutputLimit(t *testing.T) {
 		for _, field := range []string{"max_output_tokens", "maxOutputTokens"} {
 			doc := ojson.NewDocString(`{"input":"hi"}`)
 			_ = doc.Set(cfg+"."+field, 128)
-			req := tosunexecutor.Request{Model: model, Payload: doc.Bytes()}
-			p, err := e.prepare(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: tr.FormatInteractions}, false, false)
+			req := ayexecutor.Request{Model: model, Payload: doc.Bytes()}
+			p, err := e.prepare(context.Background(), auth, req, ayexecutor.Options{SourceFormat: tr.FormatInteractions}, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -373,9 +373,9 @@ func TestCopilotMessagesTransportLimit(t *testing.T) {
 			if tc.explicit != 0 {
 				_ = doc.Set("max_tokens", tc.explicit)
 			}
-			p, err := NewCopilotExecutor(cfg).prepare(context.Background(), auth, tosunexecutor.Request{Model: id, Payload: doc.Bytes()}, tosunexecutor.Options{SourceFormat: tr.FormatClaude}, tc.stream, false)
+			p, err := NewCopilotExecutor(cfg).prepare(context.Background(), auth, ayexecutor.Request{Model: id, Payload: doc.Bytes()}, ayexecutor.Options{SourceFormat: tr.FormatClaude}, tc.stream, false)
 			if tc.reject {
-				if se, ok := err.(tosunexecutor.StatusError); !ok || se.StatusCode() != 400 || !strings.Contains(err.Error(), "16000") {
+				if se, ok := err.(ayexecutor.StatusError); !ok || se.StatusCode() != 400 || !strings.Contains(err.Error(), "16000") {
 					t.Fatalf("expected non-streaming limit error, got %v", err)
 				}
 				return
@@ -411,7 +411,7 @@ func TestCopilotCLIGeminiEfforts(t *testing.T) {
 				{tr.FormatOpenAI, id + "(xhigh)", `{"messages":[{"role":"user","content":"hi"}]}`, "high"},
 				{tr.FormatOpenAI, id, `{"reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`, "low"},
 			} {
-				p, err := e.prepare(context.Background(), auth, tosunexecutor.Request{Model: tc.model, Payload: []byte(tc.body)}, tosunexecutor.Options{SourceFormat: tc.format}, false, false)
+				p, err := e.prepare(context.Background(), auth, ayexecutor.Request{Model: tc.model, Payload: []byte(tc.body)}, ayexecutor.Options{SourceFormat: tc.format}, false, false)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -442,8 +442,8 @@ func TestCopilotChatClampsThinkingBudget(t *testing.T) {
 		{"numeric suffix", id + "(64000)", `{"messages":[{"role":"user","content":"hi"}]}`, tr.FormatOpenAI},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := tosunexecutor.Request{Model: copilot.ModelPrefix + tc.model, Payload: []byte(tc.body)}
-			prepared, err := exec.prepare(t.Context(), auth, req, tosunexecutor.Options{SourceFormat: tc.format}, false, false)
+			req := ayexecutor.Request{Model: copilot.ModelPrefix + tc.model, Payload: []byte(tc.body)}
+			prepared, err := exec.prepare(t.Context(), auth, req, ayexecutor.Options{SourceFormat: tc.format}, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -477,8 +477,8 @@ func TestCopilotResponsesClampsThinkingBudget(t *testing.T) {
 		{"auto suffix", id + "(auto)", `{"input":"hi"}`, "low", tr.FormatOpenAIResponse},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := tosunexecutor.Request{Model: copilot.ModelPrefix + tc.model, Payload: []byte(tc.body)}
-			prepared, err := exec.prepare(t.Context(), auth, req, tosunexecutor.Options{SourceFormat: tc.format}, false, false)
+			req := ayexecutor.Request{Model: copilot.ModelPrefix + tc.model, Payload: []byte(tc.body)}
+			prepared, err := exec.prepare(t.Context(), auth, req, ayexecutor.Options{SourceFormat: tc.format}, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -517,7 +517,7 @@ func TestCopilotCLIWireOptions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := NewCopilotExecutor(&config.Config{})
-			p, err := e.prepare(context.Background(), copilotTestAuth(t, "a", tc.model, tc.endpoint), tosunexecutor.Request{Model: tc.model, Payload: []byte(tc.body)}, tosunexecutor.Options{SourceFormat: tc.from}, false, false)
+			p, err := e.prepare(context.Background(), copilotTestAuth(t, "a", tc.model, tc.endpoint), ayexecutor.Request{Model: tc.model, Payload: []byte(tc.body)}, ayexecutor.Options{SourceFormat: tc.from}, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -552,7 +552,7 @@ func TestCopilotPayloadRulesWinOverCLIDefaults(t *testing.T) {
 			cfg.Payload.Filter = []config.PayloadFilterRule{{Models: match, Params: []string{tc.remove}}}
 			e := NewCopilotExecutor(cfg)
 			for _, stream := range []bool{true, false} {
-				p, err := e.prepare(context.Background(), copilotTestAuth(t, "a", tc.model, tc.endpoint), tosunexecutor.Request{Model: tc.model, Payload: []byte(tc.body)}, tosunexecutor.Options{SourceFormat: tc.format}, stream, false)
+				p, err := e.prepare(context.Background(), copilotTestAuth(t, "a", tc.model, tc.endpoint), ayexecutor.Request{Model: tc.model, Payload: []byte(tc.body)}, ayexecutor.Options{SourceFormat: tc.format}, stream, false)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -572,8 +572,8 @@ func TestCopilotPayloadCompatibilityRunsBeforeUserRules(t *testing.T) {
 	cfg.Payload.Filter = []config.PayloadFilterRule{{Models: []config.PayloadModelRule{{Name: model}}, Params: []string{"stream_options"}}}
 	executor := NewCopilotExecutor(cfg)
 	auth := copilotTestAuth(t, "a", model, copilot.Chat)
-	req := tosunexecutor.Request{Model: model, Payload: []byte(`{"store":false,"reasoning_effort":"low","messages":[{"role":"developer","content":"system"},{"role":"user","content":"hello"}]}`)}
-	prepared, err := executor.prepare(context.Background(), auth, req, tosunexecutor.Options{SourceFormat: tr.FormatOpenAI}, true, false)
+	req := ayexecutor.Request{Model: model, Payload: []byte(`{"store":false,"reasoning_effort":"low","messages":[{"role":"developer","content":"system"},{"role":"user","content":"hello"}]}`)}
+	prepared, err := executor.prepare(context.Background(), auth, req, ayexecutor.Options{SourceFormat: tr.FormatOpenAI}, true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -586,9 +586,9 @@ func TestCopilotPayloadCompatibilityRunsBeforeUserRules(t *testing.T) {
 func TestCopilotColdRouteUsesPresetCapabilitiesAndDefaults(t *testing.T) {
 	e := NewCopilotExecutor(nil)
 	const id = "claude-haiku-4.5"
-	auth := &tosunauth.Auth{ID: "cold", Provider: copilot.Provider, Metadata: map[string]any{"base_url": "https://api.business.githubcopilot.com", "access_token": "account-token"}}
-	req := tosunexecutor.Request{Model: copilot.ModelPrefix + id, Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)}
-	opts := e.PlanRequestRoute(auth, req, tosunexecutor.Options{SourceFormat: tr.FormatClaude})
+	auth := &ayauth.Auth{ID: "cold", Provider: copilot.Provider, Metadata: map[string]any{"base_url": "https://api.business.githubcopilot.com", "access_token": "account-token"}}
+	req := ayexecutor.Request{Model: copilot.ModelPrefix + id, Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)}
+	opts := e.PlanRequestRoute(auth, req, ayexecutor.Options{SourceFormat: tr.FormatClaude})
 	if e.RequestToFormat(req, opts) != tr.FormatClaude {
 		t.Fatal("cold start did not plan the Messages route")
 	}
@@ -610,7 +610,7 @@ func TestCopilotColdRouteUsesPresetCapabilitiesAndDefaults(t *testing.T) {
 			a := auth.Clone()
 			a.CopilotCatalog = tc.catalog
 			_, err := e.prepare(t.Context(), a, req, opts, false, false)
-			if se, ok := err.(tosunexecutor.StatusError); !ok || se.StatusCode() != http.StatusNotFound {
+			if se, ok := err.(ayexecutor.StatusError); !ok || se.StatusCode() != http.StatusNotFound {
 				t.Fatalf("previously planned cold route survived %s: %v", tc.name, err)
 			}
 		})

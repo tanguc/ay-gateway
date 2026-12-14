@@ -15,16 +15,16 @@ import (
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	devinauth "github.com/tanguc/tosun-gateway/internal/auth/devin"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	interactionsclaude "github.com/tanguc/tosun-gateway/internal/translator/interactions/claude"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	devinauth "github.com/tanguc/ay-gateway/internal/auth/devin"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	interactionsclaude "github.com/tanguc/ay-gateway/internal/translator/interactions/claude"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -34,7 +34,7 @@ func TestDevinExecutorIdentifierAndFormat(t *testing.T) {
 		t.Fatalf("Identifier() = %q, want %q", exec.Identifier(), "devin")
 	}
 
-	format := exec.RequestToFormat(tosunexecutor.Request{}, tosunexecutor.Options{})
+	format := exec.RequestToFormat(ayexecutor.Request{}, ayexecutor.Options{})
 	if format != sdktranslator.FormatInteractions {
 		t.Fatalf("RequestToFormat() = %q, want %q", format, sdktranslator.FormatInteractions)
 	}
@@ -42,7 +42,7 @@ func TestDevinExecutorIdentifierAndFormat(t *testing.T) {
 
 func TestDevinExecutorPrepareRequest(t *testing.T) {
 	exec := NewDevinExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key": "my-secret-key",
 		},
@@ -107,8 +107,8 @@ func TestDevinSWE17ModelUIDFromThinkingBudget(t *testing.T) {
 	const model = "devin/swe-1-7"
 	const body = `{"messages":[{"role":"user","content":"hi"}],"max_tokens":20000}`
 	exec := NewDevinExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{"api_key": "test-key"}}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
+	auth := &ayauth.Auth{Attributes: map[string]string{"api_key": "test-key"}}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude}
 
 	for _, tc := range []struct {
 		name, model, body, wantUID string
@@ -119,7 +119,7 @@ func TestDevinSWE17ModelUIDFromThinkingBudget(t *testing.T) {
 		{"Claude body", model, `{"messages":[{"role":"user","content":"hi"}],"max_tokens":20000,"thinking":{"type":"enabled","budget_tokens":16000}}`, "swe-1-7-medium"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := tosunexecutor.Request{Model: tc.model, Payload: []byte(tc.body)}
+			req := ayexecutor.Request{Model: tc.model, Payload: []byte(tc.body)}
 			httpReq, _, _, errPrep := exec.prepareDevinHTTPRequest(t.Context(), auth, req, opts)
 			if errPrep != nil {
 				t.Fatal(errPrep)
@@ -154,7 +154,7 @@ func TestDevinSWE17ModelUIDFromThinkingBudget(t *testing.T) {
 }
 
 func TestDevinAuthCredentials(t *testing.T) {
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"session_token": "token-xyz",
 			"base_url":      "https://custom.endpoint.com",
@@ -446,14 +446,14 @@ func TestDevinStatusError_RetryAfter(t *testing.T) {
 func TestResolveDevinSessionAndCascadeIDs(t *testing.T) {
 	// 1. Direct UUID preservation
 	rawUUID := "8176cf8a-feff-44c1-8e3e-b10f6d737ae1"
-	sid, cid := resolveDevinSessionAndCascadeIDs(context.Background(), rawUUID, rawUUID, tosunexecutor.Options{})
+	sid, cid := resolveDevinSessionAndCascadeIDs(context.Background(), rawUUID, rawUUID, ayexecutor.Options{})
 	if sid != rawUUID || cid != rawUUID {
 		t.Fatalf("sid/cid = %q/%q, want %q", sid, cid, rawUUID)
 	}
 
 	// 2. Non-UUID mapping to deterministic UUID
-	sid1, cid1 := resolveDevinSessionAndCascadeIDs(context.Background(), "lcp:12345678", "", tosunexecutor.Options{})
-	sid2, cid2 := resolveDevinSessionAndCascadeIDs(context.Background(), "lcp:12345678", "", tosunexecutor.Options{})
+	sid1, cid1 := resolveDevinSessionAndCascadeIDs(context.Background(), "lcp:12345678", "", ayexecutor.Options{})
+	sid2, cid2 := resolveDevinSessionAndCascadeIDs(context.Background(), "lcp:12345678", "", ayexecutor.Options{})
 	if sid1 != sid2 || cid1 != cid2 {
 		t.Fatalf("deterministic mapping failed: %q != %q", sid1, sid2)
 	}
@@ -463,7 +463,7 @@ func TestResolveDevinSessionAndCascadeIDs(t *testing.T) {
 
 	// 3. Fallback to ctx session
 	ctx := util.WithSessionID(context.Background(), "ctx-session-abc")
-	sidCtx, cidCtx := resolveDevinSessionAndCascadeIDs(ctx, "", "", tosunexecutor.Options{})
+	sidCtx, cidCtx := resolveDevinSessionAndCascadeIDs(ctx, "", "", ayexecutor.Options{})
 	if _, err := uuid.Parse(sidCtx); err != nil {
 		t.Fatalf("sidCtx is not a valid UUID: %q", sidCtx)
 	}
@@ -472,7 +472,7 @@ func TestResolveDevinSessionAndCascadeIDs(t *testing.T) {
 	}
 
 	// 4. Fallback to fresh UUID when nothing supplied
-	sidEmpty, cidEmpty := resolveDevinSessionAndCascadeIDs(context.Background(), "", "", tosunexecutor.Options{})
+	sidEmpty, cidEmpty := resolveDevinSessionAndCascadeIDs(context.Background(), "", "", ayexecutor.Options{})
 	if _, err := uuid.Parse(sidEmpty); err != nil {
 		t.Fatalf("sidEmpty is not a valid UUID: %q", sidEmpty)
 	}
@@ -720,7 +720,7 @@ func TestDevinExecutor_Refresh(t *testing.T) {
 	cfg := &config.Config{}
 	exec := NewDevinExecutor(cfg)
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "devin-refresh.json",
 		Provider: "devin",
 		Attributes: map[string]string{
@@ -779,7 +779,7 @@ func TestDevinExecutor_MaxCompletionTokensClamping(t *testing.T) {
 
 	cfg := &config.Config{}
 	exec := NewDevinExecutor(cfg)
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key": "test-key",
 		},
@@ -792,11 +792,11 @@ func TestDevinExecutor_MaxCompletionTokensClamping(t *testing.T) {
 		},
 		"input": [{"type":"user_input","content":[{"type":"text","text":"hello"}]}]
 	}`)
-	reqOversized := tosunexecutor.Request{
+	reqOversized := ayexecutor.Request{
 		Model:   modelID,
 		Payload: payloadOversized,
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatInteractions,
 	}
 
@@ -957,8 +957,8 @@ func TestStreamDevinFrames_InterleavedThinkingAndContent(t *testing.T) {
 	buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	e := &DevinExecutor{}
-	out := make(chan tosunexecutor.StreamChunk, 50)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 50)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatInteractions,
 	}
 
@@ -967,7 +967,7 @@ func TestStreamDevinFrames_InterleavedThinkingAndContent(t *testing.T) {
 		e.streamDevinFrames(
 			context.Background(),
 			&buf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"swe-2-high",
 			sdktranslator.FormatInteractions,
@@ -1066,8 +1066,8 @@ func TestStreamDevinFrames_SequentialToolCallsSameIndexDifferentID(t *testing.T)
 	buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 50)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 50)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatInteractions,
 	}
 
@@ -1076,7 +1076,7 @@ func TestStreamDevinFrames_SequentialToolCallsSameIndexDifferentID(t *testing.T)
 		exec.streamDevinFrames(
 			context.Background(),
 			&buf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"chat-model-uid",
 			sdktranslator.FormatInteractions,
@@ -1085,7 +1085,7 @@ func TestStreamDevinFrames_SequentialToolCallsSameIndexDifferentID(t *testing.T)
 		)
 	}()
 
-	var chunks []tosunexecutor.StreamChunk
+	var chunks []ayexecutor.StreamChunk
 	for chunk := range out {
 		if chunk.Err != nil {
 			t.Fatalf("unexpected chunk error: %v", chunk.Err)
@@ -1268,8 +1268,8 @@ func TestStreamDevinFrames_SameIDDoesNotDuplicateStart(t *testing.T) {
 	buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 50)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 50)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatInteractions,
 	}
 
@@ -1278,7 +1278,7 @@ func TestStreamDevinFrames_SameIDDoesNotDuplicateStart(t *testing.T) {
 		exec.streamDevinFrames(
 			context.Background(),
 			&buf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"chat-model-uid",
 			sdktranslator.FormatInteractions,
@@ -1369,8 +1369,8 @@ func TestStreamDevinFrames_StopReasonMaxTokens(t *testing.T) {
 	buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	e := &DevinExecutor{}
-	out := make(chan tosunexecutor.StreamChunk, 20)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 20)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatInteractions,
 	}
 
@@ -1379,7 +1379,7 @@ func TestStreamDevinFrames_StopReasonMaxTokens(t *testing.T) {
 		e.streamDevinFrames(
 			context.Background(),
 			&buf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"swe-2-high",
 			sdktranslator.FormatInteractions,
@@ -1454,8 +1454,8 @@ func TestStreamDevinFrames_StopReasonContentFilter(t *testing.T) {
 	buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	e := &DevinExecutor{}
-	out := make(chan tosunexecutor.StreamChunk, 20)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 20)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatInteractions,
 	}
 
@@ -1464,7 +1464,7 @@ func TestStreamDevinFrames_StopReasonContentFilter(t *testing.T) {
 		e.streamDevinFrames(
 			context.Background(),
 			&buf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"swe-2-high",
 			sdktranslator.FormatInteractions,
@@ -1796,8 +1796,8 @@ func TestStreamDevinFrames_LateThinkingSignaturesToClaudeStreaming(t *testing.T)
 			buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 			e := &DevinExecutor{}
-			out := make(chan tosunexecutor.StreamChunk, 50)
-			opts := tosunexecutor.Options{
+			out := make(chan ayexecutor.StreamChunk, 50)
+			opts := ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatClaude,
 				OriginalRequest: []byte(`{"model":"devin/swe-2","stream":true,"messages":[{"role":"user","content":"hi"}]}`),
 			}
@@ -1807,7 +1807,7 @@ func TestStreamDevinFrames_LateThinkingSignaturesToClaudeStreaming(t *testing.T)
 				e.streamDevinFrames(
 					context.Background(),
 					&buf,
-					tosunexecutor.Request{Model: "devin/swe-2", Payload: opts.OriginalRequest},
+					ayexecutor.Request{Model: "devin/swe-2", Payload: opts.OriginalRequest},
 					opts,
 					"swe-2-high",
 					sdktranslator.FormatClaude,
@@ -1999,8 +1999,8 @@ func TestStreamDevinFrames_LateThinkingSignatures_TrailerErrorClosesBlocks(t *te
 			buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{"error":{"code":"unavailable","message":"server overload"}}`)))
 
 			e := &DevinExecutor{}
-			out := make(chan tosunexecutor.StreamChunk, 50)
-			opts := tosunexecutor.Options{
+			out := make(chan ayexecutor.StreamChunk, 50)
+			opts := ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatClaude,
 				OriginalRequest: []byte(`{"model":"devin/swe-2","stream":true,"messages":[{"role":"user","content":"hi"}]}`),
 			}
@@ -2010,7 +2010,7 @@ func TestStreamDevinFrames_LateThinkingSignatures_TrailerErrorClosesBlocks(t *te
 				e.streamDevinFrames(
 					context.Background(),
 					&buf,
-					tosunexecutor.Request{Model: "devin/swe-2", Payload: opts.OriginalRequest},
+					ayexecutor.Request{Model: "devin/swe-2", Payload: opts.OriginalRequest},
 					opts,
 					"swe-2-high",
 					sdktranslator.FormatClaude,
@@ -2258,16 +2258,16 @@ func TestDevinExecutor_PrepareDevinHTTPRequest_ObfuscatesCodeModeExecDescription
 	}`)
 
 	exec := NewDevinExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key": "test-session-token",
 		},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "devin/claude-opus-5-5",
 		Payload: responsesPayload,
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: responsesPayload,
 	}
@@ -3076,8 +3076,8 @@ func TestRegressionIssue5910_CustomToolCallInvalidJSONStr(t *testing.T) {
 	streamBuf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 50)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 50)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatInteractions,
 	}
 
@@ -3086,7 +3086,7 @@ func TestRegressionIssue5910_CustomToolCallInvalidJSONStr(t *testing.T) {
 		exec.streamDevinFrames(
 			context.Background(),
 			&streamBuf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"chat-model-uid",
 			sdktranslator.FormatInteractions,
@@ -3161,8 +3161,8 @@ func TestRegressionIssue5910_StreamInterleavedToolCallsByCallID(t *testing.T) {
 	buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 50)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 50)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatInteractions,
 	}
 
@@ -3171,7 +3171,7 @@ func TestRegressionIssue5910_StreamInterleavedToolCallsByCallID(t *testing.T) {
 		exec.streamDevinFrames(
 			context.Background(),
 			&buf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"chat-model-uid",
 			sdktranslator.FormatInteractions,
@@ -3180,7 +3180,7 @@ func TestRegressionIssue5910_StreamInterleavedToolCallsByCallID(t *testing.T) {
 		)
 	}()
 
-	var chunks []tosunexecutor.StreamChunk
+	var chunks []ayexecutor.StreamChunk
 	for chunk := range out {
 		if chunk.Err != nil {
 			t.Fatalf("unexpected chunk error: %v", chunk.Err)
@@ -3310,8 +3310,8 @@ func TestRegressionIssue5910_UsageStatsCacheWriteTokensInResponses(t *testing.T)
 	streamBuf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 50)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 50)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatInteractions,
 	}
 
@@ -3320,7 +3320,7 @@ func TestRegressionIssue5910_UsageStatsCacheWriteTokensInResponses(t *testing.T)
 		exec.streamDevinFrames(
 			context.Background(),
 			&streamBuf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"chat-model-uid",
 			sdktranslator.FormatInteractions,
@@ -3826,18 +3826,18 @@ func TestDevinExecutor_NoModelSubstitutionWarningForIntentionalMapping_NonStream
 	})
 
 	exec := NewDevinExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "devin-auth-map-nonstream",
 		Provider:   "devin",
 		Attributes: map[string]string{"api_key": "test-key"},
 	}
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", mockRT)
-	req := tosunexecutor.Request{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", mockRT)
+	req := ayexecutor.Request{
 		Model:   "devin/swe-2",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 	}
 
@@ -3885,18 +3885,18 @@ func TestDevinExecutor_NoModelSubstitutionWarningForIntentionalMapping_Stream(t 
 	})
 
 	exec := NewDevinExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:         "devin-auth-map-stream",
 		Provider:   "devin",
 		Attributes: map[string]string{"api_key": "test-key"},
 	}
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", mockRT)
-	req := tosunexecutor.Request{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", mockRT)
+	req := ayexecutor.Request{
 		Model:   "devin/swe-2",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 	}
 
@@ -3946,19 +3946,19 @@ func TestDevinExecutor_WarnsWhenUpstreamServesUnexpectedModel(t *testing.T) {
 	})
 
 	exec := NewDevinExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		// Isolate this run from the process-wide model warning throttle.
 		ID:         "devin-auth-unexpected-" + uuid.NewString(),
 		Provider:   "devin",
 		Attributes: map[string]string{"api_key": "test-key"},
 	}
 
-	ctx := context.WithValue(context.Background(), "tosun.roundtripper", mockRT)
-	req := tosunexecutor.Request{
+	ctx := context.WithValue(context.Background(), "ay.roundtripper", mockRT)
+	req := ayexecutor.Request{
 		Model:   "devin/swe-2",
 		Payload: []byte(`{"messages":[{"role":"user","content":"hello"}]}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 	}
 
@@ -4019,8 +4019,8 @@ func TestRegressionIssue5951_DevinToolActivityOrderedBeforeAssistantMessage(t *t
 	streamBuf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 100)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 100)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	}
 
@@ -4029,7 +4029,7 @@ func TestRegressionIssue5951_DevinToolActivityOrderedBeforeAssistantMessage(t *t
 		exec.streamDevinFrames(
 			context.Background(),
 			&streamBuf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"swe-2-high",
 			sdktranslator.FormatOpenAIResponse,
@@ -4038,7 +4038,7 @@ func TestRegressionIssue5951_DevinToolActivityOrderedBeforeAssistantMessage(t *t
 		)
 	}()
 
-	var chunks []tosunexecutor.StreamChunk
+	var chunks []ayexecutor.StreamChunk
 	for chunk := range out {
 		if chunk.Err != nil {
 			t.Fatalf("unexpected chunk error: %v", chunk.Err)
@@ -4175,8 +4175,8 @@ func TestRegressionIssue5951_InterleavedToolArgumentsAndText(t *testing.T) {
 	streamBuf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 100)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 100)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	}
 
@@ -4185,7 +4185,7 @@ func TestRegressionIssue5951_InterleavedToolArgumentsAndText(t *testing.T) {
 		exec.streamDevinFrames(
 			context.Background(),
 			&streamBuf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"swe-2-high",
 			sdktranslator.FormatOpenAIResponse,
@@ -4194,7 +4194,7 @@ func TestRegressionIssue5951_InterleavedToolArgumentsAndText(t *testing.T) {
 		)
 	}()
 
-	var chunks []tosunexecutor.StreamChunk
+	var chunks []ayexecutor.StreamChunk
 	for chunk := range out {
 		if chunk.Err != nil {
 			t.Fatalf("unexpected chunk error: %v", chunk.Err)
@@ -4296,8 +4296,8 @@ func TestRegressionIssue5951_SameFrameToolAndContent(t *testing.T) {
 	streamBuf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 100)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 100)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	}
 
@@ -4306,7 +4306,7 @@ func TestRegressionIssue5951_SameFrameToolAndContent(t *testing.T) {
 		exec.streamDevinFrames(
 			context.Background(),
 			&streamBuf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"swe-2-high",
 			sdktranslator.FormatOpenAIResponse,
@@ -4418,8 +4418,8 @@ func TestRegressionIssue5951_PreToolExplanationAndPostToolAnswer(t *testing.T) {
 	streamBuf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 100)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 100)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	}
 
@@ -4428,7 +4428,7 @@ func TestRegressionIssue5951_PreToolExplanationAndPostToolAnswer(t *testing.T) {
 		exec.streamDevinFrames(
 			context.Background(),
 			&streamBuf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"swe-2-high",
 			sdktranslator.FormatOpenAIResponse,
@@ -4437,7 +4437,7 @@ func TestRegressionIssue5951_PreToolExplanationAndPostToolAnswer(t *testing.T) {
 		)
 	}()
 
-	var chunks []tosunexecutor.StreamChunk
+	var chunks []ayexecutor.StreamChunk
 	for chunk := range out {
 		if chunk.Err != nil {
 			t.Fatalf("unexpected chunk error: %v", chunk.Err)
@@ -4561,8 +4561,8 @@ func TestRegressionIssue5951_MultiStageToolAndIntermediateExplanation(t *testing
 	streamBuf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 100)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 100)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	}
 
@@ -4571,7 +4571,7 @@ func TestRegressionIssue5951_MultiStageToolAndIntermediateExplanation(t *testing
 		exec.streamDevinFrames(
 			context.Background(),
 			&streamBuf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"swe-2-high",
 			sdktranslator.FormatOpenAIResponse,
@@ -4580,7 +4580,7 @@ func TestRegressionIssue5951_MultiStageToolAndIntermediateExplanation(t *testing
 		)
 	}()
 
-	var chunks []tosunexecutor.StreamChunk
+	var chunks []ayexecutor.StreamChunk
 	for chunk := range out {
 		if chunk.Err != nil {
 			t.Fatalf("unexpected chunk error: %v", chunk.Err)
@@ -4717,8 +4717,8 @@ func TestRegressionIssue5951_InterleavedToolsWithTextAndContinuation(t *testing.
 	streamBuf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 	exec := NewDevinExecutor(&config.Config{})
-	out := make(chan tosunexecutor.StreamChunk, 100)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 100)
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAIResponse,
 	}
 
@@ -4727,7 +4727,7 @@ func TestRegressionIssue5951_InterleavedToolsWithTextAndContinuation(t *testing.
 		exec.streamDevinFrames(
 			context.Background(),
 			&streamBuf,
-			tosunexecutor.Request{Model: "devin/swe-2"},
+			ayexecutor.Request{Model: "devin/swe-2"},
 			opts,
 			"swe-2-high",
 			sdktranslator.FormatOpenAIResponse,
@@ -4736,7 +4736,7 @@ func TestRegressionIssue5951_InterleavedToolsWithTextAndContinuation(t *testing.
 		)
 	}()
 
-	var chunks []tosunexecutor.StreamChunk
+	var chunks []ayexecutor.StreamChunk
 	for chunk := range out {
 		if chunk.Err != nil {
 			t.Fatalf("unexpected chunk error: %v", chunk.Err)
@@ -4826,8 +4826,8 @@ func TestStreamDevinFrames_ImmediateTrailerError_NoInitialPayloadBeforeError(t *
 	buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{"error":{"code":"permission_denied","message":"Unable to process request due to an MCP configuration issue."}}`)))
 
 	e := &DevinExecutor{}
-	out := make(chan tosunexecutor.StreamChunk, 10)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 10)
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAI,
 		OriginalRequest: []byte(`{"model":"devin/kimi-k3","stream":true,"messages":[{"role":"user","content":"hi"}]}`),
 	}
@@ -4837,7 +4837,7 @@ func TestStreamDevinFrames_ImmediateTrailerError_NoInitialPayloadBeforeError(t *
 		e.streamDevinFrames(
 			context.Background(),
 			&buf,
-			tosunexecutor.Request{Model: "devin/kimi-k3", Payload: opts.OriginalRequest},
+			ayexecutor.Request{Model: "devin/kimi-k3", Payload: opts.OriginalRequest},
 			opts,
 			"kimi-k3",
 			sdktranslator.FormatOpenAI,
@@ -4873,8 +4873,8 @@ func TestStreamDevinFrames_MidStreamTrailerError_EmitsTranslatedFailedEventBefor
 	buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{"error":{"code":"permission_denied","message":"devin upstream error (permission_denied): MCP configuration issue"}}`)))
 
 	e := &DevinExecutor{}
-	out := make(chan tosunexecutor.StreamChunk, 20)
-	opts := tosunexecutor.Options{
+	out := make(chan ayexecutor.StreamChunk, 20)
+	opts := ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatOpenAIResponse,
 		OriginalRequest: []byte(`{"model":"devin/kimi-k3","stream":true}`),
 	}
@@ -4884,7 +4884,7 @@ func TestStreamDevinFrames_MidStreamTrailerError_EmitsTranslatedFailedEventBefor
 		e.streamDevinFrames(
 			context.Background(),
 			&buf,
-			tosunexecutor.Request{Model: "devin/kimi-k3", Payload: opts.OriginalRequest},
+			ayexecutor.Request{Model: "devin/kimi-k3", Payload: opts.OriginalRequest},
 			opts,
 			"kimi-k3",
 			sdktranslator.FormatOpenAIResponse,
@@ -4987,9 +4987,9 @@ func TestDevinApplyPatchExecutorReuse(t *testing.T) {
 	}))
 	defer server.Close()
 	exec := NewDevinExecutor(&config.Config{})
-	auth := &tosunauth.Auth{ID: "devin-patch", Provider: "devin", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
-	req := tosunexecutor.Request{Model: "devin/swe-2", Payload: []byte(executorPatchRequest)}
-	opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
+	auth := &ayauth.Auth{ID: "devin-patch", Provider: "devin", Attributes: map[string]string{"api_key": "test-key", "base_url": server.URL}}
+	req := ayexecutor.Request{Model: "devin/swe-2", Payload: []byte(executorPatchRequest)}
+	opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, OriginalRequest: req.Payload}
 	assertWire := func(body []byte) {
 		if len(body) < 5 {
 			t.Fatal("missing envelope")
@@ -5042,9 +5042,9 @@ func TestRegressionIssue6505_DevinClaudeStreamingNoFullInputEstimate(t *testing.
 		buf.Write(helps.WrapConnectEnvelopeWithFlag(helps.ConnectFlagEndStream, []byte(`{}`)))
 
 		exec := NewDevinExecutor(&config.Config{})
-		out := make(chan tosunexecutor.StreamChunk, 50)
+		out := make(chan ayexecutor.StreamChunk, 50)
 		originalPayload := []byte(`{"model":"devin/claude-opus-5-5","stream":true,"messages":[{"role":"user","content":"hello cache test prompt with enough words to produce non-zero tokens"}]}`)
-		opts := tosunexecutor.Options{
+		opts := ayexecutor.Options{
 			SourceFormat:    sdktranslator.FormatClaude,
 			OriginalRequest: originalPayload,
 		}
@@ -5054,7 +5054,7 @@ func TestRegressionIssue6505_DevinClaudeStreamingNoFullInputEstimate(t *testing.
 			exec.streamDevinFrames(
 				context.Background(),
 				&buf,
-				tosunexecutor.Request{Model: "devin/claude-opus-5-5", Payload: originalPayload},
+				ayexecutor.Request{Model: "devin/claude-opus-5-5", Payload: originalPayload},
 				opts,
 				"claude-opus-5-5",
 				sdktranslator.FormatClaude,

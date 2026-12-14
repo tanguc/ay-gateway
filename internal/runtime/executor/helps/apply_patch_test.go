@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	"github.com/tanguc/tosun-gateway/internal/translator/common"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/usage"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	"github.com/tanguc/ay-gateway/internal/translator/common"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/usage"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestApplyPatchTranslationError(t *testing.T) {
@@ -110,7 +110,7 @@ func TestApplyPatchCanceledEOFStillRecordsFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	reporter := NewUsageReporter(ctx, "task6-canceled-eof", "m", nil)
-	out := make(chan tosunexecutor.StreamChunk)
+	out := make(chan ayexecutor.StreamChunk)
 	if !EndApplyPatchStream(ctx, param, reporter, out, errors.New("clean failure")) {
 		t.Fatal("EOF failure was discarded")
 	}

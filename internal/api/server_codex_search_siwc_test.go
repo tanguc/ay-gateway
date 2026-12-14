@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type codexSearchSIWCTransport func(*http.Request) (*http.Response, error)
@@ -87,7 +87,7 @@ func TestCodexAlphaSearchSIWCWithRealExecutor(t *testing.T) {
 			}
 
 			var upstreamRequests []*http.Request
-			ctx := context.WithValue(t.Context(), "tosun.roundtripper", codexSearchSIWCTransport(func(req *http.Request) (*http.Response, error) {
+			ctx := context.WithValue(t.Context(), "ay.roundtripper", codexSearchSIWCTransport(func(req *http.Request) (*http.Response, error) {
 				upstreamRequests = append(upstreamRequests, req.Clone(req.Context()))
 				return &http.Response{
 					StatusCode: http.StatusOK,

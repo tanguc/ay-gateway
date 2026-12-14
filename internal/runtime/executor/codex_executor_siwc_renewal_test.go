@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	codexauth "github.com/tanguc/tosun-gateway/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	codexauth "github.com/tanguc/ay-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestCodexExecutorSIWCRetainsRotatedTokensWhenScopeIsOmitted(t *testing.T) {
@@ -57,8 +57,8 @@ func TestCodexExecutorSIWCRetainsRotatedTokensWhenScopeIsOmitted(t *testing.T) {
 	executor := NewCodexExecutor(&config.Config{AuthDir: dir})
 	metadata := initial
 	for wantCycle := 1; wantCycle <= 2; wantCycle++ {
-		auth := &tosunauth.Auth{ID: "codex.json", FileName: "codex.json", Provider: "codex", Metadata: metadata}
-		if _, errRefresh := executor.Refresh(tosunauth.WithForceRefresh(context.Background()), auth); errRefresh != nil {
+		auth := &ayauth.Auth{ID: "codex.json", FileName: "codex.json", Provider: "codex", Metadata: metadata}
+		if _, errRefresh := executor.Refresh(ayauth.WithForceRefresh(context.Background()), auth); errRefresh != nil {
 			t.Fatalf("renewal %d: %v", wantCycle, errRefresh)
 		}
 		raw, errRead := os.ReadFile(path)
@@ -95,9 +95,9 @@ func TestCodexExecutorSIWCExplicitRefreshHonorsServerWindow(t *testing.T) {
 		t.Run(fmt.Sprintf("force=%t", force), func(t *testing.T) {
 			ctx := context.Background()
 			if force {
-				ctx = tosunauth.WithForceRefresh(ctx)
+				ctx = ayauth.WithForceRefresh(ctx)
 			}
-			auth := &tosunauth.Auth{Provider: "codex", Metadata: map[string]any{
+			auth := &ayauth.Auth{Provider: "codex", Metadata: map[string]any{
 				"siwc": map[string]any{
 					"access_token": "access", "refresh_token": "refresh", "client_id": "oaiapp_window",
 					"expires_at":          time.Now().Add(-time.Hour).Format(time.RFC3339),

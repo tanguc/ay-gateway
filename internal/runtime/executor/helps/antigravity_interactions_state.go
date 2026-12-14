@@ -8,11 +8,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/session"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/ay/session"
 )
 
 var antigravityInteractionsSessions = cache.NewInteractionsSessionCache()
@@ -37,7 +37,7 @@ func interactionsDigest(value any) string {
 
 // PrepareAntigravityInteractions restores only a matching tool-result suffix.
 // Explicit continuation always wins, including an explicitly empty field.
-func PrepareAntigravityInteractions(auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, model string, body []byte) (*AntigravityInteractionsState, []byte) {
+func PrepareAntigravityInteractions(auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, model string, body []byte) (*AntigravityInteractionsState, []byte) {
 	doc := ojson.NewDoc(body)
 	state, mutated := prepareAntigravityInteractionsDoc(auth, req, opts, model, doc)
 	if !mutated {
@@ -47,19 +47,19 @@ func PrepareAntigravityInteractions(auth *tosunauth.Auth, req tosunexecutor.Requ
 }
 
 // PrepareAntigravityInteractionsDoc restores only a matching tool-result suffix in place on doc.
-func PrepareAntigravityInteractionsDoc(auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, model string, doc *ojson.Doc) *AntigravityInteractionsState {
+func PrepareAntigravityInteractionsDoc(auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, model string, doc *ojson.Doc) *AntigravityInteractionsState {
 	state, _ := prepareAntigravityInteractionsDoc(auth, req, opts, model, doc)
 	return state
 }
 
-func prepareAntigravityInteractionsDoc(auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options, model string, doc *ojson.Doc) (*AntigravityInteractionsState, bool) {
+func prepareAntigravityInteractionsDoc(auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options, model string, doc *ojson.Doc) (*AntigravityInteractionsState, bool) {
 	state := &AntigravityInteractionsState{}
 	if doc == nil || doc.Len() == 0 || !strings.HasPrefix(strings.ToLower(model), "antigravity") || auth == nil {
 		return state, false
 	}
-	caller, _ := opts.Metadata[tosunexecutor.CallerScopeMetadataKey].(string)
+	caller, _ := opts.Metadata[ayexecutor.CallerScopeMetadataKey].(string)
 	if caller == "" {
-		caller, _ = req.Metadata[tosunexecutor.CallerScopeMetadataKey].(string)
+		caller, _ = req.Metadata[ayexecutor.CallerScopeMetadataKey].(string)
 	}
 	if caller == "" {
 		caller = opts.Headers.Get("Authorization")

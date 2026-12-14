@@ -13,70 +13,70 @@ package pluginhost
 typedef struct {
 	void* ptr;
 	size_t len;
-} tosun_buffer;
+} ay_buffer;
 
-typedef int (*tosun_host_call_fn)(void*, const char*, const uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_host_free_fn)(void*, size_t);
+typedef int (*ay_host_call_fn)(void*, const char*, const uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_host_free_fn)(void*, size_t);
 
 typedef struct {
 	uint32_t abi_version;
 	void* host_ctx;
-	tosun_host_call_fn call;
-	tosun_host_free_fn free_buffer;
-} tosun_host_api;
+	ay_host_call_fn call;
+	ay_host_free_fn free_buffer;
+} ay_host_api;
 
-typedef int (*tosun_plugin_call_fn)(const char*, const uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_plugin_free_fn)(void*, size_t);
-typedef void (*tosun_plugin_shutdown_fn)(void);
+typedef int (*ay_plugin_call_fn)(const char*, const uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_plugin_free_fn)(void*, size_t);
+typedef void (*ay_plugin_shutdown_fn)(void);
 
 typedef struct {
 	uint32_t abi_version;
-	tosun_plugin_call_fn call;
-	tosun_plugin_free_fn free_buffer;
-	tosun_plugin_shutdown_fn shutdown;
-} tosun_plugin_api;
+	ay_plugin_call_fn call;
+	ay_plugin_free_fn free_buffer;
+	ay_plugin_shutdown_fn shutdown;
+} ay_plugin_api;
 
-typedef int (*tosun_plugin_init_fn)(const tosun_host_api*, tosun_plugin_api*);
+typedef int (*ay_plugin_init_fn)(const ay_host_api*, ay_plugin_api*);
 
-extern int tosunHostCall(void*, const char*, const uint8_t*, size_t, tosun_buffer*);
-extern void tosunHostFree(void*, size_t);
+extern int ayHostCall(void*, const char*, const uint8_t*, size_t, ay_buffer*);
+extern void ayHostFree(void*, size_t);
 
-static void* tosun_dlopen(const char* path) {
+static void* ay_dlopen(const char* path) {
 	return dlopen(path, RTLD_NOW | RTLD_LOCAL);
 }
 
-static void* tosun_dlsym(void* handle, const char* name) {
+static void* ay_dlsym(void* handle, const char* name) {
 	return dlsym(handle, name);
 }
 
-static const char* tosun_dlerror(void) {
+static const char* ay_dlerror(void) {
 	return dlerror();
 }
 
-static int tosun_call_init(void* fn, const tosun_host_api* host, tosun_plugin_api* plugin) {
-	return ((tosun_plugin_init_fn)fn)(host, plugin);
+static int ay_call_init(void* fn, const ay_host_api* host, ay_plugin_api* plugin) {
+	return ((ay_plugin_init_fn)fn)(host, plugin);
 }
 
-static int tosun_call_plugin(tosun_plugin_call_fn fn, const char* method, const uint8_t* request, size_t request_len, tosun_buffer* response) {
+static int ay_call_plugin(ay_plugin_call_fn fn, const char* method, const uint8_t* request, size_t request_len, ay_buffer* response) {
 	return fn(method, request, request_len, response);
 }
 
-static void tosun_free_plugin_buffer(tosun_plugin_free_fn fn, void* ptr, size_t len) {
+static void ay_free_plugin_buffer(ay_plugin_free_fn fn, void* ptr, size_t len) {
 	fn(ptr, len);
 }
 
-static void tosun_shutdown_plugin(tosun_plugin_shutdown_fn fn) {
+static void ay_shutdown_plugin(ay_plugin_shutdown_fn fn) {
 	fn();
 }
 
-static void tosun_set_host_api(tosun_host_api* api, uint32_t abi_version, void* host_ctx) {
+static void ay_set_host_api(ay_host_api* api, uint32_t abi_version, void* host_ctx) {
 	api->abi_version = abi_version;
 	api->host_ctx = host_ctx;
-	api->call = tosunHostCall;
-	api->free_buffer = tosunHostFree;
+	api->call = ayHostCall;
+	api->free_buffer = ayHostFree;
 }
 
-static int tosun_probe_host_call(void* host_ctx, const char* method, const uint8_t* request, size_t request_len, tosun_buffer* response) {
+static int ay_probe_host_call(void* host_ctx, const char* method, const uint8_t* request, size_t request_len, ay_buffer* response) {
 	(void)host_ctx;
 	(void)method;
 	(void)request;
@@ -88,26 +88,26 @@ static int tosun_probe_host_call(void* host_ctx, const char* method, const uint8
 	return 1;
 }
 
-static void tosun_probe_host_free(void* ptr, size_t len) {
+static void ay_probe_host_free(void* ptr, size_t len) {
 	(void)ptr;
 	(void)len;
 }
 
-static int tosun_probe_init_and_shutdown(void* fn, uint32_t abi_version) {
-	static tosun_host_api host_api;
-	tosun_plugin_api plugin_api = {0};
+static int ay_probe_init_and_shutdown(void* fn, uint32_t abi_version) {
+	static ay_host_api host_api;
+	ay_plugin_api plugin_api = {0};
 	host_api.abi_version = abi_version;
 	host_api.host_ctx = NULL;
-	host_api.call = tosun_probe_host_call;
-	host_api.free_buffer = tosun_probe_host_free;
-	int rc = ((tosun_plugin_init_fn)fn)(&host_api, &plugin_api);
+	host_api.call = ay_probe_host_call;
+	host_api.free_buffer = ay_probe_host_free;
+	int rc = ((ay_plugin_init_fn)fn)(&host_api, &plugin_api);
 	if (rc == 0 && plugin_api.shutdown != NULL) {
 		plugin_api.shutdown();
 	}
 	return rc;
 }
 
-static void tosun_probe_exit(int code) {
+static void ay_probe_exit(int code) {
 	_exit(code);
 }
 
@@ -131,8 +131,8 @@ import (
 )
 
 const (
-	pluginDlopenProbeEnv       = "TOSUN_PLUGIN_DLOPEN_PROBE"
-	pluginDlopenProbeStatusEnv = "TOSUN_PLUGIN_DLOPEN_PROBE_STATUS"
+	pluginDlopenProbeEnv       = "AY_PLUGIN_DLOPEN_PROBE"
+	pluginDlopenProbeStatusEnv = "AY_PLUGIN_DLOPEN_PROBE_STATUS"
 	probeStatusStarted         = "started"
 	probeStatusLoaded          = "loaded"
 	probeStatusDlopenNull      = "dlopen_null"
@@ -150,7 +150,7 @@ var (
 func defaultUnixDlopen(path string) unsafe.Pointer {
 	cPath := C.CString(path)
 	defer C.free(unsafe.Pointer(cPath))
-	return C.tosun_dlopen(cPath)
+	return C.ay_dlopen(cPath)
 }
 
 func init() {
@@ -164,9 +164,9 @@ type dynamicLibraryLoader struct{}
 type dynamicLibraryClient struct {
 	handle   unsafe.Pointer
 	tempPath string
-	hostAPI  *C.tosun_host_api
+	hostAPI  *C.ay_host_api
 	hostCtx  unsafe.Pointer
-	api      C.tosun_plugin_api
+	api      C.ay_plugin_api
 	host     *Host
 	pluginID string
 	instance *hostCallbackInstance
@@ -191,14 +191,14 @@ func (dynamicLibraryLoader) Open(file pluginFile, host *Host) (pluginClient, err
 	// the client logically and deliberately leak the mapped image together
 	// with any host callback state the runtime may reference.
 
-	cSymbol := C.CString("tosun_plugin_init")
-	initSymbol := C.tosun_dlsym(handle, cSymbol)
+	cSymbol := C.CString("ay_plugin_init")
+	initSymbol := C.ay_dlsym(handle, cSymbol)
 	C.free(unsafe.Pointer(cSymbol))
 	if initSymbol == nil {
-		return nil, fmt.Errorf("missing tosun_plugin_init: %s", dlerrorString())
+		return nil, fmt.Errorf("missing ay_plugin_init: %s", dlerrorString())
 	}
 
-	hostAPI := (*C.tosun_host_api)(C.malloc(C.size_t(unsafe.Sizeof(C.tosun_host_api{}))))
+	hostAPI := (*C.ay_host_api)(C.malloc(C.size_t(unsafe.Sizeof(C.ay_host_api{}))))
 	if hostAPI == nil {
 		return nil, fmt.Errorf("allocate host api")
 	}
@@ -211,7 +211,7 @@ func (dynamicLibraryLoader) Open(file pluginFile, host *Host) (pluginClient, err
 	host.registerHostCallbackInstance(file.ID, instance)
 	*(*C.uintptr_t)(hostCtx) = C.uintptr_t(id)
 	hostCallbackEntries.Store(id, dynamicHostCallbackEntry{host: host, pluginID: file.ID, instance: instance})
-	C.tosun_set_host_api(hostAPI, C.uint32_t(pluginHostABIVersion), hostCtx)
+	C.ay_set_host_api(hostAPI, C.uint32_t(pluginHostABIVersion), hostCtx)
 
 	client := &dynamicLibraryClient{
 		handle:   handle,
@@ -222,10 +222,10 @@ func (dynamicLibraryLoader) Open(file pluginFile, host *Host) (pluginClient, err
 		pluginID: file.ID,
 		instance: instance,
 	}
-	rc := C.tosun_call_init(initSymbol, hostAPI, &client.api)
+	rc := C.ay_call_init(initSymbol, hostAPI, &client.api)
 	if rc != 0 {
 		client.closeAfterOpenFailure()
-		return nil, fmt.Errorf("tosun_plugin_init returned %d", int(rc))
+		return nil, fmt.Errorf("ay_plugin_init returned %d", int(rc))
 	}
 	if uint32(client.api.abi_version) != pluginHostABIVersion {
 		client.closeAfterOpenFailure()
@@ -264,14 +264,14 @@ func (c *dynamicLibraryClient) Call(ctx context.Context, method string, request 
 		cRequest = C.CBytes(request)
 		defer C.free(cRequest)
 	}
-	var response C.tosun_buffer
-	rc := C.tosun_call_plugin(c.api.call, cMethod, (*C.uint8_t)(cRequest), C.size_t(len(request)), &response)
+	var response C.ay_buffer
+	rc := C.ay_call_plugin(c.api.call, cMethod, (*C.uint8_t)(cRequest), C.size_t(len(request)), &response)
 	var out []byte
 	if response.ptr != nil && response.len > 0 {
 		out = C.GoBytes(response.ptr, C.int(response.len))
 	}
 	if response.ptr != nil {
-		C.tosun_free_plugin_buffer(c.api.free_buffer, response.ptr, response.len)
+		C.ay_free_plugin_buffer(c.api.free_buffer, response.ptr, response.len)
 	}
 	if rc != 0 {
 		if isPluginErrorEnvelope(out) {
@@ -307,7 +307,7 @@ func (c *dynamicLibraryClient) close() {
 		c.host = nil
 	}
 	if c.api.shutdown != nil {
-		C.tosun_shutdown_plugin(c.api.shutdown)
+		C.ay_shutdown_plugin(c.api.shutdown)
 		c.api.shutdown = nil
 	}
 	c.api.call = nil
@@ -316,7 +316,7 @@ func (c *dynamicLibraryClient) close() {
 		// Drop the callback registration so repeated reloads do not pin the
 		// host forever. The C host context and host API block themselves are
 		// deliberately leaked: the resident plugin runtime may still pass
-		// the context back into tosunHostCall, which reads the callback
+		// the context back into ayHostCall, which reads the callback
 		// id from it before failing the lookup.
 		id := uintptr(*(*C.uintptr_t)(c.hostCtx))
 		hostCallbackEntries.Delete(id)
@@ -368,7 +368,7 @@ func tryOpenUnixFallbackShadowPlugin(file pluginFile, failedLoadPath string) (un
 }
 
 func dlerrorString() string {
-	errText := C.tosun_dlerror()
+	errText := C.ay_dlerror()
 	if errText == nil {
 		return ""
 	}
@@ -381,21 +381,21 @@ func runPluginDlopenProbe(probePath string) {
 	_ = os.Unsetenv(pluginDlopenProbeStatusEnv)
 	writeProbeStatus(statusPath, probeStatusStarted)
 	cPath := C.CString(probePath)
-	handle := C.tosun_dlopen(cPath)
+	handle := C.ay_dlopen(cPath)
 	C.free(unsafe.Pointer(cPath))
 	if handle == nil {
 		writeProbeStatus(statusPath, probeStatusDlopenNull)
-		C.tosun_probe_exit(0)
+		C.ay_probe_exit(0)
 		return
 	}
-	cSymbol := C.CString("tosun_plugin_init")
-	initSymbol := C.tosun_dlsym(handle, cSymbol)
+	cSymbol := C.CString("ay_plugin_init")
+	initSymbol := C.ay_dlsym(handle, cSymbol)
 	C.free(unsafe.Pointer(cSymbol))
 	if initSymbol != nil {
-		_ = C.tosun_probe_init_and_shutdown(initSymbol, C.uint32_t(pluginHostABIVersion))
+		_ = C.ay_probe_init_and_shutdown(initSymbol, C.uint32_t(pluginHostABIVersion))
 	}
 	writeProbeStatus(statusPath, probeStatusLoaded)
-	C.tosun_probe_exit(0)
+	C.ay_probe_exit(0)
 }
 
 func writeProbeStatus(statusPath, status string) {
@@ -465,7 +465,7 @@ func probePluginLibrary(sourcePath, loadPath string) error {
 	if errStatusDir != nil {
 		statusDir = os.TempDir()
 	}
-	statusFile, errStatus := os.CreateTemp(statusDir, ".tosun-probe-*.status")
+	statusFile, errStatus := os.CreateTemp(statusDir, ".ay-probe-*.status")
 	if errStatus != nil {
 		return fmt.Errorf("dlopen %s: create preflight probe status file: %w", sourcePath, errStatus)
 	}

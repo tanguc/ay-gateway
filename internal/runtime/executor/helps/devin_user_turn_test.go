@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	translatorcommon "github.com/tanguc/tosun-gateway/internal/translator/common"
+	translatorcommon "github.com/tanguc/ay-gateway/internal/translator/common"
 )
 
 func TestCheckDevinUserTurnsRefusesAPromptEmptiedByUnsendableMedia(t *testing.T) {

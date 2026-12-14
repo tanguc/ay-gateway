@@ -5,25 +5,25 @@ import (
 	"context"
 	"testing"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestEmitWebSocketResponseEvent(t *testing.T) {
-	var received []tosunexecutor.WebSocketResponseEvent
-	opts := tosunexecutor.Options{
+	var received []ayexecutor.WebSocketResponseEvent
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatOpenAI,
 		Metadata: map[string]any{
 			"request_id": "test-req-1",
 			"trace_id":   "test-trace-1",
 		},
-		WebSocketResponseObserver: func(_ context.Context, ev tosunexecutor.WebSocketResponseEvent) {
+		WebSocketResponseObserver: func(_ context.Context, ev ayexecutor.WebSocketResponseEvent) {
 			received = append(received, ev)
 		},
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "auth-123",
 		Label:    "primary-auth",
 		Provider: "codex",
@@ -66,7 +66,7 @@ func TestEmitWebSocketResponseEvent(t *testing.T) {
 }
 
 func TestEmitWebSocketResponseEventNilObserverNoOp(t *testing.T) {
-	opts := tosunexecutor.Options{}
+	opts := ayexecutor.Options{}
 	payload := []byte(`{"type":"codex.rate_limits"}`)
 	// Should not panic
 	EmitWebSocketResponseEvent(context.Background(), opts, nil, "codex", "gpt-5.3-codex", payload)

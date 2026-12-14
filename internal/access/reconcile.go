@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	log "github.com/sirupsen/logrus"
-	configaccess "github.com/tanguc/tosun-gateway/internal/access/config_access"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	sdkaccess "github.com/tanguc/tosun-gateway/sdk/access"
+	configaccess "github.com/tanguc/ay-gateway/internal/access/config_access"
+	"github.com/tanguc/ay-gateway/internal/config"
+	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 )
 
 // ReconcileProviders builds the desired provider list by reusing existing providers when possible

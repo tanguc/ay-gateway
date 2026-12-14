@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/buildinfo"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/buildinfo"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"gopkg.in/yaml.v3"
 )
 
@@ -29,7 +29,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 }
 
 // GetLatestVersion reports the running version as the latest one. The upstream
-// release check is disabled in tosun-gateway, so this makes no network call.
+// release check is disabled in ay-gateway, so this makes no network call.
 func (h *Handler) GetLatestVersion(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"latest-version": buildinfo.Version})
 }

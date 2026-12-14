@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
-	"github.com/tanguc/tosun-gateway/internal/logging"
+	applypatch "github.com/tanguc/ay-gateway/internal/client/codex/apply-patch"
+	"github.com/tanguc/ay-gateway/internal/logging"
 )
 
 const (

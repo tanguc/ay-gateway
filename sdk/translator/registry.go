@@ -7,7 +7,7 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/thinking"
 )
 
 // Registry manages translation functions across schemas.

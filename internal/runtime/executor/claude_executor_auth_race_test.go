@@ -5,9 +5,9 @@ import (
 	"sync"
 	"testing"
 
-	claudeauth "github.com/tanguc/tosun-gateway/internal/auth/claude"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	claudeauth "github.com/tanguc/ay-gateway/internal/auth/claude"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // A single Auth is shared by every in-flight request that selects the credential,
@@ -16,8 +16,8 @@ import (
 // path unguarded, which these tests would have caught: they drive the exported
 // entry points rather than the helper that was known to be broken.
 
-func newSharedClaudeOAuthAuth(id string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func newSharedClaudeOAuthAuth(id string) *ayauth.Auth {
+	return &ayauth.Auth{
 		ID:         id,
 		Attributes: map[string]string{"api_key": "sk-ant-oat-race-probe"},
 		Metadata:   map[string]any{},
@@ -26,7 +26,7 @@ func newSharedClaudeOAuthAuth(id string) *tosunauth.Auth {
 
 func TestClaudeExecutorPrepareRequestAuthIsRaceFreeOnSharedCredential(t *testing.T) {
 	executor := NewClaudeExecutor(&config.Config{})
-	executor.oauthProfileFetcher = func(context.Context, *tosunauth.Auth, string) (*claudeauth.OAuthProfile, error) {
+	executor.oauthProfileFetcher = func(context.Context, *ayauth.Auth, string) (*claudeauth.OAuthProfile, error) {
 		profile := &claudeauth.OAuthProfile{}
 		profile.Account.UUID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 		profile.Account.Email = "user@example.com"
@@ -67,7 +67,7 @@ func TestClaudeExecutorPrepareRequestAuthIsRaceFreeOnSharedCredential(t *testing
 // readers against the profile writer at the same time, which is the shape that
 // produced the reported data races.
 func TestClaudeExecutorSharedCredentialMetadataReadersUseOneLock(t *testing.T) {
-	auth := &tosunauth.Auth{ID: "claude-race-all-readers", Metadata: map[string]any{
+	auth := &ayauth.Auth{ID: "claude-race-all-readers", Metadata: map[string]any{
 		"access_token":          "sk-ant-oat-race-probe",
 		"cloak_mode":            "always",
 		"cloak_sensitive_words": "secret",
@@ -98,7 +98,7 @@ func TestClaudeExecutorSharedCredentialMetadataReadersUseOneLock(t *testing.T) {
 
 func TestClaudeExecutorSharedCredentialMetadataMixedAccess(t *testing.T) {
 	executor := NewClaudeExecutor(&config.Config{})
-	executor.oauthProfileFetcher = func(context.Context, *tosunauth.Auth, string) (*claudeauth.OAuthProfile, error) {
+	executor.oauthProfileFetcher = func(context.Context, *ayauth.Auth, string) (*claudeauth.OAuthProfile, error) {
 		profile := &claudeauth.OAuthProfile{}
 		profile.Account.UUID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 		return profile, nil

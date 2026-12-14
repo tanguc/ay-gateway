@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	metaauth "github.com/tanguc/tosun-gateway/internal/auth/meta"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	metaauth "github.com/tanguc/ay-gateway/internal/auth/meta"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func TestBuildMetaAuthRecord_PreservesSubscriptionMetadata_Issue6117(t *testing.T) {

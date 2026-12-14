@@ -3,14 +3,14 @@ package helps
 import (
 	"strings"
 
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // IsNativeCodexRequest checks the client dialect for use inside Codex executors.
-func IsNativeCodexRequest(body []byte, opts tosunexecutor.Options) bool {
-	for _, format := range []sdktranslator.Format{opts.SourceFormat, tosunexecutor.ResponseFormatOrSource(opts)} {
+func IsNativeCodexRequest(body []byte, opts ayexecutor.Options) bool {
+	for _, format := range []sdktranslator.Format{opts.SourceFormat, ayexecutor.ResponseFormatOrSource(opts)} {
 		name := strings.TrimSpace(format.String())
 		if !strings.EqualFold(name, sdktranslator.FormatCodex.String()) && !strings.EqualFold(name, sdktranslator.FormatOpenAIResponse.String()) {
 			return false

@@ -13,10 +13,10 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const issue7000LiteralSchema = `{"type":"object","properties":{"anthropic":{"type":"string","enum":["anthropic","json_schema"],"const":"anthropic"},"response_schema":{"$ref":"#/$defs/anthropic"}},"$defs":{"anthropic":{"type":"string"}},"required":["anthropic"],"additionalProperties":false}`
@@ -229,9 +229,9 @@ func TestIssue7000AntigravityExecutionAndFinalPayloadRules(t *testing.T) {
 					}
 					payload := payloadDoc.Bytes()
 					exec := NewAntigravityExecutor(cfg)
-					auth := &tosunauth.Auth{ID: t.Name(), Provider: "antigravity", Attributes: map[string]string{"base_url": server.URL}, Metadata: map[string]any{"access_token": "token", "project_id": "project-test", "expired": time.Now().Add(time.Hour).Format(time.RFC3339)}}
-					req := tosunexecutor.Request{Model: model, Payload: payload}
-					opts := tosunexecutor.Options{SourceFormat: format}
+					auth := &ayauth.Auth{ID: t.Name(), Provider: "antigravity", Attributes: map[string]string{"base_url": server.URL}, Metadata: map[string]any{"access_token": "token", "project_id": "project-test", "expired": time.Now().Add(time.Hour).Format(time.RFC3339)}}
+					req := ayexecutor.Request{Model: model, Payload: payload}
+					opts := ayexecutor.Options{SourceFormat: format}
 					switch operation {
 					case "execute":
 						if _, errExecute := exec.Execute(context.Background(), auth, req, opts); errExecute != nil {

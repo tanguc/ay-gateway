@@ -1,9 +1,9 @@
 package gemini
 
 import (
-	. "github.com/tanguc/tosun-gateway/internal/constant"
-	"github.com/tanguc/tosun-gateway/internal/interfaces"
-	"github.com/tanguc/tosun-gateway/internal/translator/translator"
+	. "github.com/tanguc/ay-gateway/internal/constant"
+	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/translator/translator"
 )
 
 // Register a no-op response translator and a request normalizer for Gemini→Gemini.

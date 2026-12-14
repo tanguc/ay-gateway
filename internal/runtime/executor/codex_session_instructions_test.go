@@ -11,10 +11,10 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	core "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	core "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func managedInstructionsOptions(t *testing.T) core.Options {
@@ -28,7 +28,7 @@ func managedInstructionsOptions(t *testing.T) core.Options {
 func TestCodexSessionInstructionsHTTP(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		auth func(string) *tosunauth.Auth
+		auth func(string) *ayauth.Auth
 	}{{"oauth", codexOAuthTestAuth}, {"api-key", codexAPIKeyTestAuth}} {
 		t.Run(tc.name, func(t *testing.T) {
 			tcAuth := tc.auth

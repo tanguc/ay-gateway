@@ -16,7 +16,7 @@ import (
 	gitconfig "github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
 	"github.com/go-git/go-git/v6/plumbing/object"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type testBranchSpec struct {
@@ -41,7 +41,7 @@ func TestGitTokenStoreDisabledLoginReachesTokenStorage(t *testing.T) {
 	store.SetBaseDir(filepath.Join(root, "workspace", "auths"))
 	errReachedStorage := errors.New("reached token storage")
 	storageReached := false
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "canonical-disabled.json",
 		FileName: "canonical-disabled.json",
 		Provider: "claude",
@@ -64,7 +64,7 @@ func TestGitTokenStoreDisabledLoginReachesTokenStorage(t *testing.T) {
 		t.Fatal("runtime Save() reached token storage for a missing disabled credential")
 	}
 
-	ctx := tosunauth.WithAuthCreationIntent(context.Background())
+	ctx := ayauth.WithAuthCreationIntent(context.Background())
 	_, errSave = store.Save(ctx, auth)
 	if !errors.Is(errSave, errReachedStorage) {
 		t.Fatalf("Save() error = %v, want token storage sentinel", errSave)
@@ -309,7 +309,7 @@ func TestGitTokenStoreRefusesWatcherOriginatedAuthDeletion(t *testing.T) {
 		t.Fatalf("EnsureRepository: %v", err)
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "protected.json",
 		FileName: "protected.json",
 		Provider: "codex",
@@ -348,7 +348,7 @@ func TestGitTokenStoreWatcherRemovalNoOpsAfterExplicitDelete(t *testing.T) {
 		t.Fatalf("EnsureRepository: %v", err)
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "explicit.json",
 		FileName: "explicit.json",
 		Provider: "codex",
@@ -391,7 +391,7 @@ func TestGitTokenStoreRepeatedDeleteDoesNotOverwriteRemoteOnlyChanges(t *testing
 	if err := storeA.EnsureRepository(); err != nil {
 		t.Fatalf("EnsureRepository A: %v", err)
 	}
-	authA := &tosunauth.Auth{
+	authA := &ayauth.Auth{
 		ID:       "a.json",
 		FileName: "a.json",
 		Provider: "codex",
@@ -411,7 +411,7 @@ func TestGitTokenStoreRepeatedDeleteDoesNotOverwriteRemoteOnlyChanges(t *testing
 	if err := storeB.EnsureRepository(); err != nil {
 		t.Fatalf("EnsureRepository B: %v", err)
 	}
-	authB := &tosunauth.Auth{
+	authB := &ayauth.Auth{
 		ID:       "b.json",
 		FileName: "b.json",
 		Provider: "codex",
@@ -457,12 +457,12 @@ func TestGitTokenStoreRejectsPathsOutsideRepositoryBeforeMutation(t *testing.T) 
 	}
 
 	outsideSavePath := filepath.Join(root, "outside-save.json")
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "outside-save.json",
 		FileName: "outside-save.json",
 		Provider: "codex",
 		Attributes: map[string]string{
-			tosunauth.AttributePath: outsideSavePath,
+			ayauth.AttributePath: outsideSavePath,
 		},
 		Metadata: map[string]any{"type": "codex", "access_token": "token"},
 	}
@@ -488,7 +488,7 @@ func TestGitTokenStorePersistConfigDoesNotPublishUnrelatedStagedDeletions(t *tes
 		t.Fatalf("EnsureRepository: %v", err)
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "protected.json",
 		FileName: "protected.json",
 		Provider: "codex",
@@ -587,7 +587,7 @@ func TestGitTokenStorePersistConfigPreservesRemoteOnlyAuthAfterDivergence(t *tes
 	if err := storeB.EnsureRepository(); err != nil {
 		t.Fatalf("EnsureRepository B: %v", err)
 	}
-	authB := &tosunauth.Auth{
+	authB := &ayauth.Auth{
 		ID:       "remote-only.json",
 		FileName: "remote-only.json",
 		Provider: "codex",
@@ -628,7 +628,7 @@ func TestGitTokenStoreRejectsStaleForcePush(t *testing.T) {
 		t.Fatalf("EnsureRepository B: %v", err)
 	}
 
-	authB := &tosunauth.Auth{
+	authB := &ayauth.Auth{
 		ID:       "concurrent.json",
 		FileName: "concurrent.json",
 		Provider: "codex",
@@ -674,7 +674,7 @@ func TestGitTokenStoreSaveRetryAfterLeaseConflictCommitsMatchingContent(t *testi
 		t.Fatalf("EnsureRepository B: %v", errEnsure)
 	}
 
-	authA := &tosunauth.Auth{
+	authA := &ayauth.Auth{
 		ID:       "local.json",
 		FileName: "local.json",
 		Provider: "codex",
@@ -693,7 +693,7 @@ func TestGitTokenStoreSaveRetryAfterLeaseConflictCommitsMatchingContent(t *testi
 			return nil
 		}
 		remoteAdvanced = true
-		_, errSave := storeB.Save(context.Background(), &tosunauth.Auth{
+		_, errSave := storeB.Save(context.Background(), &ayauth.Auth{
 			ID:       "concurrent.json",
 			FileName: "concurrent.json",
 			Provider: "codex",
@@ -813,7 +813,7 @@ func TestGitTokenStoreConcurrentInitializationDoesNotOverwriteCreatedBranch(t *t
 		}
 	}
 	if _, errCommit := winnerWorktree.Commit("Initialize complete store", &git.CommitOptions{Author: &object.Signature{
-		Name: "tosun-gateway", Email: "tosun@local", When: time.Unix(1711929600, 0),
+		Name: "ay-gateway", Email: "ay@local", When: time.Unix(1711929600, 0),
 	}}); errCommit != nil {
 		t.Fatalf("commit winning repository: %v", errCommit)
 	}
@@ -858,7 +858,7 @@ func TestEnsureRepositoryRetryPreservesStagedAuthDeletion(t *testing.T) {
 	if errEnsure := store.EnsureRepository(); errEnsure != nil {
 		t.Fatalf("EnsureRepository: %v", errEnsure)
 	}
-	authPath, errSave := store.Save(context.Background(), &tosunauth.Auth{
+	authPath, errSave := store.Save(context.Background(), &ayauth.Auth{
 		ID:       "retry.json",
 		FileName: "retry.json",
 		Provider: "codex",
@@ -959,7 +959,7 @@ func TestEnsureRepositoryReconcilesRemoteAuthChangesAroundLocalConfig(t *testing
 		t.Fatalf("EnsureRepository owner: %v", errEnsure)
 	}
 	for _, id := range []string{"modified.json", "deleted.json"} {
-		if _, errSave := owner.Save(context.Background(), &tosunauth.Auth{
+		if _, errSave := owner.Save(context.Background(), &ayauth.Auth{
 			ID: id, FileName: id, Provider: "codex",
 			Metadata: map[string]any{"type": "codex", "access_token": "old"},
 		}); errSave != nil {
@@ -986,7 +986,7 @@ func TestEnsureRepositoryReconcilesRemoteAuthChangesAroundLocalConfig(t *testing
 	if errWrite := os.WriteFile(storeA.ConfigPath(), []byte("source: local-a\n"), 0o600); errWrite != nil {
 		t.Fatalf("write local config A: %v", errWrite)
 	}
-	if _, errSave := storeB.Save(context.Background(), &tosunauth.Auth{
+	if _, errSave := storeB.Save(context.Background(), &ayauth.Auth{
 		ID: "modified.json", FileName: "modified.json", Provider: "codex",
 		Metadata: map[string]any{"type": "codex", "access_token": "new"},
 	}); errSave != nil {
@@ -1016,7 +1016,7 @@ func TestEnsureRepositoryReconcilesRemoteConfigChangesAroundLocalAuth(t *testing
 	if errEnsure := owner.EnsureRepository(); errEnsure != nil {
 		t.Fatalf("EnsureRepository owner: %v", errEnsure)
 	}
-	if _, errSave := owner.Save(context.Background(), &tosunauth.Auth{
+	if _, errSave := owner.Save(context.Background(), &ayauth.Auth{
 		ID: "local.json", FileName: "local.json", Provider: "codex",
 		Metadata: map[string]any{"type": "codex", "access_token": "old"},
 	}); errSave != nil {
@@ -1327,7 +1327,7 @@ func TestGitTokenStoreCorruptionRecoveryUsesLatestRemoteAuthTree(t *testing.T) {
 			name: "modification",
 			updateRemote: func(t *testing.T, store *GitTokenStore) {
 				t.Helper()
-				if _, errSave := store.Save(context.Background(), &tosunauth.Auth{
+				if _, errSave := store.Save(context.Background(), &ayauth.Auth{
 					ID: "victim.json", FileName: "victim.json", Provider: "codex",
 					Metadata: map[string]any{"type": "codex", "access_token": "remote-new"},
 				}); errSave != nil {
@@ -1359,7 +1359,7 @@ func TestGitTokenStoreCorruptionRecoveryUsesLatestRemoteAuthTree(t *testing.T) {
 			if errEnsure := owner.EnsureRepository(); errEnsure != nil {
 				t.Fatalf("EnsureRepository owner: %v", errEnsure)
 			}
-			if _, errSave := owner.Save(context.Background(), &tosunauth.Auth{
+			if _, errSave := owner.Save(context.Background(), &ayauth.Auth{
 				ID: "victim.json", FileName: "victim.json", Provider: "codex",
 				Metadata: map[string]any{"type": "codex", "access_token": "remote-old"},
 			}); errSave != nil {
@@ -1384,7 +1384,7 @@ func TestGitTokenStoreCorruptionRecoveryUsesLatestRemoteAuthTree(t *testing.T) {
 				t.Fatalf("deleted local auth stat error = %v, want not exist", errStat)
 			}
 
-			if _, errSave := store.Save(context.Background(), &tosunauth.Auth{
+			if _, errSave := store.Save(context.Background(), &ayauth.Auth{
 				ID: "unrelated.json", FileName: "unrelated.json", Provider: "codex",
 				Metadata: map[string]any{"type": "codex", "access_token": "local"},
 			}); errSave != nil {
@@ -1410,7 +1410,7 @@ func TestGitTokenStoreCorruptionRecoveryPreservesOnlyNonConflictingLocalChanges(
 		if errEnsure := owner.EnsureRepository(); errEnsure != nil {
 			t.Fatalf("EnsureRepository owner: %v", errEnsure)
 		}
-		if _, errSave := owner.Save(context.Background(), &tosunauth.Auth{
+		if _, errSave := owner.Save(context.Background(), &ayauth.Auth{
 			ID: "victim.json", FileName: "victim.json", Provider: "codex",
 			Metadata: map[string]any{"type": "codex", "access_token": "remote-old"},
 		}); errSave != nil {
@@ -1429,7 +1429,7 @@ func TestGitTokenStoreCorruptionRecoveryPreservesOnlyNonConflictingLocalChanges(
 		if errWrite := os.WriteFile(store.ConfigPath(), []byte("source: local\n"), 0o600); errWrite != nil {
 			t.Fatalf("write local config: %v", errWrite)
 		}
-		if _, errSave := owner.Save(context.Background(), &tosunauth.Auth{
+		if _, errSave := owner.Save(context.Background(), &ayauth.Auth{
 			ID: "victim.json", FileName: "victim.json", Provider: "codex",
 			Metadata: map[string]any{"type": "codex", "access_token": "remote-new"},
 		}); errSave != nil {
@@ -1451,7 +1451,7 @@ func TestGitTokenStoreCorruptionRecoveryPreservesOnlyNonConflictingLocalChanges(
 		if errWrite := os.WriteFile(victimPath, []byte(localContents), 0o600); errWrite != nil {
 			t.Fatalf("write local auth: %v", errWrite)
 		}
-		if _, errSave := owner.Save(context.Background(), &tosunauth.Auth{
+		if _, errSave := owner.Save(context.Background(), &ayauth.Auth{
 			ID: "victim.json", FileName: "victim.json", Provider: "codex",
 			Metadata: map[string]any{"type": "codex", "access_token": "remote-new"},
 		}); errSave != nil {
@@ -1511,7 +1511,7 @@ func TestGitTokenStoreFullPackfileCorruptionFailsClosedWithDirtyManagedFile(t *t
 
 	t.Run("auth", func(t *testing.T) {
 		remoteDir, workspaceDir, store := setup(t)
-		authPath, errSave := store.Save(context.Background(), &tosunauth.Auth{
+		authPath, errSave := store.Save(context.Background(), &ayauth.Auth{
 			ID: "dirty.json", FileName: "dirty.json", Provider: "codex",
 			Metadata: map[string]any{"type": "codex", "access_token": "remote"},
 		})
@@ -1525,7 +1525,7 @@ func TestGitTokenStoreFullPackfileCorruptionFailsClosedWithDirtyManagedFile(t *t
 		}
 		corruptGitRepository(t, workspaceDir)
 
-		_, errSave = store.Save(context.Background(), &tosunauth.Auth{
+		_, errSave = store.Save(context.Background(), &ayauth.Auth{
 			ID: "unrelated.json", FileName: "unrelated.json", Provider: "codex",
 			Metadata: map[string]any{"type": "codex", "access_token": "unrelated"},
 		})
@@ -1549,7 +1549,7 @@ func TestGitTokenStoreMissingPackfileRecoveryFailsClosedWithoutBaseline(t *testi
 	if errEnsure := store.EnsureRepository(); errEnsure != nil {
 		t.Fatalf("EnsureRepository: %v", errEnsure)
 	}
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		ID:       "recover.json",
 		FileName: "recover.json",
 		Provider: "codex",
@@ -1758,7 +1758,7 @@ func removeHeadFileObject(t *testing.T, repoDir, path string) {
 		t.Fatalf("add corruption marker: %v", errAdd)
 	}
 	if _, errCommit := worktree.Commit("Add corruption marker", &git.CommitOptions{Author: &object.Signature{
-		Name: "tosun-gateway", Email: "tosun@local", When: time.Unix(1711929600, 0),
+		Name: "ay-gateway", Email: "ay@local", When: time.Unix(1711929600, 0),
 	}}); errCommit != nil {
 		t.Fatalf("commit corruption marker: %v", errCommit)
 	}
@@ -1948,8 +1948,8 @@ func commitBranchMarker(t *testing.T, seedDir string, worktree *git.Worktree, br
 	}
 	if _, err := worktree.Commit(message, &git.CommitOptions{
 		Author: &object.Signature{
-			Name:  "tosun-gateway",
-			Email: "tosun@local",
+			Name:  "ay-gateway",
+			Email: "ay@local",
 			When:  time.Unix(1711929600, 0),
 		},
 	}); err != nil {

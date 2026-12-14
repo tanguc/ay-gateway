@@ -7,39 +7,39 @@ package main
 typedef struct {
 	void* ptr;
 	size_t len;
-} tosun_buffer;
+} ay_buffer;
 
-typedef int (*tosun_host_call_fn)(void*, const char*, const uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_host_free_fn)(void*, size_t);
+typedef int (*ay_host_call_fn)(void*, const char*, const uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_host_free_fn)(void*, size_t);
 
 typedef struct {
 	uint32_t abi_version;
 	void* host_ctx;
-	tosun_host_call_fn call;
-	tosun_host_free_fn free_buffer;
-} tosun_host_api;
+	ay_host_call_fn call;
+	ay_host_free_fn free_buffer;
+} ay_host_api;
 
-typedef int (*tosun_plugin_call_fn)(char*, uint8_t*, size_t, tosun_buffer*);
-typedef void (*tosun_plugin_free_fn)(void*, size_t);
-typedef void (*tosun_plugin_shutdown_fn)(void);
+typedef int (*ay_plugin_call_fn)(char*, uint8_t*, size_t, ay_buffer*);
+typedef void (*ay_plugin_free_fn)(void*, size_t);
+typedef void (*ay_plugin_shutdown_fn)(void);
 
 typedef struct {
 	uint32_t abi_version;
-	tosun_plugin_call_fn call;
-	tosun_plugin_free_fn free_buffer;
-	tosun_plugin_shutdown_fn shutdown;
-} tosun_plugin_api;
+	ay_plugin_call_fn call;
+	ay_plugin_free_fn free_buffer;
+	ay_plugin_shutdown_fn shutdown;
+} ay_plugin_api;
 
-extern int tosunPluginCall(char*, uint8_t*, size_t, tosun_buffer*);
-extern void tosunPluginFree(void*, size_t);
-extern void tosunPluginShutdown(void);
+extern int ayPluginCall(char*, uint8_t*, size_t, ay_buffer*);
+extern void ayPluginFree(void*, size_t);
+extern void ayPluginShutdown(void);
 
 // Keep side-effecting constructors and mutable C state in hooks.c so cgo
 // does not duplicate static definitions into both _cgo_export.c and main.cgo2.c.
-extern const char* tosunTestMarker(void);
-extern int tosunTestFailInit(void);
-extern void tosunTestStoreHost(const void* host);
-extern void tosunTestOnShutdown(void);
+extern const char* ayTestMarker(void);
+extern int ayTestFailInit(void);
+extern void ayTestStoreHost(const void* host);
+extern void ayTestOnShutdown(void);
 */
 import "C"
 
@@ -51,26 +51,26 @@ import (
 
 var shutdownCalls atomic.Int64
 
-var failInit = C.tosunTestFailInit() != 0
+var failInit = C.ayTestFailInit() != 0
 
-//export tosun_plugin_init
-func tosun_plugin_init(host *C.tosun_host_api, plugin *C.tosun_plugin_api) C.int {
+//export ay_plugin_init
+func ay_plugin_init(host *C.ay_host_api, plugin *C.ay_plugin_api) C.int {
 	if plugin == nil {
 		return 1
 	}
-	C.tosunTestStoreHost(unsafe.Pointer(host))
+	C.ayTestStoreHost(unsafe.Pointer(host))
 	if failInit {
 		return 7
 	}
 	plugin.abi_version = 1
-	plugin.call = C.tosun_plugin_call_fn(C.tosunPluginCall)
-	plugin.free_buffer = C.tosun_plugin_free_fn(C.tosunPluginFree)
-	plugin.shutdown = C.tosun_plugin_shutdown_fn(C.tosunPluginShutdown)
+	plugin.call = C.ay_plugin_call_fn(C.ayPluginCall)
+	plugin.free_buffer = C.ay_plugin_free_fn(C.ayPluginFree)
+	plugin.shutdown = C.ay_plugin_shutdown_fn(C.ayPluginShutdown)
 	return 0
 }
 
-//export tosunPluginCall
-func tosunPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.tosun_buffer) C.int {
+//export ayPluginCall
+func ayPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.ay_buffer) C.int {
 	if response == nil {
 		return 1
 	}
@@ -80,7 +80,7 @@ func tosunPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, re
 	if method != nil && C.GoString(method) == "test.shutdown_calls" {
 		body = []byte(strconv.FormatInt(shutdownCalls.Load(), 10))
 	} else {
-		body = []byte(C.GoString(C.tosunTestMarker()))
+		body = []byte(C.GoString(C.ayTestMarker()))
 	}
 	ptr := C.CBytes(body)
 	if ptr == nil {
@@ -93,17 +93,17 @@ func tosunPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, re
 	return 0
 }
 
-//export tosunPluginFree
-func tosunPluginFree(ptr unsafe.Pointer, _ C.size_t) {
+//export ayPluginFree
+func ayPluginFree(ptr unsafe.Pointer, _ C.size_t) {
 	if ptr != nil {
 		C.free(ptr)
 	}
 }
 
-//export tosunPluginShutdown
-func tosunPluginShutdown() {
+//export ayPluginShutdown
+func ayPluginShutdown() {
 	shutdownCalls.Add(1)
-	C.tosunTestOnShutdown()
+	C.ayTestOnShutdown()
 }
 
 func main() {}

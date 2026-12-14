@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type credentialListStore struct {

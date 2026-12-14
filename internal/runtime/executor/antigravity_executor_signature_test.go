@@ -16,14 +16,14 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
-	"github.com/tanguc/tosun-gateway/internal/cache"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -84,8 +84,8 @@ func assertIssue4959LeadingUserContents(t *testing.T, contents []ojson.Result) {
 	}
 }
 
-func testAntigravityAuth(baseURL string) *tosunauth.Auth {
-	return &tosunauth.Auth{
+func testAntigravityAuth(baseURL string) *ayauth.Auth {
+	return &ayauth.Auth{
 		Attributes: map[string]string{
 			"base_url": baseURL,
 		},
@@ -262,17 +262,17 @@ func TestAntigravityStreamObfuscatesSensitiveSystemInstruction(t *testing.T) {
 		Antigravity:  config.AntigravityConfig{SensitiveWords: []string{"Hermes", "Nous Research"}},
 		RequestRetry: 1,
 	})
-	result, errExecute := executor.ExecuteStream(context.Background(), &tosunauth.Auth{
+	result, errExecute := executor.ExecuteStream(context.Background(), &ayauth.Auth{
 		Metadata: map[string]any{
 			"access_token": "token-123",
 			"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
 			"project_id":   "project-1",
 		},
 		Attributes: map[string]string{"base_url": server.URL},
-	}, tosunexecutor.Request{
+	}, ayexecutor.Request{
 		Model:   "gemini-3.6-flash-high",
 		Payload: []byte(`{"model":"gemini-3.6-flash-high","instructions":"You are Hermes Agent, an intelligent AI assistant created by Nous Research.","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -312,7 +312,7 @@ func TestAntigravityExecuteObfuscatesCodexIdentityWithCGJ(t *testing.T) {
 		Antigravity:  config.AntigravityConfig{SensitiveWords: []string{"codex", "GPT-5"}},
 		RequestRetry: 1,
 	})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Metadata: map[string]any{
 			"access_token": "token-123",
 			"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
@@ -320,7 +320,7 @@ func TestAntigravityExecuteObfuscatesCodexIdentityWithCGJ(t *testing.T) {
 		},
 		Attributes: map[string]string{"base_url": server.URL},
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         false,
@@ -342,7 +342,7 @@ func TestAntigravityExecuteObfuscatesCodexIdentityWithCGJ(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, errExec := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, errExec := executor.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "gemini-4-carbon-high",
 				Payload: []byte(tc.payload),
 			}, opts)
@@ -452,7 +452,7 @@ func TestAntigravitySensitiveWordsReplaceOnlyPreservesToolsAndCountTokens(t *tes
 		t.Fatal("expected cached matcher reuse when replacements are unchanged")
 	}
 
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Metadata: map[string]any{
 			"access_token": "token-123",
 			"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
@@ -460,11 +460,11 @@ func TestAntigravitySensitiveWordsReplaceOnlyPreservesToolsAndCountTokens(t *tes
 		},
 		Attributes: map[string]string{"base_url": server.URL},
 	}
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-4-carbon-high",
 		Payload: []byte(`{"model":"gemini-4-carbon-high","instructions":"You are Codex, an agent based on GPT-5. Keep extra instructions intact.","tools":[{"type":"function","name":"run_codex_check","description":"Codex diagnostic tool","parameters":{"type":"object","properties":{"q":{"type":"string"}}}}],"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"You are Codex, an agent based on GPT-5."}]}],"max_output_tokens":128,"stream":false}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 	}
@@ -517,17 +517,17 @@ func TestAntigravityStreamDoesNotEmitSyntheticTerminalOnReadError(t *testing.T) 
 		Antigravity:  config.AntigravityConfig{},
 		RequestRetry: 1,
 	})
-	result, errExecute := executor.ExecuteStream(context.Background(), &tosunauth.Auth{
+	result, errExecute := executor.ExecuteStream(context.Background(), &ayauth.Auth{
 		Metadata: map[string]any{
 			"access_token": "token-123",
 			"expired":      time.Now().Add(24 * time.Hour).Format(time.RFC3339),
 			"project_id":   "project-1",
 		},
 		Attributes: map[string]string{"base_url": server.URL},
-	}, tosunexecutor.Request{
+	}, ayexecutor.Request{
 		Model:   "gemini-3.7-flash",
 		Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 		Stream:         true,
@@ -629,10 +629,10 @@ func TestAntigravityStreamPrependsLeadingUserForGemini(t *testing.T) {
 			executor := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
 			auth := testAntigravityAuth(server.URL)
 			auth.Metadata["project_id"] = "project-1"
-			result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "gemini-3.6-flash-high",
 				Payload: []byte(tt.payload),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   tt.format,
 				ResponseFormat: tt.format,
 				Stream:         true,
@@ -667,10 +667,10 @@ func TestAntigravityStreamPrependsLeadingUserForIssue4959ResponsesHistory(t *tes
 	executor := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
 	auth := testAntigravityAuth(server.URL)
 	auth.Metadata["project_id"] = "project-1"
-	result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash-high",
 		Payload: issue4959ResponsesModelFirstPayload(),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -723,10 +723,10 @@ func TestAntigravityStreamAppendsTrailingUserForGeminiTrailingModelTurn(t *testi
 	executor := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
 	auth := testAntigravityAuth(server.URL)
 	auth.Metadata["project_id"] = "project-1"
-	result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.7-flash-high",
 		Payload: issue5358ResponsesTrailingReasoningPayload(),
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -779,10 +779,10 @@ func issue6524CaptureStreamContents(t *testing.T, payload []byte) []ojson.Result
 	executor := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
 	auth := testAntigravityAuth(server.URL)
 	auth.Metadata["project_id"] = "project-1"
-	result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3-flash",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatOpenAIResponse,
 		ResponseFormat: sdktranslator.FormatOpenAIResponse,
 		Stream:         true,
@@ -858,10 +858,10 @@ func TestAntigravityStreamPrependsLeadingUserAfterReplayInsertsFunctionCall(t *t
 	executor := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
 	auth := testAntigravityAuth(server.URL)
 	auth.Metadata["project_id"] = "project-1"
-	result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "gemini-3.6-flash-high",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatClaude,
 		ResponseFormat:  sdktranslator.FormatClaude,
 		Stream:          true,
@@ -935,10 +935,10 @@ func TestAntigravityStreamDoesNotPrependLeadingUserForClaudeTarget(t *testing.T)
 			executor := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
 			auth := testAntigravityAuth(server.URL)
 			auth.Metadata["project_id"] = "project-1"
-			result, errExecute := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+			result, errExecute := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 				Model:   "claude-sonnet-4-6",
 				Payload: []byte(tt.payload),
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   tt.format,
 				ResponseFormat: tt.format,
 				Stream:         true,
@@ -993,7 +993,7 @@ func TestAntigravityRequestPathsDoNotFallbackEndpoints(t *testing.T) {
 			t.Run(route.name+"/"+failure.name, func(t *testing.T) {
 				calls := make([]upstreamCall, 0, 1)
 				transportErr := errors.New("daily endpoint unavailable")
-				ctx := context.WithValue(context.Background(), "tosun.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				ctx := context.WithValue(context.Background(), "ay.roundtripper", roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 					calls = append(calls, upstreamCall{host: req.URL.Host, path: req.URL.Path})
 					if failure.transport {
 						return nil, transportErr
@@ -1004,16 +1004,16 @@ func TestAntigravityRequestPathsDoNotFallbackEndpoints(t *testing.T) {
 						Body:       io.NopCloser(strings.NewReader(`{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}`)),
 					}, nil
 				}))
-				auth := &tosunauth.Auth{Metadata: map[string]any{
+				auth := &ayauth.Auth{Metadata: map[string]any{
 					"access_token": "token",
 					"expired":      time.Now().Add(2 * time.Hour).Format(time.RFC3339),
 					"project_id":   "project-1",
 				}}
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   route.model,
 					Payload: []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`),
 				}
-				opts := tosunexecutor.Options{
+				opts := ayexecutor.Options{
 					SourceFormat:   sdktranslator.FormatGemini,
 					ResponseFormat: sdktranslator.FormatGemini,
 				}
@@ -1089,10 +1089,10 @@ func TestAntigravityCountTokensMatchesTargetLeadingUserPolicy(t *testing.T) {
 				`{"role":"model","parts":[{"text":"prior output"}]},` +
 				`{"role":"user","parts":[{"text":"continue"}]}` +
 				`]}`)
-			_, errCount := executor.CountTokens(context.Background(), testAntigravityAuth(server.URL), tosunexecutor.Request{
+			_, errCount := executor.CountTokens(context.Background(), testAntigravityAuth(server.URL), ayexecutor.Request{
 				Model:   tt.model,
 				Payload: payload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:   sdktranslator.FormatGemini,
 				ResponseFormat: sdktranslator.FormatGemini,
 			})
@@ -1142,10 +1142,10 @@ func TestAntigravityExecutorCountTokensSanitizesGeminiToolHistory(t *testing.T) 
 
 	payload := []byte(`{"model":"gemini-3.6-flash-high","messages":[{"role":"assistant","content":[{"type":"tool_use","id":"call-1","name":"read","input":{"file":"one"},"signature":"` + nativeSignature + `"},{"type":"tool_use","id":"call-2","name":"read","input":{"file":"two"},"signature":"skip_thought_signature_validator"}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-2","content":"two"},{"type":"tool_result","tool_use_id":"call-1","content":"one"}]}]}`)
 	exec := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
-	_, errCount := exec.CountTokens(context.Background(), testAntigravityAuth(server.URL), tosunexecutor.Request{
+	_, errCount := exec.CountTokens(context.Background(), testAntigravityAuth(server.URL), ayexecutor.Request{
 		Model:   "gemini-3.6-flash-high",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatClaude,
 		ResponseFormat:  sdktranslator.FormatClaude,
 		OriginalRequest: payload,
@@ -1204,10 +1204,10 @@ func TestAntigravityExecutorCountTokensReconstructsCompactedClaudeToolCall(t *te
 
 	payload := []byte(`{"model":"gemini-3.6-flash-high","session_id":"count-token-replay","messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + clientID + `","content":"ok"}]}],"tools":[{"name":"Bash","input_schema":{"type":"object","properties":{"command":{"type":"string"}}}}]}`)
 	exec := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
-	_, errCount := exec.CountTokens(context.Background(), testAntigravityAuth(server.URL), tosunexecutor.Request{
+	_, errCount := exec.CountTokens(context.Background(), testAntigravityAuth(server.URL), ayexecutor.Request{
 		Model:   "gemini-3.6-flash-high",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FormatClaude,
 		ResponseFormat:  sdktranslator.FormatClaude,
 		OriginalRequest: payload,
@@ -1507,10 +1507,10 @@ func TestAntigravityExecutorCountTokensStripsStatefulFields(t *testing.T) {
 
 	payload := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}],"toolConfig":{"functionCallingConfig":{"mode":"AUTO"}},"labels":{"source":"ide"},"sessionId":"session-123"}`)
 	exec := NewAntigravityExecutor(&config.Config{RequestRetry: 1})
-	_, errCount := exec.CountTokens(context.Background(), testAntigravityAuth(server.URL), tosunexecutor.Request{
+	_, errCount := exec.CountTokens(context.Background(), testAntigravityAuth(server.URL), ayexecutor.Request{
 		Model:   "gemini-3.6-flash-high",
 		Payload: payload,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:   sdktranslator.FormatGemini,
 		ResponseFormat: sdktranslator.FormatGemini,
 	})

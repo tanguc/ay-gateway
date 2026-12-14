@@ -4,11 +4,11 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestXAIResponsesPreparationStripsUnsupportedConfigurationUpdates(t *testing.T) {
@@ -22,7 +22,7 @@ func TestXAIResponsesPreparationStripsUnsupportedConfigurationUpdates(t *testing
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			exec := NewXAIExecutor(&config.Config{})
-			prepared, errPrepare := exec.prepareResponsesRequest(t.Context(), tosunexecutor.Request{Model: tc.model, Payload: []byte(source)}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, tc.stream)
+			prepared, errPrepare := exec.prepareResponsesRequest(t.Context(), ayexecutor.Request{Model: tc.model, Payload: []byte(source)}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, tc.stream)
 			if errPrepare != nil {
 				t.Fatalf("prepareResponsesRequest() error = %v", errPrepare)
 			}
@@ -54,7 +54,7 @@ func TestXAIResponsesPreparationHonorsExplicitSupportOnly(t *testing.T) {
 		{model: "opaque-xai-route(low)", top: "low"},
 	} {
 		exec := NewXAIExecutor(&config.Config{})
-		prepared, errPrepare := exec.prepareResponsesRequest(t.Context(), tosunexecutor.Request{Model: tc.model, Payload: []byte(source), Metadata: map[string]any{"tosun.resolved_api_key_model_info": info}}, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
+		prepared, errPrepare := exec.prepareResponsesRequest(t.Context(), ayexecutor.Request{Model: tc.model, Payload: []byte(source), Metadata: map[string]any{"ay.resolved_api_key_model_info": info}}, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse}, false)
 		if errPrepare != nil {
 			t.Fatal(errPrepare)
 		}

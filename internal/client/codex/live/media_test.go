@@ -15,7 +15,7 @@ import (
 	"github.com/pion/webrtc/v4"
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func TestPionMediaRelaySelectsRemoteProxyMode(t *testing.T) {

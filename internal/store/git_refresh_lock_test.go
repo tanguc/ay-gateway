@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/go-git/go-git/v6"
-	"github.com/tanguc/tosun-gateway/internal/auth/codex"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	"github.com/tanguc/ay-gateway/internal/auth/codex"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type journalRoundTripper func(*http.Request) (*http.Response, error)

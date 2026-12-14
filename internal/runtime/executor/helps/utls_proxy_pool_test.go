@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 func TestUtlsFallbackProxyConnectionPool(t *testing.T) {
@@ -32,7 +32,7 @@ func TestUtlsFallbackProxyConnectionPool(t *testing.T) {
 			server.Start()
 			defer server.Close()
 			cfg := testConfig()
-			auth := &tosunauth.Auth{ProxyURL: "direct"}
+			auth := &ayauth.Auth{ProxyURL: "direct"}
 			if enabled {
 				auth.ProxyConnectionPool = poolEnabled()
 			}
@@ -69,7 +69,7 @@ func TestUtlsAnthropicTransportPoolsPerCredential(t *testing.T) {
 	ResetProxyTransports()
 	t.Cleanup(ResetProxyTransports)
 	cfg := testConfig()
-	anthropicTransport := func(id string, override *tosunauth.ProxyConnectionPoolOverride) *http.Transport {
+	anthropicTransport := func(id string, override *ayauth.ProxyConnectionPoolOverride) *http.Transport {
 		t.Helper()
 		client := NewUtlsHTTPClient(context.Background(), cfg, poolAuth(id, override), 0)
 		fallback, ok := client.Transport.(*fallbackRoundTripper)
@@ -96,7 +96,7 @@ func TestUtlsAnthropicTransportPoolsPerCredential(t *testing.T) {
 
 	// Zero bounds disable keep-alives on the fingerprint transport too.
 	zero := 0
-	if transport := anthropicTransport("key-a", &tosunauth.ProxyConnectionPoolOverride{MaxIdleConnsPerHost: &zero}); !transport.DisableKeepAlives {
+	if transport := anthropicTransport("key-a", &ayauth.ProxyConnectionPoolOverride{MaxIdleConnsPerHost: &zero}); !transport.DisableKeepAlives {
 		t.Fatal("max-idle-conns-per-host: 0 must disable keep-alives on the Anthropic transport")
 	}
 
@@ -104,7 +104,7 @@ func TestUtlsAnthropicTransportPoolsPerCredential(t *testing.T) {
 	// idle connection pooling disabled, while opted-in credentials enable pooling.
 	plain := func(id string) *http.Transport {
 		t.Helper()
-		client := NewUtlsHTTPClient(context.Background(), cfg, &tosunauth.Auth{ID: id}, 0)
+		client := NewUtlsHTTPClient(context.Background(), cfg, &ayauth.Auth{ID: id}, 0)
 		tr, ok := client.Transport.(*fallbackRoundTripper).anthropicRoundTripper().(*http.Transport)
 		if !ok {
 			t.Fatalf("unpooled anthropic transport = %T, want *http.Transport", client.Transport.(*fallbackRoundTripper).anthropicRoundTripper())

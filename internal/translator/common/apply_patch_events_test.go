@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	applypatch "github.com/tanguc/tosun-gateway/internal/client/codex/apply-patch"
+	applypatch "github.com/tanguc/ay-gateway/internal/client/codex/apply-patch"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 func TestApplyPatchCallStateInterleavedCalls(t *testing.T) {

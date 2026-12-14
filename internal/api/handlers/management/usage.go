@@ -8,7 +8,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	"github.com/tanguc/tosun-gateway/internal/redisqueue"
+	"github.com/tanguc/ay-gateway/internal/redisqueue"
 )
 
 type usageQueueRecord []byte

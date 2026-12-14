@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func TestValidateCodexHostedImageGenerationDoc(t *testing.T) {
@@ -48,7 +48,7 @@ func TestValidateCodexHostedImageGenerationDoc(t *testing.T) {
 					t.Fatal("validation changed the configured payload")
 				}
 				if errValidate != nil {
-					var requestErr tosunexecutor.RequestScopedError
+					var requestErr ayexecutor.RequestScopedError
 					var statusErr interface{ StatusCode() int }
 					if !errors.As(errValidate, &requestErr) || !requestErr.IsRequestScoped() || !errors.As(errValidate, &statusErr) || statusErr.StatusCode() != http.StatusBadRequest {
 						t.Fatalf("expected request-scoped HTTP 400, got %v", errValidate)

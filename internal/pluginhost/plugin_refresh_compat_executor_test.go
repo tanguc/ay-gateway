@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	runtimeexecutor "github.com/tanguc/tosun-gateway/internal/runtime/executor"
-	"github.com/tanguc/tosun-gateway/sdk/pluginapi"
-	coreauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/config"
+	runtimeexecutor "github.com/tanguc/ay-gateway/internal/runtime/executor"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
 type stubCompatExecutor struct {
@@ -21,13 +21,13 @@ type stubCompatExecutor struct {
 
 func (e *stubCompatExecutor) Identifier() string { return e.id }
 
-func (e *stubCompatExecutor) Execute(context.Context, *coreauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *stubCompatExecutor) Execute(context.Context, *coreauth.Auth, ayexecutor.Request, ayexecutor.Options) (ayexecutor.Response, error) {
 	e.executeCalls++
-	return tosunexecutor.Response{Payload: []byte(`{"ok":true}`)}, nil
+	return ayexecutor.Response{Payload: []byte(`{"ok":true}`)}, nil
 }
 
-func (e *stubCompatExecutor) ExecuteStream(context.Context, *coreauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (*tosunexecutor.StreamResult, error) {
-	return &tosunexecutor.StreamResult{}, nil
+func (e *stubCompatExecutor) ExecuteStream(context.Context, *coreauth.Auth, ayexecutor.Request, ayexecutor.Options) (*ayexecutor.StreamResult, error) {
+	return &ayexecutor.StreamResult{}, nil
 }
 
 func (e *stubCompatExecutor) Refresh(_ context.Context, auth *coreauth.Auth) (*coreauth.Auth, error) {
@@ -35,8 +35,8 @@ func (e *stubCompatExecutor) Refresh(_ context.Context, auth *coreauth.Auth) (*c
 	return auth, nil
 }
 
-func (e *stubCompatExecutor) CountTokens(context.Context, *coreauth.Auth, tosunexecutor.Request, tosunexecutor.Options) (tosunexecutor.Response, error) {
-	return tosunexecutor.Response{}, nil
+func (e *stubCompatExecutor) CountTokens(context.Context, *coreauth.Auth, ayexecutor.Request, ayexecutor.Options) (ayexecutor.Response, error) {
+	return ayexecutor.Response{}, nil
 }
 
 func (e *stubCompatExecutor) HttpRequest(context.Context, *coreauth.Auth, *http.Request) (*http.Response, error) {
@@ -106,7 +106,7 @@ func TestPluginRefreshCompatExecutorDelegatesExecuteAndRefresh(t *testing.T) {
 		},
 	}
 
-	if _, errExecute := wrapped.Execute(context.Background(), auth, tosunexecutor.Request{}, tosunexecutor.Options{}); errExecute != nil {
+	if _, errExecute := wrapped.Execute(context.Background(), auth, ayexecutor.Request{}, ayexecutor.Options{}); errExecute != nil {
 		t.Fatalf("Execute() error = %v", errExecute)
 	}
 	if inner.executeCalls != 1 {

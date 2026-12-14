@@ -3,9 +3,9 @@ package api
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/githubauth"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/githubauth"
+	"github.com/tanguc/ay-gateway/internal/util"
 )
 
 func TestServerGitHubTokenReload(t *testing.T) {

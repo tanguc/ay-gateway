@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
 )
 
 type sessionInstructionTestKV struct {

@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/MoeForge/moego/ojson"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 const claudeOAuthToolAliasStateLimit = 1024
@@ -185,4 +185,4 @@ func (claudeThreadNotFoundError) ResponseBody() []byte {
 	return []byte(`{"type":"error","error":{"type":"not_found_error","message":"` + claudeThreadNotFoundErrorMessage + `"}}`)
 }
 
-var _ tosunexecutor.RequestScopedError = claudeThreadNotFoundError{}
+var _ ayexecutor.RequestScopedError = claudeThreadNotFoundError{}

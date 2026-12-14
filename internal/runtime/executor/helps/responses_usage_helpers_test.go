@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestEnsureResponsesUsageDetails_NonStreamJSON(t *testing.T) {

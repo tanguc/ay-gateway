@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/clienterror"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 // A turn that only holds a file the target cannot receive is refused with a named

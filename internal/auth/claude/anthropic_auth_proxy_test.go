@@ -3,7 +3,7 @@ package claude
 import (
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"golang.org/x/net/proxy"
 )
 

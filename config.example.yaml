@@ -128,7 +128,7 @@ management:
   # When enabled, the panel is only downloaded on first access if missing, and never auto-updated afterward.
   # disable-auto-update-panel: false
 
-  # Base URL of remote management API when using TUI client mode (tosun-gateway --tui).
+  # Base URL of remote management API when using TUI client mode (ay-gateway --tui).
   # Defaults to http://127.0.0.1:<port> if not set. Can also be set via --management-base-url.
   # base-url: "https://proxy.example.com"
 
@@ -1097,7 +1097,7 @@ upstream:
 # OAuth/file-backed credentials. Token material stays in the credential store.
 oauth:
   # Authentication directory (supports ~ for home directory)
-  auth-dir: "~/.tosun-gateway"
+  auth-dir: "~/.ay-gateway"
 
   # Core auth auto-refresh and manual refresh-all worker pool size (OAuth/file-based auth token refresh).
   # When > 0, overrides the default worker count (16).
@@ -1306,7 +1306,7 @@ oauth:
         #     credential: "secret"
 
       # Identifier (agent_name_hint and User-Agent prefix) for Sign in with ChatGPT (SIWC) OAuth and API requests.
-      signin-with-chatgpt-identifier: "tosun-gateway"
+      signin-with-chatgpt-identifier: "ay-gateway"
 
       # Default headers for Codex OAuth model requests.
       # These are used only for file-backed/OAuth Codex requests when the client
@@ -1430,31 +1430,31 @@ plugins:
   dir: "plugins"
   # Additional plugin store registries. The built-in official registry is always included.
   # store-sources:
-  #   - "https://example.com/tosun-plugins/registry.json"
+  #   - "https://example.com/ay-plugins/registry.json"
   # Optional plugin store auth rules. Secrets are read from environment variables.
   # Tokens are not stored in plugin manifests or node status.
   # store-auth:
   #   - match: "https://plugins.example.com/bearer/"
   #     apply-to: ["registry", "artifact"]
   #     type: "bearer"
-  #     token-env: "TOSUN_PLUGIN_STORE_TOKEN"
+  #     token-env: "AY_PLUGIN_STORE_TOKEN"
   #     allow-insecure: false
   #   - match: "https://plugins.example.com/basic/"
   #     apply-to: ["registry", "artifact"]
   #     type: "basic"
-  #     username-env: "TOSUN_PLUGIN_STORE_USER"
-  #     password-env: "TOSUN_PLUGIN_STORE_PASSWORD"
+  #     username-env: "AY_PLUGIN_STORE_USER"
+  #     password-env: "AY_PLUGIN_STORE_PASSWORD"
   #     allow-insecure: false
   #   - match: "https://plugins.example.com/header/"
   #     apply-to: ["registry", "artifact"]
   #     type: "header"
   #     header-name: "X-Plugin-Token"
-  #     header-value-env: "TOSUN_PLUGIN_STORE_HEADER_TOKEN"
+  #     header-value-env: "AY_PLUGIN_STORE_HEADER_TOKEN"
   #     allow-insecure: false
   #   - match: "https://api.github.com/repos/example/"
   #     apply-to: ["registry", "artifact"]
   #     type: "github-token"
-  #     token-env: "TOSUN_PLUGIN_GITHUB_TOKEN"
+  #     token-env: "AY_PLUGIN_GITHUB_TOKEN"
   #     allow-insecure: false
 
   # Home owns this revision; it is not an ordinary editable setting.
@@ -1494,7 +1494,7 @@ plugins:
 #   request-retry: 3                 # now routing.retry.request-retry
 #   debug: false                     # now observability.logs.debug
 #   proxy-url: ""                    # now requests.proxy-url
-#   auth-dir: "~/.tosun-gateway"     # now oauth.auth-dir
+#   auth-dir: "~/.ay-gateway"     # now oauth.auth-dir
 #   codex:                           # now oauth.providers.codex
 #     disable-codex-cloaking: false
 #   codex-api-key:                   # now api-keys.codex groups with keys

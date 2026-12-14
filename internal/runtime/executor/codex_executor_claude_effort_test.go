@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexExecutorClaudeStandaloneEffortFinalPayload(t *testing.T) {
@@ -53,11 +53,11 @@ func TestCodexExecutorClaudeStandaloneEffortFinalPayload(t *testing.T) {
 				t.Cleanup(server.Close)
 
 				executor := NewCodexExecutor(&config.Config{Payload: tt.payload})
-				req := tosunexecutor.Request{
+				req := ayexecutor.Request{
 					Model:   "gpt-6.1-sol",
 					Payload: []byte(`{"model":"gpt-6.1-sol","max_tokens":256,"messages":[{"role":"user","content":"Reply exactly OK."}],"output_config":{"effort":"high"}}`),
 				}
-				opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
+				opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
 				if stream {
 					result, errStream := executor.ExecuteStream(context.Background(), codexOAuthTestAuth(server.URL), req, opts)
 					if errStream != nil {

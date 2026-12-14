@@ -74,7 +74,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/internal/util"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

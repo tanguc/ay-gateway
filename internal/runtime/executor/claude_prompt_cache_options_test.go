@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func writeClaudeSSEMockResponse(w http.ResponseWriter) {
@@ -35,7 +35,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_SuppressesAutoCacheContr
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -51,10 +51,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_SuppressesAutoCacheContr
 		]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -80,7 +80,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_PreservesClientBreakpoin
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -99,10 +99,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_PreservesClientBreakpoin
 		]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -134,7 +134,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Stream_Explicit_SuppressesAutoCac
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -150,10 +150,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Stream_Explicit_SuppressesAutoCac
 		]
 	}`)
 
-	streamRes, err := executor.ExecuteStream(context.Background(), auth, tosunexecutor.Request{
+	streamRes, err := executor.ExecuteStream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		Stream:          true,
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
@@ -211,15 +211,15 @@ func TestClaudeExecutor_PromptCacheOptionsMode_ImplicitOrMissing_PreservesAutoCa
 			defer server.Close()
 
 			executor := NewClaudeExecutor(&config.Config{})
-			auth := &tosunauth.Auth{Attributes: map[string]string{
+			auth := &ayauth.Auth{Attributes: map[string]string{
 				"api_key":  "key-123",
 				"base_url": server.URL,
 			}}
 
-			_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+			_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 				Model:   "claude-3-5-sonnet-20241022",
 				Payload: tc.originalReq,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:    sdktranslator.FromString("openai"),
 				OriginalRequest: tc.originalReq,
 			})
@@ -248,7 +248,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_ToolsFallbackSuppressed(
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -267,10 +267,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_ToolsFallbackSuppressed(
 		]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -293,7 +293,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_ClientToolBreakpointPres
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -312,10 +312,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_ClientToolBreakpointPres
 		]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -353,7 +353,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_SuppressesAllAut
 		}},
 	}
 	executor := NewClaudeExecutor(cfg)
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -369,10 +369,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_SuppressesAllAut
 		]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -404,7 +404,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_PreservesClientB
 		}},
 	}
 	executor := NewClaudeExecutor(cfg)
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -424,10 +424,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_PreservesClientB
 		]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -462,7 +462,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_PreservesClientS
 		}},
 	}
 	executor := NewClaudeExecutor(cfg)
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -485,10 +485,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_PreservesClientS
 		]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -551,7 +551,7 @@ func TestClaudeExecutor_CountTokens_StripsPromptCacheOptions(t *testing.T) {
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -566,10 +566,10 @@ func TestClaudeExecutor_CountTokens_StripsPromptCacheOptions(t *testing.T) {
 		]
 	}`)
 
-	resp, err := executor.CountTokens(context.Background(), auth, tosunexecutor.Request{
+	resp, err := executor.CountTokens(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -582,10 +582,10 @@ func TestClaudeExecutor_CountTokens_StripsPromptCacheOptions(t *testing.T) {
 
 	// For custom base_url, CountTokens uses the local estimator after stripping fields.
 	// Now test countTokensUpstream specifically to verify upstream payload body:
-	upstreamResp, errUpstream := executor.countTokensUpstream(context.Background(), auth, tosunexecutor.Request{
+	upstreamResp, errUpstream := executor.countTokensUpstream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -623,7 +623,7 @@ func TestClaudeExecutor_CountTokensUpstream_PreservesPayloadPromptCacheOptions(t
 		},
 	}
 	executor := NewClaudeExecutor(cfg)
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -635,10 +635,10 @@ func TestClaudeExecutor_CountTokensUpstream_PreservesPayloadPromptCacheOptions(t
 		]
 	}`)
 
-	upstreamResp, errUpstream := executor.countTokensUpstream(context.Background(), auth, tosunexecutor.Request{
+	upstreamResp, errUpstream := executor.countTokensUpstream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -663,7 +663,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_ProbePreservesClient1hTT
 	defer server.Close()
 
 	executor := NewClaudeExecutor(&config.Config{})
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -684,10 +684,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_ProbePreservesClient1hTT
 		]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -717,7 +717,7 @@ func TestClaudeExecutor_CountTokensUpstream_Cloaked_ExplicitPreservesClientSyste
 		}},
 	}
 	executor := NewClaudeExecutor(cfg)
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -740,10 +740,10 @@ func TestClaudeExecutor_CountTokensUpstream_Cloaked_ExplicitPreservesClientSyste
 		]
 	}`)
 
-	upstreamResp, errUpstream := executor.countTokensUpstream(context.Background(), auth, tosunexecutor.Request{
+	upstreamResp, errUpstream := executor.countTokensUpstream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-sonnet-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -795,7 +795,7 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_LegacyModelPrese
 		}},
 	}
 	executor := NewClaudeExecutor(cfg)
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -819,10 +819,10 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_LegacyModelPrese
 		]
 	}`)
 
-	_, err := executor.Execute(context.Background(), auth, tosunexecutor.Request{
+	_, err := executor.Execute(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-haiku-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -878,7 +878,7 @@ func TestClaudeExecutor_CountTokensUpstream_Cloaked_LegacyModel_ExplicitPreserve
 		}},
 	}
 	executor := NewClaudeExecutor(cfg)
-	auth := &tosunauth.Auth{Attributes: map[string]string{
+	auth := &ayauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
 	}}
@@ -901,10 +901,10 @@ func TestClaudeExecutor_CountTokensUpstream_Cloaked_LegacyModel_ExplicitPreserve
 		]
 	}`)
 
-	upstreamResp, errUpstream := executor.countTokensUpstream(context.Background(), auth, tosunexecutor.Request{
+	upstreamResp, errUpstream := executor.countTokensUpstream(context.Background(), auth, ayexecutor.Request{
 		Model:   "claude-3-5-haiku-20241022",
 		Payload: originalReq,
-	}, tosunexecutor.Options{
+	}, ayexecutor.Options{
 		SourceFormat:    sdktranslator.FromString("openai"),
 		OriginalRequest: originalReq,
 	})
@@ -979,7 +979,7 @@ func TestClaudeExecutor_CountTokensUpstream_OAuthRelocatesAffectedSystemPrompts(
 			}))
 			defer server.Close()
 
-			auth := &tosunauth.Auth{
+			auth := &ayauth.Auth{
 				Attributes: map[string]string{
 					"api_key":  "sk-ant-oat-count-tokens",
 					"base_url": server.URL,
@@ -988,10 +988,10 @@ func TestClaudeExecutor_CountTokensUpstream_OAuthRelocatesAffectedSystemPrompts(
 			}
 			payload := []byte(`{"model":"claude-opus-5","system":"caller guidance","messages":` + test.messages + `}`)
 			executor := NewClaudeExecutor(&config.Config{})
-			resp, errCount := executor.countTokensUpstream(context.Background(), auth, tosunexecutor.Request{
+			resp, errCount := executor.countTokensUpstream(context.Background(), auth, ayexecutor.Request{
 				Model:   "claude-opus-5",
 				Payload: payload,
-			}, tosunexecutor.Options{
+			}, ayexecutor.Options{
 				SourceFormat:    sdktranslator.FormatClaude,
 				OriginalRequest: payload,
 			})

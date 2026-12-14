@@ -12,49 +12,49 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	antigravitygemini "github.com/tanguc/tosun-gateway/internal/translator/antigravity/gemini"
-	"github.com/tanguc/tosun-gateway/internal/util"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	antigravitygemini "github.com/tanguc/ay-gateway/internal/translator/antigravity/gemini"
+	"github.com/tanguc/ay-gateway/internal/util"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 const antigravityCountTokensMaxResponseBytes = 1 << 20
 
 // CountTokens counts tokens for the given request using the Antigravity API.
-func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *tosunauth.Auth, req tosunexecutor.Request, opts tosunexecutor.Options) (tosunexecutor.Response, error) {
+func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	if antigravityInTOSPause(e.cfg, auth) {
-		return tosunexecutor.Response{}, newAntigravityTOSPauseStatusErr()
+		return ayexecutor.Response{}, newAntigravityTOSPauseStatusErr()
 	}
 
-	responseFormat := tosunexecutor.ResponseFormatOrSource(opts)
+	responseFormat := ayexecutor.ResponseFormatOrSource(opts)
 	to := sdktranslator.FromString("antigravity")
 	respCtx := context.WithValue(ctx, "alt", opts.Alt)
 	prepared, errPrepare := e.prepareAntigravityRequest(ctx, auth, req, opts, baseModel, false, true)
 	if errPrepare != nil {
-		return tosunexecutor.Response{}, errPrepare
+		return ayexecutor.Response{}, errPrepare
 	}
 	auth = prepared.auth
-	tosunauth.NotifyAccessTokenFingerprint(ctx, auth)
+	ayauth.NotifyAccessTokenFingerprint(ctx, auth)
 	if strings.TrimSpace(prepared.token) == "" {
-		return tosunexecutor.Response{}, statusErr{code: http.StatusUnauthorized, msg: "missing access token"}
+		return ayexecutor.Response{}, statusErr{code: http.StatusUnauthorized, msg: "missing access token"}
 	}
 
 	req.Payload = prepared.originalPayload
 	selection := prepared.model
 	doc := ojson.NewDoc(prepared.translated)
 	if errThinking := helps.ApplyAntigravityRequestThinkingDoc(doc, req, opts, selection); errThinking != nil {
-		return tosunexecutor.Response{}, errThinking
+		return ayexecutor.Response{}, errThinking
 	}
 	e.obfuscateSensitiveWordsDoc(doc)
 	helps.PrepareAntigravityClaudeStructuredOutputDoc(selection.ID, doc)
 	antigravitygemini.NormalizeAntigravityRequestDoc(doc)
 	sanitizeAntigravityGeminiRequestSignaturesDoc(selection.ID, doc)
 	if _, errReplay := prepareAntigravityGeminiCountTokensReasoningReplayPayloadDoc(ctx, selection.ID, req, opts, doc); errReplay != nil {
-		return tosunexecutor.Response{}, errReplay
+		return ayexecutor.Response{}, errReplay
 	}
 	ensureAntigravityGeminiLeadingUserContentDoc(selection.ID, doc)
 
@@ -98,7 +98,7 @@ func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *tosunauth.A
 	payload := helps.SerializeAntigravityPayload(doc, false)
 	httpReq, errReq := http.NewRequestWithContext(ctx, http.MethodPost, requestURL.String(), bytes.NewReader(payload))
 	if errReq != nil {
-		return tosunexecutor.Response{}, errReq
+		return ayexecutor.Response{}, errReq
 	}
 	// No httpReq.Close: keep the shared Antigravity connection pool usable.
 	httpReq.Header.Set("Content-Type", "application/json")
@@ -125,11 +125,11 @@ func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *tosunauth.A
 		AuthValue: authValue,
 	})
 
-	tosunexecutor.MarkUpstreamAttempt(ctx)
+	ayexecutor.MarkUpstreamAttempt(ctx)
 	httpResp, errDo := helps.WithAntigravityHTTPClientTrace(httpClient, auth, "count_tokens").Do(httpReq)
 	if errDo != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, errDo)
-		return tosunexecutor.Response{}, errDo
+		return ayexecutor.Response{}, errDo
 	}
 
 	helps.RecordAPIResponseMetadata(ctx, e.cfg, httpResp.StatusCode, httpResp.Header.Clone())
@@ -144,7 +144,7 @@ func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *tosunauth.A
 	helps.AppendAPIResponseChunk(ctx, e.cfg, bodyBytes)
 	if errRead != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, errRead)
-		return tosunexecutor.Response{}, errRead
+		return ayexecutor.Response{}, errRead
 	}
 
 	statusCode := httpResp.StatusCode
@@ -152,13 +152,13 @@ func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *tosunauth.A
 		if bodyTruncated {
 			errOversize := statusErr{code: http.StatusBadGateway, msg: fmt.Sprintf("antigravity count_tokens response exceeded %d bytes", antigravityCountTokensMaxResponseBytes)}
 			helps.RecordAPIResponseError(ctx, e.cfg, errOversize)
-			return tosunexecutor.Response{}, errOversize
+			return ayexecutor.Response{}, errOversize
 		}
 		trimmedBody := bytes.TrimSpace(bodyBytes)
 		if len(trimmedBody) == 0 || trimmedBody[0] != '{' || !ojson.ValidBytes(bodyBytes) {
 			errInvalid := statusErr{code: http.StatusBadGateway, msg: "antigravity count_tokens response is not a valid JSON object"}
 			helps.RecordAPIResponseError(ctx, e.cfg, errInvalid)
-			return tosunexecutor.Response{}, errInvalid
+			return ayexecutor.Response{}, errInvalid
 		}
 		if errorResult := ojson.GetBytesNoCopy(trimmedBody, "error"); errorResult.Exists() && errorResult.Type != ojson.Null {
 			statusCode = antigravityInBandErrorStatusCode(errorResult)
@@ -167,22 +167,22 @@ func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *tosunauth.A
 			if !totalTokens.Exists() || totalTokens.Type != ojson.Number {
 				errMissing := statusErr{code: http.StatusBadGateway, msg: "antigravity count_tokens response missing numeric totalTokens"}
 				helps.RecordAPIResponseError(ctx, e.cfg, errMissing)
-				return tosunexecutor.Response{}, errMissing
+				return ayexecutor.Response{}, errMissing
 			}
 			parsedCount, errParse := strconv.ParseUint(totalTokens.Raw, 10, 63)
 			if errParse != nil {
 				errInvalidCount := statusErr{code: http.StatusBadGateway, msg: "antigravity count_tokens response has invalid totalTokens"}
 				helps.RecordAPIResponseError(ctx, e.cfg, errInvalidCount)
-				return tosunexecutor.Response{}, errInvalidCount
+				return ayexecutor.Response{}, errInvalidCount
 			}
 			translated := sdktranslator.TranslateTokenCount(respCtx, to, responseFormat, int64(parsedCount), bodyBytes)
-			return tosunexecutor.Response{Payload: translated, Headers: httpResp.Header.Clone()}, nil
+			return ayexecutor.Response{Payload: translated, Headers: httpResp.Header.Clone()}, nil
 		}
 	}
 
 	if statusCode == http.StatusTooManyRequests {
 		if err429 := e.applyAntigravity429StateWithEvictAll(ctx, auth, selection.ID, false, httpResp.Header, bodyBytes, true); err429 != nil {
-			return tosunexecutor.Response{}, err429
+			return ayexecutor.Response{}, err429
 		}
 	}
 	switch statusCode {
@@ -191,7 +191,7 @@ func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *tosunauth.A
 	case http.StatusUnauthorized:
 		closeAntigravityAuthIdleTransports(auth)
 	}
-	return tosunexecutor.Response{}, newAntigravityStatusErrWithHeaders(statusCode, httpResp.Header, bodyBytes)
+	return ayexecutor.Response{}, newAntigravityStatusErrWithHeaders(statusCode, httpResp.Header, bodyBytes)
 }
 
 // populateAntigravityCountTokensModelDoc sets request.model when absent or blank

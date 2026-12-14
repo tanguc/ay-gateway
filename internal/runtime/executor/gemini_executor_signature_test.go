@@ -10,13 +10,13 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/registry"
-	internalsignature "github.com/tanguc/tosun-gateway/internal/signature"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	internalsignature "github.com/tanguc/ay-gateway/internal/signature"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -30,8 +30,8 @@ func testNativeGemini3ThoughtSignature() string {
 	return base64.StdEncoding.EncodeToString(encoded)
 }
 
-func claudeRequestWithThinkingSignature(sig string) (tosunexecutor.Request, tosunexecutor.Options) {
-	req := tosunexecutor.Request{
+func claudeRequestWithThinkingSignature(sig string) (ayexecutor.Request, ayexecutor.Options) {
+	req := ayexecutor.Request{
 		Model: "gemini-2.5-flash",
 		Payload: []byte(`{
 		"model": "claude-3-7-sonnet-20250219",
@@ -52,10 +52,10 @@ func claudeRequestWithThinkingSignature(sig string) (tosunexecutor.Request, tosu
 		]
 	}`),
 		Metadata: map[string]any{
-			"tosun.resolved_api_key_model_info": &registry.ModelInfo{IsCompat: true},
+			"ay.resolved_api_key_model_info": &registry.ModelInfo{IsCompat: true},
 		},
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 	}
 	return req, opts
@@ -75,7 +75,7 @@ func TestGeminiExecutorExecute_SanitizesClaudeCAISSignature(t *testing.T) {
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "test-api-key",
 			"base_url": server.URL,
@@ -119,7 +119,7 @@ func TestGeminiExecutorExecuteStream_SanitizesClaudeCAISSignature(t *testing.T) 
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "test-api-key",
 			"base_url": server.URL,
@@ -154,7 +154,7 @@ func TestGeminiExecutorCountTokens_SanitizesClaudeCAISSignature(t *testing.T) {
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "test-api-key",
 			"base_url": server.URL,
@@ -187,7 +187,7 @@ func TestGeminiExecutorExecute_FunctionCall_ReplacesClaudeSignatureWithBypass(t 
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "test-api-key",
 			"base_url": server.URL,
@@ -216,12 +216,12 @@ func TestGeminiExecutorExecute_FunctionCall_ReplacesClaudeSignatureWithBypass(t 
 		]
 	}`)
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: reqPayload,
 	}
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 	}
 
@@ -252,7 +252,7 @@ func TestGeminiExecutorExecute_PreservesNativeGeminiSignature(t *testing.T) {
 
 	nativeSig := testNativeGemini3ThoughtSignature()
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "test-api-key",
 			"base_url": server.URL,
@@ -281,12 +281,12 @@ func TestGeminiExecutorExecute_PreservesNativeGeminiSignature(t *testing.T) {
 		]
 	}`)
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: reqPayload,
 	}
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 	}
 
@@ -316,7 +316,7 @@ func TestGeminiExecutorExecute_UnsignedRequestNotCorrupted(t *testing.T) {
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "test-api-key",
 			"base_url": server.URL,
@@ -332,12 +332,12 @@ func TestGeminiExecutorExecute_UnsignedRequestNotCorrupted(t *testing.T) {
 		]
 	}`)
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: reqPayload,
 	}
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 	}
 
@@ -366,14 +366,14 @@ func TestGeminiExecutorExecute_ClaudeToolCallsSeparatedByTextKeepBypassSignature
 	defer server.Close()
 
 	executor := NewGeminiExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Attributes: map[string]string{
 			"api_key":  "test-api-key",
 			"base_url": server.URL,
 		},
 	}
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model: "gemini-4-argon",
 		Payload: []byte(`{
 			"model": "gemini-4-argon",
@@ -393,7 +393,7 @@ func TestGeminiExecutorExecute_ClaudeToolCallsSeparatedByTextKeepBypassSignature
 			]
 		}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatClaude,
 	}
 
@@ -415,8 +415,8 @@ func TestGeminiExecutorExecute_ClaudeToolCallsSeparatedByTextKeepBypassSignature
 	}
 }
 
-func geminiRequestWithThinkingSignature(sig string) (tosunexecutor.Request, tosunexecutor.Options) {
-	req := tosunexecutor.Request{
+func geminiRequestWithThinkingSignature(sig string) (ayexecutor.Request, ayexecutor.Options) {
+	req := ayexecutor.Request{
 		Model: "gemini-2.5-flash",
 		Payload: []byte(`{
 		"contents": [
@@ -436,7 +436,7 @@ func geminiRequestWithThinkingSignature(sig string) (tosunexecutor.Request, tosu
 		]
 	}`),
 	}
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 	}
 	return req, opts
@@ -456,7 +456,7 @@ func TestGeminiVertexExecutorExecute_GeminiPayload_SanitizesClaudeCAISSignature(
 	defer server.Close()
 
 	executor := NewGeminiVertexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "vertex",
 		Attributes: map[string]string{
 			"api_key":  "test-vertex-key",
@@ -490,7 +490,7 @@ func TestGeminiVertexExecutorExecuteStream_GeminiPayload_SanitizesClaudeCAISSign
 	defer server.Close()
 
 	executor := NewGeminiVertexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "vertex",
 		Attributes: map[string]string{
 			"api_key":  "test-vertex-key",
@@ -526,7 +526,7 @@ func TestGeminiVertexExecutorCountTokens_GeminiPayload_SanitizesClaudeCAISSignat
 	defer server.Close()
 
 	executor := NewGeminiVertexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "vertex",
 		Attributes: map[string]string{
 			"api_key":  "test-vertex-key",
@@ -536,12 +536,12 @@ func TestGeminiVertexExecutorCountTokens_GeminiPayload_SanitizesClaudeCAISSignat
 
 	req, opts := geminiRequestWithThinkingSignature(testClaudeCAISSample)
 
-	ctx := tosunexecutor.WithUpstreamAttemptTracker(context.Background())
+	ctx := ayexecutor.WithUpstreamAttemptTracker(context.Background())
 	_, err := executor.CountTokens(ctx, auth, req, opts)
 	if err != nil {
 		t.Fatalf("CountTokens() error = %v", err)
 	}
-	if !tosunexecutor.UpstreamAttempted(ctx) {
+	if !ayexecutor.UpstreamAttempted(ctx) {
 		t.Fatal("CountTokens() did not mark the HTTP request as an upstream attempt")
 	}
 
@@ -565,7 +565,7 @@ func TestGeminiVertexExecutorExecute_PreservesNativeGeminiSignature(t *testing.T
 
 	nativeSig := testNativeGemini3ThoughtSignature()
 	executor := NewGeminiVertexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "vertex",
 		Attributes: map[string]string{
 			"api_key":  "test-vertex-key",
@@ -595,12 +595,12 @@ func TestGeminiVertexExecutorExecute_PreservesNativeGeminiSignature(t *testing.T
 		]
 	}`)
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: reqPayload,
 	}
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 	}
 
@@ -630,7 +630,7 @@ func TestGeminiVertexExecutorExecute_UnsignedRequestNotCorrupted(t *testing.T) {
 	defer server.Close()
 
 	executor := NewGeminiVertexExecutor(&config.Config{})
-	auth := &tosunauth.Auth{
+	auth := &ayauth.Auth{
 		Provider: "vertex",
 		Attributes: map[string]string{
 			"api_key":  "test-vertex-key",
@@ -647,12 +647,12 @@ func TestGeminiVertexExecutorExecute_UnsignedRequestNotCorrupted(t *testing.T) {
 		]
 	}`)
 
-	req := tosunexecutor.Request{
+	req := ayexecutor.Request{
 		Model:   "gemini-2.5-flash",
 		Payload: reqPayload,
 	}
 
-	opts := tosunexecutor.Options{
+	opts := ayexecutor.Options{
 		SourceFormat: sdktranslator.FormatGemini,
 	}
 

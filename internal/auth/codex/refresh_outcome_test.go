@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tanguc/tosun-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func TestRefreshOutcomeSurvivesLaterCallAndNewClient(t *testing.T) {
@@ -51,7 +51,7 @@ func TestRefreshOutcomeSurvivesLaterCallAndNewClient(t *testing.T) {
 }
 
 func TestRefreshJournalSurvivesProcessRestart(t *testing.T) {
-	if dir := os.Getenv("TOSUN_TEST_REFRESH_JOURNAL"); dir != "" {
+	if dir := os.Getenv("AY_TEST_REFRESH_JOURNAL"); dir != "" {
 		auth := NewCodexAuth(&config.Config{AuthDir: dir})
 		auth.httpClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 			t.Fatal("unresolved grant replayed after restart")
@@ -75,7 +75,7 @@ func TestRefreshJournalSurvivesProcessRestart(t *testing.T) {
 		t.Fatal(errExecutable)
 	}
 	cmd := exec.Command(binary, "-test.run=^TestRefreshJournalSurvivesProcessRestart$")
-	cmd.Env = append(os.Environ(), "TOSUN_TEST_REFRESH_JOURNAL="+dir)
+	cmd.Env = append(os.Environ(), "AY_TEST_REFRESH_JOURNAL="+dir)
 	if output, errRun := cmd.CombinedOutput(); errRun != nil {
 		t.Fatalf("restart: %v\n%s", errRun, output)
 	}

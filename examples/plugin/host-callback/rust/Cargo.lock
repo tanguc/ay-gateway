@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "tosun-host-callback-rust"
+name = "ay-host-callback-rust"
 version = "0.1.0"

@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/tosun-gateway/internal/signature"
-	"github.com/tanguc/tosun-gateway/internal/thinking"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/signature"
+	"github.com/tanguc/ay-gateway/internal/thinking"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
 func openaiResponsesReasoningSummaryIsEmpty(summary ojson.Result) bool {
@@ -118,7 +118,7 @@ func sanitizeOpenAIResponsesReasoningEncryptedContentWithCompatDoc(ctx context.C
 // resolveResponsesSignatureTargetModel returns the canonical model name to use
 // for reasoning signature target checks, falling back to the client-requested
 // model when an upstream alias mapping hides the Meta Muse family name.
-func resolveResponsesSignatureTargetModel(baseModel string, req tosunexecutor.Request, opts tosunexecutor.Options) string {
+func resolveResponsesSignatureTargetModel(baseModel string, req ayexecutor.Request, opts ayexecutor.Options) string {
 	if signature.SignatureProviderFromModelName(baseModel) != signature.SignatureProviderUnknown {
 		return baseModel
 	}
@@ -130,7 +130,7 @@ func resolveResponsesSignatureTargetModel(baseModel string, req tosunexecutor.Re
 	return baseModel
 }
 
-func resolveMetaSignatureTargetModel(baseModel string, req tosunexecutor.Request, opts tosunexecutor.Options) string {
+func resolveMetaSignatureTargetModel(baseModel string, req ayexecutor.Request, opts ayexecutor.Options) string {
 	targetModel := resolveResponsesSignatureTargetModel(baseModel, req, opts)
 	if signature.SignatureProviderFromModelName(targetModel) == signature.SignatureProviderMeta {
 		return targetModel

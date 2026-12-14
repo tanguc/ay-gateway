@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	"github.com/tanguc/tosun-gateway/internal/kvstore"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	"github.com/tanguc/tosun-gateway/sdk/tosun/executionregistry"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 type antigravityThinkingGroupsKV struct {
@@ -39,7 +39,7 @@ func TestAntigravityThinkingGroupsGenerate(t *testing.T) {
 	auth := newIssue7865TestAuth("thinking-groups-home")
 	scope := strings.Repeat("a", 64)
 	auth.Metadata["disable_cooling"] = true
-	auth.Attributes = map[string]string{tosunauth.AntigravityModelEnumHomeScopeAttribute: scope}
+	auth.Attributes = map[string]string{ayauth.AntigravityModelEnumHomeScopeAttribute: scope}
 	key := "antigravity:model-enums:v1:" + kvstore.HashKeyPart(auth.ID) + ":" + scope
 	const high = "gemini-3.8-flash-high"
 	const low = "gemini-3.8-flash-low"
@@ -101,7 +101,7 @@ func TestAntigravityThinkingGroupsProtocols(t *testing.T) {
 	useFakeAntigravityKVClient(t, client, true, nil)
 	auth := newIssue7865TestAuth("thinking-groups-protocols")
 	scope := strings.Repeat("b", 64)
-	auth.Attributes = map[string]string{tosunauth.AntigravityModelEnumHomeScopeAttribute: scope}
+	auth.Attributes = map[string]string{ayauth.AntigravityModelEnumHomeScopeAttribute: scope}
 	key := "antigravity:model-enums:v1:" + kvstore.HashKeyPart(auth.ID) + ":" + scope
 	client.values[key] = []byte(`{
 		"scope":"` + scope + `",
@@ -158,7 +158,7 @@ func TestAntigravityThinkingGroupsCountTokensPreservesSmallerMaxOutputTokens(t *
 	useFakeAntigravityKVClient(t, client, true, nil)
 	auth := newIssue7865TestAuth("thinking-groups-count-tokens-cap")
 	scope := strings.Repeat("d", 64)
-	auth.Attributes = map[string]string{tosunauth.AntigravityModelEnumHomeScopeAttribute: scope}
+	auth.Attributes = map[string]string{ayauth.AntigravityModelEnumHomeScopeAttribute: scope}
 	key := "antigravity:model-enums:v1:" + kvstore.HashKeyPart(auth.ID) + ":" + scope
 	client.values[key] = []byte(`{
 		"scope":"` + scope + `",
@@ -181,7 +181,7 @@ func TestAntigravityThinkingGroupsPayloadRulesLast(t *testing.T) {
 	useFakeAntigravityKVClient(t, client, true, nil)
 	auth := newIssue7865TestAuth("thinking-groups-payload")
 	scope := strings.Repeat("c", 64)
-	auth.Attributes = map[string]string{tosunauth.AntigravityModelEnumHomeScopeAttribute: scope}
+	auth.Attributes = map[string]string{ayauth.AntigravityModelEnumHomeScopeAttribute: scope}
 	key := "antigravity:model-enums:v1:" + kvstore.HashKeyPart(auth.ID) + ":" + scope
 	client.values[key] = []byte(`{"scope":"` + scope + `","models":{"gemini-demo-high":"HIGH_ENUM","gemini-demo-low":"LOW_ENUM"},"thinkingGroups":{"gemini-demo":{"high":40000,"low":50000}}}`)
 	const model = "gemini-demo-high"
@@ -207,7 +207,7 @@ func TestAntigravityThinkingGroupsPayloadRulesLast(t *testing.T) {
 
 type antigravityThinkingGroupsDispatcher struct {
 	t     *testing.T
-	auths []*tosunauth.Auth
+	auths []*ayauth.Auth
 	calls int
 }
 
@@ -261,9 +261,9 @@ func TestAntigravityThinkingGroupsHomeRetry(t *testing.T) {
 	const low = "gemini-retry-low"
 	const high = "gemini-retry-high"
 	const xhigh = "gemini-retry-xhigh"
-	for i, auth := range []*tosunauth.Auth{first, second} {
+	for i, auth := range []*ayauth.Auth{first, second} {
 		scope := strings.Repeat(string(rune('a'+i)), 64)
-		auth.Attributes = map[string]string{tosunauth.AntigravityModelEnumHomeScopeAttribute: scope, "base_url": server.URL}
+		auth.Attributes = map[string]string{ayauth.AntigravityModelEnumHomeScopeAttribute: scope, "base_url": server.URL}
 		auth.Metadata["disable_cooling"] = true
 		key := "antigravity:model-enums:v1:" + kvstore.HashKeyPart(auth.ID) + ":" + scope
 		models := map[string]string{low: "SECOND_LOW", high: "SECOND_HIGH"}
@@ -275,15 +275,15 @@ func TestAntigravityThinkingGroupsHomeRetry(t *testing.T) {
 		client.values[key] = mustAntigravityJSON(t, map[string]any{"scope": scope, "models": models, "thinkingGroups": map[string]map[string]int{"gemini-retry": levels}})
 	}
 	cfg := &config.Config{Home: config.HomeConfig{Enabled: true}}
-	manager := tosunauth.NewManager(nil, nil, nil)
+	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(cfg)
 	manager.SetRetryConfig(0, time.Second, 2)
 	manager.RegisterExecutor(NewAntigravityExecutor(cfg))
-	dispatch := &antigravityThinkingGroupsDispatcher{t: t, auths: []*tosunauth.Auth{first, second}}
+	dispatch := &antigravityThinkingGroupsDispatcher{t: t, auths: []*ayauth.Auth{first, second}}
 	manager.PublishHomeDispatch(dispatch, executionregistry.New(), 1)
 
-	req := tosunexecutor.Request{Model: low, Payload: []byte(`{"reasoning_effort":"xhigh","messages":[{"role":"user","content":"hi"}]}`)}
-	if _, errExecute := manager.Execute(t.Context(), []string{"antigravity"}, req, tosunexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}); errExecute != nil {
+	req := ayexecutor.Request{Model: low, Payload: []byte(`{"reasoning_effort":"xhigh","messages":[{"role":"user","content":"hi"}]}`)}
+	if _, errExecute := manager.Execute(t.Context(), []string{"antigravity"}, req, ayexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI}); errExecute != nil {
 		t.Fatal(errExecute)
 	}
 	if dispatch.calls != 2 || len(bodies) != 2 {
@@ -294,12 +294,12 @@ func TestAntigravityThinkingGroupsHomeRetry(t *testing.T) {
 	assertAntigravityThinkingGroupRequest(t, <-bodies, "model", low, "SECOND_LOW", "HIGH", 0)
 }
 
-func captureAntigravityThinkingGroupRequest(t *testing.T, cfg *config.Config, auth *tosunauth.Auth, model string, format sdktranslator.Format, payload, path string, requested ...string) ojson.Result {
+func captureAntigravityThinkingGroupRequest(t *testing.T, cfg *config.Config, auth *ayauth.Auth, model string, format sdktranslator.Format, payload, path string, requested ...string) ojson.Result {
 	t.Helper()
 	const response = `{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1,"totalTokenCount":2}}}`
 	var body []byte
 	var gotPath string
-	ctx := context.WithValue(t.Context(), "tosun.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(t.Context(), "ay.roundtripper", roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 		gotPath = r.URL.Path
 		var errRead error
 		body, errRead = io.ReadAll(r.Body)
@@ -315,10 +315,10 @@ func captureAntigravityThinkingGroupRequest(t *testing.T, cfg *config.Config, au
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(out)), Header: http.Header{"Content-Type": []string{contentType}}}, nil
 	}))
 	exec := NewAntigravityExecutor(cfg)
-	req := tosunexecutor.Request{Model: model, Payload: []byte(payload)}
-	opts := tosunexecutor.Options{SourceFormat: format, ResponseFormat: sdktranslator.FormatGemini, OriginalRequest: req.Payload}
+	req := ayexecutor.Request{Model: model, Payload: []byte(payload)}
+	opts := ayexecutor.Options{SourceFormat: format, ResponseFormat: sdktranslator.FormatGemini, OriginalRequest: req.Payload}
 	if len(requested) > 0 {
-		opts.Metadata = map[string]any{tosunexecutor.RequestedModelMetadataKey: requested[0]}
+		opts.Metadata = map[string]any{ayexecutor.RequestedModelMetadataKey: requested[0]}
 	}
 	switch path {
 	case antigravityCountTokensPath:

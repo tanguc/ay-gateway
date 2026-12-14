@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 var cooldownTestDriverID atomic.Uint64
@@ -136,7 +136,7 @@ func (r *cooldownTestRows) Next(dest []driver.Value) error {
 
 func TestPostgresCooldownStateStore_SaveLoad(t *testing.T) {
 	state := &cooldownTestState{rows: make(map[string]cooldownTestRow)}
-	driverName := fmt.Sprintf("tosun_postgres_cooldown_test_%d", cooldownTestDriverID.Add(1))
+	driverName := fmt.Sprintf("ay_postgres_cooldown_test_%d", cooldownTestDriverID.Add(1))
 	sql.Register(driverName, &cooldownTestDriver{state: state})
 	db, errOpen := sql.Open(driverName, "")
 	if errOpen != nil {
@@ -167,12 +167,12 @@ func TestPostgresCooldownStateStore_SaveLoad(t *testing.T) {
 	}
 
 	nextRetry := time.Date(2026, time.March, 15, 12, 0, 0, 0, time.UTC)
-	records := []tosunauth.CooldownStateRecord{
+	records := []ayauth.CooldownStateRecord{
 		{
 			Provider:       "codex",
 			AuthID:         "account-1",
 			Model:          "gpt-test",
-			Status:         string(tosunauth.StatusError),
+			Status:         string(ayauth.StatusError),
 			NextRetryAfter: nextRetry,
 			Reason:         "rate limited",
 			UpdatedAt:      nextRetry.Add(-time.Minute),
@@ -189,8 +189,8 @@ func TestPostgresCooldownStateStore_SaveLoad(t *testing.T) {
 		t.Fatalf("Load() = %#v, want %#v", loaded, records)
 	}
 
-	zeroTimeRecord := tosunauth.CooldownStateRecord{AuthID: "account-2", Model: "gpt-test"}
-	if errSave := cooldownStore.Save(context.Background(), []tosunauth.CooldownStateRecord{zeroTimeRecord}); errSave != nil {
+	zeroTimeRecord := ayauth.CooldownStateRecord{AuthID: "account-2", Model: "gpt-test"}
+	if errSave := cooldownStore.Save(context.Background(), []ayauth.CooldownStateRecord{zeroTimeRecord}); errSave != nil {
 		t.Fatalf("Save() with zero UpdatedAt error = %v", errSave)
 	}
 	loaded, errLoad = cooldownStore.Load(context.Background())
@@ -222,7 +222,7 @@ func TestPostgresCooldownStateStore_SaveLoad(t *testing.T) {
 
 func TestPostgresCooldownStateStore_MergesConcurrentInstances(t *testing.T) {
 	state := &cooldownTestState{rows: make(map[string]cooldownTestRow)}
-	driverName := fmt.Sprintf("tosun_postgres_cooldown_merge_test_%d", cooldownTestDriverID.Add(1))
+	driverName := fmt.Sprintf("ay_postgres_cooldown_merge_test_%d", cooldownTestDriverID.Add(1))
 	sql.Register(driverName, &cooldownTestDriver{state: state})
 	db, errOpen := sql.Open(driverName, "")
 	if errOpen != nil {
@@ -247,12 +247,12 @@ func TestPostgresCooldownStateStore_MergesConcurrentInstances(t *testing.T) {
 		}
 	}
 	updatedAt := time.Now().UTC().Add(-time.Minute)
-	recordA := tosunauth.CooldownStateRecord{AuthID: "account-a", Model: "model-a", UpdatedAt: updatedAt}
-	recordB := tosunauth.CooldownStateRecord{AuthID: "account-b", Model: "model-b", UpdatedAt: updatedAt}
-	if errSave := storeA.Save(context.Background(), []tosunauth.CooldownStateRecord{recordA}); errSave != nil {
+	recordA := ayauth.CooldownStateRecord{AuthID: "account-a", Model: "model-a", UpdatedAt: updatedAt}
+	recordB := ayauth.CooldownStateRecord{AuthID: "account-b", Model: "model-b", UpdatedAt: updatedAt}
+	if errSave := storeA.Save(context.Background(), []ayauth.CooldownStateRecord{recordA}); errSave != nil {
 		t.Fatalf("storeA.Save() error = %v", errSave)
 	}
-	if errSave := storeB.Save(context.Background(), []tosunauth.CooldownStateRecord{recordB}); errSave != nil {
+	if errSave := storeB.Save(context.Background(), []ayauth.CooldownStateRecord{recordB}); errSave != nil {
 		t.Fatalf("storeB.Save() error = %v", errSave)
 	}
 	staleRecords, errLoad := staleStore.Load(context.Background())
@@ -265,10 +265,10 @@ func TestPostgresCooldownStateStore_MergesConcurrentInstances(t *testing.T) {
 
 	newerRecordA := recordA
 	newerRecordA.UpdatedAt = updatedAt.Add(time.Hour)
-	if errSave := storeA.Save(context.Background(), []tosunauth.CooldownStateRecord{newerRecordA}); errSave != nil {
+	if errSave := storeA.Save(context.Background(), []ayauth.CooldownStateRecord{newerRecordA}); errSave != nil {
 		t.Fatalf("storeA.Save(newer) error = %v", errSave)
 	}
-	if errSave := staleStore.Save(context.Background(), []tosunauth.CooldownStateRecord{recordB}); errSave != nil {
+	if errSave := staleStore.Save(context.Background(), []ayauth.CooldownStateRecord{recordB}); errSave != nil {
 		t.Fatalf("staleStore.Save(without newer record) error = %v", errSave)
 	}
 	resurrectStore := &postgresCooldownStateStore{store: postgresStore}

@@ -10,11 +10,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/tanguc/tosun-gateway/internal/config"
-	_ "github.com/tanguc/tosun-gateway/internal/translator"
-	tosunauth "github.com/tanguc/tosun-gateway/sdk/tosun/auth"
-	tosunexecutor "github.com/tanguc/tosun-gateway/sdk/tosun/executor"
-	sdktranslator "github.com/tanguc/tosun-gateway/sdk/translator"
+	"github.com/tanguc/ay-gateway/internal/config"
+	_ "github.com/tanguc/ay-gateway/internal/translator"
+	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	sdktranslator "github.com/tanguc/ay-gateway/sdk/translator"
 )
 
 func TestCodexClaudeModelSelectionMinimumOutputBudget(t *testing.T) {
@@ -41,11 +41,11 @@ func TestCodexClaudeModelSelectionMinimumOutputBudget(t *testing.T) {
 			t.Cleanup(server.Close)
 
 			executor := NewCodexExecutor(&config.Config{})
-			req := tosunexecutor.Request{
+			req := ayexecutor.Request{
 				Model:   "gpt-5.6-sol",
 				Payload: []byte(`{"model":"gpt-5.6-sol","max_tokens":1,"messages":[{"role":"user","content":[{"type":"text","text":"Hi","cache_control":{"type":"ephemeral"}}]}]}`),
 			}
-			opts := tosunexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
+			opts := ayexecutor.Options{SourceFormat: sdktranslator.FormatClaude, Stream: stream}
 			if stream {
 				result, errStream := executor.ExecuteStream(context.Background(), codexOAuthTestAuth(server.URL), req, opts)
 				if errStream != nil {
@@ -147,7 +147,7 @@ func TestCodexClaudeOutputBudgetBoundariesAndPayloadRules(t *testing.T) {
 					t.Cleanup(server.Close)
 
 					cfg := &config.Config{Payload: tc.payload}
-					var executor tosunauth.ProviderExecutor = NewCodexExecutor(cfg)
+					var executor ayauth.ProviderExecutor = NewCodexExecutor(cfg)
 					if useWebsocket {
 						executor = NewCodexWebsocketsExecutor(cfg)
 					}
@@ -159,8 +159,8 @@ func TestCodexClaudeOutputBudgetBoundariesAndPayloadRules(t *testing.T) {
 					if from == sdktranslator.FormatOpenAIResponse {
 						payload = `{"model":"gpt-5.6-sol"` + tc.field + `,"input":"Hi"}`
 					}
-					req := tosunexecutor.Request{Model: "gpt-5.6-sol", Payload: []byte(payload)}
-					opts := tosunexecutor.Options{SourceFormat: from, Stream: stream}
+					req := ayexecutor.Request{Model: "gpt-5.6-sol", Payload: []byte(payload)}
+					opts := ayexecutor.Options{SourceFormat: from, Stream: stream}
 					auth := codexOAuthTestAuth(server.URL)
 					auth.ID = "codex-output-budget-test"
 					if stream {
