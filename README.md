@@ -5,7 +5,7 @@ OpenAI-, Anthropic- and Gemini-compatible APIs, so Claude Code, Codex, OpenAI SD
 agents can use any account you have signed in or configured. It picks a credential per
 request, rotates between accounts and cools down an account that hits a rate limit.
 
-## The ay stack
+## AyStack
 - [ay-gateway](https://github.com/tanguc/ay-gateway): one local endpoint for all your AI providers
 - [aybar](https://github.com/tanguc/aybar): menu bar usage and quotas across every account
 - [ay-logbook](https://github.com/tanguc/ay-logbook): durable archive of every request and response
@@ -133,6 +133,8 @@ More docs:
 ay-gateway follows semantic versioning, starting at 0.1.0. The Go module path is
 `github.com/tanguc/ay-gateway`. Release builds set the version with
 `-ldflags "-X main.Version=<version>"`; the binary prints it at startup and with `-h`.
+
+Upgrading from 0.1: see [docs/migration-0.2.md](docs/migration-0.2.md).
 
 ## License
 
