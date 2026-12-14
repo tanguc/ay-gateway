@@ -191,9 +191,7 @@ func (dynamicLibraryLoader) Open(file pluginFile, host *Host) (pluginClient, err
 	// the client logically and deliberately leak the mapped image together
 	// with any host callback state the runtime may reference.
 
-	cSymbol := C.CString("ay_plugin_init")
-	initSymbol := C.ay_dlsym(handle, cSymbol)
-	C.free(unsafe.Pointer(cSymbol))
+	initSymbol := lookupPluginInit(handle)
 	if initSymbol == nil {
 		return nil, fmt.Errorf("missing ay_plugin_init: %s", dlerrorString())
 	}
@@ -375,6 +373,20 @@ func dlerrorString() string {
 	return C.GoString(errText)
 }
 
+// lookupPluginInit returns the first entry point of pluginInitSymbols that
+// handle exports, or nil
+func lookupPluginInit(handle unsafe.Pointer) unsafe.Pointer {
+	for _, name := range pluginInitSymbols {
+		cName := C.CString(name)
+		sym := C.ay_dlsym(handle, cName)
+		C.free(unsafe.Pointer(cName))
+		if sym != nil {
+			return sym
+		}
+	}
+	return nil
+}
+
 func runPluginDlopenProbe(probePath string) {
 	statusPath := os.Getenv(pluginDlopenProbeStatusEnv)
 	_ = os.Unsetenv(pluginDlopenProbeEnv)
@@ -388,9 +400,7 @@ func runPluginDlopenProbe(probePath string) {
 		C.ay_probe_exit(0)
 		return
 	}
-	cSymbol := C.CString("ay_plugin_init")
-	initSymbol := C.ay_dlsym(handle, cSymbol)
-	C.free(unsafe.Pointer(cSymbol))
+	initSymbol := lookupPluginInit(handle)
 	if initSymbol != nil {
 		_ = C.ay_probe_init_and_shutdown(initSymbol, C.uint32_t(pluginHostABIVersion))
 	}

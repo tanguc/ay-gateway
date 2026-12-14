@@ -91,7 +91,7 @@ func (dynamicLibraryLoader) Open(file pluginFile, host *Host) (pluginClient, err
 			return nil, errLoad
 		}
 	}
-	proc, errProc := dll.FindProc("ay_plugin_init")
+	proc, errProc := findPluginInit(dll)
 	if errProc != nil {
 		// Do not release the module: loading it may already have started
 		// the plugin runtime, which cannot be unloaded safely.
@@ -301,4 +301,20 @@ func windowsString(ptr uintptr) string {
 		bytes = append(bytes, b)
 	}
 	return string(bytes)
+}
+
+// findPluginInit returns the first entry point of pluginInitSymbols that dll
+// exports
+func findPluginInit(dll *syscall.DLL) (*syscall.Proc, error) {
+	var errFirst error
+	for _, name := range pluginInitSymbols {
+		proc, errProc := dll.FindProc(name)
+		if errProc == nil {
+			return proc, nil
+		}
+		if errFirst == nil {
+			errFirst = errProc
+		}
+	}
+	return nil, errFirst
 }
