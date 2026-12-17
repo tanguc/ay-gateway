@@ -43,7 +43,7 @@ Use API keys, configured under `api-keys:` in the config file:
 
 - Gemini API and Gemini Interactions
 - Vertex AI
-- Claude API, including Claude Console credit balances at `/v1/claude/credits`
+- Claude API, including Claude Console credit balances at `/v1/claude/credits` and a Claude login's plan usage at `/v1/claude/usage`
 - OpenAI Codex API keys
 - xAI
 - Meta Model API

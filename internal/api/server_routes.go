@@ -94,6 +94,7 @@ func (s *Server) setupRoutes() {
 		v1.POST("/live", s.codexLiveHandler.Handle)
 		v1.GET("/live/:call_id", s.codexLiveHandler.HandleSideband)
 		v1.GET("/claude/credits", s.claudeCredits)
+		v1.GET("/claude/usage", s.claudeUsage)
 	}
 
 	s.engine.GET("/v1/tunnel", s.handleWebsocketTunnel)
