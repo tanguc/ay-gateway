@@ -38,7 +38,7 @@ Both modes share the provider, the transport and the session handling; only the 
 
 ## Phases
 
-0. Capture one target site: login, chat with streaming, model list, uploads, tool support, anti-bot signals.
+0. Document one target site's contract: login, chat with streaming, model list, uploads, tool support, and any edge/CDN cookies the data path must replay.
 1. Replay spike: one turn with Go HTTP and the captured session. Decides the transport.
 2. Provider: credential type, executor, translator (Anthropic and OpenAI), model registry, streaming, uploads, error states, fixture tests from the HAR.
 3. Commands: `login <site>` (desktop window and remote screencast), `capture <site>`, credential import.
