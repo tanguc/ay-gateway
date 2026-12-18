@@ -12,6 +12,17 @@ client ──Anthropic/OpenAI API──> ay-gateway ──site web API + session
 
 Target users install the stack on their own machine and log in with their own account, usually one account per site. Shared gateways use one client key per user and account-scope pins, as for the Claude accounts.
 
+## Modes
+
+| | Local mode | Online mode |
+|---|---|---|
+| Gateway | runs on the user's machine (with internet access) | runs on a remote host (VM) |
+| Clients | on the same machine | on the user's machine, calling the remote gateway |
+| Login | browser window on the user's machine | remote login: the host's browser streamed to the user's browser |
+| Session stored | user's machine | remote host |
+
+Both modes share the provider, the transport and the session handling; only the way the login reaches the user differs.
+
 ## Decisions
 
 | Topic | Decision |
