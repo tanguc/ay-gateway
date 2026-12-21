@@ -483,6 +483,14 @@ func TestNormalizeXAIImageRefsDocArbitraryNestedExtensionPath(t *testing.T) {
 	}
 }
 
+// the race detector slows these traversals by an order of magnitude
+var payloadTraversalBudget = func() time.Duration {
+	if raceDetectorEnabled {
+		return 400 * time.Millisecond
+	}
+	return 20 * time.Millisecond
+}()
+
 func TestClaudeCacheControlDocChecksDoNotMaterializeLargeMessagesArray(t *testing.T) {
 	t.Run("split messages container avoids 1MiB materialization", func(t *testing.T) {
 		chunk := strings.Repeat("a", 64*1024)
@@ -522,7 +530,7 @@ func TestClaudeCacheControlDocChecksDoNotMaterializeLargeMessagesArray(t *testin
 		if allocated > 64*1024 {
 			t.Fatalf("split messages: cache control doc helpers allocated %d bytes (> 64 KiB)", allocated)
 		}
-		if elapsed > 20*time.Millisecond {
+		if elapsed > payloadTraversalBudget {
 			t.Fatalf("split messages took %v (> 20ms); expected O(N) single-pass traversal", elapsed)
 		}
 	})
@@ -566,7 +574,7 @@ func TestClaudeCacheControlDocChecksDoNotMaterializeLargeMessagesArray(t *testin
 		if allocated > 64*1024 {
 			t.Fatalf("unsplit 1024 messages: allocated %d bytes (> 64 KiB)", allocated)
 		}
-		if elapsed > 20*time.Millisecond {
+		if elapsed > payloadTraversalBudget {
 			t.Fatalf("unsplit 1024 messages took %v (> 20ms); expected O(N) single-pass traversal", elapsed)
 		}
 	})

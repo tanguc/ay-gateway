@@ -54,7 +54,7 @@ func TestIssue6332ReplayCommitPrecedesCompletion(t *testing.T) {
 			}))
 			defer server.Close()
 			manager := ayauth.NewManager(nil, nil, nil)
-			manager.RegisterExecutor(runtimeexecutor.NewAntigravityExecutor(&config.Config{}))
+			manager.RegisterExecutor(runtimeexecutor.NewAntigravityExecutor(&config.Config{SDKConfig: sdkconfig.SDKConfig{RequestLog: true}}))
 			auth := &ayauth.Auth{ID: t.Name(), Provider: "antigravity", Status: ayauth.StatusActive, ProxyURL: "direct", Metadata: map[string]any{"access_token": "token", "expired": time.Now().Add(time.Hour).Format(time.RFC3339), "project_id": "project"}, Attributes: map[string]string{"base_url": server.URL}}
 			if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
 				t.Fatal(errRegister)
