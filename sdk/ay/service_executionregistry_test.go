@@ -1452,9 +1452,10 @@ func TestServiceHeartbeatFailoverDoesNotDrainBlockingScope(t *testing.T) {
 		t.Fatal("heartbeat failover started draining the blocking scope")
 	case <-time.After(50 * time.Millisecond):
 	}
+	// the first retry waits 0.5s to 1s (equal jitter), so a 1s limit is flaky
 	select {
 	case <-secondSubscribe:
-	case <-time.After(time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("new subscription did not start while the old scope remained active")
 	}
 	service.homeMu.Lock()
