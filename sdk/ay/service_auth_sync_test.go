@@ -1079,15 +1079,32 @@ func TestHandleAuthUpdates_SameRevisionWaitDoesNotWaitForOtherAuthInBatch(t *tes
 		t.Fatal("second auth registration in batch did not start")
 	}
 
-	doneA := make(chan struct{})
+	// the batch registers on parallel workers, so either auth can be the one the
+	// hook holds. The other one finishes and shows up in the registry.
+	freeUpdate, heldID := updateA, authBID
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		aDone := len(reg.GetModelsForClient(authAID)) > 0
+		bDone := len(reg.GetModelsForClient(authBID)) > 0
+		if aDone != bDone {
+			if bDone {
+				freeUpdate, heldID = updateB, authAID
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("exactly one auth of the batch should have finished registering")
+		}
+	}
+
+	doneFree := make(chan struct{})
 	go func() {
-		service.handleAuthUpdate(context.Background(), updateA)
-		close(doneA)
+		service.handleAuthUpdate(context.Background(), freeUpdate)
+		close(doneFree)
 	}()
 	select {
-	case <-doneA:
+	case <-doneFree:
 	case <-time.After(10 * time.Second):
-		t.Fatal("auth A hook wait blocked on unrelated auth B registration")
+		t.Fatalf("hook wait for %s blocked on unrelated auth %s registration", freeUpdate.ID, heldID)
 	}
 
 	close(bBlock)

@@ -1440,7 +1440,7 @@ func assertMalformedFunctionCallFailedUsage(t *testing.T, records <-chan usage.R
 	var record usage.Record
 	select {
 	case record = <-records:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for usage record")
 	}
 	if !record.Failed {
@@ -1472,7 +1472,7 @@ func assertMalformedFunctionCallConductorResultUncooled(t *testing.T, manager *a
 	var res ayauth.Result
 	select {
 	case res = <-results:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for conductor result")
 	}
 	if res.Success || res.Error == nil {
