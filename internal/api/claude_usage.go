@@ -72,18 +72,39 @@ func (s *Server) claudeUsage(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "no claude login on this gateway matches"})
 		return
 	}
-	token := claudeAccessToken(auth)
-	if token == "" {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "the gateway holds no access token for this login"})
+	result := s.claudeUsageFor(c.Request.Context(), auth)
+	if result.errMsg != "" {
+		c.JSON(result.status, gin.H{"error": result.errMsg})
 		return
 	}
+	if result.retryAfter != "" {
+		c.Header("Retry-After", result.retryAfter)
+	}
+	c.Data(result.status, "application/json", result.body)
+}
 
+// claudeUsageResult is what the usage of one login comes to: Anthropic's status
+// and body as is (with the plan added on success), or errMsg when the gateway
+// could not ask at all.
+type claudeUsageResult struct {
+	status     int
+	body       []byte
+	retryAfter string
+	errMsg     string
+}
+
+// claudeUsageFor reads the usage of one Claude login with the gateway's own
+// token, from the cache while it is fresh. The URLs are fixed in this file.
+func (s *Server) claudeUsageFor(ctx context.Context, auth *ayauth.Auth) claudeUsageResult {
+	token := claudeAccessToken(auth)
+	if token == "" {
+		return claudeUsageResult{status: http.StatusServiceUnavailable, errMsg: "the gateway holds no access token for this login"}
+	}
 	answer, ok := claudeUsageCached(auth.ID)
 	if !ok {
-		answer = s.fetchClaudeUsage(c.Request.Context(), auth, token)
+		answer = s.fetchClaudeUsage(ctx, auth, token)
 		if answer.status == 0 {
-			c.JSON(http.StatusBadGateway, gin.H{"error": string(answer.body)})
-			return
+			return claudeUsageResult{status: http.StatusBadGateway, errMsg: string(answer.body)}
 		}
 		if answer.status/100 == 2 || answer.status == http.StatusTooManyRequests {
 			claudeUsageCache.Store(auth.ID, answer)
@@ -91,12 +112,9 @@ func (s *Server) claudeUsage(c *gin.Context) {
 	}
 	body := answer.body
 	if answer.status/100 == 2 {
-		body = withClaudeProfile(body, s.claudeProfile(c.Request.Context(), auth, token))
+		body = withClaudeProfile(body, s.claudeProfile(ctx, auth, token))
 	}
-	if answer.retryAfter != "" {
-		c.Header("Retry-After", answer.retryAfter)
-	}
-	c.Data(answer.status, "application/json", body)
+	return claudeUsageResult{status: answer.status, body: body, retryAfter: answer.retryAfter}
 }
 
 // the login by the sha256 of its auth id (what the usage ledger calls

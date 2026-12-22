@@ -62,6 +62,8 @@ tool calls.
 | `plugin_install` | write, destructive | `POST /v8/management/plugins/store/:id/install` |
 | `plugin_delete` | write, destructive | `DELETE /v8/management/plugins/:id` |
 | `quota_get` | read | `GET /v0/management/quota/providers`, `POST /v0/management/quota/fetch`, `GET /v8/management/plugins/:id/quota` |
+| `account_usage` | read | `GET /v0/management/account-usage` |
+| `account_info` | read | `GET /v0/management/account-info` |
 | `quota_reset` | write, destructive | `POST /v8/management/routing/cooldown/reset`, `POST /v0/management/quota/reset`, `DELETE /v8/management/plugins/:id/quota` |
 | `routing_get` | read | `GET /v0/management/routing/strategy`, `GET /v8/management/config/routing` |
 | `routing_set` | write | `PUT /v0/management/routing/strategy` |
@@ -82,6 +84,35 @@ plugin store.
 
 Resources: `ay-gateway://config` (the config file as masked YAML) and
 `ay-gateway://guide` (a short usage guide for agents).
+
+## Account usage and plan tools
+
+`account_usage` and `account_info` answer "how much of the plan is left" without
+giving the agent any way to send a token somewhere. The agent only picks which
+login to ask (`auth_index` or `name` from `credentials_list`); every upstream
+address is a constant in the gateway, and an invented argument such as a URL is
+refused.
+
+- `account_usage`: the 5-hour and weekly usage windows and the plan tier of each
+  Claude login, read from Anthropic with the gateway's own token. It shares its
+  code and one-minute cache with `GET /v1/claude/usage`. API key entries are not
+  logins and are skipped.
+- `account_info`: per login, from fixed sources. GitHub Copilot: plan and seat
+  from `https://api.github.com/copilot_internal/user` (or the tenant's
+  `api.<tenant>.ghe.com`), with the login's GitHub token. Codex: the ChatGPT plan
+  type and subscription dates, read from the `id_token` the login stored, with no
+  network call. Claude Console: the prepaid credit balance of each configured
+  `claude-console` account, the same read as `GET /v1/claude/credits`. `provider`
+  narrows to `copilot`, `codex` or `claude-console`.
+
+Both tools are `readOnlyHint` and `openWorldHint`. Output carries emails, plan
+facts and balances, never a token or cookie.
+
+The generic `api-call` route is deliberately not exposed over MCP, and
+`management_request` keeps refusing it. It sends a stored credential to a URL the
+caller chooses, so a prompt injection in anything the agent reads could make it
+send a login token to an attacker. These two tools cover the legitimate need
+(plan and balance lookups) with the destination fixed.
 
 ## Routes without a dedicated tool
 

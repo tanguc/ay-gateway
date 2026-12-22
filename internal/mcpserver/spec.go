@@ -104,6 +104,21 @@ func (a args) boolean(k string) (bool, bool) {
 	return v, ok
 }
 
+// unknown returns the first argument that is not in names, "" when all are known.
+// Tools with a fixed upstream use it to refuse invented arguments such as a URL.
+func (a args) unknown(names ...string) string {
+	known := map[string]bool{}
+	for _, n := range names {
+		known[n] = true
+	}
+	for k := range a.m {
+		if !known[k] {
+			return k
+		}
+	}
+	return ""
+}
+
 // query builds query values from the named string-ish arguments that are set.
 func (a args) query(names ...string) url.Values {
 	q := url.Values{}

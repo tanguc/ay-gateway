@@ -580,8 +580,8 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 
 Reads (`readOnlyHint`): `status`, `config_get`, `config_yaml_get`, `api_keys_list`,
 `provider_keys_list`, `credentials_list`, `credential_models`, `login_status`, `plugins_list`,
-`plugin_config_get`, `plugin_store_list`, `quota_get`, `routing_get`, `models_list`,
-`usage_get`, `logs_tail`, `request_error_logs`, `request_log_get`.
+`plugin_config_get`, `plugin_store_list`, `quota_get`, `account_usage`, `account_info`,
+`routing_get`, `models_list`, `usage_get`, `logs_tail`, `request_error_logs`, `request_log_get`.
 
 Writes: `config_set`, `config_delete`, `config_yaml_set`, `api_key_add`, `api_key_remove`,
 `provider_key_add`, `provider_key_update`, `provider_key_delete`, `credential_set_status`,
@@ -593,8 +593,12 @@ carry `destructiveHint`, so clients can ask before running them.
 
 `config_set` takes a path in the v8 config tree (`observability/logs/debug`,
 `routing/retry/request-retry`) and a JSON value, then saves and hot reloads like the
-management API. `management_request` reaches any other management route. The routes behind
-each tool are in [docs/mcp-server.md](docs/mcp-server.md).
+management API. `management_request` reaches any other management route.
+`account_usage` (Claude plan usage) and `account_info` (Copilot plan, Codex plan, Console
+credit) read provider facts from fixed URLs and only let the agent choose the login. The generic
+`api-call` route is deliberately not exposed: it sends a stored token to a URL the caller picks,
+which a prompt injection could abuse.
+The routes behind each tool are in [docs/mcp-server.md](docs/mcp-server.md).
 
 ### Security
 

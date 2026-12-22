@@ -549,6 +549,34 @@ var tools = []toolSpec{
 		},
 	},
 	{
+		name: "account_usage", title: "Claude plan usage", effect: read, openWorld: true,
+		description: "Plan usage and limits (5-hour and weekly windows, plan tier) of the Claude logins this gateway holds, read from Anthropic with the gateway's own token. With no argument, all Claude logins; with auth_index or name (from credentials_list), one. The upstream address is fixed in the gateway, you only choose the login. Tokens are never returned.",
+		routes:      []string{"GET /v0/management/account-usage"},
+		props:       props("auth_index", pStr("Credential auth index."), "name", pStr("Credential file name.")),
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			if k := a.unknown("auth_index", "name"); k != "" {
+				return textResult(fmt.Sprintf("unknown argument %q: this tool only chooses a login, the upstream address is fixed", k), true), nil
+			}
+			return call(ctx, c, http.MethodGet, v0+"/account-usage", a.query("auth_index", "name"), nil)
+		},
+	},
+	{
+		name: "account_info", title: "Account plan and credit", effect: read, openWorld: true,
+		description: "Plan and credit facts per login: GitHub Copilot plan and seat (GitHub), ChatGPT/Codex plan type (from the stored id_token, no network) and Claude Console credit balances (claude-console accounts). With no argument, everything; provider narrows to copilot, codex or claude-console; auth_index or name (from credentials_list, or the Console account name) picks one. Upstream addresses are fixed in the gateway. Tokens are never returned.",
+		routes:      []string{"GET /v0/management/account-info"},
+		props: props(
+			"provider", pEnum("Limit to one provider.", "copilot", "codex", "claude-console"),
+			"auth_index", pStr("Credential auth index."),
+			"name", pStr("Credential file name, or the claude-console account name."),
+		),
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			if k := a.unknown("provider", "auth_index", "name"); k != "" {
+				return textResult(fmt.Sprintf("unknown argument %q: this tool only chooses a login, the upstream address is fixed", k), true), nil
+			}
+			return call(ctx, c, http.MethodGet, v0+"/account-info", a.query("provider", "auth_index", "name"), nil)
+		},
+	},
+	{
 		name: "quota_reset", title: "Reset quota", effect: destructive, idempotent: true,
 		description: "Reset quota state for one credential. scope cooldown (default) clears the gateway's own cooldown and quota-exceeded marks; scope provider asks the quota provider (or plugin_id) to reset.",
 		routes:      []string{"POST /v8/management/routing/cooldown/reset", "POST /v0/management/quota/reset", "DELETE /v8/management/plugins/:id/quota"},

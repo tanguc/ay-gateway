@@ -296,3 +296,30 @@ func Exchange(ctx context.Context, client *http.Client, host, githubToken string
 	}
 	return token, err
 }
+
+// UserURL is where GitHub reports the Copilot plan of a signed-in user.
+func UserURL(host string) string { return apiURL(host) + "/copilot_internal/user" }
+
+// User is the plan and seat facts of /copilot_internal/user. Only the fields
+// read here are kept, the rest of the answer is dropped.
+type User struct {
+	Login                 string          `json:"login"`
+	CopilotPlan           string          `json:"copilot_plan"`
+	AccessTypeSKU         string          `json:"access_type_sku"`
+	ChatEnabled           *bool           `json:"chat_enabled,omitempty"`
+	AssignedDate          string          `json:"assigned_date,omitempty"`
+	QuotaResetDate        string          `json:"quota_reset_date,omitempty"`
+	OrganizationLoginList []string        `json:"organization_login_list,omitempty"`
+	QuotaSnapshots        json.RawMessage `json:"quota_snapshots,omitempty"`
+	LimitedUserQuotas     json.RawMessage `json:"limited_user_quotas,omitempty"`
+	LimitedUserResetDate  string          `json:"limited_user_reset_date,omitempty"`
+	CanSignupForLimited   *bool           `json:"can_signup_for_limited,omitempty"`
+}
+
+// GetUser reads the Copilot plan of the account behind githubToken from endpoint,
+// which callers take from UserURL.
+func GetUser(ctx context.Context, client *http.Client, endpoint, githubToken string) (User, error) {
+	var user User
+	err := RequestJSON(ctx, client, endpoint, githubToken, nil, &user)
+	return user, err
+}
