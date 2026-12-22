@@ -490,6 +490,106 @@ More docs:
 - [docs/lan-discovery.md](docs/lan-discovery.md): mDNS discovery on the local network
 - [docs/websocket-tunnel.md](docs/websocket-tunnel.md): WebSocket tunnel
 - [docs/codex-refresh-recovery.md](docs/codex-refresh-recovery.md): Codex token refresh recovery
+- [docs/mcp-server.md](docs/mcp-server.md): MCP tools and the management routes they call
+
+## MCP server
+
+The gateway serves its management API as an MCP server at `/mcp`, so an agent (Claude Code,
+Codex, Antigravity or any MCP client with streamable HTTP) can run it: read config and
+credentials, change settings, add keys, start logins, manage plugins, read logs. It is on
+whenever the management API is on, and uses the same key and the same localhost rule.
+
+Enable it by setting a management key in the config:
+
+```yaml
+management:
+  secret-key: "<long random string>"
+  # allow-remote: true   # only for a gateway you reach over the network
+```
+
+The gateway hashes the key on start. Without `allow-remote`, `/mcp` answers only on
+localhost (403 otherwise). For a remote gateway, set `allow-remote: true` and put TLS in front
+(`server.tls` or a reverse proxy): the key travels in a header on every call.
+
+### Connect a client
+
+Use `http://127.0.0.1:8317/mcp` for a local gateway, or your gateway's HTTPS URL. Every client
+sends the key as `Authorization: Bearer <key>`.
+
+Claude Code:
+
+```sh
+claude mcp add --transport http --scope user ay-gateway http://127.0.0.1:8317/mcp \
+  --header "Authorization: Bearer $AY_GATEWAY_MANAGEMENT_KEY"
+```
+
+The header value is stored in Claude Code's config in clear.
+
+Codex reads the key from an environment variable at start:
+
+```sh
+codex mcp add ay-gateway --url http://127.0.0.1:8317/mcp \
+  --bearer-token-env-var AY_GATEWAY_MANAGEMENT_KEY
+```
+
+which writes to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.ay-gateway]
+url = "http://127.0.0.1:8317/mcp"
+bearer_token_env_var = "AY_GATEWAY_MANAGEMENT_KEY"
+```
+
+Antigravity, in `~/.gemini/config/mcp_config.json` (syntax from Antigravity's MCP docs, not
+tested here):
+
+```json
+{
+  "mcpServers": {
+    "ay-gateway": {
+      "serverUrl": "http://127.0.0.1:8317/mcp",
+      "headers": { "Authorization": "Bearer <management key>" }
+    }
+  }
+}
+```
+
+or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gateway http://127.0.0.1:8317/mcp`.
+
+### Tools
+
+Reads (`readOnlyHint`): `status`, `config_get`, `config_yaml_get`, `api_keys_list`,
+`provider_keys_list`, `credentials_list`, `credential_models`, `login_status`, `plugins_list`,
+`plugin_config_get`, `plugin_store_list`, `quota_get`, `routing_get`, `models_list`,
+`usage_get`, `logs_tail`, `request_error_logs`, `request_log_get`.
+
+Writes: `config_set`, `config_delete`, `config_yaml_set`, `api_key_add`, `api_key_remove`,
+`provider_key_add`, `provider_key_update`, `provider_key_delete`, `credential_set_status`,
+`credential_set_fields`, `credential_refresh`, `credential_verify`, `credential_upload`,
+`credential_delete`, `login_start`, `login_callback`, `login_cancel`, `plugin_set_enabled`,
+`plugin_config_set`, `plugin_install`, `plugin_delete`, `quota_reset`, `routing_set`,
+`models_refresh`, `usage_queue_pop`, `logs_clear`, `management_request`. Deletes and overwrites
+carry `destructiveHint`, so clients can ask before running them.
+
+`config_set` takes a path in the v8 config tree (`observability/logs/debug`,
+`routing/retry/request-retry`) and a JSON value, then saves and hot reloads like the
+management API. `management_request` reaches any other management route. The routes behind
+each tool are in [docs/mcp-server.md](docs/mcp-server.md).
+
+### Security
+
+- The management key is an admin key: whoever holds it controls the gateway through `/mcp`
+  exactly as through `/v0` and `/v8/management`. Five wrong keys ban the client IP for 30
+  minutes.
+- Tool output never carries secrets in clear. API keys, client keys, tokens, cookies, the
+  secret-key hash, header values, proxy passwords and secret-looking plugin fields are masked
+  (`sk-...abcd`), and every secret in the config file is scrubbed from log text too. Emails in
+  credential listings are shown.
+- Write tools accept secrets as input and refuse masked values, so an agent can't save a mask
+  over a real key.
+- Credential download and the upstream `api-call` route are not exposed: one returns raw
+  tokens, the other sends a stored credential to any URL.
+- `/mcp` requests are never written to the request log.
 
 ## Versioning
 
