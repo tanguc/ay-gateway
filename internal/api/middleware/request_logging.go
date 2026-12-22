@@ -566,6 +566,10 @@ func shouldLogRequest(path string) bool {
 	if strings.HasPrefix(path, "/v0/management") || strings.HasPrefix(path, "/v8/management") || strings.HasPrefix(path, "/management") {
 		return false
 	}
+	// the MCP endpoint carries management calls, secrets included
+	if path == "/mcp" || strings.HasPrefix(path, "/mcp/") {
+		return false
+	}
 
 	return true
 }
