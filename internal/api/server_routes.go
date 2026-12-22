@@ -37,7 +37,7 @@ import (
 	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
-const oauthCallbackSuccessHTML = `<html><head><meta charset="utf-8"><title>Authentication successful</title><script>setTimeout(function(){window.close();},5000);</script></head><body><h1>Authentication successful!</h1><p>You can close this window.</p><p>This window will close automatically in 5 seconds.</p></body></html>`
+const oauthCallbackSuccessHTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>Signed in</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#111318;color:#e6e6e6;font-family:-apple-system,BlinkMacSystemFont,sans-serif"><div style="text-align:center"><h1 style="font-size:1.5rem">Signed in</h1><p style="color:#a8adb8">You can close this tab.</p></div></body></html>`
 
 const codexAlphaSearchSourceFormat = "codex-alpha-search"
 
