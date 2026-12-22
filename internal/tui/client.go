@@ -243,6 +243,7 @@ var flatToV8ConfigPath = map[string]string{
 	"logging-to-file":                     "observability/logs/logging-to-file",
 	"logs-max-total-size-mb":              "observability/logs/logs-max-total-size-mb",
 	"error-logs-max-files":                "observability/logs/error-logs-max-files",
+	"error-request-logs":                  "observability/logs/error-request-logs",
 	"request-log":                         "observability/logs/request-log",
 	"usage-statistics-enabled":            "observability/usage/usage-statistics-enabled",
 	"proxy-url":                           "requests/proxy-url",
@@ -364,6 +365,7 @@ func flattenV8Config(v8 map[string]any) map[string]any {
 	setDef("logging-to-file", get("observability", "logs", "logging-to-file"), false)
 	setDef("logs-max-total-size-mb", get("observability", "logs", "logs-max-total-size-mb"), float64(0))
 	setDef("error-logs-max-files", get("observability", "logs", "error-logs-max-files"), float64(10))
+	setDef("error-request-logs", get("observability", "logs", "error-request-logs"), false)
 	setDef("usage-statistics-enabled", get("observability", "usage", "usage-statistics-enabled"), false)
 	setDef("request-log", get("observability", "logs", "request-log"), false)
 	if v := get("quota-exceeded"); v != nil {

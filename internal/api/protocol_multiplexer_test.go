@@ -176,7 +176,9 @@ func TestServerRejectsIncompleteUnauthenticatedRequestBodiesPromptly(t *testing.
 			)
 			cfg := parseTestServerConfigYAML(t, rawCfg)
 			srv := newTestServerWithConfig(t, cfg, WithRequestLoggerFactory(func(c *config.Config, configPath string) logging.RequestLogger {
-				return logging.NewFileRequestLogger(c.RequestLog, logsDir, filepath.Dir(configPath), c.ErrorLogsMaxFiles)
+				l := logging.NewFileRequestLogger(c.RequestLog, logsDir, filepath.Dir(configPath), c.ErrorLogsMaxFiles)
+				l.SetErrorRequestLogs(true)
+				return l
 			}))
 
 			listener, errListen := net.Listen("tcp", "127.0.0.1:0")

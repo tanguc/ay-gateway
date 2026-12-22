@@ -6,6 +6,7 @@ package logging
 import (
 	"fmt"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/tanguc/ay-gateway/internal/interfaces"
@@ -157,6 +158,10 @@ type FileRequestLogger struct {
 	// errorLogsMaxFiles limits the number of error log files retained.
 	errorLogsMaxFiles int
 
+	// errorRequestLogs allows failed requests to be dumped (headers and bodies) when
+	// regular request logging is off. Off by default: the dump stores conversation content.
+	errorRequestLogs atomic.Bool
+
 	homeEnabled bool
 }
 
@@ -202,6 +207,16 @@ func (l *FileRequestLogger) IsEnabled() bool {
 //   - enabled: Whether request logging should be enabled
 func (l *FileRequestLogger) SetEnabled(enabled bool) {
 	l.enabled = enabled
+}
+
+// ErrorRequestLogsEnabled reports whether failed requests may be dumped to error-*.log files.
+func (l *FileRequestLogger) ErrorRequestLogsEnabled() bool {
+	return l != nil && l.errorRequestLogs.Load()
+}
+
+// SetErrorRequestLogs turns the failed request dumps on or off.
+func (l *FileRequestLogger) SetErrorRequestLogs(enabled bool) {
+	l.errorRequestLogs.Store(enabled)
 }
 
 // SetErrorLogsMaxFiles updates the maximum number of error log files to retain.

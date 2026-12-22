@@ -429,6 +429,7 @@ func TestFileRequestLogger_HomeEnabled_DoesNotForwardForcedErrorLogsWhenRequestL
 
 	logsDir := t.TempDir()
 	logger := NewFileRequestLogger(false, logsDir, "", 0)
+	logger.SetErrorRequestLogs(true)
 	logger.SetHomeEnabled(true)
 
 	errLog := logger.LogRequestWithOptions(

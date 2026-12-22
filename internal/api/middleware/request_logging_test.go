@@ -171,6 +171,8 @@ func TestDeferredRequestBodyCaptureDoesNotDrainUnreadBody(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	logger := logging.NewFileRequestLogger(false, t.TempDir(), "", 10)
+
+	logger.SetErrorRequestLogs(true)
 	request := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader("remaining-body"))
 	request.ContentLength = -1
 	request.Header.Set("Content-Type", "application/json")
@@ -209,6 +211,7 @@ func TestRequestLoggingMiddlewareCapturesLargeErrorRequestAndDeferredAPIRequest(
 
 	logsDir := t.TempDir()
 	logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+	logger.SetErrorRequestLogs(true)
 	payload := append([]byte(`{"marker":"large-error-body","padding":"`), bytes.Repeat([]byte("x"), int(maxErrorOnlyCapturedRequestBodyBytes))...)
 	payload = append(payload, []byte(`"}`)...)
 	upstreamBody := []byte(`{"model":"upstream-model","input":"translated"}`)
@@ -458,6 +461,7 @@ func TestRequestLoggingMiddleware_ClientCancellationExclusion(t *testing.T) {
 	t.Run("499 status does not create error log when request-log is false", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+		logger.SetErrorRequestLogs(true)
 
 		router := gin.New()
 		router.Use(RequestLoggingMiddleware(logger))
@@ -486,6 +490,7 @@ func TestRequestLoggingMiddleware_ClientCancellationExclusion(t *testing.T) {
 	t.Run("context canceled does not create error log when request-log is false", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+		logger.SetErrorRequestLogs(true)
 
 		router := gin.New()
 		router.Use(RequestLoggingMiddleware(logger))
@@ -514,6 +519,7 @@ func TestRequestLoggingMiddleware_ClientCancellationExclusion(t *testing.T) {
 	t.Run("400 bad request creates error log when request-log is false", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+		logger.SetErrorRequestLogs(true)
 
 		router := gin.New()
 		router.Use(RequestLoggingMiddleware(logger))
@@ -549,6 +555,7 @@ func TestRequestLoggingMiddleware_ClientCancellationExclusion(t *testing.T) {
 		for _, requestLogEnabled := range []bool{false, true} {
 			logsDir := t.TempDir()
 			logger := logging.NewFileRequestLogger(requestLogEnabled, logsDir, "", 10)
+			logger.SetErrorRequestLogs(true)
 			cfg := &config.Config{SDKConfig: config.SDKConfig{RequestLog: requestLogEnabled}}
 
 			router := gin.New()
@@ -813,6 +820,7 @@ func TestRequestLoggingMiddleware_FinalizesStreamingWriterOnHandlerPanic(t *test
 	// finalized as 500 so error-only request logging persists the error log.
 	logsDir := t.TempDir()
 	errorOnlyLogger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+	errorOnlyLogger.SetErrorRequestLogs(true)
 	errorRouter := gin.New()
 	errorRouter.Use(logging.GinLogrusRecovery())
 	errorRouter.Use(RequestLoggingMiddleware(errorOnlyLogger))
@@ -838,6 +846,7 @@ func TestRequestLoggingMiddleware_FinalizesStreamingWriterOnHandlerPanic(t *test
 	// http.ErrAbortHandler must not stamp a synthetic 500 error log in error-only mode.
 	abortLogsDir := t.TempDir()
 	abortLogger := logging.NewFileRequestLogger(false, abortLogsDir, "", 10)
+	abortLogger.SetErrorRequestLogs(true)
 	abortRouter := gin.New()
 	abortRouter.Use(RequestLoggingMiddleware(abortLogger))
 	abortRouter.POST("/v1/chat/completions", func(c *gin.Context) {
@@ -991,6 +1000,8 @@ func TestResponseWriterLogOnErrorOnlyZeroBufferUntilActionableError(t *testing.T
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader("{}"))
 
 	logger := logging.NewFileRequestLogger(false, t.TempDir(), "", 10)
+
+	logger.SetErrorRequestLogs(true)
 	wrapper := NewResponseWriterWrapper(c.Writer, logger, &RequestInfo{
 		URL:    "/v1/messages",
 		Method: http.MethodPost,
@@ -1029,6 +1040,7 @@ func TestRequestLoggingMiddleware_Unrouted404DoesNotEvictErrorDumpRing(t *testin
 	t.Run("unrouted 404 does not create error log or evict existing error dumps when request-log is false", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 5)
+		logger.SetErrorRequestLogs(true)
 
 		router := gin.New()
 		router.Use(RequestLoggingMiddleware(logger))
@@ -1107,6 +1119,7 @@ func TestRequestLoggingMiddleware_Unrouted404DoesNotEvictErrorDumpRing(t *testin
 	t.Run("routed 404 still creates error log when request-log is false", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 5)
+		logger.SetErrorRequestLogs(true)
 
 		router := gin.New()
 		router.Use(RequestLoggingMiddleware(logger))
@@ -1231,6 +1244,7 @@ func TestRequestLoggingMiddlewareErrorLogKeepsUpstreamResponseWhenRequestLogDisa
 	t.Run("non-stream WriteErrorResponse keeps per-attempt upstream status masked headers body and error", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+		logger.SetErrorRequestLogs(true)
 		cfg := &config.Config{}
 		baseHandler := handlers.NewBaseAPIHandlers(&cfg.SDKConfig, nil)
 		largeAttemptTwoBody := "data: {\"type\":\"response.created\",\"id\":\"resp_2\"}\n\n" + strings.Repeat("x", 70*1024)
@@ -1328,6 +1342,7 @@ func TestRequestLoggingMiddlewareErrorLogKeepsUpstreamResponseWhenRequestLogDisa
 	t.Run("mid-stream SSE error keeps upstream response in error log", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+		logger.SetErrorRequestLogs(true)
 		cfg := &config.Config{}
 
 		router := gin.New()
@@ -1379,6 +1394,7 @@ func TestRequestLoggingMiddlewareErrorLogKeepsUpstreamResponseWhenRequestLogDisa
 	t.Run("rejected upstream websocket upgrade keeps handshake request and response in error log", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+		logger.SetErrorRequestLogs(true)
 		cfg := &config.Config{}
 
 		router := gin.New()
@@ -1430,6 +1446,7 @@ func TestRequestLoggingMiddlewareErrorLogKeepsUpstreamResponseWhenRequestLogDisa
 	t.Run("successful request with request-log off writes no log file", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+		logger.SetErrorRequestLogs(true)
 		cfg := &config.Config{}
 
 		router := gin.New()
@@ -1494,6 +1511,7 @@ func TestRequestLoggingMiddlewareIsolatesDeferredResponseAcrossStreamCancelAndGi
 	t.Run("late stream producer after cancel does not pollute reused Gin context", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+		logger.SetErrorRequestLogs(true)
 		cfg := &config.Config{}
 		baseHandler := handlers.NewBaseAPIHandlers(&cfg.SDKConfig, nil)
 
@@ -1597,6 +1615,7 @@ func TestRequestLoggingMiddlewareIsolatesDeferredResponseAcrossStreamCancelAndGi
 	t.Run("concurrent stream producer during Finalize is race-free", func(t *testing.T) {
 		logsDir := t.TempDir()
 		logger := logging.NewFileRequestLogger(false, logsDir, "", 10)
+		logger.SetErrorRequestLogs(true)
 		cfg := &config.Config{}
 		baseHandler := handlers.NewBaseAPIHandlers(&cfg.SDKConfig, nil)
 

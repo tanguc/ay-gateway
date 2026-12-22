@@ -38,6 +38,7 @@ func TestLocalErrorsAreSeparateFromUpstreamResponses(t *testing.T) {
 					logsDir := t.TempDir()
 					fullLog := mode != "deferred"
 					logger := logging.NewFileRequestLogger(fullLog, logsDir, "", 10)
+					logger.SetErrorRequestLogs(true)
 					recorder := httptest.NewRecorder()
 					c, _ := gin.CreateTestContext(recorder)
 					c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)

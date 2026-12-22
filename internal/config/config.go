@@ -93,6 +93,11 @@ type Config struct {
 	// When exceeded, the oldest error log files are deleted. Default is 10. Set to 0 to disable cleanup.
 	ErrorLogsMaxFiles int `yaml:"error-logs-max-files" json:"error-logs-max-files"`
 
+	// ErrorRequestLogs controls whether failed requests are dumped to logs/error-*.log when
+	// request-log is off. The dump holds request headers, the request body and the upstream
+	// response, so it stores conversation content. Default is false.
+	ErrorRequestLogs bool `yaml:"error-request-logs" json:"error-request-logs"`
+
 	// UsageStatisticsEnabled toggles in-memory usage aggregation; when false, usage data is discarded.
 	UsageStatisticsEnabled bool `yaml:"usage-statistics-enabled" json:"usage-statistics-enabled"`
 

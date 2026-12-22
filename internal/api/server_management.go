@@ -62,6 +62,10 @@ func (s *Server) registerManagementRoutes() {
 		mgmt.PUT("/error-logs-max-files", s.mgmt.PutErrorLogsMaxFiles)
 		mgmt.PATCH("/error-logs-max-files", s.mgmt.PutErrorLogsMaxFiles)
 
+		mgmt.GET("/error-request-logs", s.mgmt.GetErrorRequestLogs)
+		mgmt.PUT("/error-request-logs", s.mgmt.PutErrorRequestLogs)
+		mgmt.PATCH("/error-request-logs", s.mgmt.PutErrorRequestLogs)
+
 		mgmt.GET("/usage-statistics-enabled", s.mgmt.GetUsageStatisticsEnabled)
 		mgmt.PUT("/usage-statistics-enabled", s.mgmt.PutUsageStatisticsEnabled)
 		mgmt.PATCH("/usage-statistics-enabled", s.mgmt.PutUsageStatisticsEnabled)

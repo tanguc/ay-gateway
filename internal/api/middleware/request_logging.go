@@ -52,6 +52,11 @@ func RequestLoggingMiddleware(logger logging.RequestLogger) gin.HandlerFunc {
 		}
 
 		loggerEnabled := logger.IsEnabled()
+		if !loggerEnabled && !errorRequestLogsEnabled(logger) {
+			// nothing will be written, so skip body capture and spooling too
+			c.Next()
+			return
+		}
 		hasMatchedRoute := c.FullPath() != ""
 		captureBody := hasMatchedRoute && shouldCaptureRequestBody(loggerEnabled, c.Request)
 
@@ -118,6 +123,15 @@ func RequestLoggingMiddleware(logger logging.RequestLogger) gin.HandlerFunc {
 		// Process the request
 		c.Next()
 	}
+}
+
+// errorRequestLogsEnabled reports whether failed requests may be dumped while full request
+// logging is off. Loggers that don't expose the switch keep the old behavior.
+func errorRequestLogsEnabled(logger logging.RequestLogger) bool {
+	if sw, ok := logger.(interface{ ErrorRequestLogsEnabled() bool }); ok {
+		return sw.ErrorRequestLogsEnabled()
+	}
+	return true
 }
 
 func isAbortHandlerPanic(recovered any) bool {

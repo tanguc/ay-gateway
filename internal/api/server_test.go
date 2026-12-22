@@ -2696,6 +2696,7 @@ func TestDefaultRequestLoggerFactory_UsesResolvedLogDirectory(t *testing.T) {
 		},
 		AuthDir:           authDir,
 		ErrorLogsMaxFiles: 10,
+		ErrorRequestLogs:  true,
 	}
 
 	logger := defaultRequestLoggerFactory(cfg, configPath)
@@ -3958,7 +3959,8 @@ func TestServerResponsesWebsocketReauthorizesEachTurn(t *testing.T) {
 func testServerResponsesWebsocketReauthorizesEachTurn(t *testing.T, requestLog bool) {
 	t.Helper()
 	server := newTestServerWithConfig(t, &proxyconfig.Config{
-		SDKConfig: sdkconfig.SDKConfig{RequestLog: requestLog},
+		SDKConfig:        sdkconfig.SDKConfig{RequestLog: requestLog},
+		ErrorRequestLogs: true,
 	})
 	provider := &revocableServerAccessProvider{}
 	server.accessManager.SetProviders([]sdkaccess.Provider{provider})

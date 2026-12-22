@@ -201,6 +201,14 @@ func (h *Handler) PutErrorLogsMaxFiles(c *gin.Context) {
 	h.persistLocked(c)
 }
 
+// ErrorRequestLogs
+func (h *Handler) GetErrorRequestLogs(c *gin.Context) {
+	c.JSON(200, gin.H{"error-request-logs": h.cfg.ErrorRequestLogs})
+}
+func (h *Handler) PutErrorRequestLogs(c *gin.Context) {
+	h.updateBoolField(c, func(v bool) { h.cfg.ErrorRequestLogs = v })
+}
+
 // Request log
 func (h *Handler) GetRequestLog(c *gin.Context) { c.JSON(200, gin.H{"request-log": h.cfg.RequestLog}) }
 func (h *Handler) PutRequestLog(c *gin.Context) {
