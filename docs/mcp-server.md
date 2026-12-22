@@ -88,7 +88,7 @@ Resources: `ay-gateway://config` (the config file as masked YAML) and
 - Legacy v0 settings (`/debug`, `/logging-to-file`, `/request-retry`,
   `/max-retry-*`, `/proxy-url`, `/force-model-prefix`, `/ws-auth`,
   `/request-log`, `/quota-exceeded/*`, `/usage-statistics-enabled`,
-  `/logs-max-total-size-mb`, `/error-logs-max-files`) are config fields: use
+  `/logs-max-total-size-mb`, `/error-logs-max-files`, `/error-request-logs`) are config fields: use
   `config_set` with their v8 path, for example `observability/logs/debug` or
   `routing/retry/request-retry`.
 - `oauth-excluded-models`, `oauth-model-alias` and `oauth-request-scoped-errors`

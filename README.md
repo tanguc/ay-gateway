@@ -132,6 +132,26 @@ The gateway rewrites this file on its first start: it adds `server.server-id`, d
 normalizes quoting. The file must be writable by you. Keep your own notes elsewhere.
 `config.example.yaml` documents every field; it is also in each release archive.
 
+### Stored conversation content
+
+Settings that write prompts or responses to disk are off by default. Each one is opt-in:
+
+| Setting | What it writes | Default |
+| --- | --- | --- |
+| `observability.logs.request-log` | every proxied request and response, with headers and bodies, to the logs directory | `false` |
+| `observability.logs.error-request-logs` | the same dump, only for failed requests (`error-*.log`, newest `error-logs-max-files` kept) | `false` |
+| archive plugin (for example [ay-logbook](https://github.com/tanguc/ay-logbook)) | every request and response, durably | not loaded unless you install it and set `plugins.configs.<id>.enabled` |
+
+With all three off, a failed request still produces the normal application log line (status,
+error text, request id), but no request or response body is saved. Application logs
+(`logging-to-file`, `debug`) and usage counters (`usage-statistics-enabled`) don't record request
+or response bodies; error lines carry the upstream error text only.
+
+One thing is on by default: the local key-value store (`<auth-dir>/kv.db`). It keeps session
+replay state such as signed reasoning blocks (1 hour) and Claude web search results (24 hours)
+so a conversation survives a gateway restart. Set `server.kv-store.disabled: true` to keep that
+state in memory only.
+
 ### Sign in to providers
 
 Skip this step if you only use API keys from the `api-keys` section of the config. Each login opens

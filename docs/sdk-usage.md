@@ -160,4 +160,5 @@ _ = svc.Shutdown(ctx)
 
 - Hot reload: changes to `config.yaml` and `auths/` are picked up automatically.
 - Request logging can be toggled at runtime via the Management API.
+- Failed request dumps (`error-*.log`, with request and response bodies) are off by default. Set `error-request-logs: true` in the config, or call `SetErrorRequestLogs(true)` on a logger you build yourself.
 - Gemini Web features (`gemini-web.*`) are honored in the embedded server.

@@ -1397,9 +1397,16 @@ observability:
 
     # Maximum number of error log files retained when request logging is disabled.
     # When exceeded, the oldest error log files are deleted. Default is 10. Set to 0 to disable cleanup.
+    # Only matters when error-request-logs is true.
     error-logs-max-files: 10
 
+    # Dump every failed request to logs/error-*.log when request-log is off: headers, the request
+    # body (prompts) and the upstream response. This stores conversation content on disk, so it
+    # is off by default. With false, a failure only produces the normal application log line.
+    error-request-logs: false
+
     # Record proxy request/response logs. Management requests are excluded.
+    # Stores full request and response bodies (conversation content) on disk. Off by default.
     request-log: false
 
   usage:
