@@ -15,12 +15,11 @@ curl -fsSL https://ay.sergentanguc.com/download | bash
 This installs AyStack: the gateway as a background service, [ay](https://github.com/tanguc/ay) to start Claude Code through it, and the rest of the tools [listed below](#aystack). At the end it offers to sign in to an account. After that:
 
 ```sh
-ay               # Claude Code on your first Claude account
-ay login work    # add another account and call it work
-ay-work          # Claude Code on that one
+ay                # Claude Code on the first account you signed in
+ay login          # add another account: Claude, ChatGPT / Codex or GitHub Copilot
+ay-claude-work    # Claude Code on the Claude account you called work
+ay-codex-work     # Claude Code on the ChatGPT account you called work
 ```
-
-`ay work` does the same as `ay-work`.
 
 For the gateway without the other tools:
 
