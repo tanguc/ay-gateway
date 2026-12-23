@@ -15,9 +15,12 @@ curl -fsSL https://ay.sergentanguc.com/download | bash
 This installs AyStack: the gateway as a background service, [ay](https://github.com/tanguc/ay) to start Claude Code through it, and the rest of the tools [listed below](#aystack). At the end it offers to sign in to an account. After that:
 
 ```sh
-ay            # Claude Code on your first Claude account
-ay login      # add another account
+ay               # Claude Code on your first Claude account
+ay login work    # add another account and call it work
+ay-work          # Claude Code on that one
 ```
+
+`ay work` does the same as `ay-work`.
 
 For the gateway without the other tools:
 
@@ -26,7 +29,7 @@ curl -fsSL https://ay.sergentanguc.com/download | bash -s -- --components gatewa
 ~/.local/bin/ay-gateway -config ~/.config/ay-gateway/config.yaml -claude-login
 ```
 
-The installer prints your client key, the password your tools send to the gateway. For Claude Code:
+Your client key is the password your tools send to the gateway. The installer makes one and doesn't print it: it is the first entry of `access.api-keys` in `~/.config/ay-gateway/config.yaml`. For Claude Code:
 
 ```sh
 export ANTHROPIC_BASE_URL=http://127.0.0.1:8317
