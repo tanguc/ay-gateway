@@ -21,6 +21,8 @@ ay-claude-work    # Claude Code on the Claude account you called work
 ay-codex-work     # Claude Code on the ChatGPT account you called work
 ```
 
+A new install turns Claude Code's permission prompts off, so it runs commands and edits files without asking. To be asked, set `skip_permissions: false` in `~/.config/ay/config.yaml`, or install with `--ask-permissions`.
+
 For the gateway without the other tools:
 
 ```sh
@@ -143,7 +145,7 @@ Run the install command again. It replaces what changed, restarts the gateway, a
 curl -fsSL https://ay.sergentanguc.com/download | bash -s -- uninstall
 ```
 
-This removes every AyStack component the installer put there, and keeps your config and credentials. Use `uninstall --purge` instead to delete those too. Pick one the first time: after a plain uninstall the installer no longer knows about the files it kept, and you delete `~/.config/ay-gateway` and `~/.ay-gateway` by hand.
+This removes every AyStack component the installer put there, and keeps your config and credentials. Use `uninstall --purge` instead to delete those too. You can also run it later, after a plain uninstall.
 
 ## Troubleshooting
 
