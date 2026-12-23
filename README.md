@@ -1,5 +1,9 @@
 # ay-gateway
 
+<p align="center">
+  <img src="docs/ay-gateway-card.svg" alt="ay-gateway: Use Claude Code with every AI subscription you have, through one local address on your Mac." width="544">
+</p>
+
 ay-gateway is a local server that puts all your AI subscriptions and API keys behind one address on your Mac.
 
 Use it if you have more than one Claude, ChatGPT or Copilot account, mix subscriptions with API keys, or want one tool to run on another provider's models. You sign each account in once, then point Claude Code, Codex, an OpenAI SDK or any other client at `http://127.0.0.1:8317`. The gateway picks an account for each request, moves on to another when one hits its rate limit, and translates between the OpenAI, Anthropic and Gemini APIs.
