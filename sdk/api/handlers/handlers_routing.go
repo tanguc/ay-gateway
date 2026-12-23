@@ -9,6 +9,7 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 
+	log "github.com/sirupsen/logrus"
 	. "github.com/tanguc/ay-gateway/internal/constant"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/thinking"
@@ -209,6 +210,10 @@ func (h *BaseAPIHandler) getRequestDetailsWithOptions(modelName string, allowIma
 		// The model name is client supplied, so it is inserted through sjson rather
 		// than formatted into the JSON literal: an unescaped quote would otherwise
 		// corrupt the body or let the caller overwrite the error code.
+		//
+		// Logged as well, the access log only has the status. The name is quoted and
+		// cut because the client chose it.
+		log.Warnf("unknown provider for model %.120q", modelName)
 		body := `{"error":{"message":"","type":"invalid_request_error","code":"model_not_found","param":"model"}}`
 		body, errSet := ojson.Set(body, "error.message", "unknown provider for model "+modelName)
 		if errSet != nil {
