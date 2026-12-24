@@ -34,6 +34,7 @@ import (
 
 func (m *Manager) newUpstreamAttemptContext(ctx context.Context) context.Context {
 	ctx = logging.WithFreshResponseHeadersHolder(ctx)
+	coreusage.MarkAttempted(ctx)
 	if RequestScopedErrorConfigFromContext(ctx) == nil {
 		ctx = WithRequestScopedErrorConfig(ctx, m.runtimeConfigSnapshot())
 	}
@@ -336,13 +337,19 @@ func isOpenAIImageExecutionOptions(opts ayexecutor.Options) bool {
 	return strings.EqualFold(strings.TrimSpace(opts.SourceFormat.String()), "openai-image")
 }
 
-func (m *Manager) Execute(ctx context.Context, providers []string, req ayexecutor.Request, opts ayexecutor.Options) (ayexecutor.Response, error) {
+func (m *Manager) Execute(ctx context.Context, providers []string, req ayexecutor.Request, opts ayexecutor.Options) (_ ayexecutor.Response, err error) {
 	scope := m.beginInFlight("")
 	defer func() { scope.end() }()
 	ctx = ayexecutor.WithRequestProxyURL(ctx, opts.ProxyURL)
 	req, opts = aysession.Enrich(req, opts)
 	ctx = WithCodexClientRequest(ctx, isOpenAIImageExecutionOptions(opts) || IsCodexClientRequest(ctx, opts.Headers))
 	ctx = coreusage.CaptureIdentity(ctx)
+	ctx, attempted := coreusage.WithAttemptMark(ctx)
+	defer func() {
+		if err != nil && !attempted.Load() {
+			coreusage.PublishRefused(ctx, authSelectionModelFromOptions(opts, req.Model), true)
+		}
+	}()
 	ctx = contextWithInFlightScope(ctx, scope)
 	ctx = withRequestRefusedAuths(ctx)
 	ctx = withAntigravityAttemptedModels(ctx)
@@ -607,6 +614,12 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req aye
 	req, opts = aysession.Enrich(req, opts)
 	ctx = WithCodexClientRequest(ctx, isOpenAIImageExecutionOptions(opts) || IsCodexClientRequest(ctx, opts.Headers))
 	ctx = coreusage.CaptureIdentity(ctx)
+	ctx, attempted := coreusage.WithAttemptMark(ctx)
+	defer func() {
+		if err != nil && !attempted.Load() {
+			coreusage.PublishRefused(ctx, authSelectionModelFromOptions(opts, req.Model), true)
+		}
+	}()
 	ctx = contextWithInFlightScope(ctx, scope)
 	ctx = withRequestRefusedAuths(ctx)
 	ctx = withAntigravityAttemptedModels(ctx)

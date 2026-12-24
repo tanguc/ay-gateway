@@ -5,7 +5,9 @@ package consumerusage
 
 import (
 	"context"
-	"encoding/json" // see usage.go
+	// not moego/json: it counts the entries of a flat object as nesting and
+	// refuses one with some ten thousand rows
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -17,7 +19,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 )
 
-const metaKey = keyPrefix + "meta"
+const metaKey = legacyPrefix + "meta"
 
 // holder is who a consumer name stands for now. A name that was given up and
 // is used again gets the next number, so its totals start at zero.
@@ -34,6 +36,10 @@ type storedMeta struct {
 	Holders map[string]holder `json:"holders"`
 	// LastUsed is by label
 	LastUsed map[string]time.Time `json:"last_used"`
+	// Accounts name the accounts of stored rows, also those that are gone
+	Accounts map[string]knownAccount `json:"accounts,omitempty"`
+	// HoursSince is when hours were first recorded
+	HoursSince time.Time `json:"hours_since,omitzero"`
 }
 
 type metaState struct {
@@ -109,11 +115,15 @@ func (r *Recorder) syncNamesLocked() {
 	}
 }
 
-// shownLocked turns a label into the name in a report: the present holder of
-// a name has it as it is, the ones before it keep their number.
 func (r *Recorder) shownLocked(stored string) string {
+	return shownName(stored, func(name string) (int, bool) { h, ok := r.meta.Holders[name]; return h.Number, ok })
+}
+
+// shownName turns a label into the name in a report: the present holder of
+// a name has it as it is, the ones before it keep their number.
+func shownName(stored string, holder func(string) (int, bool)) string {
 	name, raw, numbered := strings.Cut(stored, "#")
-	h, ok := r.meta.Holders[name]
+	present, ok := holder(name)
 	if !ok {
 		return stored
 	}
@@ -121,7 +131,7 @@ func (r *Recorder) shownLocked(stored string) string {
 	if numbered {
 		number, _ = strconv.Atoi(raw)
 	}
-	if number == h.Number {
+	if number == present {
 		return name
 	}
 	return name + "#" + strconv.Itoa(number)
@@ -169,6 +179,17 @@ func (r *Recorder) loadMetaLocked(ctx context.Context) {
 	if stored.Holders != nil {
 		r.meta.Holders = stored.Holders
 	}
+	if r.meta.HoursSince = stored.HoursSince; r.meta.HoursSince.IsZero() {
+		r.meta.HoursSince = r.now().UTC().Truncate(time.Hour)
+	}
+	if r.meta.Accounts == nil {
+		r.meta.Accounts = map[string]knownAccount{}
+	}
+	for id, a := range stored.Accounts {
+		if _, known := r.meta.Accounts[id]; !known {
+			r.meta.Accounts[id] = a
+		}
+	}
 	for who, at := range stored.LastUsed {
 		r.usedLocked(who, at)
 	}
@@ -189,6 +210,7 @@ func (r *Recorder) saveMeta(ctx context.Context, client kvstore.KVClient) error 
 	// kept as long as the days. The holders stay: a number must never come back
 	old := r.now().AddDate(0, 0, -MaxDays)
 	maps.DeleteFunc(r.meta.LastUsed, func(_ string, at time.Time) bool { return at.Before(old) })
+	maps.DeleteFunc(r.meta.Accounts, func(_ string, a knownAccount) bool { return a.Gone != nil && a.Gone.Before(old) })
 	raw, err := json.Marshal(r.meta.storedMeta)
 	r.meta.dirty = false
 	r.mu.Unlock()

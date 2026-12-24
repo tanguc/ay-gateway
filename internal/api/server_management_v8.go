@@ -45,6 +45,8 @@ func (s *Server) registerManagementV8Routes() {
 	v8.GET("/observability/requests/in-flight", s.mgmt.GetInFlightRequests)
 
 	v8.GET("/observability/usage/consumers", s.mgmt.GetConsumerUsage)
+	v8.GET("/observability/usage/stats", s.mgmt.GetUsageStats)
+	v8.GET("/observability/usage/limits", s.mgmt.GetUsageLimits)
 	v8.GET("/observability/audit", s.mgmt.GetAdminAudit)
 
 	v8.GET("/consumers", s.mgmt.ListConsumers)

@@ -326,6 +326,12 @@ api-keys:
 	if codes, hits := e.chat(key, 12); codes[200] != 12 || !only(hits, "client-a", 12) {
 		t.Fatalf("new consumer: %v %v", codes, hits)
 	}
+	// main-b alone has the model solo
+	for k, want := range map[string]bool{e2eOwnKey: true, e2ePinnedK: true, key: false} {
+		if _, body := e.do("GET", "/v1/models", k, ""); strings.Contains(body, `"solo"`) != want || !strings.Contains(body, `"shared"`) {
+			t.Errorf("solo listed should be %v: %s", want, body)
+		}
+	}
 	e.admin(200, "PUT", "/consumers/bot/accounts", fmt.Sprintf(`{"accounts":%s}`, ids("client-b", "main-a")))
 	if codes, hits := e.chat(key, 12); codes[200] != 12 || hits["client-b"] == 0 || hits["main-a"] == 0 || len(hits) != 2 {
 		t.Fatalf("changed accounts: %v %v", codes, hits)
@@ -508,6 +514,9 @@ api-keys:
 	if status := ask(e2eLooseKey, "solo", "new solo"); status == 200 {
 		t.Error("a new request reached a lost account")
 	}
+	if status := ask(e2eLooseKey, "no-such-model", "unknown"); status == 200 {
+		t.Error("an unknown model was answered")
+	}
 	e.mu.Lock()
 	if n := len(e.hits) - before; n != 0 {
 		t.Errorf("%d upstream calls for a model of a lost account", n)
@@ -515,6 +524,16 @@ api-keys:
 	e.mu.Unlock()
 	if codes, hits := e.chat(e2eLooseKey, 6); codes[200] != 6 || !only(hits, "client-a", 6) {
 		t.Fatalf("named key: %v %v", codes, hits)
+	}
+	// per account and refused, for the key's time as a consumer
+	stats := e.admin(200, "GET", "/observability/usage/stats?consumer=loose&group_by=account,model&bucket=hour&order=requests", "")
+	found := map[string]string{}
+	for _, item := range stats["groups"].([]any) {
+		g := item.(map[string]any)
+		found[fmt.Sprint(g["account_name"], "/", g["model"])] = fmt.Sprint(g["requests"], " ", g["refused"])
+	}
+	if found["client-a/shared-up"] != "7 0" || found["main-b/solo-up"] != "1 0" || found["(none)/solo"] != "0 1" || found["(none)/(unknown)"] != "0 1" {
+		t.Errorf("usage by account: %v", found)
 	}
 	path, index = unnamedPath(e2eSpareKey)
 	e.admin(409, "DELETE", fmt.Sprintf("%s?index=%d", path, index-1), "")

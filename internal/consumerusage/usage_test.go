@@ -5,6 +5,7 @@ package consumerusage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -140,7 +141,7 @@ func TestRecordDuringAFlushIsNotLost(t *testing.T) {
 func TestUnreadableDayIsNotOverwritten(t *testing.T) {
 	store := openStore(t)
 	ctx := context.Background()
-	key := keyPrefix + noon.Format(DayLayout)
+	key := slotPrefix + daySlot(noon)
 	if _, err := store.KVSet(ctx, key, []byte("{broken"), kvstore.KVSetOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -226,10 +227,10 @@ func TestNamesOfRecords(t *testing.T) {
 
 func TestRowsInMemoryAreCapped(t *testing.T) {
 	r := recorder(nil)
-	for i := range maxRows + 50 {
+	for i := range maxRows/2 + 50 {
 		r.HandleUsage(context.Background(), record("bot-key", fmt.Sprint("m", i), noon))
 	}
-	if n := len(r.pending); n != maxRows+1 {
+	if n := len(r.pending); n != maxRows+2 { // a day and an hour
 		t.Fatalf("%d rows", n)
 	}
 }
@@ -303,7 +304,7 @@ func TestAFullDayCanBeSavedAgain(t *testing.T) {
 	if want := int64(3 * (models + people)); sum.Requests != want {
 		t.Errorf("%d requests, want %d", sum.Requests, want)
 	}
-	if len(rows) > maxDayRows+maxDayConsumers+1 {
+	if len(rows) > maxSlotAccounts+1 {
 		t.Errorf("%d rows stored", len(rows))
 	}
 }
@@ -312,11 +313,15 @@ func TestAFullDayCanBeSavedAgain(t *testing.T) {
 func TestALargeStoredDayIsReadable(t *testing.T) {
 	store := openStore(t)
 	ctx := context.Background()
-	d := day{"bot": {}}
+	d := map[string]map[string]Totals{"bot": {}}
 	for i := range 15000 {
 		d["bot"][fmt.Sprint("m", i)] = Totals{Requests: 1}
 	}
-	if err := saveDay(ctx, store, noon.Format(DayLayout), d); err != nil {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.KVSet(ctx, legacyPrefix+noon.Format(DayLayout), raw, kvstore.KVSetOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if rows := read(t, recorder(store)); len(rows) != 15000 {

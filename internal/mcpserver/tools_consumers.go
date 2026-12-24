@@ -163,6 +163,41 @@ var consumerTools = []toolSpec{
 		},
 	},
 	{
+		name: "usage_stats", title: "Usage statistics", effect: read,
+		description: "Usage per client key, account, model or provider: requests, failed, refused, tokens, average time to first token and duration. Gives totals, the top groups and what the rest adds up to. With a bucket each comes with a line over time. An account of (none) is a request no account took. For days the last 7 unless from and to are set.",
+		routes:      []string{"GET /v8/management/observability/usage/stats"},
+		props: props(
+			"group_by", pStr("Any of consumer, account, model and provider, separated by commas. Without it only totals."),
+			"from", pStr("First day, like 2006-01-02, or an RFC 3339 time within the last 8 days."),
+			"to", pStr("Last day, included, or an RFC 3339 time."),
+			"bucket", pEnum("Adds a line over time.", "hour", "day"),
+			"tz", pStr("Time zone for days, like Europe/Paris. Works for the last 8 days; older days are in the gateway's own zone."),
+			"consumer", pStr("Only this consumer."),
+			"account", pStr("Only this account id."),
+			"model", pStr("Only this model."),
+			"provider", pStr("Only this provider."),
+			"order", pEnum("What ranks the groups. Default tokens.", "tokens", "requests", "failed", "refused"),
+			"top", pInt("Number of groups, 1 to 200. Default 10."),
+		),
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/observability/usage/stats",
+				a.query("group_by", "from", "to", "bucket", "tz", "consumer", "account", "model", "provider", "order", "top"), nil)
+		},
+	},
+	{
+		name: "usage_limits", title: "Limits history", effect: read,
+		description: "How full the limit windows of each account were over time, as the provider told the gateway with its answers. The last 7 days unless from and to are set, 35 at most.",
+		routes:      []string{"GET /v8/management/observability/usage/limits"},
+		props: props(
+			"from", pStr("First day in UTC, like 2006-01-02, or an RFC 3339 time."),
+			"to", pStr("Last day, included, or an RFC 3339 time."),
+			"account", pStr("Only this account id."),
+		),
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/observability/usage/limits", a.query("from", "to", "account"), nil)
+		},
+	},
+	{
 		name: "admin_audit", title: "Admin audit trail", effect: read,
 		description: "List management changes, newest first: time, front (mcp, web, cli, ay-bar or api), route, target and result. Reads are not recorded, except credential downloads and sign-in starts. A warning says when changes could not be recorded.",
 		routes:      []string{"GET /v8/management/observability/audit"},

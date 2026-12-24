@@ -185,6 +185,8 @@ retain the corresponding business operation's fields.
 | `/observability/usage/api-keys` | GET | Get API-key usage. |
 | `/observability/usage/queue` | GET | Get queued usage events. |
 | `/observability/usage/consumers` | GET | Get daily totals per consumer and model, see [Consumers](#consumers). |
+| `/observability/usage/stats` | GET | Get usage by consumer, account, model or provider, also over time, see [Usage statistics](#usage-statistics). |
+| `/observability/usage/limits` | GET | Get how full the limits of each account were, see [Limits history](#limits-history). |
 | `/observability/audit` | GET | List management changes, see [Audit trail](#audit-trail). |
 | `/consumers` | GET, POST | List client keys, or make one limited to chosen accounts. |
 | `/consumers/<name>` | DELETE | Revoke a consumer. |
@@ -311,8 +313,74 @@ is. The `usage-statistics-enabled` setting has no effect on it.
 
 Totals are kept 400 days in the local store (`server.kv-store`), written about 10 seconds after a
 request and at shutdown. `persistent` is false when there is no store, and the totals then end with
-the process. A stored day holds some 3000 rows; beyond that, new models and consumers are added up
-under `(other)`. A stored day that can't be read is left out and listed in `unreadable_days`.
+the process. A stored day holds some 6500 rows; past 4000, new models are added up under `(other)`,
+then new accounts and at last new consumers. A stored day that can't be read is left out and listed in `unreadable_days`.
+
+### Usage statistics
+
+`GET /observability/usage/stats` answers one view in one call: `totals`, the top `groups`, and in
+`rest` what the other groups add up to.
+
+| Parameter | Meaning |
+|---|---|
+| `group_by` | Any of `consumer`, `account`, `model` and `provider`, separated by commas. Without it there are totals only. |
+| `consumer`, `account`, `model`, `provider` | Count only this value. Can be repeated, up to 50 times each. An account is given by its id. |
+| `from`, `to` | Days, both included, or RFC 3339 times. The last 7 days when missing, 400 at most. |
+| `bucket` | `hour` or `day` adds `buckets` and a `series` with one value per bucket to the totals, each group and the rest. |
+| `tz` | The viewer's time zone, like `Europe/Paris`. |
+| `order` | `tokens` (default), `requests`, `failed` or `refused`. |
+| `top` | Number of groups, 10 by default, 200 at most. |
+
+```json
+{"from": "2026-01-01T00:00:00Z", "to": "2026-01-03T00:00:00Z", "bucket": "day", "timezone": "UTC",
+ "utc_offset": "+00:00", "group_by": ["account"], "order": "tokens",
+ "totals": {"requests": 5, "failed": 1, "input_tokens": 90, "output_tokens": 40, "cache_read_tokens": 700,
+            "cache_write_tokens": 0, "other_tokens": 0, "refused": 1, "last_at": "2026-01-02T03:04:05Z",
+            "avg_ttft_ms": 820, "avg_duration_ms": 5100},
+ "buckets": ["2026-01-01", "2026-01-02"],
+ "series": {"requests": [2, 3], "failed": [0, 1], "...": []},
+ "groups": [{"account": "claude-acme.json", "account_name": "one@acme.test", "provider": "claude",
+             "requests": 5, "...": 0, "series": {"requests": [2, 3], "...": []}}],
+ "rest": {"groups": 3, "requests": 0, "...": 0},
+ "hours_since": "2026-01-01T09:00:00Z", "recording": true, "persistent": true, "unreadable": []}
+```
+
+`requests` counts attempts at an account, so a retry on another account counts for both, and `failed`
+is part of it. `refused` counts requests that no account took: the model is unknown or none of the
+key's accounts can serve it now. They have the account `(none)`. Their model is the name the client
+asked for, or `(unknown)` when the gateway doesn't have it, while other rows have the name the
+provider got. Usage from before accounts were recorded has the account `(unknown)`. An account that
+is gone keeps its name for 400 days.
+
+`avg_ttft_ms` (time to the first token) and `avg_duration_ms` leave out failed attempts, and are
+missing or `null` when no attempt had the time.
+
+Hours are kept for 8 days, as UTC hours, and days for 400, in the gateway's time zone. `timezone` says
+which zone the buckets of an answer use. With `tz`, days are put together from hours, so this works as
+long as the period starts after `hours_since`. For an earlier one the answer falls back to the
+gateway's days and `timezone` says so. In a zone where midnight is not on a UTC hour, that hour counts
+for the new day.
+
+An answer has 10000 points at most, counting buckets times groups. Beyond that it is
+`answer_too_large`, and hours that are gone are `hours_gone`.
+
+There is no cost: neither the gateway nor its model catalog has prices.
+
+### Limits history
+
+`GET /observability/usage/limits?from=2026-01-01&to=2026-01-07&account=claude-acme.json` returns how
+much of each limit window was used, for the last 7 days unless `from` and `to` say otherwise:
+
+```json
+{"columns": ["time", "used_percent", "resets_at"], "timezone": "UTC", "limits": [
+  {"account": "claude-acme.json", "account_name": "one@acme.test", "provider": "claude", "window": "5h",
+   "points": [[1767225600, 12.5, 1767240000], [1767226200, 14, 1767240000]]}]}
+```
+
+The gateway learns this from the answers of Claude, Codex and Devin, so an account without traffic has
+no new points, and other providers have none. A value is noted every 10 minutes at most and only when
+it changed, and kept for 35 days. `resets_at` is 0 when it isn't known. Days are UTC. A window has 500
+points at most, fewer with more than 20 windows; the lowest and highest of each stretch stay.
 
 ## Models a key can use
 
