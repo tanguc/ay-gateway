@@ -112,6 +112,7 @@ type Host struct {
 	schedulerReloadWaitTimeout time.Duration
 	maxPendingUsageRecords     int
 	snapshot                   atomic.Value
+	retiredCallers             retiredCallers
 	// loadCleanupDoneHook, set by tests, runs after a late load cleanup dropped its load token.
 	loadCleanupDoneHook func()
 	// usageDrainWaitHook, set by tests, runs when beginUsageReplacement waits for admitted usage calls to drain.

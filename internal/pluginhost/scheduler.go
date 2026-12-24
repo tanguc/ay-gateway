@@ -11,6 +11,9 @@ import (
 )
 
 func (h *Host) PickAuth(ctx context.Context, req pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, bool, error) {
+	if h.callerRetired(req) {
+		return retiredCallerResponse(), true, nil
+	}
 	records := h.schedulerRecords()
 	if len(records) == 0 {
 		return pluginapi.SchedulerPickResponse{}, false, nil
@@ -74,7 +77,7 @@ func (h *Host) PluginActive(id string) bool {
 }
 
 func (h *Host) HasScheduler() bool {
-	return h.schedulerRecord() != nil
+	return h.schedulerRecord() != nil || h != nil && h.retiredCallers.any.Load()
 }
 
 func (h *Host) SchedulerWantsAcrossPriorities() bool {
