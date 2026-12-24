@@ -61,10 +61,21 @@ func readConfigFileSnapshot(location configFileLocation) (snapshot *ConfigFileSn
 // use for a response ETag without reopening the file. It guards against
 // orphaned plaintext but does not otherwise validate or normalize replacement.
 func WriteConfigFileCAS(path string, expected *ConfigFileSnapshot, replacement []byte) (snapshot *ConfigFileSnapshot, err error) {
-	return writeConfigFileCAS(configFileLocation{path: path}, expected, replacement)
+	return writeConfigFileCAS(configFileLocation{path: path}, expected, replacement, false)
 }
 
-func writeConfigFileCAS(location configFileLocation, expected *ConfigFileSnapshot, replacement []byte) (snapshot *ConfigFileSnapshot, err error) {
+// WriteConfigFileAtomicCAS is WriteConfigFileCAS for a change that must never
+// be left half done: it writes a new file next to the old one and renames it
+// into place. Where that would change more than the contents, it writes in
+// place like WriteConfigFileCAS: a folder that takes no new file, a file
+// mounted on its own, one with several hard links, or an owner, mode or
+// extended attribute the new file cannot get. A symlink stays, its target is
+// replaced.
+func WriteConfigFileAtomicCAS(path string, expected *ConfigFileSnapshot, replacement []byte) (snapshot *ConfigFileSnapshot, err error) {
+	return writeConfigFileCAS(configFileLocation{path: path}, expected, replacement, true)
+}
+
+func writeConfigFileCAS(location configFileLocation, expected *ConfigFileSnapshot, replacement []byte, atomic bool) (snapshot *ConfigFileSnapshot, err error) {
 	if expected == nil {
 		return nil, fmt.Errorf("config CAS requires an existing snapshot")
 	}
@@ -73,6 +84,7 @@ func writeConfigFileCAS(location configFileLocation, expected *ConfigFileSnapsho
 			return ErrConfigFileChanged
 		}
 		var errWrite error
+		f.atomic = atomic
 		snapshot, errWrite = f.replace(replacement)
 		return errWrite
 	})
@@ -156,6 +168,8 @@ type lockedConfigFile struct {
 	file       *os.File
 	snapshot   *ConfigFileSnapshot
 	writeError error
+	// atomic asks replace to swap the file as a whole where it can
+	atomic bool
 }
 
 // WithConfigFileOpenGate serializes raw filesystem scans with in-process config
@@ -183,7 +197,7 @@ func ApplyRootedConfigFileCAS(root *os.Root, path string, expected *ConfigFileSn
 		}
 		return createConfigFile(location, data)
 	case data != nil:
-		_, errWrite := writeConfigFileCAS(location, expected, data)
+		_, errWrite := writeConfigFileCAS(location, expected, data, false)
 		return errWrite
 	case expected != nil:
 		return removeConfigFileCAS(location, expected)
@@ -399,6 +413,16 @@ func (f *lockedConfigFile) replace(data []byte) (*ConfigFileSnapshot, error) {
 	}
 	if errValidate := ValidateConfigSave(current, data); errValidate != nil {
 		return nil, errValidate
+	}
+	if f.atomic {
+		info, errSwap := f.swap(data)
+		if errSwap != nil {
+			return nil, errSwap
+		}
+		if info != nil {
+			retirePersistedServerID(f.snapshot.info, data)
+			return &ConfigFileSnapshot{info: info, data: bytes.Clone(data)}, nil
+		}
 	}
 	if errWrite := replaceConfigContents(f.file, current, data, f.checkPath); errWrite != nil {
 		return nil, errWrite

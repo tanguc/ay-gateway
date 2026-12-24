@@ -258,6 +258,12 @@ SHA-256.
 `GET /consumers` also lists `scope_list`, the keys a scope lists, and `unnamed_list`, the keys that
 nothing limits and that reach every account of the default scope.
 
+Consumer changes write a new config file next to the old one and rename it into place, so a power cut
+leaves the old config or the new one. A symlink stays, and so do owner, mode and extended attributes.
+Where that isn't possible, for example in a read-only folder or with a config file mounted on its own
+in a container, the file is written in place. Keep `access` before `plugins` in such a file: a write
+cut short during a revoke then can't leave the key without its limit.
+
 Errors are `{"error": "<code>", "message": "..."}` and never repeat what was sent.
 
 ### Usage per consumer

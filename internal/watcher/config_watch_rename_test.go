@@ -481,3 +481,59 @@ func TestIsConfigEventPathMatching(t *testing.T) {
 		}
 	}
 }
+
+// The gateway replaces the config file as a whole for consumer changes. An
+// edit by hand after that must still be seen, also behind a symlink.
+func TestConfigWatchSurvivesAnAtomicWriteOfTheGateway(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("written in place on Windows")
+	}
+	for _, linked := range []bool{false, true} {
+		t.Run(map[bool]string{false: "file", true: "symlink"}[linked], func(t *testing.T) {
+			authDir, dir := t.TempDir(), t.TempDir()
+			target := filepath.Join(dir, "config.yaml")
+			if err := os.WriteFile(target, []byte(testConfigYAML(8300, authDir)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			path := target
+			if linked {
+				path = filepath.Join(t.TempDir(), "config.yaml")
+				if err := os.Symlink(target, path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ports := make(chan int, 16)
+			w, err := NewWatcher(path, authDir, func(cfg *config.Config) {
+				if cfg != nil {
+					ports <- cfg.Port
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = w.Stop() }()
+			w.SetConfig(&config.Config{Port: 8300, AuthDir: authDir})
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if err = w.Start(ctx); err != nil {
+				t.Fatal(err)
+			}
+			waitForReloadPort(t, ports, 8300, 3*time.Second)
+
+			for port := 8301; port < 8305; port += 2 {
+				before, errRead := config.ReadConfigFileSnapshot(path)
+				if errRead != nil {
+					t.Fatal(errRead)
+				}
+				if _, err = config.WriteConfigFileAtomicCAS(path, before, []byte(testConfigYAML(port, authDir))); err != nil {
+					t.Fatal(err)
+				}
+				waitForReloadPort(t, ports, port, 3*time.Second)
+				if err = os.WriteFile(path, []byte(testConfigYAML(port+1, authDir)), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				waitForReloadPort(t, ports, port+1, 3*time.Second)
+			}
+		})
+	}
+}

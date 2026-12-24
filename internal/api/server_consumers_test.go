@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -85,6 +86,7 @@ type fakeScopeHost struct {
 	mu       sync.Mutex
 	inactive bool
 	refuse   bool
+	onRefuse func()
 	running  *config.Config
 	applied  int
 	// follow makes the plugin run whenever the config turns it on
@@ -120,6 +122,9 @@ func (f *fakeScopeHost) WaitPluginConfig(ctx context.Context, _ string, match fu
 		done, refuse := f.running != nil && match(f.running), f.refuse
 		f.mu.Unlock()
 		if done && refuse {
+			if f.onRefuse != nil {
+				f.onRefuse()
+			}
 			return errors.New("refused")
 		}
 		if done {
@@ -483,7 +488,8 @@ func stateOfFile(t *testing.T, doc string) *consumers.State {
 	return s
 }
 
-// A write is one pwrite and one truncate. This walks every point where a
+// Where the file cannot be replaced as a whole, see WriteConfigFileAtomicCAS, a
+// write is one pwrite and one truncate. This walks every point where a
 // power cut could stop it and looks for a file that still loads and opens a
 // key somebody has. A new key does not count: it is only handed out after the
 // write.
@@ -537,6 +543,45 @@ func walkTornWrites(t *testing.T, doc string, revokedMayStay bool) {
 		if loaded < 2 {
 			t.Fatalf("%v: only %d cuts loaded, the walk proves nothing", op, loaded)
 		}
+	}
+}
+
+// Every consumer change puts a complete new file in place, so a power cut
+// leaves the old config or the new one, whatever the order of its sections.
+func TestConsumerWritesNeverTouchTheOldFile(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	step := func(refuse bool, want int, method, path, body string) {
+		t.Helper()
+		before := e.file(t)
+		old, err := os.Open(e.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = old.Close() }()
+		e.host.refuse = refuse
+		e.must(t, want, method, path, body)
+		raw, err := io.ReadAll(old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		same(t, string(raw), before)
+	}
+	var refused *os.File
+	e.host.onRefuse = func() { refused, _ = os.Open(e.path) }
+	step(true, 502, "POST", v8c, `{"name":"bot","accounts":["one.json"]}`)
+	if refused == nil {
+		t.Fatal("the change was not refused by the plugin")
+	}
+	defer func() { _ = refused.Close() }()
+	if raw, _ := io.ReadAll(refused); !strings.Contains(string(raw), "        bot:\n") {
+		t.Error("the undo wrote into the file it replaces")
+	}
+	step(false, 201, "POST", v8c, `{"name":"bot","accounts":["one.json"]}`)
+	step(false, 200, "PUT", v8c+"/bot/accounts", `{"accounts":["two.json"]}`)
+	step(false, 200, "POST", v8c+"/bot/key", "")
+	step(false, 200, "DELETE", v8c+"/bot", "")
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(e.path), ".config-*")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
 	}
 }
 

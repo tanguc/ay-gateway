@@ -64,7 +64,8 @@ func (h *Handler) readConfigV8() (*config.ConfigFileSnapshot, []byte, *yaml.Node
 // updateConfigV8 applies edit to the stored config and saves it in one write.
 // check sees the exact document about to be written and can still refuse it.
 // A file changed by another writer in between makes it start over.
-// The steps after edit are those of ConfigV8 and must stay the same.
+// The steps after edit are those of ConfigV8 and must stay the same, except for
+// the write: a half-written file could hold a key without its pin.
 func (h *Handler) updateConfigV8(edit, check func(root *yaml.Node) error) (*configUpdate, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -110,7 +111,7 @@ func (h *Handler) updateConfigV8Locked(edit, check func(root *yaml.Node) error) 
 	if err = check(final.Content[0]); err != nil {
 		return nil, err
 	}
-	saved, err := config.WriteConfigFileCAS(h.configFilePath, onDisk, normalized)
+	saved, err := config.WriteConfigFileAtomicCAS(h.configFilePath, onDisk, normalized)
 	if errors.Is(err, config.ErrConfigFileChanged) {
 		return nil, err
 	}
@@ -152,7 +153,7 @@ func (h *Handler) undoConfigV8(up *configUpdate) (configReloadSnapshot, error) {
 	if err != nil {
 		return configReloadSnapshot{}, errConfigInvalid
 	}
-	saved, err := config.WriteConfigFileCAS(h.configFilePath, up.saved, previous)
+	saved, err := config.WriteConfigFileAtomicCAS(h.configFilePath, up.saved, previous)
 	if err != nil {
 		return configReloadSnapshot{}, errConfigWrite
 	}
