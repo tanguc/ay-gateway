@@ -97,6 +97,7 @@ The config file is `~/.config/ay-gateway/config.yaml`. The gateway picks up most
 | `routing.session-affinity` | `true` keeps a conversation on the account it started on. Off by default |
 | `requests.proxy-url` | send upstream traffic through an HTTP or SOCKS5 proxy |
 | `management.secret-key` | turns on the management API and the [MCP server](docs/mcp-server.md). The installer generates one |
+| `management.admin-page` | where the [back office](docs/admin-page.md) at `/admin` opens: `local` (default), `remote` or `off` |
 | `plugins` | load [plugins](docs/plugins.md) such as ay-bulkhead and ay-logbook |
 
 Each credential can also have a priority, a weight, a model prefix, model aliases, custom headers and its own proxy.
@@ -187,6 +188,7 @@ ay-gateway and the tools around it, each in its own repository:
 - [docs/plugins.md](docs/plugins.md): how plugins are found, loaded and written
 - [docs/mcp-server.md](docs/mcp-server.md): let an agent manage the gateway over MCP
 - [docs/management-api-v8.md](docs/management-api-v8.md): the management API
+- [docs/admin-page.md](docs/admin-page.md): the back office at `/admin`
 - [docs/development.md](docs/development.md): build, test, versioning
 - [docs/sdk-usage.md](docs/sdk-usage.md), [docs/sdk-advanced.md](docs/sdk-advanced.md), [docs/sdk-access.md](docs/sdk-access.md), [docs/sdk-watcher.md](docs/sdk-watcher.md): use it as a Go library
 - [docs/lan-discovery.md](docs/lan-discovery.md), [docs/websocket-tunnel.md](docs/websocket-tunnel.md), [docs/codex-refresh-recovery.md](docs/codex-refresh-recovery.md): network discovery, the WebSocket tunnel, Codex token recovery
