@@ -191,7 +191,10 @@ retain the corresponding business operation's fields.
 | `/consumers` | GET, POST | List client keys, or make one limited to chosen accounts. |
 | `/consumers/<name>` | DELETE | Revoke a consumer. |
 | `/consumers/<name>/accounts` | PUT | Replace the accounts a consumer reaches. |
-| `/consumers/<name>/key` | POST | Replace a consumer's key. |
+| `/consumers/<name>/key` | POST | Give a consumer a new key, with or without an overlap. |
+| `/consumers/<name>/overlap` | DELETE | End the replaced key now. |
+| `/consumers/<name>/rules` | PATCH | Pause, expiry, allowed models and limits, see [Rules](#rules). |
+| `/consumers/<name>/counts` | DELETE | Set what counts towards the limits to zero. |
 | `/unnamed-keys/<fingerprint>/consumer` | POST | Make an unnamed key a consumer. |
 | `/unnamed-keys/<fingerprint>?index=<n>` | DELETE | Revoke an unnamed key. |
 | `/credentials` | GET, POST, DELETE | List, upload, or delete credential files. |
@@ -217,8 +220,8 @@ retain the corresponding business operation's fields.
 ## Consumers
 
 A consumer is a client key with a name and a list of accounts it can reach. It is stored as a key in
-`access.api-keys` and a pin of the `account-scope` plugin, both saved in one write. Every change is
-refused with `account_scope_inactive` while the plugin isn't running on the current config. One case
+`access.api-keys` and a pin of the `account-scope` plugin, both saved in one write. Every change but
+that of its [rules](#rules) is refused with `account_scope_inactive` while the plugin isn't running on the current config. One case
 is allowed: when the plugin is installed and only off because no pin and no scope is left,
 `POST /consumers` turns it on again together with the new pin.
 
@@ -240,7 +243,7 @@ file name or auth index:
     "accounts": [{"id": "claude-acme.json", "provider": "claude", "disabled": false}],
     "credential_globs": ["claude-acme.json"], "shared_globs": [],
     "key_list": [{"fingerprint": "7dd259c8", "present": true}],
-    "created_at": "2026-01-02T03:04:05Z"
+    "created_at": "2026-01-02T03:04:05Z", "state": "active", "rules": null
   }
 }
 ```
@@ -253,7 +256,10 @@ SHA-256.
   refused with `mixed_scopes`.
 - `PUT /consumers/<name>/accounts` takes `{"accounts": [...]}`, the whole new list.
 - `POST /consumers/<name>/key` returns a new `key`. The old one stops working at once, also for a
-  request that is under way and tries another account.
+  request that is under way and tries another account. With `{"overlap_minutes": 1440}` both work for
+  that long, up to 90 days, and then the old one ends by itself. `key_list` shows its `ends_at`, and
+  `DELETE /consumers/<name>/overlap` ends it earlier. Usage and rules belong to the consumer, so both
+  keys share them. While an overlap runs, a second one is refused with `overlap_running`.
 - `DELETE /consumers/<name>` removes the key and the pin. The gateway's only client key can't be
   removed: without any key it would accept every request. Removing the last pin while no other scope
   is left also turns `account-scope` off, because the plugin refuses a config with nothing to
@@ -268,7 +274,8 @@ SHA-256.
 `GET /consumers` also lists `scope_list`, the keys a scope lists, and `unnamed_list`, the keys that
 nothing limits and that reach every account of the default scope. `first` marks the gateway's own key
 there. Consumers and unnamed keys have a `last_used_at` once usage was recorded for them, see
-[Usage per consumer](#usage-per-consumer).
+[Usage per consumer](#usage-per-consumer). `state` of a consumer is `active`, `paused`, `expired` or
+`no_key`.
 
 `active` says whether `account-scope` runs on the gateway's current config. `refused` is true when the
 plugin is loaded but does not take that config: every request is then turned away until the config is
@@ -292,6 +299,80 @@ in a container, with several hard links or with a macOS access list, the file is
 cut short during a revoke then can't leave the key without its limit.
 
 Errors are `{"error": "<code>", "message": "..."}` and never repeat what was sent.
+
+### Rules
+
+`PATCH /consumers/<name>/rules` changes the rules it names. A field that is left out stays as it is,
+and `null` takes the rule away:
+
+```json
+{
+  "paused": false,
+  "expires_at": "2027-01-31T18:00:00Z",
+  "models": ["gpt-6", "claude-*"],
+  "tokens_per_day": 2000000,
+  "tokens_per_month": null,
+  "requests_per_minute": 60
+}
+```
+
+| Rule | A request that breaks it gets |
+| --- | --- |
+| `paused` | 403 `client_key_paused` |
+| `expires_at`, or the end of an overlap | 401 `client_key_expired`, `client_key_replaced` |
+| `models` | 403 `model_not_allowed`. The model lists leave the others out |
+| `tokens_per_day`, `tokens_per_month` | 429 `daily_token_limit_reached`, `monthly_token_limit_reached` |
+| `requests_per_minute` | 429 `requests_per_minute_reached` |
+
+- The gateway enforces rules itself, before it chooses an account and whether `account-scope` runs or
+  not. The error has the form of the API the client uses (Anthropic, Gemini or OpenAI), and a 429 has a
+  `Retry-After`. The Anthropic form has no field for the code, only the message.
+- `models` takes the names clients send, where `*` stands for any text. A thinking suffix like
+  `gpt-6(high)` doesn't matter. Images and videos go by the image or video model.
+- Tokens are input, output and cache writes. Cache reads don't count and are shown as
+  `cache_read_tokens`. Days and months are calendar ones in the gateway's time zone (`time_zone` in
+  `GET /consumers`), and a request counts for the day it began.
+- Counts start with the first rule and are saved every two seconds, so a restart keeps them and a crash
+  loses at most that. They are apart from the usage statistics. `use` of a consumer shows them, with
+  `saved: false` when the store can't be read. `DELETE /consumers/<name>/counts` sets them to zero.
+- The tokens of a request are known when it ends. Requests that run when a limit is reached finish, so
+  a consumer can go over a token limit by what they use. `requests_per_minute` is exact, and is the way
+  to keep that small. A turn on a websocket and a token count are requests too, a model list is not.
+- A token limit needs the local store and is refused with `no_local_store` without one. When the store
+  can't be read later, the consumer gets 503 `token_count_unavailable` instead of running without its
+  limit. The other rules work without the store.
+- Tokens of live voice sessions can't be counted, so a consumer with a token limit can't open one. The
+  searches of `/muse-code` and `/alpha/search` report no tokens either; they count as requests only.
+- A pause, an expiry and the end of a key close its open websockets, tunnels and voice sessions. Plain
+  requests that are under way finish.
+- The gateway's first client key can't have rules or an overlap (`first_key`): `ay` and other local
+  tools use it as the gateway's own.
+- A rule change that is saved but not confirmed by the running gateway gives 502 `not_confirmed` and is
+  not undone.
+
+A key with rules is not in `access.api-keys` but in `access.managed-keys`. The first rule moves it there
+and taking the last one away moves it back, each in one write:
+
+```yaml
+access:
+  api-keys:
+    - "..."
+    - "not-a-client-key-..." # keeps older versions closed, no client can use it
+  managed-keys:
+    - id: 9f86d081884c7d65
+      name: bot
+      keys:
+        - key: "..."
+      limits:
+        requests-per-minute: 60
+```
+
+Versions up to 0.6 don't know `managed-keys` and refuse these keys. They also accept every request when
+`api-keys` is empty, which is why the gateway keeps the `not-a-client-key` entry there as long as there
+are keys with rules. When such an older version saves the config, it turns the block into a comment at
+the end of the file. The keys then stay refused in newer versions too, until the block is put back
+under `access`. `name` ties an entry to its pin; an entry without a pin is refused and listed in
+`rules_without_pin`.
 
 ### Usage per consumer
 
@@ -400,8 +481,9 @@ changes, newest first:
 ]}
 ```
 
-`detail` says what a route alone does not: `disabled` or `enabled` for an account that was asked to be
-switched off or on, and `unnamed:<fingerprint>` for the key a new consumer took over.
+`detail` says what a route alone does not: the rules a change set, the end of an overlap, `disabled` or
+`enabled` for an account that was asked to be switched off or on, and `unnamed:<fingerprint>` for the
+key a new consumer took over.
 
 `front` is `mcp` for the gateway's own MCP tools. Other callers can name themselves `web`, `cli` or
 `ay-bar` in an `X-Ay-Front` header, and are `api` otherwise. Since they share one management key,

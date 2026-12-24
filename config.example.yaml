@@ -149,6 +149,22 @@ access:
     - "your-api-key-2"
     - "your-api-key-3"
 
+  # Client keys with rules. The management API moves a key here with its first rule, see
+  # docs/management-api-v8.md#rules. It also adds a "not-a-client-key-..." entry to api-keys,
+  # which keeps versions that don't know this block closed.
+  # managed-keys:
+  #   - id: "acme"            # names the saved counts, keep it
+  #     name: "acme"          # the account-scope pin of the consumer
+  #     keys:
+  #       - key: "your-api-key-4"
+  #     paused: false
+  #     expires-at: 2027-01-31T18:00:00Z
+  #     models: ["claude-*"]
+  #     limits:
+  #       tokens-per-day: 2000000
+  #       tokens-per-month: 20000000
+  #       requests-per-minute: 60
+
 # Optional credential concurrency and observation contracts.
 
 # credentials:
