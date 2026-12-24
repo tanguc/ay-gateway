@@ -277,18 +277,18 @@ func (p *Policy) HasModelList(key string) bool { return p.ModelFilter(key) != ni
 // and can read another one in it. kind is how the handler reads the body, from
 // the BodyReader of its route. Limits are not looked at.
 func (p *Policy) AdmitBody(key string, body []byte, kind Body, contentType string) *Refusal {
-	allowed := p.ModelFilter(key)
-	if allowed == nil {
+	r, _, _ := p.find(key)
+	if r == nil || len(r.Models) == 0 {
 		return nil
 	}
 	names, err := modelsInBody(body, kind, contentType)
 	if err != nil {
-		return unclearRefusal()
+		return p.told(r, "", unclearRefusal())
 	}
 	for _, name := range names {
 		name = strings.TrimSpace(name)
-		if name != "" && !allowed(name) && !allowed(strings.TrimPrefix(name, "models/")) {
-			return modelRefusal()
+		if name != "" && !r.allows(name) && !r.allows(strings.TrimPrefix(name, "models/")) {
+			return p.told(r, name, modelRefusal())
 		}
 	}
 	return nil
@@ -298,13 +298,14 @@ func (p *Policy) AdmitBody(key string, body []byte, kind Body, contentType strin
 // none. The provider would choose one, so a key with a model list is refused.
 func (p *Policy) AdmitNoModel(key string, count bool) *Refusal {
 	r, refused := p.usable(key)
-	if r == nil || refused != nil {
-		return refused
+	switch {
+	case r == nil || refused != nil:
+	case len(r.Models) > 0:
+		refused = unclearRefusal()
+	default:
+		refused = p.limits(r, count, count)
 	}
-	if len(r.Models) > 0 {
-		return unclearRefusal()
-	}
-	return p.limits(r, count, count)
+	return p.told(r, "", refused)
 }
 
 func unclearRefusal() *Refusal {

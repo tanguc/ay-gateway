@@ -9,6 +9,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
@@ -391,6 +392,7 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions)
 	if errMsg != nil {
 		coreusage.PublishRefused(ctx, modelName, false)
+		tries.Default().Refused(coreusage.APIKeyFromContext(ctx), "", modelName, tries.Error{Kind: "unknown_model", Status: errMsg.StatusCode})
 		errChan := make(chan *interfaces.ErrorMessage, 1)
 		errChan <- errMsg
 		close(errChan)

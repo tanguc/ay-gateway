@@ -301,6 +301,16 @@ var consumerTools = []toolSpec{
 		},
 	},
 	{
+		name: "request_tries", title: "Accounts tried per request", effect: read,
+		description: "The last requests that failed, or worked only after another account had failed: the accounts tried in order, each with start, duration and error kind (limit_reached, rate_limited, sign_in, payment, forbidden, timeout, overloaded, server_error, network, invalid_request, other). Requests that reached no account are there too, equal ones as one entry with count, first and last time (key_rule with the rule in code, no_account, unknown_model). Newest first, 500 are kept.",
+		routes:      []string{"GET /v8/management/observability/requests/tries"},
+		props: props("consumer", pStr("Only this consumer."), "account", pStr("Only requests that tried this account id."),
+			"result", pStr("failed, worked, canceled or refused."), "request_id", pStr("Only this request id, as in the logs."), "limit", pInt("At most this many, 1 to 500. 100 when left out.")),
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/observability/requests/tries", a.query("consumer", "account", "result", "request_id", "limit"), nil)
+		},
+	},
+	{
 		name: "consumer_usage", title: "Usage per consumer", effect: read,
 		description: "Request and token totals per consumer, model and day: input, output, cache read and cache write tokens. Recorded while the account-scope plugin is active. The last 7 days unless from and to are set.",
 		routes:      []string{"GET /v8/management/observability/usage/consumers"},

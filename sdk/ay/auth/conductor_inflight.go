@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tanguc/ay-gateway/internal/tries"
 	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
@@ -174,6 +175,7 @@ func wrapInFlightStreamResult(result *ayexecutor.StreamResult, scope *inFlightSc
 			close(out)
 			return
 		}
+		tried := tries.From(ctx)
 		forward := true
 		for forward {
 			select {
@@ -181,8 +183,12 @@ func wrapInFlightStreamResult(result *ayexecutor.StreamResult, scope *inFlightSc
 				forward = false
 			case chunk, ok := <-result.Chunks:
 				if !ok {
+					endTries(ctx, tried, ctx.Err())
 					close(out)
 					return
+				}
+				if chunk.Err != nil {
+					tried.Broken(tryError(chunk.Err))
 				}
 				select {
 				case <-ctx.Done():
@@ -196,6 +202,7 @@ func wrapInFlightStreamResult(result *ayexecutor.StreamResult, scope *inFlightSc
 		// The scope is released explicitly here before the drain can block;
 		// the deferred end above remains as the safety net for other exits.
 		scope.end()
+		endTries(ctx, tried, ctx.Err())
 		for range result.Chunks {
 		}
 		close(out)

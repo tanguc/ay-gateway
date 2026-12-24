@@ -23,6 +23,7 @@ import (
 	internallogging "github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
@@ -1678,6 +1679,9 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 	}
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if result.Success {
+		tries.From(ctx).Answer(result.AuthID, result.Provider, result.Model)
 	}
 	if antigravityTargetRejected(result) {
 		return false

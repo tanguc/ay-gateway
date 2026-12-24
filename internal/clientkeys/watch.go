@@ -48,7 +48,7 @@ func (p *Policy) checkWatchers() {
 	for w := range p.watchers {
 		r, endsAt, refused := p.find(w.key)
 		if refused == nil {
-			refused = p.Check(w.key)
+			_, refused = p.usable(w.key)
 		}
 		if r != nil {
 			w.managed = true

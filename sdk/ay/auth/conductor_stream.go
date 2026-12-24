@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
 
@@ -228,6 +229,9 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 	accessToken := authAccessTokenForRequest(ctx, auth, opts.Headers)
 	out := make(chan ayexecutor.StreamChunk)
 	streamStart := time.Now()
+	if auth != nil {
+		tries.From(ctx).Answer(auth.ID, provider, resultModel)
+	}
 	go func() {
 		defer close(out)
 		if cancelAttempt != nil {

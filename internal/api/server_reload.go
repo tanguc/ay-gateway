@@ -20,6 +20,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/redisqueue"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor"
 	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	"github.com/tanguc/ay-gateway/internal/util"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
 	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
@@ -34,7 +35,9 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	// before the keys work, so the first request of a new one has its name
 	scopes := consumers.FromConfig(newCfg)
 	s.keyScopes.Store(scopes)
-	consumerusage.Default().SetNames(scopes.Names())
+	names := scopes.Names()
+	consumerusage.Default().SetNames(names)
+	tries.Default().SetNames(names)
 	logging.SetConsumerNames(func(name string) bool {
 		if scopes == nil {
 			return false

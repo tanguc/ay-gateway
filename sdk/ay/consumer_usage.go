@@ -14,6 +14,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	"github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
@@ -49,6 +50,9 @@ func flushConsumerUsage() {
 	}
 	if _, ok := kvstore.LocalClient(); !ok {
 		return
+	}
+	if err := tries.Default().Flush(ctx); err != nil {
+		log.WithError(err).Error("tries: the failed requests of the last seconds are not saved")
 	}
 	if err := clientkeys.Default().Flush(ctx); err != nil {
 		log.WithError(err).Error("client key limits: the counts of the last seconds are lost")

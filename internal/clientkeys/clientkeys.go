@@ -19,6 +19,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
@@ -112,6 +113,9 @@ type Policy struct {
 	// pending are the meters that wait for the report of their request
 	pending sync.Map
 
+	// onRefused hears of each request a rule refuses, nil for nobody
+	onRefused func(consumer, model string, r *Refusal)
+
 	flushMu   sync.Mutex
 	schedMu   sync.Mutex
 	scheduled bool
@@ -127,7 +131,21 @@ func New() *Policy {
 
 var defaultPolicy = New()
 
-func init() { coreusage.RegisterNamedPlugin("client-key-limits", defaultPolicy) }
+func init() {
+	coreusage.RegisterNamedPlugin("client-key-limits", defaultPolicy)
+	defaultPolicy.onRefused = func(consumer, model string, r *Refusal) {
+		tries.Default().Refused("", consumer, model, tries.Error{Kind: "key_rule", Status: r.Status, Code: r.Code})
+	}
+}
+
+// told passes a refusal on to who keeps them. Every way to refuse a request
+// ends here once, a question about a key does not.
+func (p *Policy) told(r *rules, model string, refused *Refusal) *Refusal {
+	if refused != nil && r != nil && p.onRefused != nil {
+		p.onRefused(r.Name, model, refused)
+	}
+	return refused
+}
 
 // Default is the gateway's policy.
 func Default() *Policy { return defaultPolicy }
@@ -250,8 +268,8 @@ func (p *Policy) find(key string) (*rules, *time.Time, *Refusal) {
 
 // Check says whether a key can be used at all now.
 func (p *Policy) Check(key string) *Refusal {
-	_, refused := p.usable(key)
-	return refused
+	r, refused := p.usable(key)
+	return p.told(r, "", refused)
 }
 
 func (p *Policy) usable(key string) (*rules, *Refusal) {
@@ -276,13 +294,12 @@ func (p *Policy) usable(key string) (*rules, *Refusal) {
 // before an account is chosen.
 func (p *Policy) Admit(key, model string, count bool) *Refusal {
 	r, refused := p.usable(key)
-	if r == nil || refused != nil {
-		return refused
+	if r != nil && refused == nil {
+		if refused = modelRefusal(); r.allows(model) {
+			refused = p.limits(r, count, count)
+		}
 	}
-	if !r.allows(model) {
-		return modelRefusal()
-	}
-	return p.limits(r, count, count)
+	return p.told(r, model, refused)
 }
 
 // Would says what Admit would answer now, and counts nothing. An empty model
@@ -301,26 +318,26 @@ func (p *Policy) Would(key, model string) *Refusal {
 // AdmitAnyModel is Admit for a request that names no model.
 func (p *Policy) AdmitAnyModel(key string, count bool) *Refusal {
 	r, refused := p.usable(key)
-	if r == nil || refused != nil {
-		return refused
+	if r != nil && refused == nil {
+		refused = p.limits(r, count, count)
 	}
-	return p.limits(r, count, count)
+	return p.told(r, "", refused)
 }
 
 // AdmitLive is Admit for a live voice session. Its tokens cannot be counted,
 // so a key with a token limit cannot open one.
 func (p *Policy) AdmitLive(key, model string) *Refusal {
 	r, refused := p.usable(key)
-	if r == nil || refused != nil {
-		return refused
+	switch {
+	case r == nil || refused != nil:
+	case r.Limits.TokensPerDay > 0 || r.Limits.TokensPerMonth > 0:
+		refused = &Refusal{Status: http.StatusForbidden, Code: CodeLive, Message: "this client key has a token limit, and tokens of live sessions cannot be counted, so it cannot open one"}
+	case !r.allows(model):
+		refused = modelRefusal()
+	default:
+		refused = p.limits(r, true, true)
 	}
-	if r.Limits.TokensPerDay > 0 || r.Limits.TokensPerMonth > 0 {
-		return &Refusal{Status: http.StatusForbidden, Code: CodeLive, Message: "this client key has a token limit, and tokens of live sessions cannot be counted, so it cannot open one"}
-	}
-	if !r.allows(model) {
-		return modelRefusal()
-	}
-	return p.limits(r, true, true)
+	return p.told(r, model, refused)
 }
 
 // Revoked is the refusal of a key that is gone.

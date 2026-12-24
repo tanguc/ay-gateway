@@ -187,6 +187,7 @@ retain the corresponding business operation's fields.
 | `/observability/usage/consumers` | GET | Get daily totals per consumer and model, see [Consumers](#consumers). |
 | `/observability/usage/stats` | GET | Get usage by consumer, account, model or provider, also over time, see [Usage statistics](#usage-statistics). |
 | `/observability/usage/limits` | GET | Get how full the limits of each account were, see [Limits history](#limits-history). |
+| `/observability/requests/tries` | GET | Get the accounts tried for failed requests, and refusals, see [Tries](#tries). |
 | `/observability/audit` | GET | List management changes, see [Audit trail](#audit-trail). |
 | `/consumers` | GET, POST | List client keys, or make one limited to chosen accounts. |
 | `/consumers/<name>` | DELETE | Revoke a consumer. |
@@ -449,6 +450,38 @@ the answer says which accounts the key reaches.
 
 A request can also wait for an account that is back soon, or move on after an error. The dry run doesn't
 foresee either. The name can be a `usage_name` of `unnamed_list`, too.
+
+### Tries
+
+`GET /observability/requests/tries` lists requests that failed, or worked only after another account had
+failed, newest first. `consumer`, `account`, `result`, `request_id` and `limit` (100 by default, 500 at
+most) narrow it down.
+
+```json
+{"kept": 500, "requests": [
+  {"request_id": "a1b2c3d4", "time": "2026-01-02T03:04:05Z", "consumer": "acme", "model": "gpt-6",
+   "stream": true, "result": "worked", "duration_ms": 5300, "tries": [
+     {"account": "one.json", "provider": "codex", "model": "gpt-6", "started": "2026-01-02T03:04:05Z",
+      "duration_ms": 210, "error": {"kind": "rate_limited", "status": 429}},
+     {"account": "two.json", "provider": "codex", "model": "gpt-6", "started": "2026-01-02T03:04:05Z",
+      "duration_ms": 5080}]},
+  {"time": "2026-01-02T03:00:00Z", "first_time": "2026-01-02T01:10:00Z", "count": 412, "consumer": "acme",
+   "model": "gpt-6", "stream": false, "result": "refused", "duration_ms": 0, "tries": [],
+   "error": {"kind": "key_rule", "status": 429, "code": "daily_token_limit_reached"}}]}
+```
+
+- `result` is `failed`, `worked`, `canceled` (the client left after a failed try) or `refused`.
+- `kind` of an error is `limit_reached`, `rate_limited`, `sign_in`, `payment`, `forbidden`, `timeout`,
+  `overloaded`, `server_error`, `network`, `invalid_request` or `other`. The text of an error isn't kept,
+  since it can quote the request.
+- A refused request reached no account: `key_rule` with the rule in `code`, `no_account` when none could
+  take it, `unknown_model`. Refusals with the same consumer, error and model are one entry with `count`,
+  `first_time` and the last one in `time`. After 20 models for one consumer and error, the others share an
+  entry with an empty `model`.
+- 20 tries per request are kept, `tries_left_out` counts the others. Of 500 entries, a full list drops the
+  oldest one of the consumer with the most. They are saved every five seconds in the local store
+  (`server.kv-store`) for 30 days.
+- Token counts, Muse Code requests and live voice sessions don't show their tries.
 
 ### Usage per consumer
 

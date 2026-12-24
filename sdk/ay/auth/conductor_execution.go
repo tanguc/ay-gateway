@@ -25,6 +25,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	"github.com/tanguc/ay-gateway/internal/util"
 	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 	aysession "github.com/tanguc/ay-gateway/sdk/ay/session"
@@ -35,6 +36,7 @@ import (
 func (m *Manager) newUpstreamAttemptContext(ctx context.Context) context.Context {
 	ctx = logging.WithFreshResponseHeadersHolder(ctx)
 	coreusage.MarkAttempted(ctx)
+	tries.From(ctx).Begin()
 	if RequestScopedErrorConfigFromContext(ctx) == nil {
 		ctx = WithRequestScopedErrorConfig(ctx, m.runtimeConfigSnapshot())
 	}
@@ -350,6 +352,8 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req ayexecuto
 			coreusage.PublishRefused(ctx, authSelectionModelFromOptions(opts, req.Model), true)
 		}
 	}()
+	ctx, tried := collectTries(ctx, authSelectionModelFromOptions(opts, req.Model), false)
+	defer func() { endTries(ctx, tried, err) }()
 	ctx = contextWithInFlightScope(ctx, scope)
 	ctx = withRequestRefusedAuths(ctx)
 	ctx = withAntigravityAttemptedModels(ctx)
@@ -618,6 +622,12 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req aye
 	defer func() {
 		if err != nil && !attempted.Load() {
 			coreusage.PublishRefused(ctx, authSelectionModelFromOptions(opts, req.Model), true)
+		}
+	}()
+	ctx, tried := collectTries(ctx, authSelectionModelFromOptions(opts, req.Model), true)
+	defer func() {
+		if err != nil || result == nil { // a stream ends its record itself
+			endTries(ctx, tried, err)
 		}
 	}()
 	ctx = contextWithInFlightScope(ctx, scope)
@@ -2870,6 +2880,7 @@ func (m *Manager) prepareHomeRequestAuth(ctx context.Context, selection *HomeDis
 	prepared, errPrepare := m.prepareHomeAuthSnapshot(ctx, credentialExecutor, auth, selection.ExecutorPlugin != "")
 	if errPrepare != nil {
 		warnLogHomeCredentialFailure(ctx, "request_auth_preparation", selection.Provider, auth, errPrepare)
+		noteFailedTry(ctx, auth, selection.Provider, upstreamModel, errPrepare)
 	} else if selection.ExecutorPlugin != "" && prepared != auth {
 		preserveHomeRoutingAttributes(prepared, auth)
 	}
@@ -3014,7 +3025,9 @@ func (m *Manager) prepareRequestAuth(ctx context.Context, executor ProviderExecu
 		return auth, nil
 	}
 
-	return m.PrepareRequestAuth(ctx, preparer, auth)
+	prepared, err := m.PrepareRequestAuth(ctx, preparer, auth)
+	noteFailedTry(ctx, auth, "", "", err)
+	return prepared, err
 }
 
 func (m *Manager) prepareRequestAuthAtVersion(ctx context.Context, executor ProviderExecutor, auth *Auth, expectedEpoch, expectedVersion uint64) (*Auth, error) {
@@ -3566,6 +3579,7 @@ func warnLogUpstreamFailure(ctx context.Context, entry *log.Entry, provider, mod
 	if err == nil {
 		return
 	}
+	noteFailedTry(ctx, auth, provider, model, err)
 	if ctx != nil && errors.Is(ctx.Err(), context.Canceled) {
 		return
 	}
