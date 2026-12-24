@@ -64,15 +64,16 @@ export async function logs(page) {
               el(
                 "li",
                 {},
-                el("div", {}, el("b", {}, f.status || "No answer"), el("p", { class: "dim" }, moment(f.time))),
+                el("div", {}, el("b", {}, f.status || (f.too_large ? "Not read" : "No answer")), el("p", { class: "dim" }, moment(f.time))),
                 el(
                   "div",
                   {},
                   el("p", { class: "mono" }, `${f.method || ""} ${f.route || f.name}`),
                   f.error && el("p", {}, f.error),
+                  f.too_large && el("p", {}, `Too large to open here (${Math.round(f.size / 2 ** 20)} MB). The file is with the logs on the gateway's disk.`),
                   el("p", { class: "dim" }, [f.model, f.account && accountName(f.account), f.consumer ? whose(f.consumer) : "consumer unknown"].filter(Boolean).join(" - ")),
                 ),
-                el("button", { type: "button", "aria-label": `Show the request of ${moment(f.time)}`, onclick: () => open(page, f) }, "Show request"),
+                !f.too_large && el("button", { type: "button", "aria-label": `Show the request of ${moment(f.time)}`, onclick: () => open(page, f) }, "Show request"),
               ),
             ),
           ),

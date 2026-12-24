@@ -31,7 +31,7 @@ export async function providers(page) {
         el(
           "div",
           { class: "acts" },
-          (k.fingerprint || g.provider === COMPATIBLE) && button(k.off ? "Switch on" : "Switch off", `Switch ${k.off ? "on" : "off"} ${name}`, () => toggle(page, g, k, name, uses.names(k.id), whole)),
+          (k.fingerprint || g.provider === COMPATIBLE) && button(k.off ? "Switch on" : "Switch off", `Switch ${k.off ? "on" : "off"} ${name}`, () => toggle(page, g, k, name, uses, whole)),
           k.fingerprint && button("Replace key", `Replace ${name}`, () => replace(page, g, k, name)),
           button(
             "More",
@@ -41,7 +41,7 @@ export async function providers(page) {
                 !k.off && k.id && { name: "Send a test request", hint: "Asks for one short answer. Uses a few tokens.", run: () => testAccount(page, account, name) },
                 !k.off && k.id && { name: "Models", hint: "What it offers now.", run: () => showModels(page, account, name) },
                 !k.off && k.auth_index && { name: "Clear the cooldown", hint: "Lets the gateway try it again now.", run: () => clearCooldown(page, account, name) },
-                { name: "Remove", hint: "Takes this key out of the gateway's config.", danger: true, run: () => remove(page, g, k, name, uses.names(k.id)) },
+                { name: "Remove", hint: "Takes this key out of the gateway's config.", danger: true, run: () => remove(page, g, k, name, uses.losing(k.id)) },
               ]),
             { class: "quiet" },
           ),
@@ -154,21 +154,31 @@ async function add(page, list, uses) {
   });
   key.value = "";
   if (!plan) return;
-  const { group, named, whole } = plan.reach;
-  const rest = uses.others(group);
   const done = await ask({
     title: `Add this key to ${body.group_name}?`,
-    body: [
-      named.length || whole
-        ? note("Who can use it at once", ["Through its group ", el("b", { class: "in-line" }, group), ": ", [...named, rest].filter(Boolean).join(", "), ". Everybody else only after you tick it for them under Consumers."])
-        : note("Who can use it", "Nobody yet. Tick it for a consumer under Consumers."),
-    ],
+    body: [whoGetsIt(plan.reach, uses)],
     button: "Add the key",
     needsKey: true,
     run: (admin) => post(page, "", { ...body, reach: plan.reach, admin_key: admin }),
   });
   body.key = "";
   return finish(page, done, "The key is added.", LATE);
+}
+
+// whoGetsIt is what the gateway answered about a key that is not saved yet
+function whoGetsIt({ group, named, whole, limits, keys, anyone }, uses) {
+  const some = [...named, uses.others(group)].filter(Boolean).join(", ");
+  const meant = named.length || whole ? [" Once account-scope runs: ", some, "."] : " Once account-scope runs, only those you tick it for.";
+  if (limits === "closed") {
+    return note("Nobody can use it yet", ["The gateway does not serve without the account-scope plugin, and that is not running.", anyone ? " Once it runs, anyone who can reach the gateway can use this key: its config has no client key." : meant]);
+  }
+  if (anyone) return note("Anyone can use it at once", "The gateway's config has no client key, so it asks for none. Whoever can reach its address can use this key.");
+  if (limits === "unlimited") {
+    return note("Every key can use it at once", [keys === 1 ? "The one key of this gateway" : `All ${keys} keys of this gateway`, " can use it, also the ones made for other accounts: the account-scope plugin is not running, and it is what limits them.", meant]);
+  }
+  return named.length || whole
+    ? note("Who can use it at once", ["Through its group ", el("b", { class: "in-line" }, group), ": ", some, ". Everybody else only after you tick it for them under Consumers."])
+    : note("Who can use it", "Nobody yet. Tick it for a consumer under Consumers.");
 }
 
 async function replace(page, g, k, name) {
@@ -185,13 +195,11 @@ async function replace(page, g, k, name) {
   return finish(page, done, "The key is replaced.", LATE);
 }
 
-async function toggle(page, g, k, name, names, whole) {
+async function toggle(page, g, k, name, uses, whole) {
   const all = whole ? ` This provider has one switch for its ${g.keys.length} keys.` : "";
   const done = await ask({
     title: `Switch ${k.off ? "on" : "off"} ${whole ? nameIn(g) : name}?`,
-    text: k.off
-      ? "Its consumers can use it again at once." + all
-      : (names.length ? `Until you switch it on again, these consumers go without it: ${names.join(", ")}.` : "Until you switch it on again, nobody reaches it.") + all,
+    text: (k.off ? uses.resuming(k.id) : uses.pausing(k.id)) + all,
     button: k.off ? "Switch on" : "Switch off",
     danger: !k.off,
     needsKey: true,
@@ -200,10 +208,10 @@ async function toggle(page, g, k, name, names, whole) {
   return finish(page, done, `${name} is switched ${k.off ? "on" : "off"}.`, LATE);
 }
 
-async function remove(page, g, k, name, names) {
+async function remove(page, g, k, name, losing) {
   const done = await ask({
     title: `Remove ${name}?`,
-    text: names.length ? `These consumers lose it at once: ${names.join(", ")}.` : "No consumer has it by name.",
+    text: k.off ? "It is switched off, so nobody uses it now." : losing,
     body: [
       note("The key is deleted here", "The gateway can't give it back to you. To use it again, paste it again. It stays valid at the provider until you withdraw it there."),
       g.keys.length === 1 && el("p", {}, "It is the only key of this entry, so the entry goes too, with its settings and any comments in the config."),

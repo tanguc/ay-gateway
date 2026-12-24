@@ -44,7 +44,7 @@ const fixed = [
   ["server.tls.enable", "Its own https", (v) => (v ? "On" : "Off"), CONFIG],
   ["plugins.enabled", "Plugins", (v) => (v ? "On" : "Off"), CONFIG],
   ["plugins.require", "Plugins it does not serve without", (v) => v.join(", ") || "None", CONFIG],
-  ["plugins.configs.account-scope.enabled", "Limits of the keys (account-scope)", (v) => (v ? "On" : "Off, every key reaches every account"), CONFIG],
+  ["plugins.configs.account-scope.enabled", "Limits of the keys (account-scope)", (v, limits) => (limits === "limited" ? "On" : (v ? "On, but it does not run: " : "Off: ") + (limits === "closed" ? "the gateway answers nobody without it" : "every key reaches every account")), CONFIG],
   ["observability.logs.request-log", "Keep every request in full", (v) => (v ? "On, with all prompts" : "Off"), CONFIG],
 ];
 
@@ -66,15 +66,22 @@ export async function settings(page) {
       ),
     ),
     el("section", {}, el("h2", {}, "Plugins"), el("p", {}, "Parts that extend the gateway. New ones are installed on its machine."), !data.plugins_enabled && note("Plugins are off", "None of them runs, whatever it says below."), plugins(page, data)),
-    el("section", {}, el("h2", {}, "Groups"), el("p", {}, "A group keeps accounts apart: a key reaches one group. Groups are made in the config file, under plugins.configs.account-scope.scopes."), groups(known, data.groups)),
+    el("section", {}, el("h2", {}, "Groups"), el("p", {}, known.limits === "limited" ? "A group keeps accounts apart: a key reaches one group. " : "A group keeps accounts apart while account-scope runs. It does not run now. ", "Groups are made in the config file, under plugins.configs.account-scope.scopes."), groups(known, data.groups)),
     el(
       "section",
       {},
       el("h2", {}, "Changed elsewhere"),
       el("p", {}, "These decide who gets in, or could lock you out of this page, so it only shows them. Change them in the gateway's config file on its machine."),
-      el("dl", { class: "facts" }, fixed.map(([path, name, say, where]) => pair(name, say(data.fixed[path]), [el("code", {}, path), where !== CONFIG && ` ${where}`]))),
+      el("dl", { class: "facts" }, fixed.map(([path, name, say, where]) => pair(name, say(data.fixed[path], known.limits), [el("code", {}, path), where !== CONFIG && ` ${where}`]))),
     ),
   ];
+}
+
+function whoReaches(known, base, keys) {
+  if (known.limits === "closed") return "Nobody reaches it now, the gateway does not serve without account-scope";
+  if (known.open && (base || known.limits === "unlimited")) return "Anyone reaches all of it, even without a key";
+  if (known.limits === "unlimited") return "Every key reaches all of it, because account-scope does not run";
+  return keys === 1 ? "1 key reaches all of it" : keys ? `${keys} keys reach all of it` : "No key reaches all of it";
 }
 
 function groups(known, made) {
@@ -85,15 +92,16 @@ function groups(known, made) {
     { class: "facts" },
     names.map((name) => {
       const inside = known.accounts.filter((a) => a.scope === name);
+      const base = name === known.default_scope;
       const keys = known.scope_list.filter((k) => k.scope === name).length + (name === known.default_scope ? known.unnamed_list.length : 0);
       return el(
         "div",
         {},
         el("dt", {}, name, name === known.default_scope && el("small", {}, "for accounts and keys no other group names")),
-        el("dd", {}, inside.map(nameOf).join(", ") || "No account", el("small", {}, keys === 1 ? "1 key reaches all of it" : keys ? `${keys} keys reach all of it` : "No key reaches all of it")),
+        el("dd", {}, inside.map(nameOf).join(", ") || "No account", el("small", {}, whoReaches(known, base, keys))),
       );
     }),
-    loose.length > 0 && el("div", {}, el("dt", {}, "In several groups"), el("dd", {}, loose.map(nameOf).join(", "), el("small", {}, "No key reaches these."))),
+    loose.length > 0 && el("div", {}, el("dt", {}, "In several groups"), el("dd", {}, loose.map(nameOf).join(", "), el("small", {}, known.limits === "unlimited" ? whoReaches(known) : "No key reaches these."))),
   );
 }
 
@@ -128,7 +136,7 @@ async function change(page, title, items, all) {
   page.refresh();
 }
 
-const why = { limits: "It keeps every key to its accounts. Its limits are what you change under Consumers.", required: "The gateway does not answer without it (plugins.require)." };
+const why = { limits: "It is what keeps every key to its accounts. Its limits are what you change under Consumers.", required: "The gateway does not answer without it (plugins.require)." };
 const simple = ["string", "integer", "number", "boolean", "enum"];
 
 function plugins(page, data) {

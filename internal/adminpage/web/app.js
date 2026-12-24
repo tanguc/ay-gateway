@@ -237,12 +237,18 @@ function numbers(sum, last, none = "not seen yet") {
   );
 }
 
-function row({ title, id, accounts: reach, sum, last, none, locked, foot }) {
+// reachNow puts the accounts of a key in the light of what holds it back now
+function reachNow(list, limits) {
+  if (limits === "limited") return chips(list);
+  return el("div", {}, el("p", { class: "warn" }, limits === "closed" ? "No account now. Once account-scope runs:" : "Every account now. Once account-scope runs:"), chips(list));
+}
+
+function row({ title, id, accounts: reach, limits = "limited", sum, last, none, locked, foot }) {
   return el(
     "li",
     { class: locked && "locked" },
     el("div", { class: "who" }, el("h3", {}, title), id && el("p", {}, "key ", el("span", { class: "mono" }, id))),
-    el("div", { class: "reach" }, chips(reach)),
+    el("div", { class: "reach" }, reachNow(reach, limits)),
     numbers(sum, last, none),
     el("div", { class: "foot" }, foot),
   );
@@ -256,6 +262,12 @@ async function consumers() {
   const reachOf = (scope) => data.accounts.filter((a) => a.scope === scope);
   const button = (text, run, props) => el("button", { type: "button", ...props, onclick: run }, text);
 
+  // off only because no limited key is left: making one turns it on. The rows
+  // are right then, because there is one group and it holds every account.
+  const starts = data.warnings.some((w) => w.includes("turns it on again"));
+  const limits = starts ? "limited" : data.limits;
+  const every = limits === "unlimited";
+
   const mine = data.consumers.filter((c) => !c.protected);
   const locked = data.consumers.filter((c) => c.protected);
   const isGatewayKey = (c) => (c.protected && c.managed_by === "gateway") || c.key_list.some((k) => k.fingerprint === data.gateway_key);
@@ -265,6 +277,7 @@ async function consumers() {
       title: c.name,
       id: c.key_list.map((k) => k.fingerprint).join(", "),
       accounts: c.accounts,
+      limits,
       sum: of(c.name),
       last: c.last_used_at,
       locked: c.protected,
@@ -282,14 +295,14 @@ async function consumers() {
       ],
     });
   };
-  // off only because no limited key is left: making one turns it on
-  const starts = data.warnings.some((w) => w.includes("turns it on again"));
   const canAdd = (data.active || starts) && data.accounts.length > 0;
   const add = () => canAdd && button("New consumer", () => create(data), { class: "main" });
 
   return [
-    head("Consumers", "One sign-in per account, then one key per consumer. A key only reaches the accounts you tick for it.", mine.length > 0 && add()),
-    !data.active && !starts && note("Changes are off", "The account-scope plugin is not running. It is what limits keys to their accounts, so nothing can be changed until it runs again."),
+    head("Consumers", `One sign-in per account, then one key per consumer.${limits === "limited" ? " A key only reaches the accounts you tick for it." : ""}`, mine.length > 0 && add()),
+    every && note("Every key reaches every account", ["The account-scope plugin is not running, and it is what limits keys to their accounts. The lists below hold nobody back until it runs again, and nothing can be changed until then. ", el("a", { href: "#settings" }, "Settings"), " shows its state."]),
+    limits === "closed" && note("The gateway answers nobody", ["It does not serve without the account-scope plugin (plugins.require), and that is not running. Nothing can be changed until it runs again. ", el("a", { href: "#settings" }, "Settings"), " shows its state."]),
+    data.open && note("The gateway asks for no key", `Its config has no client key. Anyone who can reach its address ${data.limits === "closed" ? "gets in once it serves again" : data.limits === "unlimited" ? "can use every account" : `can use every account of the group ${data.default_scope}`}.${canAdd ? " Make a consumer, and from then on it asks for a key." : ""}`),
     data.active && data.warnings.some((w) => w.includes("plugins.require")) &&
       note("The limits can fall away", "account-scope is not in plugins.require of the gateway's config. If the plugin stops, every key reaches every account."),
     usage.failed && note("Usage is missing", usage.failed),
@@ -316,7 +329,7 @@ async function consumers() {
         "section",
         {},
         el("h2", {}, "Keys without a name"),
-        el("p", {}, `Nothing limits these keys. Each one reaches every account in the group ${data.default_scope}, also the ones you add later. Give one a name and it keeps working, with only the accounts you tick.`),
+        el("p", {}, every ? "These keys have no accounts of their own. Like every other key, each one reaches every account now." : `Nothing limits these keys. Each one reaches every account in the group ${data.default_scope}, also the ones you add later. Give one a name and it keeps working, with only the accounts you tick.`),
         el(
           "ul",
           { class: "rows" },
@@ -325,6 +338,7 @@ async function consumers() {
               title: "No name",
               id: k.fingerprint,
               accounts: reachOf(k.scope),
+              limits,
               sum: of(k.usage_name),
               last: k.last_used_at,
               locked: true,
@@ -343,7 +357,7 @@ async function consumers() {
         {},
         el("h2", {}, "Keys of a whole group"),
         el("p", {}, "The gateway's config gives these keys every account of one group. Their use is counted per group."),
-        el("ul", { class: "rows" }, data.scope_list.map((k) => row({ title: `Group ${k.scope}`, id: k.fingerprint, accounts: reachOf(k.scope), sum: of(k.usage_name), last: of(k.usage_name)?.last, none: "not in 7 days", locked: true }))),
+        el("ul", { class: "rows" }, data.scope_list.map((k) => row({ title: `Group ${k.scope}`, id: k.fingerprint, accounts: reachOf(k.scope), limits, sum: of(k.usage_name), last: of(k.usage_name)?.last, none: "not in 7 days", locked: true }))),
       ),
   ];
 }
@@ -461,7 +475,7 @@ async function revoke(c) {
   await refresh();
   const about = [
     done.unconfirmed && unconfirmed(),
-    done.account_scope_disabled && note("account-scope is now off", "That was the last limited key, and the plugin does not run with nothing to limit."),
+    done.account_scope_disabled && note("account-scope is now off", "That was the last limited key, and the plugin does not run with nothing to limit. Every key that is left reaches every account."),
   ].filter(Boolean);
   main.querySelector(".head")?.after(...about);
 }
@@ -615,18 +629,47 @@ function usesOf(data) {
     const whole = data.scope_list.filter((k) => k.scope === scope).length;
     return [scope === data.default_scope && some(data.unnamed_list.length, "without a name"), some(whole, "of its whole group")].filter(Boolean).join(" and ");
   };
-  const usedBy = (id) => {
+  const listed = (id) => [...names(id), others(scopeOf.get(id))].filter(Boolean).join(", ");
+  // everybody is set when no list holds anybody back from it
+  const everybody = (scope) => {
+    if (data.limits === "closed") return "";
+    if (data.open && (data.limits === "unlimited" || scope === data.default_scope)) return "Anyone can use it now, even without a key";
+    return data.limits === "unlimited" ? "Every key can use it now, because account-scope does not run" : "";
+  };
+  const usedBy = (id, off) => {
     const named = names(id);
     const rest = others(scopeOf.get(id));
+    const meant = listed(id) && data.limits !== "limited" ? ` Once account-scope runs: ${listed(id)}.` : "";
+    const open = everybody(scopeOf.get(id));
+    if (off && data.limits !== "limited") return el("p", { class: "uses" }, "Switched off, so nobody can use it now.", meant);
+    if (open) return el("p", { class: "uses warn" }, open + ".", meant);
+    if (data.limits === "closed") return el("p", { class: "uses warn" }, "Nobody can use it now: the gateway does not serve without account-scope.", meant);
     if (!named.length && !rest) return el("p", { class: "uses" }, "No consumer uses it.");
     return el("p", { class: "uses" }, "Used by ", named.length > 0 && el("b", {}, named.join(", ")), named.length > 0 && rest && " and ", rest, ".");
   };
-  return { names, others, usedBy, scopeOf: (id) => scopeOf.get(id) };
+  const last = " One that has no other account stops working.";
+  // what taking an account away, or giving it back, does to whom
+  const losing = (id) => {
+    const open = everybody(scopeOf.get(id));
+    if (open) return `${open}. They all lose it at once.`;
+    return listed(id) ? `These lose it at once: ${listed(id)}.${last}` : "No key reaches it now.";
+  };
+  const pausing = (id) => {
+    const open = everybody(scopeOf.get(id));
+    if (open) return `${open}. Until you switch it on again, nobody can.`;
+    return listed(id) ? `Until you switch it on again, these go without it: ${listed(id)}.${last}` : "Until you switch it on again, no key reaches it.";
+  };
+  const resuming = (id) => {
+    if (data.limits === "unlimited") return data.open ? "Anyone can use it again at once, even without a key." : "Every key can use it again at once, because account-scope does not run.";
+    if (data.open && scopeOf.get(id) === data.default_scope) return "Anyone can use it again at once, even without a key.";
+    return "Its consumers can use it again at once.";
+  };
+  return { names, others, usedBy, losing, pausing, resuming };
 }
 
 async function accounts() {
   const [list, data] = await Promise.all([api("/accounts"), api("/consumers")]);
-  const { names, usedBy } = usesOf(data);
+  const uses = usesOf(data);
   const waiting = new Map();
 
   const items = list.accounts.map((a) => {
@@ -647,11 +690,11 @@ async function accounts() {
         "div",
         { class: "acts" },
         state === "Needs sign-in" && a.can_sign_in && el("button", { type: "button", class: "main", "aria-label": `Sign in to ${nameOf(a)} again`, onclick: () => renew(a) }, "Sign in"),
-        el("button", { type: "button", "aria-label": `Switch ${a.disabled ? "on" : "off"} ${nameOf(a)}`, onclick: () => toggle(a, names(a.id)) }, a.disabled ? "Switch on" : "Switch off"),
-        el("button", { type: "button", class: "quiet", "aria-label": `More for ${nameOf(a)}`, onclick: () => accountMenu(page, a, names(a.id)) }, "More"),
+        el("button", { type: "button", "aria-label": `Switch ${a.disabled ? "on" : "off"} ${nameOf(a)}`, onclick: () => toggle(a, uses) }, a.disabled ? "Switch on" : "Switch off"),
+        el("button", { type: "button", class: "quiet", "aria-label": `More for ${nameOf(a)}`, onclick: () => accountMenu(page, a, a.disabled ? "It is switched off, so nobody uses it now." : uses.losing(a.id)) }, "More"),
       ),
       a.note && el("p", { class: "uses" }, a.note),
-      usedBy(a.id),
+      uses.usedBy(a.id, a.disabled),
     );
   });
 
@@ -702,17 +745,15 @@ async function renew(a) {
   );
 }
 
-async function toggle(a, names) {
+async function toggle(a, uses) {
   const body = { name: a.name, disabled: !a.disabled };
   const send = (key) => api("/accounts/status", { method: "POST", body: { ...body, ...(key && { admin_key: key }) } });
   const done = await ask(
     a.disabled
-      ? { title: `Switch on ${nameOf(a)}?`, text: "Its consumers can use it again at once.", button: "Switch on", run: send }
+      ? { title: `Switch on ${nameOf(a)}?`, text: uses.resuming(a.id), button: "Switch on", run: send }
       : {
           title: `Switch off ${nameOf(a)}?`,
-          text: names.length
-            ? `Until you switch it on again, these consumers go without it: ${names.join(", ")}. One that has no other account stops working.`
-            : "Until you switch it on again, no key reaches it.",
+          text: uses.pausing(a.id),
           button: "Switch off",
           danger: true,
           needsKey: true,

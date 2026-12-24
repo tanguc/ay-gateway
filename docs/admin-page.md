@@ -25,13 +25,36 @@ binary and loads nothing from anywhere else. Sign in with the management key (`m
 | `off`, or anything else | nowhere, `/admin` answers 404 |
 
 The setting applies without a restart. Without a management key there is no page, and
-`disable-control-panel` has no effect on it. A request that a proxy on this machine passes on for
-another client doesn't count as local.
+`disable-control-panel` has no effect on it.
+
+**Behind a proxy.** A request counts as coming from this machine when its connection does and no proxy
+shows in it. It is refused in `local` mode when it has
+
+- an address other than `127.0.0.1` or `::1` in `X-Forwarded-For` or `X-Real-Ip`, or
+- a `Forwarded`, `Via` or `X-Forwarded-Host` header, whatever is in it.
+
+A proxy on this machine that adds none of these can't be told from a local browser. Make it send
+`X-Forwarded-For` with the client's address, or set `admin-page: off`.
+
+In `remote` mode, list the proxy in `server.trusted-proxies` (addresses or ranges, needs a restart):
+
+```yaml
+server:
+  trusted-proxies: [127.0.0.1]
+management:
+  allow-remote: true
+  admin-page: remote
+```
+
+The gateway then takes the client's address from the proxy. Without it every client has the proxy's
+address, so five wrong keys from one of them lock the page for all. The proxy also has to send
+`X-Forwarded-Proto: https`, or the session cookie goes without `Secure`.
 
 ## Sessions
 
 - The sign-in runs the same check as the management API, with the same limit: 5 wrong keys stop
-  admin access from that address for 30 minutes, on the page and on the API.
+  admin access from that address for 30 minutes, on the page and on the API. Requests without a key
+  are refused but not counted.
 - A session ends after 30 minutes without use, after 12 hours, at sign-out, when the management key
   changes and when the gateway restarts. The gateway holds the key in memory for that time; the
   browser never stores it.
@@ -67,14 +90,29 @@ its config, changes the one entry and writes it back in one step, which is refus
 changed in between. Comments and order stay; blank lines between entries can go. Before it saves:
 
 - **Add** shows who can use the key at once: keys without a limit in the same group, and consumers whose
-  pattern matches. If that is not what happens at the moment of saving, nothing is saved.
-- **Replace** gives the account a new id. Pins and scopes of `account-scope` that name the old id follow
-  in the same write, and the gateway checks that exactly the same consumers reach it.
+  pattern matches, or everybody, see [When nothing is limited](#when-nothing-is-limited). If that is not
+  what happens at the moment of saving, nothing is saved.
+- **Replace** gives the account a new id. Pins of `account-scope` that name the old id get the new one in
+  the same write, and the gateway checks that exactly the same consumers reach it. A scope keeps the old
+  id next to the new one: the old account is still there for a moment when the new scopes apply, and
+  outside its scope every key without a limit would reach it. The old id stays in the config. It names
+  nothing any more and can be deleted by hand once the replace is through.
 - **Switch off** excludes every model (`"*"` in the key's `excluded-models`); an `openai-compatibility`
   entry has one switch, `disabled`, for all its keys.
 - **Remove** takes the entry too when it was its last key.
 
-A config that uses YAML anchors under `api-keys` is only shown.
+YAML anchors anywhere in the config are written out in full by the first change.
+
+## When nothing is limited
+
+Groups and ticked accounts only hold while the `account-scope` plugin runs. When it doesn't, every screen
+that shows who reaches an account says what is true at that moment:
+
+| | |
+|---|---|
+| off, missing or not running | every key reaches every account |
+| the same, but in `plugins.require` | nobody reaches anything: a running gateway answers 503, and a stopped one doesn't start |
+| no client key in `access.api-keys` | the gateway asks for none: anyone reaches the default group, or every account when `account-scope` doesn't run |
 
 ## Logs
 
@@ -82,7 +120,8 @@ The log needs `observability.logs.logging-to-file`, the failed requests `error-r
 hold whole prompts. The list shows time, status, route, model, error, account and consumer; the request
 itself opens on a click. Client keys, provider keys, tokens and passwords are blanked by what they look
 like, so something private in the text of a prompt still shows. The consumer comes from the shortened key in the
-file and is left out when two keys look the same.
+file and is left out when two keys look the same. A request of more than 16 MB is listed, but doesn't
+open here.
 
 ## Removing an account
 

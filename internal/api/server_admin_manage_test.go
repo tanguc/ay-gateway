@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -119,10 +120,12 @@ type manageEnv struct {
 
 // newManageEnv is a gateway whose accounts follow its config, as the running
 // one does.
-func newManageEnv(t *testing.T) *manageEnv {
+func newManageEnv(t *testing.T) *manageEnv { return newManageEnvOf(t, manageDoc) }
+
+func newManageEnvOf(t *testing.T, doc string) *manageEnv {
 	t.Helper()
 	draft := filepath.Join(t.TempDir(), "draft.yaml")
-	if err := os.WriteFile(draft, []byte(strings.Replace(manageDoc, "SECRET", "", 1)), 0o600); err != nil {
+	if err := os.WriteFile(draft, []byte(strings.Replace(doc, "SECRET", "", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.LoadConfig(draft)
@@ -130,7 +133,7 @@ func newManageEnv(t *testing.T) *manageEnv {
 		t.Fatal(err)
 	}
 	ids := configAccounts(t, cfg)
-	e := newConsumersEnv(t, strings.NewReplacer("SPAREID", ids[upSpare].ID, "TWOID", ids[upTwo].ID).Replace(manageDoc))
+	e := newConsumersEnv(t, strings.NewReplacer("SPAREID", ids[upSpare].ID, "TWOID", ids[upTwo].ID).Replace(doc))
 	manager := coreauth.NewManager(nil, nil, nil)
 	ctx := coreauth.WithSkipPersist(context.Background())
 	sync := func(cfg *config.Config) {
@@ -264,12 +267,14 @@ func TestReplacingAProviderKeyKeepsWhoReachesIt(t *testing.T) {
 	now := configAccounts(t, m.host.running)
 	same(t, m.file(t), swap(t, m.start, upTwo, upNew, old[upTwo].ID, now[upNew].ID))
 
-	// a key of a group: were its old id to stay in the group, every key without
-	// a limit would reach the new one
+	// a key of a group: the group gets the new id too, or every key without a
+	// limit would reach it. It keeps the old one, because the old account is
+	// still there when the running gateway takes the new groups
 	before := m.file(t)
 	m.post(t, "/api/providers/replace", `{`+at("claude", 1, 0, upSpare)+`,"new_key":"sk-acme-upstream-7777"}`)
 	now = configAccounts(t, m.host.running)
-	same(t, m.file(t), swap(t, before, upSpare, "sk-acme-upstream-7777", old[upSpare].ID, now["sk-acme-upstream-7777"].ID))
+	kept := `            - "` + old[upSpare].ID + `" # the spare key is for the team` + "\n"
+	same(t, m.file(t), swap(t, before, upSpare, "sk-acme-upstream-7777", kept, kept+`            - "`+now["sk-acme-upstream-7777"].ID+`"`+"\n"))
 	raw := []byte(m.adminBrowser.do(t, "GET", "/api/consumers", "").Body.String())
 	var list struct {
 		Accounts []struct{ ID, Scope string }
@@ -313,10 +318,10 @@ func TestAddingAProviderKeySaysWhoReachesItFirst(t *testing.T) {
 	out := m.post(t, "/api/providers/check", `{`+fields+`}`)
 	same(t, m.file(t), m.start)
 	var plan struct{ Reach json.RawMessage }
-	if json.Unmarshal([]byte(out), &plan) != nil || string(plan.Reach) != `{"group":"main","named":[],"whole":2}` {
+	if json.Unmarshal([]byte(out), &plan) != nil || string(plan.Reach) != `{"group":"main","named":[],"whole":2,"limits":"limited","keys":3,"anyone":false}` {
 		t.Fatalf("check = %s", out)
 	}
-	for _, reach := range []string{"", `,"reach":{"group":"main","named":[],"whole":1}`} {
+	for _, reach := range []string{"", `,"reach":{"group":"main","named":[],"whole":1,"limits":"limited","keys":3,"anyone":false}`, `,"reach":{"group":"main","named":[],"whole":2}`} {
 		wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers", `{`+fields+reach+`,`+confirm+`}`), http.StatusConflict, "reach_changed")
 	}
 	same(t, m.file(t), m.start)
@@ -338,6 +343,110 @@ func TestAddingAProviderKeySaysWhoReachesItFirst(t *testing.T) {
 		wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers/check", `{`+body+`}`), http.StatusBadRequest, name)
 	}
 	wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers/check", `{"provider":"claude","group":0,"group_name":"spare","key":"abc"}`), http.StatusConflict, "key_moved")
+}
+
+// Without account-scope the groups and pins hold nobody back, and a page that
+// says otherwise hands a new key to everybody.
+func TestReachWhileAccountScopeDoesNotRun(t *testing.T) {
+	const fields = `"provider":"claude","group":-1,"group_name":"extra","key":"` + upNew + `"`
+	noKeys := func(doc string) string {
+		i, j := strings.Index(doc, "  api-keys:\n    # the gateway's"), strings.Index(doc, "management:\n")
+		return doc[:i] + "  api-keys: []\n" + doc[j:]
+	}
+	optional := func(doc string) string { return strings.Replace(doc, "  require:\n    - account-scope\n", "", 1) }
+	missing := func(doc string) string {
+		return optional(strings.Replace(doc, doc[strings.Index(doc, "    account-scope:\n"):strings.Index(doc, "    demo:\n")], "", 1))
+	}
+	for _, tc := range []struct {
+		name          string
+		change        func(string) string
+		off           bool
+		limits, reach string
+		open          bool
+	}{
+		{"it runs", nil, false, "limited", `"whole":2,"limits":"limited","keys":3,"anyone":false}`, false},
+		{"stopped and required", nil, true, "closed", `"whole":2,"limits":"closed","keys":3,"anyone":false}`, false},
+		{"stopped", optional, true, "unlimited", `"whole":2,"limits":"unlimited","keys":3,"anyone":false}`, false},
+		{"not in the config", missing, true, "unlimited", `"limits":"unlimited","keys":3,"anyone":false}`, false},
+		{"no client key", noKeys, false, "limited", `"whole":0,"limits":"limited","keys":0,"anyone":true}`, true},
+		{"stopped, no client key", func(doc string) string { return noKeys(optional(doc)) }, true, "unlimited", `"whole":0,"limits":"unlimited","keys":0,"anyone":true}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := manageDoc
+			if tc.change != nil {
+				doc = tc.change(doc)
+			}
+			m := newManageEnvOf(t, doc)
+			m.host.inactive = tc.off
+			out := m.post(t, "/api/providers/check", `{`+fields+`}`)
+			var plan struct{ Reach json.RawMessage }
+			if json.Unmarshal([]byte(out), &plan) != nil || !strings.HasSuffix(string(plan.Reach), tc.reach) {
+				t.Fatalf("check = %s", out)
+			}
+			var list struct {
+				Limits string
+				Open   bool
+			}
+			raw := m.adminBrowser.do(t, "GET", "/api/consumers", "").Body.Bytes()
+			if json.Unmarshal(raw, &list) != nil || list.Limits != tc.limits || list.Open != tc.open {
+				t.Errorf("consumers = %s", raw)
+			}
+			// it stops or starts between the question and the answer
+			m.host.mu.Lock()
+			m.host.inactive = !tc.off
+			m.host.mu.Unlock()
+			add := `{` + fields + `,"reach":` + string(plan.Reach) + `,` + confirm + `}`
+			wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers", add), http.StatusConflict, "reach_changed")
+			same(t, m.file(t), m.start)
+			m.host.mu.Lock()
+			m.host.inactive = tc.off
+			m.host.mu.Unlock()
+			m.post(t, "/api/providers", add)
+		})
+	}
+}
+
+// The API writes anchors out, so a list the config uses twice can still change
+// in the group and in the pin in different ways.
+func TestReplacingAProviderKeyWithAListUsedTwice(t *testing.T) {
+	m := newManageEnvOf(t, swap(t, manageDoc, "          credentials:\n            - \"SPAREID\" # the spare key is for the team\n", "          credentials: &list\n            - \"SPAREID\"\n",
+		"        acme:\n          credentials:\n", "        other:\n          scope: team\n          credentials: *list\n          client_keys_sha256:\n            - \""+strings.Repeat("a", 64)+"\"\n        acme:\n          credentials:\n"))
+	old := configAccounts(t, m.host.running)[upSpare].ID
+	m.post(t, "/api/providers/replace", `{`+at("claude", 1, 0, upSpare)+`,"new_key":"`+upNew+`"}`)
+	now := configAccounts(t, m.host.running)[upNew].ID
+	state := consumers.FromConfig(m.host.running)
+	if got := state.Scopes["team"].Credentials; !slices.Equal(got, []string{old, now}) {
+		t.Errorf("group = %v", got)
+	}
+	if got := state.Pins["other"].Credentials; !slices.Equal(got, []string{now}) {
+		t.Errorf("pin = %v", got)
+	}
+}
+
+func TestFailedRequestsThatAreTooLargeStayClosed(t *testing.T) {
+	m := newManageEnv(t)
+	dir := filepath.Join(filepath.Dir(m.path), "logs")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m.server.mgmt.SetLogDirectory(dir)
+	const small, large = "error-v1-messages-aaaa1111.log", "error-v1-messages-bbbb2222.log"
+	for _, name := range []string{small, large} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("=== REQUEST INFO ===\nURL: /v1/messages\nMethod: POST\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Truncate(filepath.Join(dir, large), 16<<20+1); err != nil {
+		t.Fatal(err)
+	}
+	if rec := m.adminBrowser.do(t, "GET", "/api/logs/failed?name="+small, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/v1/messages") {
+		t.Errorf("small = %d %s", rec.Code, rec.Body)
+	}
+	wantCode(t, m.adminBrowser.do(t, "GET", "/api/logs/failed?name="+large, ""), http.StatusRequestEntityTooLarge, "log_too_large")
+	wantCode(t, m.adminBrowser.do(t, "GET", "/api/logs/failed?name=error-gone.log", ""), http.StatusNotFound, "log_gone")
+	if raw := m.adminBrowser.do(t, "GET", "/api/logs", "").Body.String(); strings.Count(raw, `"too_large":true`) != 1 || strings.Count(raw, `"too_large":false`) != 1 {
+		t.Errorf("list = %s", raw)
+	}
 }
 
 func TestRemovingProviderKeys(t *testing.T) {

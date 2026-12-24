@@ -92,9 +92,8 @@ func (p *Page) listProviders(c *gin.Context, s session) {
 
 // keyNames gives the accounts of provider keys the name their config entry has.
 // The API has only their id for them. Without the config they go without.
-func (p *Page) keyNames(c *gin.Context, s session) map[string]string {
+func keyNames(f *configFile) map[string]string {
 	out := map[string]string{}
-	f := openConfig(p.send(c, s, http.MethodGet, v8+"/config.yaml", nil, http.Header{}, nil))
 	if f == nil {
 		return out
 	}
@@ -238,15 +237,61 @@ type reach struct {
 	Named []string `json:"named"`
 	// Whole counts the keys that reach all of its group
 	Whole int `json:"whole"`
+	// Limits says whether the three above hold now, see limitsOf
+	Limits string `json:"limits"`
+	// Keys counts all client keys. Without limits each of them reaches it
+	Keys int `json:"keys"`
+	// Anyone is set when it takes no key at all: the gateway has none, and then
+	// lets everybody in like a key without a limit
+	Anyone bool `json:"anyone"`
 }
 
-func reachOf(root *yaml.Node, id string) (reach, error) {
+const (
+	limited   = "limited"   // account-scope runs
+	unlimited = "unlimited" // it does not: every key reaches every account
+	closed    = "closed"    // it does not, and the gateway answers nobody without it
+)
+
+// limitsOf says what the groups and pins of a config are worth now. active is
+// whether account-scope runs on this config.
+func limitsOf(state *consumers.State, active bool) string {
+	switch {
+	case active:
+		return limited
+	case slices.ContainsFunc(state.Require, func(id string) bool { return strings.TrimSpace(id) == consumers.PluginID }):
+		return closed
+	}
+	return unlimited
+}
+
+func clientKeyCount(state *consumers.State) int {
+	n := 0
+	for _, key := range state.Keys {
+		if strings.TrimSpace(key) != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// scopeActive asks the running gateway whether account-scope runs. ok is false
+// when it answered.
+func (p *Page) scopeActive(c *gin.Context, s session) (active, ok bool) {
+	var live struct {
+		Active bool `json:"active"`
+	}
+	ok = p.read(c, s, v8+"/consumers", nil, &live)
+	return live.Active, ok
+}
+
+func reachOf(root *yaml.Node, id string, active bool) (reach, error) {
 	state, err := consumers.FromRoot(root)
 	if err != nil {
 		return reach{}, err
 	}
-	out := reach{Named: []string{}}
+	out := reach{Named: []string{}, Limits: limitsOf(state, active), Keys: clientKeyCount(state)}
 	group, ok := state.ScopeOf(id)
+	out.Anyone = out.Keys == 0 && (out.Limits == unlimited || ok && group == state.DefaultScope)
 	if !ok {
 		return out, nil
 	}
@@ -266,7 +311,8 @@ func reachOf(root *yaml.Node, id string) (reach, error) {
 }
 
 func (r reach) equal(o reach) bool {
-	return r.Group == o.Group && r.Whole == o.Whole && slices.Equal(r.Named, o.Named)
+	return r.Group == o.Group && r.Whole == o.Whole && slices.Equal(r.Named, o.Named) &&
+		r.Limits == o.Limits && r.Keys == o.Keys && r.Anyone == o.Anyone
 }
 
 // keyRequest names one key by its place and its fingerprint: the place alone
@@ -535,11 +581,15 @@ func (p *Page) checkProviderKey(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
+	active, ok := p.scopeActive(c, s)
+	if !ok {
+		return
+	}
 	next, err := f.bytes()
 	if err == nil {
 		err = checkAccounts(f.raw, next, nil, []string{id})
 	}
-	who, errReach := reachOf(f.root, id)
+	who, errReach := reachOf(f.root, id, active)
 	if err = errors.Join(err, errReach); err != nil {
 		refuseEdit(c, err)
 		return
@@ -560,7 +610,11 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	who, err := reachOf(f.root, id)
+	active, ok := p.scopeActive(c, s)
+	if !ok {
+		return
+	}
+	who, err := reachOf(f.root, id, active)
 	if err != nil {
 		refuseEdit(c, err)
 		return
@@ -574,9 +628,8 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 }
 
 // replaceProviderKey swaps one key. That gives the account a new id, so the
-// groups and consumers that name the old one follow in the same write. Were a
-// group to keep the old id, the new key would fall out of it and every key
-// without a limit would reach it.
+// groups and consumers that name the old one follow in the same write. Were
+// the new id missing from its group, every key without a limit would reach it.
 func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 	var req struct {
 		keyRequest
@@ -607,7 +660,7 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		return
 	}
 	before, _ := accountOf(req.Provider, group, key)
-	was, err := reachOf(f.root, before)
+	was, err := reachOf(f.root, before, true)
 	if err != nil || before == "" {
 		refuseEdit(c, errors.Join(err, errTangled))
 		return
@@ -615,7 +668,7 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 	old.Value, old.Tag, old.Style = value, "!!str", yaml.DoubleQuotedStyle
 	after, _ := accountOf(req.Provider, group, key)
 	follow(at(f.root, "plugins", "configs", consumers.PluginID), consumers.Glob(before), consumers.Glob(after))
-	now, err := reachOf(f.root, after)
+	now, err := reachOf(f.root, after, true)
 	if err == nil && !now.equal(was) {
 		err = errReach
 	}
@@ -630,7 +683,12 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 	p.commit(c, s, f, req.Provider+" / "+scalar(group, "name")+", key replaced", gone, made)
 }
 
-// follow renames an account in the lists of the account-scope plugin.
+// follow gives a new account id the place of an old one in the lists of the
+// account-scope plugin. A pin swaps the two. A group keeps the old id next to
+// the new one: the running gateway takes the new lists before it drops the old
+// account, and an account no group names is open to every key without a limit.
+// The old id stays for good. It names nothing then, and should the old key ever
+// come back, it is in its closed group again.
 func follow(block *yaml.Node, from, to string) {
 	for _, part := range []string{"scopes", "pins"} {
 		all := at(block, part)
@@ -639,10 +697,19 @@ func follow(block *yaml.Node, from, to string) {
 		}
 		for i := 1; i < len(all.Content); i += 2 {
 			for _, name := range []string{"credentials", "shared"} {
-				for _, item := range items(at(all.Content[i], name)) {
-					if item.Kind == yaml.ScalarNode && strings.TrimSpace(item.Value) == from {
-						item.Value = to
+				list := at(all.Content[i], name)
+				names := func(id string) int {
+					return slices.IndexFunc(items(list), func(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && strings.TrimSpace(n.Value) == id })
+				}
+				old := names(from)
+				switch {
+				case old < 0:
+				case part == "pins":
+					for ; old >= 0; old = names(from) {
+						list.Content[old].Value = to
 					}
+				case names(to) < 0:
+					list.Content = slices.Insert(list.Content, old+1, text(to))
 				}
 			}
 		}

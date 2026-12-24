@@ -102,6 +102,44 @@ func (e *consumerE2E) admin(want int, method, path, body string) map[string]any 
 	return out
 }
 
+// openPage signs in to the back office and returns a way to make its changes.
+func (e *consumerE2E) openPage() func(path, body string) {
+	e.t.Helper()
+	send := func(path, body, token string, cookie *http.Cookie) (*http.Response, string) {
+		e.t.Helper()
+		req, err := http.NewRequest(http.MethodPost, e.base+"/admin/api"+path, strings.NewReader(body))
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Ay-Admin-Token", token)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		resp, err := (&http.Client{Timeout: 40 * time.Second}).Do(req)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		raw, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			e.t.Fatalf("%s = %d %s\n%s", path, resp.StatusCode, raw, e.log())
+		}
+		return resp, string(raw)
+	}
+	resp, raw := send("/session", fmt.Sprintf(`{"key":%q}`, e2eAdminKey), "", nil)
+	var session struct{ Token string }
+	if json.Unmarshal([]byte(raw), &session) != nil || len(resp.Cookies()) != 1 {
+		e.t.Fatalf("sign-in: %s", raw)
+	}
+	return func(path, body string) {
+		e.t.Helper()
+		if _, answer := send(path, body, session.Token, resp.Cookies()[0]); !strings.Contains(answer, `"applied":true`) {
+			e.t.Fatalf("%s = %s", path, answer)
+		}
+	}
+}
+
 var e2ePrompt int
 
 // chat sends n different prompts and returns the statuses and the upstreams hit.
@@ -490,14 +528,69 @@ api-keys:
 		}
 	}
 
-	// a revoke in the first moments of the process, before the config file is
-	// watched, must hold or say that it did not
+	// provider keys of a closed group change under traffic of a key nothing
+	// limits. That key must not get to the group for a single request.
 	write := func(doc string) {
 		t.Helper()
 		if errWrite := os.WriteFile(filepath.Join(scratch, "config.yaml"), []byte(doc), 0o600); errWrite != nil {
 			t.Fatal(errWrite)
 		}
 	}
+	e.stop()
+	write(strings.Replace(cfg, `["openai-compatibility:client-*"]`, ids("client-a", "client-b"), 1))
+	e.start()
+	page := e.openPage()
+	e.mu.Lock()
+	before = len(e.hits)
+	e.mu.Unlock()
+	halt := make(chan struct{})
+	var traffic sync.WaitGroup
+	for i := range 2 {
+		traffic.Go(func() {
+			for n := 0; ; n++ {
+				select {
+				case <-halt:
+					return
+				case <-time.After(2 * time.Millisecond):
+				}
+				if status := ask(e2eLooseKey, "shared", fmt.Sprintf("steady %d %d", i, n)); status != 200 {
+					t.Errorf("a request beside a change = %d", status)
+				}
+			}
+		})
+	}
+	short := func(key string) string {
+		sum := sha256.Sum256([]byte(key))
+		return hex.EncodeToString(sum[:])[:8]
+	}
+	providerKey := func(group int, key string) string {
+		return fmt.Sprintf(`"provider":"openai-compatibility","group":%d,"key":0,"fingerprint":%q,"admin_key":%q`, group, short(key), e2eAdminKey)
+	}
+	current := "up-client-a"
+	for i := range 25 {
+		next := fmt.Sprintf("up-client-a-%d", i)
+		page("/providers/replace", `{`+providerKey(2, current)+`,"new_key":"`+next+`"}`)
+		current = next
+	}
+	page("/providers/status", `{`+providerKey(2, current)+`,"off":true}`)
+	page("/providers/status", `{`+providerKey(2, current)+`,"off":false}`)
+	page("/providers/remove", `{`+providerKey(3, "up-client-b")+`,"confirm_name":"client-b"}`)
+	time.Sleep(500 * time.Millisecond)
+	close(halt)
+	traffic.Wait()
+	e.mu.Lock()
+	reached := map[string]int{}
+	for _, h := range e.hits[before:] {
+		reached[h]++
+	}
+	e.mu.Unlock()
+	t.Logf("traffic beside the changes: %v", reached)
+	if reached["client-a"]+reached["client-b"] != 0 || reached["main-a"] < 50 {
+		t.Errorf("a key without a limit reached %v", reached)
+	}
+
+	// a revoke in the first moments of the process, before the config file is
+	// watched, must hold or say that it did not
 	for i := range 6 {
 		e.stop()
 		write(cfg)

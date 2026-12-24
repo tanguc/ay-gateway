@@ -49,6 +49,7 @@ const refusals = {
   plugin_locked: "This plugin is changed in the gateway's config, not here.",
   plugin_gone: "This plugin is no longer there. Refresh the page.",
   log_gone: "The gateway no longer keeps this request.",
+  log_too_large: "This request is too large to open here. Its file is on the gateway's disk, with the logs.",
   read_failed: "The gateway cannot read this from its disk. Its log says why.",
 };
 

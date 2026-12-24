@@ -71,9 +71,26 @@ func (p *Page) listConsumers(c *gin.Context, s session) {
 	}
 	// a fingerprint is hex, so this is valid JSON
 	out["gateway_key"] = json.RawMessage(`"` + first + `"`)
-	if names, err := json.Marshal(p.keyNames(c, s)); err == nil {
+	f := openConfig(p.send(c, s, http.MethodGet, v8+"/config.yaml", nil, http.Header{}, nil))
+	names, err := json.Marshal(keyNames(f))
+	if err == nil {
 		out["key_names"] = names
 	}
+	// what the groups and lists are worth now. Without a config to tell, the
+	// page shows them as worth nothing
+	limits, open := unlimited, false
+	var active bool
+	_ = json.Unmarshal(out["active"], &active)
+	if active {
+		limits = limited
+	}
+	if f != nil {
+		if state, errState := consumers.FromRoot(f.root); errState == nil {
+			limits, open = limitsOf(state, active), clientKeyCount(state) == 0
+		}
+	}
+	out["limits"] = json.RawMessage(`"` + limits + `"`)
+	out["open"] = json.RawMessage(strconv.FormatBool(open))
 	c.JSON(http.StatusOK, out)
 }
 

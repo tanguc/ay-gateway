@@ -6,7 +6,7 @@
 import { aliases, ask, el, field, lines, menu, note, say, select, sheet, textInput, tucked } from "./ui.js";
 import { nameOf, plainError, provider } from "./words.js";
 
-export function accountMenu(page, a, names) {
+export function accountMenu(page, a, losing) {
   const name = nameOf(a);
   const file = a.source === "file";
   return menu(name, [
@@ -14,7 +14,7 @@ export function accountMenu(page, a, names) {
     { name: "Models", hint: "What it offers now.", run: () => showModels(page, a, name) },
     { name: "Clear the cooldown", hint: "Lets the gateway try it again now, for example after you raised a limit.", run: () => clearCooldown(page, a, name) },
     file && { name: "Settings", hint: "Note, priority, weight, proxy, and which models it offers under which name.", run: () => change(page, a, name) },
-    file && { name: "Remove", hint: "Takes it off the gateway, with its sign-in.", danger: true, run: () => remove(page, a, name, names) },
+    file && { name: "Remove", hint: "Takes it off the gateway, with its sign-in.", danger: true, run: () => remove(page, a, name, losing) },
   ]);
 }
 
@@ -113,10 +113,10 @@ async function change(page, a, name) {
   page.refresh();
 }
 
-async function remove(page, a, name, names) {
+async function remove(page, a, name, losing) {
   const done = await ask({
     title: `Remove ${name}?`,
-    text: names.length ? `These consumers lose it at once: ${names.join(", ")}. One that has no other account stops working.` : "No consumer has it by name.",
+    text: losing,
     body: [
       note("The sign-in is deleted", ["The gateway deletes the login file of this account and keeps no copy. The only way back is to sign in again with ", el("code", {}, "ay login"), "."]),
       el("p", {}, "Only want to pause it? Switch it off instead."),

@@ -22,7 +22,8 @@ const (
 	logLines    = 5000 // read from the end of the log
 	logShown    = 300
 	failedShown = 40
-	// maxFailedFile bounds what is read of one failed request for the list
+	// maxFailedFile bounds what is read of one failed request. It is in memory
+	// several times over while its secrets are blanked
 	maxFailedFile = 16 << 20
 	// maxPart bounds what is shown of one part of a failed request
 	maxPart      = 200 << 10
@@ -54,6 +55,8 @@ type failedRequest struct {
 	Account  string `json:"account,omitempty"`
 	Consumer string `json:"consumer,omitempty"`
 	Size     int64  `json:"size"`
+	// TooLarge requests are listed by name only and cannot be opened here
+	TooLarge bool `json:"too_large"`
 }
 
 // caller is a client key as it stands, shortened, in a kept request.
@@ -187,26 +190,34 @@ func short(v string, n int) string {
 	return strings.ToValidUTF8(v[:n], "") + "..."
 }
 
+type keptFile struct {
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	Modified int64  `json:"modified"`
+}
+
+func (p *Page) keptFiles(c *gin.Context, s session) ([]keptFile, bool) {
+	var list struct {
+		Files []keptFile `json:"files"`
+	}
+	ok := p.read(c, s, v8+"/observability/logs/errors", nil, &list)
+	return list.Files, ok
+}
+
 // failedRequests lists the kept requests by what is on their outside. Their
 // bodies hold prompts, so they are read here but not sent.
 func (p *Page) failedRequests(c *gin.Context, s session, who callers) ([]failedRequest, bool) {
-	var list struct {
-		Files []struct {
-			Name     string `json:"name"`
-			Size     int64  `json:"size"`
-			Modified int64  `json:"modified"`
-		} `json:"files"`
-	}
-	if !p.read(c, s, v8+"/observability/logs/errors", nil, &list) {
+	files, ok := p.keptFiles(c, s)
+	if !ok {
 		return nil, false
 	}
 	out := []failedRequest{}
-	for _, file := range list.Files[:min(len(list.Files), failedShown)] {
-		one := failedRequest{Name: file.Name, Size: file.Size, Time: time.Unix(file.Modified, 0).UTC().Format(time.RFC3339)}
+	for _, file := range files[:min(len(files), failedShown)] {
+		one := failedRequest{Name: file.Name, Size: file.Size, TooLarge: file.Size > maxFailedFile, Time: time.Unix(file.Modified, 0).UTC().Format(time.RFC3339)}
 		if base := strings.TrimSuffix(file.Name, ".log"); strings.Contains(base, "-") {
 			one.Request = base[strings.LastIndex(base, "-")+1:]
 		}
-		if file.Size <= maxFailedFile {
+		if !one.TooLarge {
 			rec := p.send(c, s, http.MethodGet, v8+"/observability/logs/errors/"+url.PathEscape(file.Name), nil, http.Header{}, nil)
 			if p.turnedAway(c, rec) {
 				return nil, false
@@ -345,11 +356,25 @@ func errorText(body string) string {
 // blanked. It can hold a whole conversation, so the page asks for it on a
 // click only.
 func (p *Page) showFailed(c *gin.Context, s session) {
+	// the size first: the file comes as a whole
+	files, ok := p.keptFiles(c, s)
+	if !ok {
+		return
+	}
+	at := slices.IndexFunc(files, func(f keptFile) bool { return f.Name == c.Query("name") })
+	if at < 0 {
+		refuse(c, http.StatusNotFound, "log_gone", "This request is no longer kept.")
+		return
+	}
+	if files[at].Size > maxFailedFile {
+		refuse(c, http.StatusRequestEntityTooLarge, "log_too_large", "This request is too large to open here.")
+		return
+	}
 	who, ok := p.clientKeys(c, s)
 	if !ok {
 		return
 	}
-	rec := p.send(c, s, http.MethodGet, v8+"/observability/logs/errors/"+url.PathEscape(c.Query("name")), nil, http.Header{}, nil)
+	rec := p.send(c, s, http.MethodGet, v8+"/observability/logs/errors/"+url.PathEscape(files[at].Name), nil, http.Header{}, nil)
 	if p.turnedAway(c, rec) {
 		return
 	}
