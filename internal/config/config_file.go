@@ -65,8 +65,9 @@ func WriteConfigFileCAS(path string, expected *ConfigFileSnapshot, replacement [
 }
 
 // WriteConfigFileAtomicCAS is WriteConfigFileCAS for a change that must never
-// be left half done: it writes a new file next to the old one and renames it
-// into place. Where that would change more than the contents, it writes in
+// be left half done: it writes a new file next to the old one and swaps the
+// two. An edit by a program without our lock is put back and reported as
+// ErrConfigFileChanged. Where that would change more than the contents, it writes in
 // place like WriteConfigFileCAS: a folder that takes no new file, a file
 // mounted on its own, one with several hard links, a macOS access list, or an
 // owner, mode or extended attribute the new file cannot get. A symlink stays,
@@ -170,6 +171,22 @@ type lockedConfigFile struct {
 	writeError error
 	// atomic asks replace to swap the file as a whole where it can
 	atomic bool
+	// at is called at the moments a test wants to edit the file in
+	at func(moment)
+}
+
+type moment int
+
+const (
+	beforeSwap moment = iota
+	beforePutBack
+	beforeWrite // in place
+)
+
+func (f *lockedConfigFile) reached(m moment) {
+	if f.at != nil {
+		f.at(m)
+	}
 }
 
 // WithConfigFileOpenGate serializes raw filesystem scans with in-process config
@@ -388,28 +405,35 @@ func (f *lockedConfigFile) checkPath() error {
 	return nil
 }
 
-func (f *lockedConfigFile) replace(data []byte) (*ConfigFileSnapshot, error) {
+// unchanged reports an edit since the file was read: another file in its
+// place, or other contents.
+func (f *lockedConfigFile) unchanged() error {
 	if errSame := f.checkPath(); errSame != nil {
-		return nil, errSame
+		return errSame
 	}
 	if _, errSeek := f.file.Seek(0, io.SeekStart); errSeek != nil {
-		return nil, errSeek
+		return errSeek
 	}
 	current, errRead := io.ReadAll(f.file)
 	if errRead != nil {
-		return nil, errRead
+		return errRead
 	}
 	if !bytes.Equal(current, f.snapshot.data) {
-		return nil, ErrConfigFileChanged
+		return ErrConfigFileChanged
 	}
+	return nil
+}
+
+func (f *lockedConfigFile) replace(data []byte) (*ConfigFileSnapshot, error) {
+	if errSame := f.unchanged(); errSame != nil {
+		return nil, errSame
+	}
+	current := f.snapshot.data
 	if bytes.Equal(current, data) {
 		return f.snapshot, nil
 	}
 	if f.writeError != nil {
 		return nil, f.writeError
-	}
-	if errSame := f.checkPath(); errSame != nil {
-		return nil, errSame
 	}
 	if errValidate := ValidateConfigSave(current, data); errValidate != nil {
 		return nil, errValidate
@@ -423,6 +447,11 @@ func (f *lockedConfigFile) replace(data []byte) (*ConfigFileSnapshot, error) {
 			retirePersistedServerID(f.snapshot.info, data)
 			return &ConfigFileSnapshot{info: info, data: bytes.Clone(data)}, nil
 		}
+	}
+	f.reached(beforeWrite)
+	// what came before took time, and an editor asks for no lock
+	if errSame := f.unchanged(); errSame != nil {
+		return nil, errSame
 	}
 	if errWrite := replaceConfigContents(f.file, current, data, f.checkPath); errWrite != nil {
 		return nil, errWrite

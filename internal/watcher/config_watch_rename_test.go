@@ -135,6 +135,18 @@ func TestConfigWatchSurvivesRenameReplace(t *testing.T) {
 	}
 	waitForReloadPort(t, ports, 8002, 3*time.Second)
 
+	// A save that meets an edit swaps the file out and back in.
+	for i, step := range [][2]string{{configPath, configPath + ".out"}, {configPath + ".out", configPath}} {
+		if errRename := os.Rename(step[0], step[1]); errRename != nil {
+			t.Fatalf("rename %d: %v", i, errRename)
+		}
+	}
+	time.Sleep(300 * time.Millisecond)
+	if errWrite := os.WriteFile(configPath, []byte(configYAML(8012)), 0o600); errWrite != nil {
+		t.Fatalf("failed to write the config that came back: %v", errWrite)
+	}
+	waitForReloadPort(t, ports, 8012, 3*time.Second)
+
 	// 3. Another atomic rename replacement.
 	replaceConfigByRename(t, configPath, configYAML(8003))
 	waitForReloadPort(t, ports, 8003, 3*time.Second)

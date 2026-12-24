@@ -161,6 +161,102 @@ func TestAtomicWriteLeavesNothingWhenTheFileWasReplaced(t *testing.T) {
 	}
 }
 
+// An editor takes no lock. Whatever it saves while the gateway writes stays,
+// and the gateway hears that the file changed.
+func TestAtomicWriteKeepsAnEditMadeMeanwhile(t *testing.T) {
+	const edit, later = "port: 1\n", "port: 2\n"
+	inPlace := func(path, text string) error { return os.WriteFile(path, []byte(text), 0o600) }
+	replaced := func(path, text string) error {
+		return errors.Join(os.WriteFile(path+".new", []byte(text), 0o600), os.Rename(path+".new", path))
+	}
+	twoSteps := func(path, text string) error { return errors.Join(os.Remove(path), inPlace(path, text)) }
+	type step func(path, text string) error
+	for name, c := range map[string]struct {
+		before, during step
+		gone           bool
+		want           string
+	}{
+		"in place":                          {before: inPlace, want: edit},
+		"as a new file":                     {before: replaced, want: edit},
+		"in two steps":                      {before: twoSteps, want: edit},
+		"two edits, the later in place":     {before: inPlace, during: inPlace, want: later},
+		"two edits, the later a new file":   {before: replaced, during: replaced, want: later},
+		"two edits, the later in two steps": {before: inPlace, during: twoSteps, want: later},
+		"removed":                           {before: inPlace, during: func(path, _ string) error { return os.Remove(path) }, want: edit},
+		"removed before":                    {before: func(path, _ string) error { return os.Remove(path) }, gone: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := swapSource(t, 0o600)
+			err := withConfigFile(path, configWriteIfPossible, func(f *lockedConfigFile) error {
+				f.atomic = true
+				f.at = func(m moment) {
+					var errEdit error
+					switch {
+					case m == beforeSwap:
+						errEdit = c.before(path, edit)
+					case c.during != nil:
+						errEdit = c.during(path, later)
+					}
+					if errEdit != nil {
+						t.Error(errEdit)
+					}
+				}
+				_, err := f.replace([]byte(swapAfter))
+				return err
+			})
+			if !errors.Is(err, ErrConfigFileChanged) {
+				t.Errorf("err = %v", err)
+			}
+			raw, errRead := os.ReadFile(path)
+			if string(raw) != c.want || c.gone != errors.Is(errRead, os.ErrNotExist) {
+				t.Errorf("file = %q %v, want %q", raw, errRead, c.want)
+			}
+			if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".config-*")); len(left) != 0 {
+				t.Errorf("left behind: %v", left)
+			}
+		})
+	}
+}
+
+func TestAtomicWriteWithoutAnExchange(t *testing.T) {
+	exchange = func(string, string) error { return unix.ENOTSUP }
+	t.Cleanup(func() { exchange = exchangeFiles })
+	if got := swapFile(t, swapSource(t, 0o600)); got != swapBefore {
+		t.Fatalf("the old file was changed in place: %q", got)
+	}
+	path := swapSource(t, 0o600)
+	err := withConfigFile(path, configWriteIfPossible, func(f *lockedConfigFile) error {
+		f.atomic = true
+		f.at = func(moment) { _ = os.WriteFile(path, []byte("port: 1\n"), 0o600) }
+		_, err := f.replace([]byte(swapAfter))
+		return err
+	})
+	if raw, _ := os.ReadFile(path); !errors.Is(err, ErrConfigFileChanged) || string(raw) != "port: 1\n" {
+		t.Errorf("err %v, file %q", err, raw)
+	}
+}
+
+// The checks before a write are the only ones where files can't be exchanged.
+func TestAWriteInPlaceLooksOnceMore(t *testing.T) {
+	path := swapSource(t, 0o600)
+	if err := os.Link(path, path+".other"); err != nil {
+		t.Skip(err)
+	}
+	const edit = "port: 1\n"
+	err := withConfigFile(path, configWriteIfPossible, func(f *lockedConfigFile) error {
+		f.at = func(moment) {
+			if err := os.WriteFile(path, []byte(edit), 0o600); err != nil {
+				t.Error(err)
+			}
+		}
+		_, err := f.replace([]byte(swapAfter))
+		return err
+	})
+	if raw, _ := os.ReadFile(path); !errors.Is(err, ErrConfigFileChanged) || string(raw) != edit {
+		t.Errorf("err %v, file %q", err, raw)
+	}
+}
+
 // The saves that start from a loaded config replace the file too.
 func TestSavingAConfigReplacesTheFile(t *testing.T) {
 	for name, save := range map[string]func(string) error{
