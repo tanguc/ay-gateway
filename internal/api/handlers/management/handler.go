@@ -66,6 +66,7 @@ type Handler struct {
 	v8AuthUploadMu          sync.Mutex
 	pluginLoginSaveMu       sync.Mutex
 	consumers               consumerAdmin
+	versions                configVersions
 }
 
 type configReloadSnapshot struct {
@@ -140,6 +141,7 @@ func (h *Handler) SetConfig(cfg *config.Config) {
 		log.Debug("management: ignoring config reload parsed from an older config file version")
 		return
 	}
+	h.keepIfGood(cloned, h.versions.store)
 	prevSecretHash := ""
 	if h.cfg != nil {
 		prevSecretHash = h.cfg.RemoteManagement.SecretKey

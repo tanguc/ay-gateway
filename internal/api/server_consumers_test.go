@@ -158,12 +158,36 @@ func (f *fakeScopeHost) WaitPluginConfig(ctx context.Context, _ string, match fu
 	}
 }
 
+// logBuffer can be read while the gateway writes.
+type logBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *logBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *logBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (b *logBuffer) Reset() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf.Reset()
+}
+
 type consumersEnv struct {
 	*mcpTestEnv
 	host  *fakeScopeHost
 	start string
 	audit string
-	logs  *bytes.Buffer
+	logs  *logBuffer
 }
 
 func newConsumersEnv(t *testing.T, doc string) *consumersEnv {
@@ -204,7 +228,7 @@ func newConsumersEnv(t *testing.T, doc string) *consumersEnv {
 	s.registerManagementRoutes()
 
 	e := &consumersEnv{mcpTestEnv: &mcpTestEnv{server: s, path: path}, host: host, start: doc,
-		audit: filepath.Join(dir, adminaudit.FileName), logs: &bytes.Buffer{}}
+		audit: filepath.Join(dir, adminaudit.FileName), logs: &logBuffer{}}
 	adminaudit.Default().SetPath(e.audit)
 	out := log.StandardLogger().Out
 	log.SetOutput(e.logs)

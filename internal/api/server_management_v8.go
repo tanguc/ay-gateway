@@ -27,6 +27,10 @@ func (s *Server) registerManagementV8Routes() {
 		v8.Handle(method, "/config/*path", s.mgmt.ConfigV8)
 	}
 
+	v8.GET("/config-versions", s.mgmt.ListConfigVersions)
+	v8.GET("/config-versions/:id", s.mgmt.GetConfigVersion)
+	v8.POST("/config-versions/:id/restore", s.mgmt.RestoreConfigVersion)
+
 	v8.GET("/server/server-id", s.mgmt.GetServerID)
 	v8.GET("/server/latest-version", s.mgmt.GetLatestVersion)
 	v8.POST("/requests/api-call", s.mgmt.APICall)

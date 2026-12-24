@@ -108,6 +108,7 @@ func (h *Handler) auditNext(c *gin.Context) {
 		c.Next()
 		return
 	}
+	defer h.noteConfigChange(c)()
 	defer h.AuditUnrouted(c)()
 	c.Next()
 }

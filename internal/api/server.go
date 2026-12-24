@@ -333,6 +333,13 @@ func (s *Server) Handler() http.Handler {
 	return s.server.Handler
 }
 
+// KeepConfigVersions turns on the history of the config file.
+func (s *Server) KeepConfigVersions() {
+	if s != nil && s.mgmt != nil {
+		s.mgmt.KeepConfigVersions()
+	}
+}
+
 // Start begins listening for and serving HTTP or HTTPS requests.
 // It's a blocking call and will only return on an unrecoverable error.
 //
@@ -465,6 +472,9 @@ func (s *Server) Start() error {
 //   - error: An error if the server fails to stop
 func (s *Server) Stop(ctx context.Context) error {
 	log.Debug("Stopping API server...")
+	if s.mgmt != nil {
+		s.mgmt.StopConfigVersions()
+	}
 
 	if s.keepAliveEnabled {
 		select {

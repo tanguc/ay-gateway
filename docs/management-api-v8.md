@@ -200,6 +200,9 @@ retain the corresponding business operation's fields.
 | `/consumers/<name>/template` | PUT, DELETE | Use a key template, or keep its values without it. |
 | `/key-templates` | GET, POST | List or make key templates, see [Key templates](#key-templates). |
 | `/key-templates/<name>` | PATCH, DELETE | Change or remove a key template. |
+| `/config-versions` | GET | The last configs the gateway ran on, see [Config versions](#config-versions). |
+| `/config-versions/<id>` | GET | What going back to one would change, by names. |
+| `/config-versions/<id>/restore` | POST | Go back to one. |
 | `/unnamed-keys/<fingerprint>/consumer` | POST | Make an unnamed key a consumer. |
 | `/unnamed-keys/<fingerprint>?index=<n>` | DELETE | Revoke an unnamed key. |
 | `/credentials` | GET, POST, DELETE | List, upload, or delete credential files. |
@@ -221,6 +224,32 @@ retain the corresponding business operation's fields.
 | `/plugins/store` | GET | List the plugin store (supports optional `?refresh=true` to bypass cached release checks). |
 | `/plugins/store/<id>/install` | POST | Install or update a plugin. |
 | `/plugins/<id>/quota` | GET, POST, DELETE | Read, fetch, or reset plugin quota. |
+
+## Config versions
+
+The gateway keeps the last 10 versions of its config file that it ran on. A version counts once it is
+loaded and `account-scope`, when it is on, and every plugin in `plugins.require` run on it. A version that
+is replaced before that is not kept.
+
+- `GET /config-versions` lists them, newest first. `changed_by` is the management request that made a
+  version and `replaced_by` the one that made the next. Both are `null` for an edit outside the API, and
+  when several requests changed something at the same time.
+- `GET /config-versions/<id>` shows what going back would change as setting names with `added`, `removed`
+  or `changed`, never a value. `refused` says why it can't be restored now.
+- `POST /config-versions/<id>/restore` goes back in one write. `If-Match` works as for `/config`. When a
+  plugin does not take the result, the config is put back and the answer is `not_applied`.
+
+Going back never changes who gets in. These settings stay as they are now and are listed in
+`stays_as_now`: all of `access` (client keys, their rules and the templates), the `account-scope` settings
+and whether it is on and required, the management key, the websocket sign-in, `oauth.auth-dir`,
+`server.kv-store`, the server id and the revisions Home owns. So a key that was revoked, paused, limited or
+renewed since then stays that way. An account that comes back and has lost its group since is refused with
+`account_lost_its_group`, because every key of the default group would reach it. Provider keys and all other
+settings do go back.
+
+The versions are in the folder `<config file>.history` with mode 0700, its files with 0600. They hold
+provider keys like the config does, but no client key and no management key. When the folder can't be
+written, the gateway runs on without a history and logs a warning. With Home there is no history.
 
 ## Consumers
 

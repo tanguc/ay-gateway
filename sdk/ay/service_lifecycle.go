@@ -185,6 +185,7 @@ func (s *Service) Run(ctx context.Context) error {
 	s.configReady = configReady
 	s.cfgMu.Unlock()
 
+	s.server.KeepConfigVersions()
 	s.serverErr = make(chan error, 1)
 	go func() {
 		if errStart := s.server.Start(); errStart != nil {

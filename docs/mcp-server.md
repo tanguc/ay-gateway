@@ -168,6 +168,9 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 | `key_template_create` | write | `POST /v8/management/key-templates` |
 | `key_template_change` | write, destructive | `PATCH /v8/management/key-templates/:name` |
 | `key_template_delete` | write, destructive | `DELETE /v8/management/key-templates/:name` |
+| `config_versions_list` | read | `GET /v8/management/config-versions` |
+| `config_version_diff` | read | `GET /v8/management/config-versions/:id` |
+| `config_version_restore` | write, destructive | `POST /v8/management/config-versions/:id/restore` |
 | `consumer_reset_counts` | write, destructive | `DELETE /v8/management/consumers/:name/counts` |
 | `consumer_revoke` | write, destructive | `DELETE /v8/management/consumers/:name` |
 | `unnamed_key_name` | write, destructive | `POST /v8/management/unnamed-keys/:fingerprint/consumer` |

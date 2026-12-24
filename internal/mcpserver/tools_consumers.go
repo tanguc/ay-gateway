@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -252,6 +253,32 @@ var consumerTools = []toolSpec{
 		req:         []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
 			return call(ctx, c, http.MethodDelete, templatePath(a), a.query("detach"), nil)
+		},
+	},
+	{
+		name: "config_versions_list", title: "List config versions", effect: read,
+		description: "The last 10 configs the gateway ran on, newest first, each with its time, the change that made it and the one that replaced it.",
+		routes:      []string{"GET /v8/management/config-versions"},
+		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/config-versions", nil, nil)
+		},
+	},
+	{
+		name: "config_version_diff", title: "Compare config version", effect: read,
+		description: "What going back to a config version would change, by setting names only, without values. refused says why it can't be restored.",
+		routes:      []string{"GET /v8/management/config-versions/:id"},
+		props:       props("id", pStr("Id from config_versions_list.")), req: []string{"id"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/config-versions/"+url.PathEscape(a.str("id")), nil, nil)
+		},
+	},
+	{
+		name: "config_version_restore", title: "Go back to config version", effect: destructive,
+		description: "Set the config back to an earlier version. Client keys with their rules, templates and accounts, the management key and where data is stored stay as they are now, so no revoked or paused key works again. Look at config_version_diff first.",
+		routes:      []string{"POST /v8/management/config-versions/:id/restore"},
+		props:       props("id", pStr("Id from config_versions_list.")), req: []string{"id"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPost, v8+"/config-versions/"+url.PathEscape(a.str("id"))+"/restore", nil, nil)
 		},
 	},
 	{
