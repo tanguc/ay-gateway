@@ -49,6 +49,8 @@ func GinLogrusLogger() gin.HandlerFunc {
 		if strings.HasPrefix(path, "/v8/management/oauth/") {
 			raw = ""
 		}
+		// before the request runs, so a name it deletes is still known
+		shown, raw := hideUnknownConsumers(path, raw)
 
 		// Only generate request ID for AI API paths
 		var requestID string
@@ -77,7 +79,7 @@ func GinLogrusLogger() gin.HandlerFunc {
 		}
 
 		if raw != "" {
-			path = path + "?" + raw
+			shown += "?" + raw
 		}
 
 		latency := time.Since(start)
@@ -95,7 +97,7 @@ func GinLogrusLogger() gin.HandlerFunc {
 		if requestID == "" {
 			requestID = "--------"
 		}
-		logLine := fmt.Sprintf("%3d | %13v | %15s | %-7s %q", statusCode, latency, clientIP, method, path)
+		logLine := fmt.Sprintf("%3d | %13v | %15s | %-7s %q", statusCode, latency, clientIP, method, shown)
 		if creditsUsed(c) {
 			logLine += " [credits]"
 		}
@@ -139,10 +141,11 @@ func GinLogrusRecovery() gin.HandlerFunc {
 			panic(http.ErrAbortHandler)
 		}
 
+		path, _ := hideUnknownConsumers(c.Request.URL.Path, "")
 		log.WithFields(log.Fields{
 			"panic": recovered,
 			"stack": string(debug.Stack()),
-			"path":  c.Request.URL.Path,
+			"path":  path,
 		}).Error("recovered from panic")
 
 		c.AbortWithStatus(http.StatusInternalServerError)

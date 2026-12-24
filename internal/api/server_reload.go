@@ -35,6 +35,13 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	scopes := consumers.FromConfig(newCfg)
 	s.keyScopes.Store(scopes)
 	consumerusage.Default().SetNames(scopes.Names())
+	logging.SetConsumerNames(func(name string) bool {
+		if scopes == nil {
+			return false
+		}
+		_, ok := scopes.Pins[name]
+		return ok
+	})
 	clientkeys.Default().Set(&newCfg.SDKConfig, scopes.PinNames())
 	if len(newCfg.ManagedKeys) > 0 && !slices.ContainsFunc(newCfg.APIKeys, config.IsKeyGuard) {
 		log.Warn("access.managed-keys was edited by hand and access.api-keys has no guard entry: an older gateway version could let everyone in. Any change through the management API adds it")

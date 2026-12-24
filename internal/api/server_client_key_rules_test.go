@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
@@ -783,5 +785,34 @@ func TestAClientSecretGoesWithItsKey(t *testing.T) {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
 		}
 		s.applyAccessConfig(c.next, with)
+	}
+}
+
+func TestTheAccessLogHasNoKeyTypedAsAName(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	engine := gin.New()
+	engine.Use(logging.GinLogrusLogger())
+	engine.NoRoute(gin.WrapH(e.server.engine))
+	log := func(method, path string) string {
+		e.logs.Reset()
+		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
+		req.Header.Set("Authorization", "Bearer "+mcpTestKey)
+		engine.ServeHTTP(httptest.NewRecorder(), req)
+		return e.logs.String()
+	}
+	for _, key := range []string{acmeKey, "short", "never-listed-key", "with%2Fa-slash"} {
+		plain, _ := url.PathUnescape(key)
+		for _, path := range []string{v8c + "/" + key, v8c + "/" + key + "/rules", v8c + "/" + key + "/nothing", "/admin/api/consumers/" + key + "/key",
+			"/v8/management/observability/usage/consumers?consumer=" + key, "/v8/management/observability/audit?limit=5&target=" + key} {
+			if got := log("PATCH", path); strings.Contains(got, plain) || strings.Contains(got, key) || !strings.Contains(got, "****") {
+				t.Errorf("%s is logged as %s", path, got)
+			}
+		}
+	}
+	// a name is shown, also when the request deletes it
+	for _, c := range [][2]string{{"PATCH", "/rules"}, {"DELETE", "?force=true"}} {
+		if got := log(c[0], v8c+"/acme"+c[1]); !strings.Contains(got, v8c+"/acme"+c[1]) {
+			t.Errorf("a consumer is logged as %s", got)
+		}
 	}
 }
