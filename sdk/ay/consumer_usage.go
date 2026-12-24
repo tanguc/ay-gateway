@@ -29,13 +29,20 @@ func setAuditPath(cfg *config.Config) {
 	adminaudit.Default().SetPath(filepath.Join(filepath.Dir(path), adminaudit.FileName))
 }
 
-// flushConsumerUsage saves the usage totals before the local store closes.
-func flushConsumerUsage() {
+// drainConsumerUsage waits until the usage records so far are counted.
+func drainConsumerUsage() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := usage.DefaultManager().Drain(ctx); err != nil {
 		log.Warn("consumer usage: the last usage records were not counted in time")
 	}
+}
+
+// flushConsumerUsage saves the usage totals before the local store closes.
+func flushConsumerUsage() {
+	drainConsumerUsage()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	if err := consumerusage.Default().Flush(ctx); err != nil {
 		log.WithError(err).Error("consumer usage: totals of the last seconds are lost")
 	}

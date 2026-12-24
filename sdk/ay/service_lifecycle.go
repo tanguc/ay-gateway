@@ -410,6 +410,9 @@ func (s *Service) Shutdown(ctx context.Context) error {
 			}
 		}
 
+		// usage counts while account-scope is active, so count what is queued
+		// before the plugins go
+		drainConsumerUsage()
 		if s.pluginHost != nil {
 			sdktranslator.SetPluginHooks(nil)
 			sdkAuth.RegisterPluginAuthParser(nil)

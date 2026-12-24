@@ -104,4 +104,7 @@ func TestCodexUsageRecordsCarryResponseModelPerModel(t *testing.T) {
 	if imageRecord.ResponseModel != "" {
 		t.Fatalf("image record response model = %q, want empty", imageRecord.ResponseModel)
 	}
+	if attemptRecord.Additional || !imageRecord.Additional {
+		t.Fatal("only the image record must be marked as part of another request")
+	}
 }

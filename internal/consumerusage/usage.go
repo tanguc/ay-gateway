@@ -8,6 +8,9 @@ package consumerusage
 
 import (
 	"context"
+	// not moego/json: it counts the entries of a flat object as nesting and
+	// refuses a day with some ten thousand rows
+	"encoding/json"
 	"errors"
 	"maps"
 	"sort"
@@ -15,7 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
@@ -33,9 +35,14 @@ const (
 	flushDelay = 10 * time.Second
 	retryDelay = time.Minute
 	// maxRows bounds the memory of totals that wait for the store
-	maxRows      = 20000
-	overflowName = "(other)"
-	maxModelLen  = 200
+	maxRows = 20000
+	// maxDayRows bounds a stored day, which is read and written whole. Past it
+	// a new model counts as (other) of its consumer, and once maxDayConsumers
+	// of those rows are there, as (other) of the consumer (other).
+	maxDayRows      = 2000
+	maxDayConsumers = 1000
+	overflowName    = "(other)"
+	maxModelLen     = 200
 )
 
 // Totals are the counters of one consumer, model and day. InputTokens are the
@@ -79,6 +86,8 @@ type Report struct {
 	Rows []Row
 	// Persistent is false when totals only live in memory
 	Persistent bool
+	// UnreadableDays are the stored days left out because they are damaged
+	UnreadableDays []string
 }
 
 type rowKey struct{ day, consumer, model string }
@@ -94,6 +103,7 @@ type Recorder struct {
 	after func(time.Duration, func())
 
 	mu        sync.Mutex
+	active    func() bool
 	names     map[string]string
 	pending   map[rowKey]Totals
 	scheduled bool
@@ -127,8 +137,27 @@ func (r *Recorder) SetNames(names map[string]string) {
 	r.mu.Unlock()
 }
 
+// SetActive sets what decides whether usage is recorded. Without it nothing
+// is: the totals belong to consumers, so they are kept while account-scope runs.
+func (r *Recorder) SetActive(active func() bool) {
+	r.mu.Lock()
+	r.active = active
+	r.mu.Unlock()
+}
+
+// Active reports whether usage is recorded now.
+func (r *Recorder) Active() bool {
+	r.mu.Lock()
+	active := r.active
+	r.mu.Unlock()
+	return active != nil && active()
+}
+
 // HandleUsage counts one usage record.
 func (r *Recorder) HandleUsage(ctx context.Context, record coreusage.Record) {
+	if !r.Active() {
+		return
+	}
 	at := record.RequestedAt
 	if at.IsZero() {
 		at = r.now()
@@ -143,7 +172,9 @@ func (r *Recorder) HandleUsage(ctx context.Context, record coreusage.Record) {
 		OtherTokens:      tokens.UnclassifiedTokens,
 		LastAt:           at.UTC().Truncate(time.Second),
 	}
-	if record.Failed || internallogging.GetResponseStatus(ctx) >= 400 {
+	if record.Additional {
+		add.Requests = 0
+	} else if record.Failed || internallogging.GetResponseStatus(ctx) >= 400 {
 		add.Failed = 1
 	}
 	model := strings.TrimSpace(record.Model)
@@ -169,7 +200,7 @@ func (r *Recorder) HandleUsage(ctx context.Context, record coreusage.Record) {
 func (r *Recorder) nameLocked(record coreusage.Record) string {
 	apiKey := strings.TrimSpace(record.APIKey)
 	if apiKey == "" {
-		return "no-key"
+		return "other:no-key"
 	}
 	sum := consumers.Sum(apiKey)
 	if name := r.names[sum]; name != "" {
@@ -178,7 +209,7 @@ func (r *Recorder) nameLocked(record coreusage.Record) string {
 	if !record.IsNativeKey {
 		// another sign-in method: its principal can be a person, so only the
 		// method is kept
-		return "other-login"
+		return "other:login"
 	}
 	return consumers.UnnamedName(sum)
 }
@@ -221,8 +252,9 @@ func (r *Recorder) Flush(ctx context.Context) error {
 	for name, keys := range days {
 		stored, err := loadDay(ctx, client, name)
 		if err == nil {
+			rows := stored.rows()
 			for _, key := range keys {
-				stored.add(key.consumer, key.model, batch[key])
+				stored.addCapped(&rows, key.consumer, key.model, batch[key])
 			}
 			err = saveDay(ctx, client, name, stored)
 		}
@@ -235,7 +267,7 @@ func (r *Recorder) Flush(ctx context.Context) error {
 			// records that came in during the write stay pending
 			rest := r.pending[key]
 			rest.subtract(batch[key])
-			if rest.Requests == 0 {
+			if rest.empty() {
 				delete(r.pending, key)
 			} else {
 				r.pending[key] = rest
@@ -244,6 +276,12 @@ func (r *Recorder) Flush(ctx context.Context) error {
 		r.mu.Unlock()
 	}
 	return errors.Join(errs...)
+}
+
+// empty ignores LastAt, which subtract leaves alone.
+func (t Totals) empty() bool {
+	t.LastAt = time.Time{}
+	return t == Totals{}
 }
 
 func (t *Totals) subtract(o Totals) {
@@ -272,7 +310,9 @@ func (r *Recorder) Read(ctx context.Context, from, to time.Time, consumer string
 		if ok {
 			stored, err := loadDay(ctx, client, name)
 			if err != nil {
-				return rep, err
+				log.WithError(err).Warn("consumer usage: a stored day is left out")
+				rep.UnreadableDays = append(rep.UnreadableDays, name)
+				continue
 			}
 			merged[name] = stored
 		}
@@ -314,6 +354,28 @@ func (d day) add(consumer, model string, t Totals) {
 	sum := d[consumer][model]
 	sum.Add(t)
 	d[consumer][model] = sum
+}
+
+func (d day) rows() int {
+	n := 0
+	for _, models := range d {
+		n += len(models)
+	}
+	return n
+}
+
+// addCapped adds one row and folds it into (other) when the day is full.
+func (d day) addCapped(rows *int, consumer, model string, t Totals) {
+	if _, ok := d[consumer][model]; !ok && *rows >= maxDayRows {
+		model = overflowName
+		if _, ok = d[consumer][model]; !ok && *rows >= maxDayRows+maxDayConsumers {
+			consumer = overflowName
+		}
+	}
+	if _, ok := d[consumer][model]; !ok {
+		*rows++
+	}
+	d.add(consumer, model, t)
 }
 
 func loadDay(ctx context.Context, client kvstore.KVClient, name string) (day, error) {

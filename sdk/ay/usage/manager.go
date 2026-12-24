@@ -78,6 +78,9 @@ type Record struct {
 	Failed      bool
 	Fail        Failure
 	Detail      Detail
+	// Additional marks tokens of a side model, like the image tool, that belong
+	// to a request another record already counts.
+	Additional bool
 	// ResponseHeaders stores a snapshot of upstream response headers for usage sinks.
 	ResponseHeaders http.Header
 }

@@ -623,6 +623,8 @@ func TestConsumerUsageRoute(t *testing.T) {
 	e := newConsumersEnv(t, consumersDoc)
 	e.server.applyAccessConfig(nil, e.server.cfg)
 	recorder := consumerusage.Default()
+	recorder.SetActive(func() bool { return true })
+	t.Cleanup(func() { recorder.SetActive(nil) })
 	for _, key := range []string{acmeKey, acmeKey, looseKey} {
 		recorder.HandleUsage(context.Background(), coreusage.Record{
 			APIKey: key, IsNativeKey: true, Provider: "claude", Model: "model-a", RequestedAt: time.Now(),
@@ -631,7 +633,7 @@ func TestConsumerUsageRoute(t *testing.T) {
 	}
 	out := e.must(t, http.StatusOK, "GET", "/v8/management/observability/usage/consumers?consumer=acme", "")
 	rows := out["rows"].([]any)
-	if len(rows) != 1 || out["persistent"] != true {
+	if len(rows) != 1 || out["persistent"] != true || out["recording"] != true || len(out["unreadable_days"].([]any)) != 0 {
 		t.Fatalf("out = %v", out)
 	}
 	row := rows[0].(map[string]any)

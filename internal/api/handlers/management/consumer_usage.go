@@ -68,6 +68,7 @@ func (h *Handler) GetConsumerUsage(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
 		"from": from.Format(consumerusage.DayLayout), "to": to.Format(consumerusage.DayLayout), "timezone": zone,
+		"recording": consumerusage.Default().Active(), "unreadable_days": append([]string{}, rep.UnreadableDays...),
 		"persistent": rep.Persistent, "totals": list, "rows": rows,
 	})
 }

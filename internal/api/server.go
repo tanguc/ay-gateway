@@ -24,6 +24,8 @@ import (
 	codexlive "github.com/tanguc/ay-gateway/internal/client/codex/live"
 	"github.com/tanguc/ay-gateway/internal/client/musecode"
 	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/consumers"
+	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/githubauth"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/managementasset"
@@ -235,6 +237,8 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	if optionState.pluginHost != nil {
 		optionState.pluginHost.SetModelExecutor(s.handlers)
 		optionState.pluginHost.SetAuthManager(authManager)
+		host := optionState.pluginHost
+		consumerusage.Default().SetActive(func() bool { return host.PluginActive(consumers.PluginID) })
 	}
 	// Save initial YAML snapshot
 	s.oldConfigYaml, _ = yaml.Marshal(cfg)

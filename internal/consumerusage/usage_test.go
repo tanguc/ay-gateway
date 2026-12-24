@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -53,6 +54,7 @@ func recorder(store *flaky) *Recorder {
 	r := New()
 	r.now = func() time.Time { return noon }
 	r.after = nil
+	r.SetActive(func() bool { return true })
 	r.client = func() (kvstore.KVClient, bool) { return store, store != nil }
 	r.SetNames(map[string]string{consumers.Sum("bot-key"): "bot"})
 	return r
@@ -147,6 +149,13 @@ func TestUnreadableDayIsNotOverwritten(t *testing.T) {
 	if raw, _, _ := store.KVGet(ctx, key); string(raw) != "{broken" {
 		t.Fatalf("stored = %s", raw)
 	}
+	// the other days and what is still in memory stay readable
+	r.HandleUsage(ctx, record("bot-key", "a", noon.AddDate(0, 0, -1)))
+	_ = r.Flush(ctx)
+	rep, err := r.Read(ctx, noon.AddDate(0, 0, -2), noon, "")
+	if err != nil || len(rep.Rows) != 2 || !slices.Equal(rep.UnreadableDays, []string{"2026-03-10"}) {
+		t.Fatalf("report = %+v, err %v", rep, err)
+	}
 }
 
 func TestParallelRecordsFlushesAndReads(t *testing.T) {
@@ -206,7 +215,7 @@ func TestNamesOfRecords(t *testing.T) {
 	for _, row := range read(t, r) {
 		got[row.Consumer+"/"+row.Model] = row.Requests*10 + row.Failed
 	}
-	want := map[string]int64{"bot/a": 20, "bot/unknown": 11, consumers.UnnamedName(consumers.Sum("loose-key")) + "/a": 10, "no-key/a": 10, "other-login/a": 10}
+	want := map[string]int64{"bot/a": 20, "bot/unknown": 11, consumers.UnnamedName(consumers.Sum("loose-key")) + "/a": 10, "other:no-key/a": 10, "other:login/a": 10}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("got %v want %v", got, want)
 	}
@@ -219,6 +228,96 @@ func TestRowsInMemoryAreCapped(t *testing.T) {
 	}
 	if n := len(r.pending); n != maxRows+1 {
 		t.Fatalf("%d rows", n)
+	}
+}
+
+func TestNothingIsRecordedWhileInactive(t *testing.T) {
+	r := recorder(nil)
+	active := false
+	r.SetActive(func() bool { return active })
+	r.HandleUsage(context.Background(), record("bot-key", "a", noon))
+	if rows := read(t, r); len(rows) != 0 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	active = true
+	r.HandleUsage(context.Background(), record("bot-key", "a", noon))
+	if rows := read(t, r); len(rows) != 1 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if New().Active() {
+		t.Fatal("a recorder nobody turned on is active")
+	}
+}
+
+func TestAdditionalTokensAreNotARequest(t *testing.T) {
+	r := recorder(openStore(t))
+	ctx := context.Background()
+	r.HandleUsage(ctx, record("bot-key", "chat", noon))
+	image := record("bot-key", "image", noon)
+	image.Additional = true
+	r.HandleUsage(ctx, image)
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var sum Totals
+	for _, row := range read(t, r) {
+		sum.Add(row.Totals)
+	}
+	if sum.Requests != 1 || sum.OutputTokens != 10 {
+		t.Fatalf("sum = %+v", sum)
+	}
+}
+
+func TestAFullDayCanBeSavedAgain(t *testing.T) {
+	store := openStore(t)
+	r := recorder(store)
+	ctx := context.Background()
+	const models, people = 12000, 1500
+	names := map[string]string{}
+	for i := range people {
+		names[consumers.Sum(fmt.Sprint("key", i))] = fmt.Sprint("bot", i)
+	}
+	r.SetNames(names)
+	for round := range 3 {
+		for i := range models {
+			r.HandleUsage(ctx, record("bot-key", fmt.Sprint("m", round, "-", i), noon))
+		}
+		for i := range people {
+			r.HandleUsage(ctx, record(fmt.Sprint("key", i), "a", noon))
+		}
+		if err := r.Flush(ctx); err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		if n := len(r.pending); n != 0 {
+			t.Fatalf("round %d: %d rows still pending", round, n)
+		}
+	}
+	var sum Totals
+	rows := read(t, r)
+	for _, row := range rows {
+		sum.Add(row.Totals)
+	}
+	if want := int64(3 * (models + people)); sum.Requests != want {
+		t.Errorf("%d requests, want %d", sum.Requests, want)
+	}
+	if len(rows) > maxDayRows+maxDayConsumers+1 {
+		t.Errorf("%d rows stored", len(rows))
+	}
+}
+
+// A day written before the cap can be larger than moego/json reads.
+func TestALargeStoredDayIsReadable(t *testing.T) {
+	store := openStore(t)
+	ctx := context.Background()
+	d := day{"bot": {}}
+	for i := range 15000 {
+		d["bot"][fmt.Sprint("m", i)] = Totals{Requests: 1}
+	}
+	if err := saveDay(ctx, store, noon.Format(DayLayout), d); err != nil {
+		t.Fatal(err)
+	}
+	if rows := read(t, recorder(store)); len(rows) != 15000 {
+		t.Fatalf("%d rows", len(rows))
 	}
 }
 

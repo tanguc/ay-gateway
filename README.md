@@ -111,7 +111,7 @@ Prompts and responses are not saved unless you turn it on:
 | `observability.logs.error-request-logs` | the same, for failed requests only | `false` |
 | the [ay-logbook](https://github.com/tanguc/ay-logbook) plugin | every request and response | off until you configure it |
 
-One store is on by default: `~/.ay-gateway/kv.db` keeps session replay state, such as signed reasoning blocks (1 hour) and Claude web search results (24 hours), so a conversation survives a restart, and daily request and token totals per client key name (400 days). Set `server.kv-store.disabled: true` to keep that in memory. Changes made through the management API are listed in `admin-audit.jsonl` next to it, without bodies, keys or tokens.
+One store is on by default: `~/.ay-gateway/kv.db` keeps session replay state, such as signed reasoning blocks (1 hour) and Claude web search results (24 hours), so a conversation survives a restart, and daily request and token totals per client key name while the `account-scope` plugin is active (400 days). Set `server.kv-store.disabled: true` to keep that in memory. Changes made through the management API are listed in `admin-audit.jsonl` next to it, without bodies, keys or tokens.
 
 Your signed-in credentials are files in `~/.ay-gateway/`. Service logs are in `~/Library/Logs/ay-gateway/`.
 

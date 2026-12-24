@@ -615,6 +615,7 @@ func (r *UsageReporter) buildAdditionalModelRecord(model string, detail usage.De
 	}
 	rec := r.buildRecordForModel(model, detail, false, usage.Failure{})
 	rec.RequestID = uuid.NewString()
+	rec.Additional = true
 	if rec.HomeSelection != nil {
 		// Split billing details do not represent another scheduled request.
 		// Mark them separately without changing the primary usage metadata.
