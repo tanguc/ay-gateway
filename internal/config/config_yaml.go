@@ -21,6 +21,7 @@ func SaveConfigPreserveComments(configFile string, cfg *Config, migrateV8 ...boo
 		if errRender != nil {
 			return errRender
 		}
+		file.atomic = true
 		if _, errWrite := file.replace(data); errWrite != nil {
 			return errWrite
 		}
@@ -180,6 +181,7 @@ func SaveConfigPreserveCommentsUpdateNestedScalar(configFile string, path []stri
 		if len(closed) != len(docs) {
 			return fmt.Errorf("save changed the number of config documents")
 		}
+		file.atomic = true
 		_, errWrite := file.replace(updated)
 		return errWrite
 	})

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -69,9 +70,13 @@ func (f *lockedConfigFile) swap(data []byte) (info os.FileInfo, err error) {
 }
 
 // copyFileIdentity gives the new file the owner, mode and extended attributes
-// of the old one and reports whether it got them all. Linux ACLs are
-// attributes too, macOS ACLs and file flags are not looked at.
+// of the old one and reports whether it has those and no others: a folder can
+// give each new file an access list. Linux ACLs are attributes too, a macOS ACL
+// on either file is a no. File flags are not looked at.
 func copyFileIdentity(from, to *os.File, info os.FileInfo, old *syscall.Stat_t) bool {
+	if hasACL(from) || hasACL(to) {
+		return false
+	}
 	created, err := to.Stat()
 	if err != nil {
 		return false
@@ -86,21 +91,29 @@ func copyFileIdentity(from, to *os.File, info os.FileInfo, old *syscall.Stat_t) 
 	if to.Chmod(info.Mode()) != nil {
 		return false
 	}
-	names, err := xattrs(func(buf []byte) (int, error) { return unix.Flistxattr(int(from.Fd()), buf) })
+	names, err := xattrNames(from)
 	if err != nil {
 		return errors.Is(err, unix.ENOTSUP)
 	}
-	for name := range strings.SplitSeq(string(names), "\x00") {
-		// macOS sets this one itself and lets nobody copy it
-		if name == "" || name == "com.apple.provenance" {
-			continue
-		}
+	extra, err := xattrNames(to)
+	if err != nil || slices.ContainsFunc(extra, func(name string) bool { return !slices.Contains(names, name) }) {
+		return false
+	}
+	for _, name := range names {
 		value, errGet := xattrs(func(buf []byte) (int, error) { return unix.Fgetxattr(int(from.Fd()), name, buf) })
 		if errGet != nil || unix.Fsetxattr(int(to.Fd()), name, value, 0) != nil {
 			return false
 		}
 	}
 	return true
+}
+
+func xattrNames(f *os.File) ([]string, error) {
+	raw, err := xattrs(func(buf []byte) (int, error) { return unix.Flistxattr(int(f.Fd()), buf) })
+	return slices.DeleteFunc(strings.Split(string(raw), "\x00"), func(name string) bool {
+		// macOS sets this one itself and lets nobody copy it
+		return name == "" || name == "com.apple.provenance"
+	}), err
 }
 
 func xattrs(read func([]byte) (int, error)) ([]byte, error) {

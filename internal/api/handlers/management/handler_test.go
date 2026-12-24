@@ -68,6 +68,35 @@ func TestRequestsWithoutAKeyDoNotLockTheAddress(t *testing.T) {
 	}
 }
 
+func TestBearerWithoutAKeyIsNoKey(t *testing.T) {
+	h := &Handler{cfg: &config.Config{}, failedAttempts: make(map[string]*attemptInfo), envSecret: "test-secret"}
+	call := func(header, other string) int {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/v0/management/config", nil)
+		c.Request.RemoteAddr = "127.0.0.1:12345"
+		c.Request.Header.Set("Authorization", header)
+		if other != "" {
+			c.Request.Header.Set("X-Management-Key", other)
+		}
+		h.Middleware()(c)
+		return rec.Code
+	}
+	for range 4 {
+		for _, header := range []string{"Bearer", "bearer ", "Bearer   "} {
+			if got := call(header, ""); got != http.StatusUnauthorized {
+				t.Fatalf("%q = %d", header, got)
+			}
+			if got := call(header, "test-secret"); got != http.StatusOK {
+				t.Fatalf("%q beside the right key = %d", header, got)
+			}
+		}
+	}
+	if got := call("Bearer test-secret", ""); got != http.StatusOK {
+		t.Fatalf("the right key = %d", got)
+	}
+}
+
 func TestMiddlewareSetsSupportPluginHeader(t *testing.T) {
 
 	h := &Handler{

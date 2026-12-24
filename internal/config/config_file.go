@@ -68,9 +68,9 @@ func WriteConfigFileCAS(path string, expected *ConfigFileSnapshot, replacement [
 // be left half done: it writes a new file next to the old one and renames it
 // into place. Where that would change more than the contents, it writes in
 // place like WriteConfigFileCAS: a folder that takes no new file, a file
-// mounted on its own, one with several hard links, or an owner, mode or
-// extended attribute the new file cannot get. A symlink stays, its target is
-// replaced.
+// mounted on its own, one with several hard links, a macOS access list, or an
+// owner, mode or extended attribute the new file cannot get. A symlink stays,
+// its target is replaced.
 func WriteConfigFileAtomicCAS(path string, expected *ConfigFileSnapshot, replacement []byte) (snapshot *ConfigFileSnapshot, err error) {
 	return writeConfigFileCAS(configFileLocation{path: path}, expected, replacement, true)
 }

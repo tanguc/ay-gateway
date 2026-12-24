@@ -21,7 +21,20 @@ import (
 // A crash in the middle of a save must leave a whole config behind, so the
 // file is replaced and never written over. Whoever has the old one open still
 // reads all of it.
-func TestConfigV8SaveReplacesTheFile(t *testing.T) {
+func TestConfigSavesReplaceTheFile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		method, body string
+		handle       func(*Handler) gin.HandlerFunc
+	}{
+		"v8":              {http.MethodPut, "config-version: 8\nserver: {port: 8318}\n", func(h *Handler) gin.HandlerFunc { return h.ConfigV8 }},
+		"v0 file":         {http.MethodPut, "config-version: 8\nserver: {port: 8318}\n", func(h *Handler) gin.HandlerFunc { return h.PutConfigYAML }},
+		"v0 single field": {http.MethodPut, `{"value":8318}`, func(h *Handler) gin.HandlerFunc { return h.PutRequestRetry }},
+	} {
+		t.Run(name, func(t *testing.T) { saveReplacesTheFile(t, tc.method, tc.body, tc.handle) })
+	}
+}
+
+func saveReplacesTheFile(t *testing.T, method, body string, handle func(*Handler) gin.HandlerFunc) {
 	gin.SetMode(gin.TestMode)
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte("config-version: 8\nserver: {port: 8317}\n"), 0o600); err != nil {
@@ -41,9 +54,9 @@ func TestConfigV8SaveReplacesTheFile(t *testing.T) {
 	}
 	defer func() { _ = old.Close() }()
 	router := gin.New()
-	router.PUT("/v8/management/config.yaml", (&Handler{cfg: cfg, configFilePath: path}).ConfigV8)
+	router.Handle(method, "/config.yaml", handle(&Handler{cfg: cfg, configFilePath: path}))
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/v8/management/config.yaml", strings.NewReader("config-version: 8\nserver: {port: 8318}\n")))
+	router.ServeHTTP(rec, httptest.NewRequest(method, "/config.yaml", strings.NewReader(body)))
 	if raw, _ := os.ReadFile(path); rec.Code != http.StatusOK || !strings.Contains(string(raw), "8318") {
 		t.Fatalf("save = %d %s\n%s", rec.Code, rec.Body, raw)
 	}

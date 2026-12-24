@@ -160,3 +160,54 @@ func TestAtomicWriteLeavesNothingWhenTheFileWasReplaced(t *testing.T) {
 		t.Fatalf("file = %q, files %v", raw, files)
 	}
 }
+
+// The saves that start from a loaded config replace the file too.
+func TestSavingAConfigReplacesTheFile(t *testing.T) {
+	for name, save := range map[string]func(string) error{
+		"whole config": func(path string) error {
+			cfg, err := LoadConfig(path)
+			if err != nil {
+				return err
+			}
+			cfg.Port = 8318
+			return SaveConfigPreserveComments(path, cfg)
+		},
+		"one value": func(path string) error {
+			return SaveConfigPreserveCommentsUpdateNestedScalar(path, []string{"server", "host"}, "127.0.0.1")
+		},
+	} {
+		for _, linked := range []bool{false, true} {
+			t.Run(name+map[bool]string{true: " with hard links"}[linked], func(t *testing.T) {
+				path := swapSource(t, 0o640)
+				if _, err := LoadConfig(path); err != nil {
+					t.Fatal(err)
+				}
+				if linked {
+					if err := os.Link(path, path+".other"); err != nil {
+						t.Skip(err)
+					}
+				}
+				before, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				old, err := os.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = old.Close() }()
+				if err = save(path); err != nil {
+					t.Fatal(err)
+				}
+				now, _ := os.ReadFile(path)
+				kept, _ := io.ReadAll(old)
+				if string(now) == string(before) || (string(kept) == string(before)) == linked {
+					t.Errorf("the old file has %q, the new one %q", kept, now)
+				}
+				if info, errStat := os.Stat(path); errStat != nil || info.Mode() != 0o640 {
+					t.Errorf("mode = %v, err %v", info.Mode(), errStat)
+				}
+			})
+		}
+	}
+}

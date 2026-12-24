@@ -362,14 +362,15 @@ func (h *Handler) Middleware() gin.HandlerFunc {
 		// Accept either Authorization: Bearer <key> or X-Management-Key
 		var provided string
 		if ah := c.GetHeader("Authorization"); ah != "" {
-			parts := strings.SplitN(ah, " ", 2)
-			if len(parts) == 2 && strings.ToLower(parts[0]) == "bearer" {
-				provided = parts[1]
+			scheme, key, _ := strings.Cut(ah, " ")
+			if strings.EqualFold(scheme, "bearer") {
+				provided = key
 			} else {
 				provided = ah
 			}
 		}
-		if provided == "" {
+		// "Bearer" alone brings no key
+		if strings.TrimSpace(provided) == "" {
 			provided = c.GetHeader("X-Management-Key")
 		}
 

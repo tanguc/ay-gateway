@@ -55,7 +55,7 @@ func WriteConfig(path string, data []byte) error {
 	case errors.Is(err, os.ErrNotExist):
 		err = config.CreateConfigFile(path, data)
 	case err == nil:
-		_, err = config.WriteConfigFileCAS(path, onDisk, data)
+		_, err = config.WriteConfigFileAtomicCAS(path, onDisk, data)
 	}
 	if err != nil {
 		return err
