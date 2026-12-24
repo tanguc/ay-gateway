@@ -176,6 +176,25 @@ For people with the rights for `people`, and the management key. All but the lis
 | `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}` |
 | `POST /people/start-over` | put a damaged file aside, see below |
 
+For keys, logs and settings, besides what the page uses already. The right is what a person needs. With the
+management key every change takes `admin_key`:
+
+| Route | Right | |
+|---|---|---|
+| `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key |
+| `GET /key-templates` | `keys` see | the [key templates](management-api-v8.md#key-templates) |
+| `POST /key-templates`, `PATCH /key-templates/<name>` | `keys` change | `{"name", "accounts", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}`. `PATCH` takes no `name`, and `replace_edits` when asked for |
+| `POST /key-templates/<name>/remove` | `keys` remove | `{"detach"}`. Asks each time |
+| `PUT /consumers/<name>/template` | `keys` change | `{"template"}`. For a key made elsewhere also `confirm_name` |
+| `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
+| `POST /consumers` | `keys` change | takes `template` in place of `accounts`. Asks each time |
+| `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit` |
+| `GET /config-versions`, `GET /config-versions/<id>` | `settings` see | [earlier configs](management-api-v8.md#config-versions). The second says what going back would change, and has an `etag` |
+| `POST /config-versions/<id>/restore` | `settings`, `providers` and `routing` change | `{"etag"}` from the route above. When the config changed since then it is refused with `config_changed`. Asks each time |
+
+Going back never changes who gets in: everything under `management`, `management.people` included, the addresses,
+`server.trusted-proxies` and the client keys stay as they are, and people aren't in the config at all.
+
 An invite:
 
 ```json
@@ -208,15 +227,15 @@ A role has rights per area: `see`, `change` and `remove`. Changing and removing 
 | Area | | Owner | Admin | Key manager | Viewer |
 |---|---|---|---|---|---|
 | `usage` | overview, tokens, limits | see | see | | see |
-| `keys` | client keys | all | all | all, own accounts | |
+| `keys` | client keys, their templates, who would answer | all | all | all, own accounts | |
 | `accounts` | signed-in accounts | all | all | | |
 | `providers` | provider keys | all | all | | |
 | `routing` | routing, retries, cooldowns | see, change | see, change | | |
-| `logs` | warnings, errors, failed requests | see | see | | see |
+| `logs` | warnings, errors, failed requests, accounts tried | see | see | | see |
 | `texts` | the prompts and answers in them | see | see | | |
 | `history` | the audit trail | see | see | | |
 | `people` | people and roles | all | | | |
-| `settings` | everything else, and plugins | see, change | | | |
+| `settings` | everything else, plugins, earlier configs | see, change | | | |
 
 These four are fixed. Others are made with `POST /roles`:
 
@@ -235,6 +254,9 @@ These four are fixed. Others are made with `POST /roles`:
   `claude-*` could reach more later, so it isn't theirs.
 - Refusals tell such a person nothing about the rest: any account that isn't theirs is `outside_accounts`, whether it
   exists or not, and a taken name is `name_in_use` without what has it.
+- Such a person sees and uses key templates whose accounts are all among theirs. A template changes every key that uses
+  it, so they can change or remove one only while all those keys are theirs. Otherwise it is `template_shared`, and
+  has `"shared": true` in the list, without the names of the other keys. They can't see logs or tries.
 - Client keys belong to the gateway. Those a person made keep working when the person is gone, see `client_keys`.
 - Without `texts` the logs come without error texts, and log lines are cut where a quote begins.
 - `settings` with `change` includes plugins, `account-scope` among them, which decides what keys reach. Give it

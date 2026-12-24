@@ -232,7 +232,8 @@ loaded and `account-scope`, when it is on, and every plugin in `plugins.require`
 is replaced before that is not kept.
 
 - `GET /config-versions` lists them, newest first. `changed_by` is the management request that made a
-  version and `replaced_by` the one that made the next. Both are `null` for an edit outside the API, and
+  version and `replaced_by` the one that made the next, with `person` and `person_id` when somebody
+  signed in as a [person](admin-people.md) made it. Both are `null` for an edit outside the API, and
   when several requests changed something at the same time.
 - `GET /config-versions/<id>` shows what going back would change as setting names with `added`, `removed`
   or `changed`, never a value. `widens` says in words what client keys could do afterwards that they can't
@@ -245,7 +246,7 @@ listed in `stays_as_now`:
 
 - all of `access`: client keys, their rules and the templates. A key that was revoked, paused, limited or
   renewed since then stays that way
-- all of `management`, and `server.host`, `server.port`, `server.tls` and `server.trusted-proxies`
+- all of `management`, with the addresses in `management.people`, and `server.host`, `server.port`, `server.tls` and `server.trusted-proxies`
 - which plugins load and are required, the settings of `account-scope`, and those of every plugin that can
   decide who gets in, which account answers or what a request asks for. A plugin that does not run now
   counts as one of them
@@ -643,7 +644,8 @@ key a new consumer took over.
 
 `person` and `person_id` say who made a change in the back office, when they signed in as a
 [person](admin-people.md). Without them it was the management key. The lines about people, roles and sign-ins have a
-`route` below `/admin/api`.
+`route` below `/admin/api`. For people, refusals are limited and what changes nothing has no line, see
+[History](admin-people.md#history).
 
 `front` is `mcp` for the gateway's own MCP tools. Other callers can name themselves `web`, `cli` or
 `ay-bar` in an `X-Ay-Front` header, and are `api` otherwise. Since they share one management key,
