@@ -378,11 +378,11 @@ func (p *Policy) limits(r *rules, count bool) *Refusal {
 		y, m, d := now.Date()
 		// the month first: with both reached, waiting for tomorrow is no use
 		if l.TokensPerMonth > 0 && c.Month.Tokens >= l.TokensPerMonth {
-			return &Refusal{Status: http.StatusTooManyRequests, Code: CodeMonth, RetryAfter: time.Date(y, m+1, 1, 0, 0, 0, 0, now.Location()).Sub(now),
+			return &Refusal{Status: http.StatusTooManyRequests, Code: CodeMonth, RetryAfter: firstOf(time.Date(y, m+1, 1, 0, 0, 0, 0, now.Location()), monthLayout).Sub(now),
 				Message: fmt.Sprintf("this client key has used its %d tokens for this month", l.TokensPerMonth)}
 		}
 		if l.TokensPerDay > 0 && c.Day.Tokens >= l.TokensPerDay {
-			return &Refusal{Status: http.StatusTooManyRequests, Code: CodeDay, RetryAfter: time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()).Sub(now),
+			return &Refusal{Status: http.StatusTooManyRequests, Code: CodeDay, RetryAfter: firstOf(time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()), dayLayout).Sub(now),
 				Message: fmt.Sprintf("this client key has used its %d tokens for today", l.TokensPerDay)}
 		}
 	}
@@ -403,4 +403,19 @@ func (p *Policy) limits(r *rules, count bool) *Refusal {
 		p.schedule(flushDelay)
 	}
 	return nil
+}
+
+// firstOf returns the first moment of the day or month midnight belongs to.
+// Where the clock change falls on midnight, that hour doesn't exist or is there
+// twice, and time.Date can be an hour off either way.
+func firstOf(midnight time.Time, layout string) time.Time {
+	want := midnight.Add(2 * time.Hour).Format(layout)
+	const step = 15 * time.Minute // all clock changes are on one
+	for midnight.Format(layout) != want {
+		midnight = midnight.Add(step)
+	}
+	for midnight.Add(-step).Format(layout) == want {
+		midnight = midnight.Add(-step)
+	}
+	return midnight
 }

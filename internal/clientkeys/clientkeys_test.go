@@ -351,3 +351,35 @@ func TestADroppedKeyStaysRefusedAndItsRunningRequestsCount(t *testing.T) {
 		t.Error("dropped keys are kept for good")
 	}
 }
+
+func TestRetryAfterIsRightWhenTheClockChangesAtMidnight(t *testing.T) {
+	useStore(t)
+	for zone, days := range map[string][]string{
+		"America/Santiago": {"2026-09-05", "2026-04-04"}, "Africa/Cairo": {"2026-04-23", "2026-10-29"}, "Asia/Beirut": {"2026-03-28", "2026-10-24"},
+		"America/Havana": {"2026-03-07", "2026-10-31"}, "Europe/Paris": {"2026-03-28", "2026-10-24", "2026-06-01"},
+	} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, day := range days {
+			at, _ := time.ParseInLocation("2006-01-02T15:04", day+"T20:00", loc)
+			c := &clock{at: at}
+			p := on(c, config.ManagedKey{Limits: config.ManagedKeyLimits{TokensPerDay: 1}})
+			_ = p.Reset(context.Background(), "id-1")
+			p.HandleUsage(context.Background(), used(at, testKey, 5, 0, 0, 0))
+			r := p.Admit(testKey, "m", true)
+			if r == nil {
+				t.Fatalf("%s: over the limit and not refused", zone)
+			}
+			c.add(r.RetryAfter - time.Second)
+			if p.Admit(testKey, "m", true) == nil {
+				t.Errorf("%s %s: the wait of %s is too long", zone, day, r.RetryAfter)
+			}
+			c.add(time.Second)
+			if again := p.Admit(testKey, "m", true); again != nil {
+				t.Errorf("%s %s: refused again after the wait of %s", zone, day, r.RetryAfter)
+			}
+		}
+	}
+}
