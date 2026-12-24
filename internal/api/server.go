@@ -43,6 +43,11 @@ import (
 // Server represents the main API server.
 // It encapsulates the Gin engine, HTTP server, handlers, and configuration.
 type Server struct {
+	// keyScopes says which accounts each client key reaches, and scopeActive
+	// whether the account-scope plugin runs, see modelsForClient
+	keyScopes   atomic.Pointer[consumers.State]
+	scopeActive func() bool
+
 	// engine is the Gin web framework engine instance.
 	engine *gin.Engine
 
@@ -234,11 +239,13 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	s.wsAuthEnabled.Store(cfg.WebsocketAuth)
 	s.exampleAPIKeySafeModeActive.Store(s.exampleAPIKeySafeModeRequired(cfg))
 	s.handlers.SetPluginHost(s.interceptorHost)
+	s.handlers.ModelsForClient = s.modelsForClient
 	if optionState.pluginHost != nil {
 		optionState.pluginHost.SetModelExecutor(s.handlers)
 		optionState.pluginHost.SetAuthManager(authManager)
 		host := optionState.pluginHost
-		consumerusage.Default().SetActive(func() bool { return host.PluginActive(consumers.PluginID) })
+		s.scopeActive = func() bool { return host.PluginActive(consumers.PluginID) }
+		consumerusage.Default().SetActive(s.scopeActive)
 	}
 	// Save initial YAML snapshot
 	s.oldConfigYaml, _ = yaml.Marshal(cfg)

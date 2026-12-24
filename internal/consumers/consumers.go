@@ -375,6 +375,22 @@ func (s *State) Owner(sum string) (kind, name string) {
 	return "", ""
 }
 
+// Reach returns which credentials the key with this hash reaches, nil when no
+// pin and no scope lists it.
+func (s *State) Reach(sum string) func(id string) bool {
+	switch kind, name := s.Owner(sum); kind {
+	case "pin":
+		pin := s.Pins[name]
+		return func(id string) bool { return s.Reaches(pin, id) }
+	case "scope":
+		return func(id string) bool {
+			in, ok := s.ScopeOf(id)
+			return ok && in == name
+		}
+	}
+	return nil
+}
+
 // Names maps every key hash the config knows to the name its usage is kept
 // under: the pin's name, scope:<name>, or unnamed:<first 8 of the hash>. The
 // colon keeps the last two apart from pin names.

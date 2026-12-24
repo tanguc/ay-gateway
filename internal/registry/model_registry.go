@@ -1481,6 +1481,23 @@ func (r *ModelRegistry) ClientSupportsModel(clientID, modelID string) bool {
 	return false
 }
 
+// ModelsOfClients returns the ids of the models that at least one of the
+// clients reach lets through offers.
+func (r *ModelRegistry) ModelsOfClients(reach func(clientID string) bool) map[string]bool {
+	out := map[string]bool{}
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
+	for clientID, models := range r.clientModels {
+		if !reach(clientID) {
+			continue
+		}
+		for _, id := range models {
+			out[strings.TrimSpace(id)] = true
+		}
+	}
+	return out
+}
+
 // ClientModelRoute returns the metadata key and alias for the first matching client route.
 func (r *ModelRegistry) ClientModelRoute(clientID string, modelIDs ...string) (metadataModelID, oauthAlias string) {
 	route := r.LookupClientModelRoute(clientID, modelIDs...)

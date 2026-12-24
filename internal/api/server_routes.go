@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -723,7 +724,11 @@ func (s *Server) handleGrokModels(c *gin.Context) {
 		}
 		models = grokModelsFromHomeEntries(entries)
 	} else {
-		models = grokModelsFromRegistryInfos(registry.GetGlobalRegistry().GetAvailableModelInfos())
+		infos := registry.GetGlobalRegistry().GetAvailableModelInfos()
+		if usable := s.modelsForClient(c); usable != nil {
+			infos = slices.DeleteFunc(infos, func(info *registry.ModelInfo) bool { return !usable[strings.TrimSpace(info.ID)] })
+		}
+		models = grokModelsFromRegistryInfos(infos)
 	}
 	s.writeModelListResponse(c, "openai", grokbuild.BuildResponse(models))
 }

@@ -30,7 +30,9 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 		return false
 	}
 	// before the keys work, so the first request of a new one has its name
-	consumerusage.Default().SetNames(consumers.FromConfig(newCfg).Names())
+	scopes := consumers.FromConfig(newCfg)
+	s.keyScopes.Store(scopes)
+	consumerusage.Default().SetNames(scopes.Names())
 	if s.tunnelHub != nil {
 		s.tunnelHub.UpdateAllowedAPIKeys(newCfg.APIKeys)
 	}

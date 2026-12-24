@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -531,6 +532,25 @@ type BaseAPIHandler struct {
 	// ModelRouterHost optionally routes matching requests to a plugin executor, the router's own
 	// executor, or a built-in provider before model-to-provider resolution and auth selection.
 	ModelRouterHost PluginModelRouterHost
+
+	// ModelsForClient returns the model ids the client of a request can use, nil
+	// for all. It narrows the lists of GET /v1/models.
+	ModelsForClient func(c *gin.Context) map[string]bool
+}
+
+// ListedModels leaves out the models the client of c cannot use.
+func (h *BaseAPIHandler) ListedModels(c *gin.Context, models []map[string]any) []map[string]any {
+	if h == nil || h.ModelsForClient == nil {
+		return models
+	}
+	usable := h.ModelsForClient(c)
+	if usable == nil {
+		return models
+	}
+	return slices.DeleteFunc(models, func(model map[string]any) bool {
+		id, _ := model["id"].(string)
+		return !usable[strings.TrimSpace(id)]
+	})
 }
 
 // NewBaseAPIHandlers creates a new API handlers instance.

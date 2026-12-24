@@ -314,6 +314,12 @@ request and at shutdown. `persistent` is false when there is no store, and the t
 the process. A stored day holds some 3000 rows; beyond that, new models and consumers are added up
 under `(other)`. A stored day that can't be read is left out and listed in `unreadable_days`.
 
+## Models a key can use
+
+With `account-scope` active, `GET /v1/models` lists for a key of a pin or scope only the models that at
+least one of its accounts offers. Other keys, and gateways without the plugin, get the whole list.
+`/v1beta/models` is not limited.
+
 ## Audit trail
 
 `GET /observability/audit?limit=100&front=mcp&target=bot&since=2026-01-01T00:00:00Z` lists management
