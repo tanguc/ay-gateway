@@ -6,6 +6,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
+	internalconfig "github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
 	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
@@ -304,6 +305,45 @@ func (s *Service) updateServerClientsContext(ctx context.Context, cfg *config.Co
 		return true
 	}
 	return s.server.UpdateClientsContext(ctx, cfg)
+}
+
+// configReadyWait bounds how long an admin write waits for the startup. A write
+// that gives up is still picked up by catchUpConfig.
+const configReadyWait = 30 * time.Second
+
+// reloadConfigAfterSave applies a config the management API just saved. The
+// API answers before the watcher runs, and a reload would do nothing then.
+func (s *Service) reloadConfigAfterSave(ctx context.Context) bool {
+	s.cfgMu.RLock()
+	ready := s.configReady
+	s.cfgMu.RUnlock()
+	if ready != nil {
+		timer := time.NewTimer(configReadyWait)
+		defer timer.Stop()
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+			return false
+		}
+	}
+	return s.reloadConfigFromWatcher()
+}
+
+// catchUpConfig applies what was written to the config file between loading
+// it and watching it.
+func (s *Service) catchUpConfig() {
+	cfg := s.currentConfig()
+	if cfg == nil || cfg.SourceHash == "" {
+		return // not loaded from a file
+	}
+	data, err := internalconfig.ReadConfigFile(s.configPath)
+	if err != nil || len(data) == 0 || internalconfig.ComputeSourceHash(data) == cfg.SourceHash {
+		return
+	}
+	log.Info("the config file changed during startup, reloading it")
+	s.reloadConfigFromWatcher()
 }
 
 func (s *Service) reloadConfigFromWatcher() bool {

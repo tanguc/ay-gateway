@@ -73,6 +73,10 @@ func (w *Watcher) start(ctx context.Context) error {
 	w.watchedAuthDir = authDir
 	w.watchMu.Unlock()
 
+	// the first load works on the config from before the watch. An edit that
+	// arrives meanwhile must apply after it, not be replaced by it
+	w.configApplyMu.Lock()
+	defer w.configApplyMu.Unlock()
 	go w.processEvents(ctx)
 
 	w.reloadClients(true, nil, false)

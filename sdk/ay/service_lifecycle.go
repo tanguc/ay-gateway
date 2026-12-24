@@ -177,6 +177,14 @@ func (s *Service) Run(ctx context.Context) error {
 		s.hooks.OnBeforeStart(s.currentConfig())
 	}
 
+	var configReady chan struct{}
+	if !homeEnabled {
+		configReady = make(chan struct{})
+	}
+	s.cfgMu.Lock()
+	s.configReady = configReady
+	s.cfgMu.Unlock()
+
 	s.serverErr = make(chan error, 1)
 	go func() {
 		if errStart := s.server.Start(); errStart != nil {
@@ -228,6 +236,8 @@ func (s *Service) Run(ctx context.Context) error {
 		if errStart := watcherWrapper.Start(watcherCtx); errStart != nil {
 			return fmt.Errorf("ay: failed to start watcher: %w", errStart)
 		}
+		s.catchUpConfig()
+		close(configReady)
 		log.Info("file watcher started for config and auth directory changes")
 		s.configRuntimeMu.Lock()
 		s.syncPluginModelRuntime(ctx)

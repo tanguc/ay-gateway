@@ -97,6 +97,10 @@ type Service struct {
 	// watcher handles file system monitoring.
 	watcher *WatcherWrapper
 
+	// configReady is closed once the watcher runs on the config file. It is nil
+	// outside Run and with Home; protected by cfgMu.
+	configReady chan struct{}
+
 	// watcherCancel cancels the watcher context.
 	watcherCancel context.CancelFunc
 
