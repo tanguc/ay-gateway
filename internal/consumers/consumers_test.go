@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -329,5 +330,29 @@ func TestNamesThatLookLikeTokensAreRefused(t *testing.T) {
 		if LooksLikeToken(target) {
 			t.Errorf("%s taken for a token", target)
 		}
+	}
+}
+
+func TestTwoKeysWithTheSameFingerprintAreRefused(t *testing.T) {
+	seen := map[string]string{}
+	var a, b string
+	for i := 0; b == ""; i++ { // some 80000 tries
+		key := "loose-" + strconv.Itoa(i)
+		short := Short(Sum(key))
+		if other, ok := seen[short]; ok {
+			a, b = other, key
+		}
+		seen[short] = key
+	}
+	s := stateOf(t, rootOf(t, testDoc))
+	ref := KeyRef{Index: len(s.Keys), Fingerprint: Short(Sum(a))}
+	s.Keys = append(s.Keys, a, a)
+	change, err := s.PlanRevokeUnnamed(ref)
+	if err != nil || !slices.Equal(change.DropSums, []string{Sum(a)}) {
+		t.Fatalf("one key listed twice: %+v, %v", change, err)
+	}
+	s.Keys = append(s.Keys, b)
+	if _, err = s.PlanRevokeUnnamed(ref); code(err) != "ambiguous_key" {
+		t.Fatalf("err = %v", err)
 	}
 }

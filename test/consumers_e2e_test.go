@@ -34,6 +34,8 @@ const (
 	e2eAdminKey = "e2e-admin-key-7f3a21"
 	e2eOwnKey   = "e2e-own-client-key-91bc"
 	e2ePinnedK  = "e2e-pinned-client-key-4d20"
+	e2eLooseKey = "e2e-loose-client-key-c3f7"
+	e2eSpareKey = "e2e-spare-client-key-55e1"
 	e2eSandbox  = `(version 1)(allow default)
 (deny network-outbound (remote ip "*:*"))
 (allow network-outbound (remote ip "localhost:*"))
@@ -226,14 +228,18 @@ func TestConsumersE2E(t *testing.T) {
 
 	var providers strings.Builder
 	for _, name := range []string{"main-a", "main-b", "client-a", "client-b"} {
-		fmt.Fprintf(&providers, "    - name: %s\n      base-url: %s/%s/v1\n      keys: [{api-key: up-%s}]\n      models: [{name: shared-up, alias: shared}]\n", name, up.URL, name, name)
+		models := "{name: shared-up, alias: shared}"
+		if name == "main-b" {
+			models += ", {name: solo-up, alias: solo}"
+		}
+		fmt.Fprintf(&providers, "    - name: %s\n      base-url: %s/%s/v1\n      keys: [{api-key: up-%s}]\n      models: [%s]\n", name, up.URL, name, name, models)
 	}
 	sum := sha256.Sum256([]byte(e2ePinnedK))
 	cfg := fmt.Sprintf(`config-version: 8
 server: {host: "127.0.0.1", port: %d}
 management: {secret-key: %q, disable-control-panel: true}
 access:
-  api-keys: [%q, %q]
+  api-keys: [%q, %q, %q, %q]
 routing: {strategy: round-robin}
 oauth: {auth-dir: %q}
 api-keys:
@@ -250,7 +256,7 @@ api-keys:
         client: {credentials: ["openai-compatibility:client-*"]}
       pins:
         by-hand: {credentials: ["openai-compatibility:main-b:*"], client_keys_sha256: [%q]}
-`, port, e2eAdminKey, e2eOwnKey, e2ePinnedK, filepath.Join(scratch, "auths"), providers.String(), filepath.Join(scratch, "plugins"), hex.EncodeToString(sum[:]))
+`, port, e2eAdminKey, e2eOwnKey, e2ePinnedK, e2eLooseKey, e2eSpareKey, filepath.Join(scratch, "auths"), providers.String(), filepath.Join(scratch, "plugins"), hex.EncodeToString(sum[:]))
 	if err = os.WriteFile(filepath.Join(scratch, "config.yaml"), []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -398,6 +404,89 @@ api-keys:
 	for _, secret := range []string{key, next, late, e2eAdminKey, e2eOwnKey, e2ePinnedK} {
 		if strings.Contains(e.log(), secret) || strings.Contains(string(trail), secret) {
 			t.Error("a key is in the gateway log or the audit trail")
+		}
+	}
+
+	// a key without a limit gets one while its requests are under way
+	unnamedPath := func(key string) (string, int) {
+		sum := sha256.Sum256([]byte(key))
+		short := hex.EncodeToString(sum[:])[:8]
+		for _, item := range e.admin(200, "GET", "/consumers", "")["unnamed_list"].([]any) {
+			if k := item.(map[string]any); k["fingerprint"] == short {
+				return "/unnamed-keys/" + short, int(k["index"].(float64))
+			}
+		}
+		t.Fatal("the key is not in unnamed_list")
+		return "", 0
+	}
+	ask := func(key, model, text string) int {
+		status, _ := e.do("POST", "/v1/chat/completions", key, fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":%q}]}`, model, text))
+		return status
+	}
+	if codes, hits := e.chat(e2eLooseKey, 8); codes[200] != 8 || hits["main-a"] == 0 || hits["main-b"] == 0 {
+		t.Fatalf("unnamed key: %v %v", codes, hits)
+	}
+	release = make(chan struct{})
+	e.mu.Lock()
+	for _, g := range []string{"main-a", "main-b"} {
+		e.hold[g], e.failWith[g] = release, 500
+	}
+	before = len(e.hits)
+	e.mu.Unlock()
+	solo, shared := make(chan int, 1), make(chan int, 1)
+	go func() { solo <- ask(e2eLooseKey, "solo", "held solo") }()
+	go func() { shared <- ask(e2eLooseKey, "shared", "held shared") }()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		e.mu.Lock()
+		n := len(e.hits)
+		e.mu.Unlock()
+		if n >= before+2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the held requests did not arrive")
+		}
+	}
+	path, index := unnamedPath(e2eLooseKey)
+	e.admin(200, "POST", path+"/consumer", fmt.Sprintf(`{"index":%d,"name":"loose","accounts":%s}`, index, ids("client-a")))
+	close(release)
+	if status := <-solo; status == 200 {
+		t.Error("a request for a model of a lost account was answered")
+	}
+	if status := <-shared; status != 200 {
+		t.Errorf("a request the consumer may still make = %d", status)
+	}
+	e.mu.Lock()
+	got := map[string]int{}
+	for _, h := range e.hits[before:] {
+		got[h]++
+	}
+	if got["client-a"] != 1 || got["main-a"]+got["main-b"] != 2 || len(e.hits[before:]) != 3 {
+		t.Errorf("upstreams hit by requests under way: %v", got)
+	}
+	e.hold, e.failWith = map[string]chan struct{}{}, map[string]int{}
+	before = len(e.hits)
+	e.mu.Unlock()
+	if status := ask(e2eLooseKey, "solo", "new solo"); status == 200 {
+		t.Error("a new request reached a lost account")
+	}
+	e.mu.Lock()
+	if n := len(e.hits) - before; n != 0 {
+		t.Errorf("%d upstream calls for a model of a lost account", n)
+	}
+	e.mu.Unlock()
+	if codes, hits := e.chat(e2eLooseKey, 6); codes[200] != 6 || !only(hits, "client-a", 6) {
+		t.Fatalf("named key: %v %v", codes, hits)
+	}
+	path, index = unnamedPath(e2eSpareKey)
+	e.admin(409, "DELETE", fmt.Sprintf("%s?index=%d", path, index-1), "")
+	e.admin(200, "DELETE", fmt.Sprintf("%s?index=%d", path, index), "")
+	if codes, hits := e.chat(e2eSpareKey, 3); codes[401] != 3 || len(hits) != 0 {
+		t.Fatalf("revoked unnamed key: %v %v", codes, hits)
+	}
+	for _, item := range e.admin(200, "GET", "/consumers", "")["consumers"].([]any) {
+		if c := item.(map[string]any); c["name"] == "loose" && c["last_used_at"] == nil {
+			t.Error("no last use for a consumer that was used")
 		}
 	}
 

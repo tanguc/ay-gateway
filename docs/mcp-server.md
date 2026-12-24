@@ -157,6 +157,8 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 | `consumer_set_accounts` | write, destructive | `PUT /v8/management/consumers/:name/accounts` |
 | `consumer_replace_key` | write, destructive | `POST /v8/management/consumers/:name/key` |
 | `consumer_revoke` | write, destructive | `DELETE /v8/management/consumers/:name` |
+| `unnamed_key_name` | write, destructive | `POST /v8/management/unnamed-keys/:fingerprint/consumer` |
+| `unnamed_key_revoke` | write, destructive | `DELETE /v8/management/unnamed-keys/:fingerprint` |
 | `consumer_usage` | read | `GET /v8/management/observability/usage/consumers` |
 | `admin_audit` | read | `GET /v8/management/observability/audit` |
 | `management_request` | write, destructive | `any /v0/management/* or /v8/management/* route except the blocked ones` |

@@ -14,8 +14,11 @@ import (
 // keys that come and go. Apply writes it into a config tree and Check proves
 // on the result that nothing else moved.
 type Change struct {
+	// Name is "" for a change that only drops an unnamed key
 	Name string
-	Pin  *Pin // nil when the pin goes
+	// New is set for a consumer that did not exist
+	New bool
+	Pin *Pin // nil when the pin goes
 	// AddKey is the new client key, "" when there is none
 	AddKey string
 	// DropSums are the hashes of the client keys that go
@@ -31,6 +34,62 @@ type Change struct {
 
 // PlanCreate plans a new consumer with a new key.
 func (s *State) PlanCreate(name string, ids []string, key string) (*Change, error) {
+	c, err := s.planNew(name, ids, Sum(key))
+	if err != nil {
+		return nil, err
+	}
+	c.AddKey = key
+	return c, nil
+}
+
+// PlanAdopt plans a consumer that takes over an unnamed key. The key itself
+// does not change, only what it reaches.
+func (s *State) PlanAdopt(name string, ids []string, ref KeyRef, force bool) (*Change, error) {
+	sum, err := s.unnamed(ref)
+	if err != nil {
+		return nil, err
+	}
+	if sum == Sum(s.Keys[0]) && !force {
+		return nil, refuse("protected", "this is the gateway's first client key, which local tools use as the gateway's own. Send force to limit it anyway")
+	}
+	return s.planNew(name, ids, sum)
+}
+
+// PlanRevokeUnnamed plans the end of an unnamed key.
+func (s *State) PlanRevokeUnnamed(ref KeyRef) (*Change, error) {
+	sum, err := s.unnamed(ref)
+	if err != nil {
+		return nil, err
+	}
+	if sum == Sum(s.Keys[0]) {
+		return nil, refuse("protected", "this is the gateway's first client key, which local tools use as the gateway's own. It cannot be revoked here")
+	}
+	return &Change{DropSums: []string{sum}}, nil
+}
+
+// KeyRef names a listed key without holding it: its place in the list and
+// the start of its hash. Both must fit, so a list that changed since it was
+// read gives a refusal and never another key.
+type KeyRef struct {
+	Index       int
+	Fingerprint string
+}
+
+func (s *State) unnamed(ref KeyRef) (string, error) {
+	if ref.Index < 0 || ref.Index >= len(s.Keys) || strings.TrimSpace(s.Keys[ref.Index]) == "" || Short(Sum(s.Keys[ref.Index])) != ref.Fingerprint {
+		return "", refuse("key_list_changed", "no key with this fingerprint is at this index; read the list again")
+	}
+	sum := Sum(s.Keys[ref.Index])
+	if slices.ContainsFunc(s.Keys, func(k string) bool { return Sum(k) != sum && Short(Sum(k)) == ref.Fingerprint }) {
+		return "", refuse("ambiguous_key", "two client keys have this fingerprint; change them in the config file")
+	}
+	if kind, _ := s.Owner(sum); kind != "" {
+		return "", refuse("key_not_unnamed", "a pin or a scope lists this key; read the list again")
+	}
+	return sum, nil
+}
+
+func (s *State) planNew(name string, ids []string, sum string) (*Change, error) {
 	if !ValidName(name) {
 		return nil, refuse("invalid_name", "name: use lower-case letters, digits, dashes and underscores, 63 at most, starting with a letter or digit")
 	}
@@ -50,8 +109,8 @@ func (s *State) PlanCreate(name string, ids []string, key string) (*Change, erro
 	if err != nil {
 		return nil, err
 	}
-	pin.KeySums = []string{Sum(key)}
-	return &Change{Name: name, Pin: &pin, AddKey: key, Enable: !s.Enabled, Require: !slices.Contains(s.Require, PluginID)}, nil
+	pin.KeySums = []string{sum}
+	return &Change{Name: name, Pin: &pin, New: true, Enable: !s.Enabled, Require: !slices.Contains(s.Require, PluginID)}, nil
 }
 
 // CanTurnOn reports whether the plugin is only off because nothing was left
@@ -156,6 +215,9 @@ func (c *Change) Apply(root *yaml.Node) error {
 	}
 	keys.Content = kept
 
+	if c.Name == "" {
+		return nil
+	}
 	if c.Pin == nil {
 		remove(child(block, "pins"), c.Name)
 		if pins := child(block, "pins"); pins != nil && len(pins.Content) == 0 {
@@ -250,6 +312,13 @@ func (c *Change) Check(before, after *State) error {
 		if !slices.Equal(got.Credentials, scope.Credentials) || !slices.Equal(got.KeySums, scope.KeySums) {
 			return broken("change the scopes")
 		}
+	}
+	if c.Name == "" {
+		// works with the plugin off too, so only that must stay as it was
+		if before.PluginsEnabled != after.PluginsEnabled || before.Enabled != after.Enabled || !slices.Equal(before.Require, after.Require) {
+			return broken("change account-scope")
+		}
+		return nil
 	}
 	required := slices.Contains(after.Require, PluginID)
 	if c.Disable {

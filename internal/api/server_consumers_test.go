@@ -579,10 +579,95 @@ func TestConsumerWritesNeverTouchTheOldFile(t *testing.T) {
 	step(false, 201, "POST", v8c, `{"name":"bot","accounts":["one.json"]}`)
 	step(false, 200, "PUT", v8c+"/bot/accounts", `{"accounts":["two.json"]}`)
 	step(false, 200, "POST", v8c+"/bot/key", "")
+	step(false, 200, "POST", unnamedPath(looseKey)+"/consumer", `{"index":2,"name":"loose","accounts":["one.json"]}`)
 	step(false, 200, "DELETE", v8c+"/bot", "")
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(e.path), ".config-*")); len(left) != 0 {
 		t.Errorf("left behind: %v", left)
 	}
+}
+
+func unnamedPath(key string) string {
+	return "/v8/management/unnamed-keys/" + consumers.Sum(key)[:8]
+}
+
+func TestAnUnnamedKeyBecomesAConsumer(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	out := e.must(t, http.StatusOK, "POST", unnamedPath(looseKey)+"/consumer", `{"index":2,"name":"bot","accounts":["client-1.json"]}`)
+	if out["key"] != nil || out["name"] != "bot" {
+		t.Fatalf("out = %v", out)
+	}
+	pin := "        bot:\n          scope: client\n          credentials:\n            - \"client-1.json\"\n          client_keys_sha256:\n            - \"" + consumers.Sum(looseKey) + "\"\n"
+	same(t, e.file(t), e.start+pin)
+	_, _, raw := e.do(t, "GET", v8c, "")
+	e.noKeys(t, fmt.Sprint(out)+raw)
+	e.must(t, http.StatusOK, "DELETE", v8c+"/bot", "") // made here, so not protected
+	if strings.Contains(e.file(t), looseKey) {
+		t.Fatal("the key is still there")
+	}
+	entries := e.must(t, http.StatusOK, "GET", "/v8/management/observability/audit?target=bot", "")["entries"].([]any)
+	if first := entries[len(entries)-1].(map[string]any); first["detail"] != "unnamed:"+consumers.Sum(looseKey)[:8] {
+		t.Errorf("audit = %v", first)
+	}
+}
+
+func TestAnUnnamedKeyIsRevoked(t *testing.T) {
+	for name, set := range map[string]func(*consumersEnv){
+		"plugin on": func(*consumersEnv) {},
+		"plugin off": func(e *consumersEnv) {
+			e.host.inactive = true
+			e.start = strings.Replace(e.start, "    account-scope:\n      enabled: true", "    account-scope:\n      enabled: false", 1)
+			_ = os.WriteFile(e.path, []byte(e.start), 0o600)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newConsumersEnv(t, consumersDoc)
+			set(e)
+			out := e.must(t, http.StatusOK, "DELETE", unnamedPath(looseKey)+"?index=2", "")
+			if out["revoked"] != true {
+				t.Fatalf("out = %v", out)
+			}
+			same(t, e.file(t), strings.Replace(e.start, `    - "`+looseKey+"\"\n", "", 1))
+			if got, want := e.trail(t), "DELETE /unnamed-keys/:fingerprint [unnamed:"+consumers.Sum(looseKey)[:8]+"] 200"; !slices.Equal(got, []string{want}) {
+				t.Errorf("audit = %v", got)
+			}
+			e.noKeys(t, fmt.Sprint(out))
+		})
+	}
+}
+
+func TestUnnamedKeyRefusalsLeaveTheFileAlone(t *testing.T) {
+	adopt := func(index string) string { return `{"index":` + index + `,"name":"bot","accounts":["one.json"]}` }
+	for _, tc := range []struct {
+		name, method, path, body string
+		status                   int
+		code                     string
+	}{
+		{"index of another key", "POST", unnamedPath(looseKey) + "/consumer", adopt("0"), 409, "key_list_changed"},
+		{"index past the end", "POST", unnamedPath(looseKey) + "/consumer", adopt("3"), 409, "key_list_changed"},
+		{"negative index", "DELETE", unnamedPath(looseKey) + "?index=-1", "", 409, "key_list_changed"},
+		{"revoke with another index", "DELETE", unnamedPath(looseKey) + "?index=1", "", 409, "key_list_changed"},
+		{"no index", "DELETE", unnamedPath(firstKey), "", 400, "invalid_key_reference"},
+		{"no index in the body", "POST", unnamedPath(firstKey) + "/consumer", `{"name":"bot","accounts":["one.json"],"force":true}`, 400, "invalid_key_reference"},
+		{"a key as the fingerprint", "DELETE", "/v8/management/unnamed-keys/" + looseKey + "?index=2", "", 400, "invalid_key_reference"},
+		{"a pinned key", "DELETE", unnamedPath(acmeKey) + "?index=1", "", 409, "key_not_unnamed"},
+		{"adopt a pinned key", "POST", unnamedPath(acmeKey) + "/consumer", adopt("1"), 409, "key_not_unnamed"},
+		{"the first key", "POST", unnamedPath(firstKey) + "/consumer", adopt("0"), 409, "protected"},
+		{"revoke the first key", "DELETE", unnamedPath(firstKey) + "?index=0&force=true", "", 409, "protected"},
+		{"no accounts", "POST", unnamedPath(looseKey) + "/consumer", `{"index":2,"name":"bot"}`, 400, "no_accounts"},
+		{"a name in use", "POST", unnamedPath(looseKey) + "/consumer", `{"index":2,"name":"acme","accounts":["one.json"]}`, 409, "name_in_use"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newConsumersEnv(t, consumersDoc)
+			status, out, raw := e.do(t, tc.method, tc.path, tc.body)
+			if status != tc.status || out["error"] != tc.code {
+				t.Fatalf("got %d %s", status, raw)
+			}
+			same(t, e.file(t), e.start)
+			e.noKeys(t, raw)
+		})
+	}
+	e := newConsumersEnv(t, consumersDoc)
+	e.must(t, http.StatusOK, "POST", unnamedPath(firstKey)+"/consumer", `{"index":0,"name":"bot","accounts":["one.json"],"force":true}`)
 }
 
 func TestAdminAuditCoversRESTAndMCP(t *testing.T) {
@@ -652,6 +737,9 @@ func TestMCPConsumerTools(t *testing.T) {
 		{"consumer_revoke", map[string]any{"name": "acme"}, true},
 		{"consumer_usage", nil, false},
 		{"consumer_revoke", map[string]any{"name": "bot"}, false},
+		{"unnamed_key_name", map[string]any{"index": 1, "fingerprint": consumers.Sum(looseKey)[:8], "name": "x", "accounts": []string{"one.json"}}, true},
+		{"unnamed_key_name", map[string]any{"index": 2, "fingerprint": consumers.Sum(looseKey)[:8], "name": "x", "accounts": []string{"one.json"}}, false},
+		{"unnamed_key_revoke", map[string]any{"index": 0, "fingerprint": consumers.Sum(firstKey)[:8]}, true},
 		{"consumer_revoke", map[string]any{"name": "acme", "force": true}, false},
 		{"admin_audit", nil, false},
 	} {
@@ -688,6 +776,21 @@ func TestConsumerUsageRoute(t *testing.T) {
 		if row[field] != want {
 			t.Errorf("%s = %v, want %v", field, row[field], want)
 		}
+	}
+	list := e.must(t, http.StatusOK, "GET", v8c, "")
+	at := time.Now().UTC().Format("2006-01-02T")
+	if used, _ := list["consumers"].([]any)[0].(map[string]any)["last_used_at"].(string); !strings.HasPrefix(used, at) {
+		t.Errorf("last use of acme = %q", used)
+	}
+	unnamed := list["unnamed_list"].([]any)
+	if first, loose := unnamed[0].(map[string]any), unnamed[1].(map[string]any); first["first"] != true || first["last_used_at"] != nil || loose["first"] != false || loose["last_used_at"] == nil {
+		t.Errorf("unnamed = %v", unnamed)
+	}
+	// what the key did before it had a name is still its last use
+	e.must(t, http.StatusOK, "POST", unnamedPath(looseKey)+"/consumer", `{"index":2,"name":"loose","accounts":["one.json"]}`)
+	list = e.must(t, http.StatusOK, "GET", v8c, "")
+	if named := list["consumers"].([]any)[1].(map[string]any); named["name"] != "loose" || named["last_used_at"] == nil {
+		t.Errorf("named = %v", named)
 	}
 	_, _, raw := e.do(t, "GET", "/v8/management/observability/usage/consumers", "")
 	if !strings.Contains(raw, "unnamed:"+consumers.Sum(looseKey)[:8]) {
@@ -900,20 +1003,20 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 	for tool, routes := range mcpserver.ToolRoutes() {
 		for _, route := range routes {
 			covered[route] = true
-			if (strings.HasPrefix(tool, "consumer") || tool == "admin_audit") && !registered[route] {
+			if (strings.HasPrefix(tool, "consumer") || strings.HasPrefix(tool, "unnamed") || tool == "admin_audit") && !registered[route] {
 				t.Errorf("%s names a route the gateway does not have: %s", tool, route)
 			}
 		}
 	}
 	n := 0
 	for route := range registered {
-		if strings.Contains(route, v8c) || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/observability/audit") {
+		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/observability/audit") {
 			if n++; !covered[route] {
 				t.Errorf("no tool for %s", route)
 			}
 		}
 	}
-	if n != 7 {
-		t.Errorf("%d consumer routes, want 7", n)
+	if n != 9 {
+		t.Errorf("%d consumer routes, want 9", n)
 	}
 }

@@ -16,10 +16,12 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
+	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"gopkg.in/yaml.v3"
@@ -121,6 +123,7 @@ type consumerView struct {
 	Shared      []string          `json:"shared_globs"`
 	KeyList     []consumerKey     `json:"key_list"`
 	CreatedAt   *time.Time        `json:"created_at,omitempty"`
+	LastUsedAt  *time.Time        `json:"last_used_at,omitempty"`
 	Warning     string            `json:"warning,omitempty"`
 }
 
@@ -130,7 +133,10 @@ type otherKeyView struct {
 	// UsageName is the consumer name its usage is kept under
 	UsageName string `json:"usage_name"`
 	Scope     string `json:"scope"`
-	Warning   string `json:"warning,omitempty"`
+	// First marks the gateway's own key, see State.FirstKey
+	First      bool       `json:"first"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	Warning    string     `json:"warning,omitempty"`
 }
 
 // ListConsumers returns every client key of the gateway: the named ones with
@@ -151,6 +157,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	active := host != nil && host.PluginCurrent(consumers.PluginID)
 	origins := h.consumerOrigins()
 	accounts := h.consumerAccounts()
+	used := consumerusage.Default().LastUsed(c.Request.Context())
 	present := map[string]bool{}
 	for _, key := range state.Keys {
 		present[consumers.Sum(key)] = true
@@ -159,6 +166,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	list := []consumerView{}
 	for name, pin := range state.Pins {
 		v := consumerViewOf(state, name, pin, accounts, origins, present)
+		v.LastUsedAt = lastUse(used, name, pin.KeySums)
 		list = append(list, v)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
@@ -168,7 +176,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	for i, key := range state.Keys {
 		sum := consumers.Sum(key)
 		kind, owner := state.Owner(sum)
-		v := otherKeyView{Index: i, Fingerprint: consumers.Short(sum), UsageName: names[sum], Scope: state.DefaultScope}
+		v := otherKeyView{Index: i, Fingerprint: consumers.Short(sum), UsageName: names[sum], Scope: state.DefaultScope, First: sum == consumers.Sum(state.Keys[0])}
 		switch kind {
 		case "pin":
 		case "scope":
@@ -176,6 +184,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 			scoped = append(scoped, v)
 		default:
 			v.Warning = unnamedKeyWarning
+			v.LastUsedAt = lastUse(used, v.UsageName, nil)
 			unnamed = append(unnamed, v)
 		}
 	}
@@ -200,6 +209,21 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 		"active": active, "default_scope": state.DefaultScope, "scopes": slices.Sorted(maps.Keys(state.Scopes)),
 		"accounts": choices, "consumers": list, "unnamed_list": unnamed, "scope_list": scoped, "warnings": warnings,
 	})
+}
+
+// lastUse is the last recorded use of a consumer. Its keys may have been
+// unnamed before, and that use counts too.
+func lastUse(used map[string]time.Time, name string, sums []string) *time.Time {
+	last := used[name]
+	for _, sum := range sums {
+		if at := used[consumers.UnnamedName(sum)]; at.After(last) {
+			last = at
+		}
+	}
+	if last.IsZero() {
+		return nil
+	}
+	return &last
 }
 
 func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, accounts []consumerAccount, origins map[string]consumerOrigin, present map[string]bool) consumerView {
@@ -241,12 +265,22 @@ type consumerRequest struct {
 
 	// create is set for a new consumer, which may turn the plugin on again
 	create bool
+	// unpinned is set for the revoke of a key without a pin, which needs no plugin
+	unpinned bool
 }
 
-// readConsumerRequest reads the body; an empty one is allowed where every
-// field is optional. Decoder errors can quote the body, so they stay here.
 func readConsumerRequest(c *gin.Context) (consumerRequest, error) {
 	var req consumerRequest
+	err := readConsumerBody(c, &req)
+	if c.Query("force") == "true" {
+		req.Force = true
+	}
+	return req, err
+}
+
+// readConsumerBody reads the body; an empty one is allowed where every field
+// is optional. Decoder errors can quote the body, so they stay here.
+func readConsumerBody(c *gin.Context, req any) error {
 	bad := &updateError{http.StatusBadRequest, "invalid_body", "the body must be a JSON object with only the fields this route takes"}
 	var body io.Reader = http.NoBody
 	if c.Request.Body != nil { // nil on an in-process call from MCP
@@ -254,19 +288,16 @@ func readConsumerRequest(c *gin.Context) (consumerRequest, error) {
 	}
 	raw, err := io.ReadAll(io.LimitReader(body, maxConsumerBody+1))
 	if err != nil || len(raw) > maxConsumerBody {
-		return req, bad
+		return bad
 	}
 	if len(strings.TrimSpace(string(raw))) > 0 {
 		dec := json.NewDecoder(strings.NewReader(string(raw)))
 		dec.DisallowUnknownFields()
-		if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF {
-			return req, bad
+		if dec.Decode(req) != nil || dec.Decode(new(any)) != io.EOF {
+			return bad
 		}
 	}
-	if c.Query("force") == "true" {
-		req.Force = true
-	}
-	return req, nil
+	return nil
 }
 
 // CreateConsumer makes a client key and the pin that limits it. The answer is
@@ -339,6 +370,66 @@ func (h *Handler) DeleteConsumer(c *gin.Context) {
 	})
 }
 
+var fingerprintShape = regexp.MustCompile(`^[0-9a-f]{8}$`)
+
+// unnamedKeyRef reads which key a request means. The index has no default: a
+// missing one must not become the first key.
+func unnamedKeyRef(c *gin.Context, index *int) (consumers.KeyRef, error) {
+	ref := consumers.KeyRef{Fingerprint: c.Param("fingerprint")}
+	if !fingerprintShape.MatchString(ref.Fingerprint) || index == nil {
+		return ref, &updateError{http.StatusBadRequest, "invalid_key_reference", "give the fingerprint in the path and the index, both from unnamed_list"}
+	}
+	ref.Index = *index
+	setAuditTarget(c, "unnamed:"+ref.Fingerprint)
+	return ref, nil
+}
+
+// AdoptUnnamedKey makes an unnamed key a consumer: the key stays the same and
+// reaches only the chosen accounts from then on.
+func (h *Handler) AdoptUnnamedKey(c *gin.Context) {
+	var body struct {
+		Index    *int     `json:"index"`
+		Name     string   `json:"name"`
+		Accounts []string `json:"accounts"`
+		Force    bool     `json:"force"`
+	}
+	err := readConsumerBody(c, &body)
+	var ref consumers.KeyRef
+	if err == nil {
+		ref, err = unnamedKeyRef(c, body.Index)
+	}
+	if err != nil {
+		refuseConsumer(c, err)
+		return
+	}
+	setAuditTarget(c, body.Name)
+	c.Set(auditDetailKey, "unnamed:"+ref.Fingerprint)
+	force := body.Force || c.Query("force") == "true"
+	h.changeConsumer(c, http.StatusOK, consumerRequest{Name: body.Name, create: true}, func(s *consumers.State) (*consumers.Change, error) {
+		ids, err := h.accountIDsLocked(body.Accounts)
+		if err != nil {
+			return nil, err
+		}
+		return s.PlanAdopt(body.Name, ids, ref, force)
+	})
+}
+
+// DeleteUnnamedKey revokes an unnamed key.
+func (h *Handler) DeleteUnnamedKey(c *gin.Context) {
+	var index *int
+	if n, err := strconv.Atoi(c.Query("index")); err == nil {
+		index = &n
+	}
+	ref, err := unnamedKeyRef(c, index)
+	if err != nil {
+		refuseConsumer(c, err)
+		return
+	}
+	h.changeConsumer(c, http.StatusOK, consumerRequest{unpinned: true}, func(s *consumers.State) (*consumers.Change, error) {
+		return s.PlanRevokeUnnamed(ref)
+	})
+}
+
 func namedConsumerRequest(c *gin.Context) (consumerRequest, error) {
 	req, err := readConsumerRequest(c)
 	if err == nil && req.Name != "" {
@@ -373,6 +464,8 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 			return err
 		}
 		switch {
+		case req.unpinned:
+			// no pin is involved, and the key going away is safe at any time
 		case canStart && before.CanTurnOn():
 			// off with nothing to enforce, which Validate would refuse; Check
 			// validates the result
@@ -386,22 +479,13 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		if change, err = plan(before); err != nil {
 			return err
 		}
-		if !req.Force && !req.create { // a new one has nothing to protect
+		if !req.Force && !req.create && !req.unpinned { // those two have no pin to protect
 			if err = h.protected(before, req.Name); err != nil {
 				return err
 			}
 		}
 		return change.Apply(root)
-	}, func(root *yaml.Node) error {
-		after, err := consumers.FromRoot(root)
-		if err != nil {
-			return err
-		}
-		if consumers.BlockTooLarge(root) {
-			return &updateError{http.StatusConflict, "too_many_consumers", "the account-scope block would be larger than the plugin accepts"}
-		}
-		return change.Check(before, after)
-	})
+	}, func(root *yaml.Node) error { return checkConsumerChange(change, before, root) })
 	if err != nil {
 		refuseConsumer(c, err)
 		return
@@ -433,10 +517,12 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		refuseConsumer(c, &updateError{http.StatusBadGateway, "revoke_not_confirmed", "the revoke is saved, but the running gateway did not confirm it: the key may still work. Restart the gateway to be sure"})
 		return
 	}
-
 	useConfigServerID(c, up.serverID)
 	c.Header("Cache-Control", "no-store")
-	out := gin.H{"status": "ok", "name": change.Name}
+	out := gin.H{"status": "ok"}
+	if change.Name != "" {
+		out["name"] = change.Name
+	}
 	if change.Pin == nil {
 		out["revoked"] = true
 		out["account_scope_disabled"] = change.Disable
@@ -453,6 +539,17 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		out["note"] = "the key is shown this once, store it now"
 	}
 	c.JSON(status, out)
+}
+
+func checkConsumerChange(change *consumers.Change, before *consumers.State, root *yaml.Node) error {
+	after, err := consumers.FromRoot(root)
+	if err != nil {
+		return err
+	}
+	if consumers.BlockTooLarge(root) {
+		return &updateError{http.StatusConflict, "too_many_consumers", "the account-scope block would be larger than the plugin accepts"}
+	}
+	return change.Check(before, after)
 }
 
 func consumerStateAfter(before *consumers.State, change *consumers.Change) *consumers.State {
@@ -619,12 +716,14 @@ func (h *Handler) recordOrigin(change *consumers.Change) {
 	origins := h.consumerOriginsLocked()
 	old, had := origins[change.Name]
 	switch {
+	case change.Name == "":
+		return
 	case change.Pin == nil:
 		delete(origins, change.Name)
+	case change.New:
+		origins[change.Name] = consumerOrigin{KeySum: change.Pin.KeySums[0], CreatedAt: time.Now().UTC().Truncate(time.Second)}
 	case change.AddKey == "":
 		return
-	case len(change.DropSums) == 0:
-		origins[change.Name] = consumerOrigin{KeySum: change.Pin.KeySums[0], CreatedAt: time.Now().UTC().Truncate(time.Second)}
 	case had && slices.Contains(change.DropSums, old.KeySum):
 		old.KeySum = change.Pin.KeySums[0]
 		origins[change.Name] = old

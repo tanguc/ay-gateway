@@ -124,6 +124,32 @@ var consumerTools = []toolSpec{
 		},
 	},
 	{
+		name: "unnamed_key_name", title: "Name and limit a key", effect: destructive,
+		description: "Turn an unnamed client key into a consumer: the key stays the same, but from then on it reaches only the chosen accounts, also for requests under way. Take index and fingerprint from the same entry of unnamed_list in consumers_list; if the list changed since, the call is refused.",
+		routes:      []string{"POST /v8/management/unnamed-keys/:fingerprint/consumer"},
+		props: props(
+			"fingerprint", pStr("Fingerprint of the key."),
+			"index", pInt("Index of the key."),
+			"name", pStr("Name of the consumer: lower-case letters, digits, dashes and underscores."),
+			"accounts", pStrs(accountsText),
+			"force", pBool("Set true to limit the gateway's first client key. Ask the user first; local tools use it as the gateway's own."),
+		),
+		req: []string{"fingerprint", "index", "name", "accounts"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPost, v8+"/unnamed-keys/"+segment(a.str("fingerprint"))+"/consumer", nil, a.pick("index", "name", "accounts", "force"))
+		},
+	},
+	{
+		name: "unnamed_key_revoke", title: "Revoke unnamed key", effect: destructive,
+		description: "Remove an unnamed client key; it stops working at once. Take index and fingerprint from the same entry of unnamed_list in consumers_list; if the list changed since, the call is refused. The gateway's first key can't be revoked.",
+		routes:      []string{"DELETE /v8/management/unnamed-keys/:fingerprint"},
+		props:       props("fingerprint", pStr("Fingerprint of the key."), "index", pInt("Index of the key.")),
+		req:         []string{"fingerprint", "index"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodDelete, v8+"/unnamed-keys/"+segment(a.str("fingerprint")), a.query("index"), nil)
+		},
+	},
+	{
 		name: "consumer_usage", title: "Usage per consumer", effect: read,
 		description: "Request and token totals per consumer, model and day: input, output, cache read and cache write tokens. Recorded while the account-scope plugin is active. The last 7 days unless from and to are set.",
 		routes:      []string{"GET /v8/management/observability/usage/consumers"},

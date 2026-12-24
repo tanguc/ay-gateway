@@ -184,6 +184,8 @@ retain the corresponding business operation's fields.
 | `/consumers/<name>` | DELETE | Revoke a consumer. |
 | `/consumers/<name>/accounts` | PUT | Replace the accounts a consumer reaches. |
 | `/consumers/<name>/key` | POST | Replace a consumer's key. |
+| `/unnamed-keys/<fingerprint>/consumer` | POST | Make an unnamed key a consumer. |
+| `/unnamed-keys/<fingerprint>?index=<n>` | DELETE | Revoke an unnamed key. |
 | `/credentials` | GET, POST, DELETE | List, upload, or delete credential files. |
 | `/credentials/models` | GET | Get credential models. |
 | `/credentials/download` | GET | Download a credential file. |
@@ -256,7 +258,20 @@ SHA-256.
   the body.
 
 `GET /consumers` also lists `scope_list`, the keys a scope lists, and `unnamed_list`, the keys that
-nothing limits and that reach every account of the default scope.
+nothing limits and that reach every account of the default scope. `first` marks the gateway's own key
+there. Consumers and unnamed keys have a `last_used_at` once usage was recorded for them, see
+[Usage per consumer](#usage-per-consumer).
+
+An unnamed key is addressed by `fingerprint` and `index` from the same entry of `unnamed_list`. If the
+key at that index has another fingerprint, the list changed since it was read: the answer is
+`key_list_changed` and nothing is written.
+
+- `POST /unnamed-keys/<fingerprint>/consumer` takes
+  `{"index": 2, "name": "bot", "accounts": ["claude-acme.json"]}`. The key stays the same, is not in the
+  answer, and reaches only those accounts from then on. A request that is under way fails if only an
+  account it lost could serve it. The gateway's first key needs `force`.
+- `DELETE /unnamed-keys/<fingerprint>?index=2` removes the key, also while `account-scope` is off. The
+  gateway's first key is refused, with `force` too.
 
 Consumer changes write a new config file next to the old one and rename it into place, so a power cut
 leaves the old config or the new one. A symlink stays, and so do owner, mode and extended attributes.
@@ -302,7 +317,7 @@ changes, newest first:
 ```
 
 `detail` says what a route alone does not: `disabled` or `enabled` for an account that was asked to be
-switched off or on.
+switched off or on, and `unnamed:<fingerprint>` for the key a new consumer took over.
 
 `front` is `mcp` for the gateway's own MCP tools. Other callers can name themselves `web`, `cli` or
 `ay-bar` in an `X-Ay-Front` header, and are `api` otherwise. Since they share one management key,

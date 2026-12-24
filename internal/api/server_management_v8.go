@@ -52,6 +52,8 @@ func (s *Server) registerManagementV8Routes() {
 	v8.PUT("/consumers/:name/accounts", s.mgmt.PutConsumerAccounts)
 	v8.POST("/consumers/:name/key", s.mgmt.ReplaceConsumerKey)
 	v8.DELETE("/consumers/:name", s.mgmt.DeleteConsumer)
+	v8.POST("/unnamed-keys/:fingerprint/consumer", s.mgmt.AdoptUnnamedKey)
+	v8.DELETE("/unnamed-keys/:fingerprint", s.mgmt.DeleteUnnamedKey)
 
 	v8.GET("/credentials", s.mgmt.ListAuthFiles)
 	v8.POST("/credentials", s.mgmt.UploadAuthFileV8)
