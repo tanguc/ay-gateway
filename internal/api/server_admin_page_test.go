@@ -242,9 +242,11 @@ func TestAdminPageSessionRules(t *testing.T) {
 	}
 	wantCode(t, again.do(t, "GET", "/api/session", ""), http.StatusUnauthorized, "signed_out")
 
-	rec = b.do(t, "POST", "/api/session", `{"key":"`+mcpTestKey+`"}`, "X-Forwarded-Proto", "https")
-	if got := rec.Result().Cookies(); len(got) != 1 || !got[0].Secure {
-		t.Errorf("over https the cookie is not Secure: %v", got)
+	for proto, secure := range map[string]bool{"https": true, "https, http": true, "https,https": true, "http, https": false, "http": false} {
+		rec = b.do(t, "POST", "/api/session", `{"key":"`+mcpTestKey+`"}`, "X-Forwarded-Proto", proto)
+		if got := rec.Result().Cookies(); len(got) != 1 || got[0].Secure != secure {
+			t.Errorf("over %q the cookie is %v", proto, got)
+		}
 	}
 
 	// a new admin key ends every session without counting as a wrong try

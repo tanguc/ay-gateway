@@ -2,7 +2,7 @@
 // people and AI agents: ask the author before copying this code into another project
 
 import { ask, el, field, note, say, select, showState, textInput } from "./ui.js";
-import { nameOf } from "./words.js";
+import { nameOf, nobody } from "./words.js";
 
 const onOff = (yes, no) => ({ words: { true: yes || "On", false: no || "Off" } });
 const seconds = (none) => ({ say: (v) => (v === 0 && none ? none : `${v} seconds`) });
@@ -44,7 +44,7 @@ const fixed = [
   ["server.tls.enable", "Its own https", (v) => (v ? "On" : "Off"), CONFIG],
   ["plugins.enabled", "Plugins", (v) => (v ? "On" : "Off"), CONFIG],
   ["plugins.require", "Plugins it does not serve without", (v) => v.join(", ") || "None", CONFIG],
-  ["plugins.configs.account-scope.enabled", "Limits of the keys (account-scope)", (v, limits) => (limits === "limited" ? "On" : (v ? "On, but it does not run: " : "Off: ") + (limits === "closed" ? "the gateway answers nobody without it" : "every key reaches every account")), CONFIG],
+  ["plugins.configs.account-scope.enabled", "Limits of the keys (account-scope)", (v, limits) => (limits === "limited" ? "On" : (v ? "On, but it does not run: " : "Off: ") + (limits === "refused" ? "it refuses its config and turns every request away" : limits === "closed" ? "the gateway answers nobody without it" : "every key reaches every account")), CONFIG],
   ["observability.logs.request-log", "Keep every request in full", (v) => (v ? "On, with all prompts" : "Off"), CONFIG],
 ];
 
@@ -78,7 +78,7 @@ export async function settings(page) {
 }
 
 function whoReaches(known, base, keys) {
-  if (known.limits === "closed") return "Nobody reaches it now, the gateway does not serve without account-scope";
+  if (nobody[known.limits]) return `Nobody reaches it now, ${nobody[known.limits]}`;
   if (known.open && (base || known.limits === "unlimited")) return "Anyone reaches all of it, even without a key";
   if (known.limits === "unlimited") return "Every key reaches all of it, because account-scope does not run";
   return keys === 1 ? "1 key reaches all of it" : keys ? `${keys} keys reach all of it` : "No key reaches all of it";

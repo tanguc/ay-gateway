@@ -6,7 +6,7 @@
 
 import { clearCooldown, showModels, testAccount } from "./account.js";
 import { aliases, ask, el, field, menu, note, say, select, showState, textInput, tucked } from "./ui.js";
-import { provider } from "./words.js";
+import { nobody, provider } from "./words.js";
 
 const COMPATIBLE = "openai-compatibility";
 const secret = () => el("input", { type: "password", autocomplete: "off", spellcheck: "false", name: "provider-key" });
@@ -166,19 +166,21 @@ async function add(page, list, uses) {
 }
 
 // whoGetsIt is what the gateway answered about a key that is not saved yet
-function whoGetsIt({ group, named, whole, limits, keys, anyone }, uses) {
+function whoGetsIt({ group, named, whole, limits, keys, anyone, login }, uses) {
   const some = [...named, uses.others(group)].filter(Boolean).join(", ");
   const meant = named.length || whole ? [" Once account-scope runs: ", some, "."] : " Once account-scope runs, only those you tick it for.";
-  if (limits === "closed") {
-    return note("Nobody can use it yet", ["The gateway does not serve without the account-scope plugin, and that is not running.", anyone ? " Once it runs, anyone who can reach the gateway can use this key: its config has no client key." : meant]);
+  const others = login ? " Clients a plugin lets in can use it too." : "";
+  if (nobody[limits]) {
+    return note("Nobody can use it yet", [`Now ${nobody[limits]}.`, anyone ? " Once it runs, anyone who can reach the gateway can use this key: its config has no client key." : meant]);
   }
   if (anyone) return note("Anyone can use it at once", "The gateway's config has no client key, so it asks for none. Whoever can reach its address can use this key.");
   if (limits === "unlimited") {
-    return note("Every key can use it at once", [keys === 1 ? "The one key of this gateway" : `All ${keys} keys of this gateway`, " can use it, also the ones made for other accounts: the account-scope plugin is not running, and it is what limits them.", meant]);
+    if (!keys) return note("Everybody the gateway lets in can use it at once", ["A plugin checks who gets in, and nothing limits them: the account-scope plugin is not running.", meant]);
+    return note("Every key can use it at once", [keys === 1 ? "The one key of this gateway" : `All ${keys} keys of this gateway`, " can use it, also the ones made for other accounts: the account-scope plugin is not running, and it is what limits them.", others, meant]);
   }
   return named.length || whole
-    ? note("Who can use it at once", ["Through its group ", el("b", { class: "in-line" }, group), ": ", some, ". Everybody else only after you tick it for them under Consumers."])
-    : note("Who can use it", "Nobody yet. Tick it for a consumer under Consumers.");
+    ? note("Who can use it at once", ["Through its group ", el("b", { class: "in-line" }, group), ": ", some, ". Everybody else only after you tick it for them under Consumers.", others])
+    : note("Who can use it", login ? "No key yet. Tick it for a consumer under Consumers. Clients a plugin lets in can use the accounts of the default group." : "Nobody yet. Tick it for a consumer under Consumers.");
 }
 
 async function replace(page, g, k, name) {

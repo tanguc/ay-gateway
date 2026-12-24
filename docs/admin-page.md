@@ -48,7 +48,8 @@ management:
 
 The gateway then takes the client's address from the proxy. Without it every client has the proxy's
 address, so five wrong keys from one of them lock the page for all. The proxy also has to send
-`X-Forwarded-Proto: https`, or the session cookie goes without `Secure`.
+`X-Forwarded-Proto: https`, or the session cookie goes without `Secure`. With several values the first
+one counts.
 
 ## Other websites
 
@@ -109,8 +110,10 @@ changed in between. Comments and order stay; blank lines between entries can go.
 - **Replace** gives the account a new id. Pins of `account-scope` that name the old id get the new one in
   the same write, and the gateway checks that exactly the same consumers reach it. A scope keeps the old
   id next to the new one: the old account is still there for a moment when the new scopes apply, and
-  outside its scope every key without a limit would reach it. The old id stays in the config. It names
-  nothing any more and can be deleted by hand once the replace is through.
+  outside its scope every key without a limit would reach it. The old id is marked with a comment,
+  `# replaced, goes with the next one`, and the next replace in that scope takes it out if no account and
+  no key has it any more. Ids without that comment are never taken out. When the `account-scope` settings
+  would outgrow what the plugin accepts, nothing is saved.
 - **Switch off** excludes every model (`"*"` in the key's `excluded-models`); an `openai-compatibility`
   entry has one switch, `disabled`, for all its keys.
 - **Remove** takes the entry too when it was its last key.
@@ -126,7 +129,12 @@ that shows who reaches an account says what is true at that moment:
 |---|---|
 | off, missing or not running | every key reaches every account |
 | the same, but in `plugins.require` | nobody reaches anything: a running gateway answers 503, and a stopped one doesn't start |
+| running, but it refuses its config | nobody reaches anything: every request fails with `account_scope_unplaceable`. Undo the last change under `plugins.configs.account-scope`; the gateway's log says what it refuses |
 | no client key in `access.api-keys` | the gateway asks for none: anyone reaches the default group, or every account when `account-scope` doesn't run |
+| the same, but a plugin checks clients | only the clients that plugin lets in |
+
+The config file counts as well as the running gateway: what is switched off in the file counts as off,
+also in the moment before the gateway has read it.
 
 ## Logs
 

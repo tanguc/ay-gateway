@@ -8,7 +8,7 @@ import { logs } from "./logs.js";
 import { providers } from "./providers.js";
 import { settings } from "./settings.js";
 import { ask, el, field, keyInput, note, say, showKey, showState } from "./ui.js";
-import { addDays, ago, count, deed, front, longDay, moment, nameOf, plainError, provider, refusal, whose } from "./words.js";
+import { addDays, ago, count, deed, front, longDay, moment, nameOf, nobody, plainError, provider, refusal, whose } from "./words.js";
 
 const main = document.getElementById("main");
 const nav = document.getElementById("nav");
@@ -240,7 +240,7 @@ function numbers(sum, last, none = "not seen yet") {
 // reachNow puts the accounts of a key in the light of what holds it back now
 function reachNow(list, limits) {
   if (limits === "limited") return chips(list);
-  return el("div", {}, el("p", { class: "warn" }, limits === "closed" ? "No account now. Once account-scope runs:" : "Every account now. Once account-scope runs:"), chips(list));
+  return el("div", {}, el("p", { class: "warn" }, nobody[limits] ? "No account now. Once account-scope runs:" : "Every account now. Once account-scope runs:"), chips(list));
 }
 
 function row({ title, id, accounts: reach, limits = "limited", sum, last, none, locked, foot }) {
@@ -265,7 +265,7 @@ async function consumers() {
   // off only because no limited key is left: making one turns it on. The rows
   // are right then, because there is one group and it holds every account.
   const starts = data.warnings.some((w) => w.includes("turns it on again"));
-  const limits = starts ? "limited" : data.limits;
+  const limits = starts && data.limits === "unlimited" ? "limited" : data.limits;
   const every = limits === "unlimited";
 
   const mine = data.consumers.filter((c) => !c.protected);
@@ -301,8 +301,10 @@ async function consumers() {
   return [
     head("Consumers", `One sign-in per account, then one key per consumer.${limits === "limited" ? " A key only reaches the accounts you tick for it." : ""}`, mine.length > 0 && add()),
     every && note("Every key reaches every account", ["The account-scope plugin is not running, and it is what limits keys to their accounts. The lists below hold nobody back until it runs again, and nothing can be changed until then. ", el("a", { href: "#settings" }, "Settings"), " shows its state."]),
-    limits === "closed" && note("The gateway answers nobody", ["It does not serve without the account-scope plugin (plugins.require), and that is not running. Nothing can be changed until it runs again. ", el("a", { href: "#settings" }, "Settings"), " shows its state."]),
-    data.open && note("The gateway asks for no key", `Its config has no client key. Anyone who can reach its address ${data.limits === "closed" ? "gets in once it serves again" : data.limits === "unlimited" ? "can use every account" : `can use every account of the group ${data.default_scope}`}.${canAdd ? " Make a consumer, and from then on it asks for a key." : ""}`),
+    limits === "closed" && note("The gateway answers nobody", ["It does not serve without the account-scope plugin (plugins.require), and that is not running. ", starts ? "Make a consumer, and it starts." : ["Nothing can be changed until it runs again. ", el("a", { href: "#settings" }, "Settings"), " shows its state."]]),
+    limits === "refused" && note("The gateway turns every request away", ["The account-scope plugin does not take what the config file says about it, so it lets nobody in. Undo the last change under ", el("code", {}, "plugins.configs.account-scope"), " in that file, on the gateway's machine; the gateway's log says what it refuses. It works again as soon as the file is right."]),
+    data.login && !data.consumers.length && !data.unnamed_list.length && !data.scope_list.length && note("A plugin checks who gets in", "The config has no client key, but a plugin lets clients in with their own sign-in."),
+    data.open && note("The gateway asks for no key", `Its config has no client key. Anyone who can reach its address ${nobody[data.limits] ? "gets in once it serves again" : data.limits === "unlimited" ? "can use every account" : `can use every account of the group ${data.default_scope}`}.${canAdd ? " Make a consumer, and from then on it asks for a key." : ""}`),
     data.active && data.warnings.some((w) => w.includes("plugins.require")) &&
       note("The limits can fall away", "account-scope is not in plugins.require of the gateway's config. If the plugin stops, every key reaches every account."),
     usage.failed && note("Usage is missing", usage.failed),
@@ -632,7 +634,7 @@ function usesOf(data) {
   const listed = (id) => [...names(id), others(scopeOf.get(id))].filter(Boolean).join(", ");
   // everybody is set when no list holds anybody back from it
   const everybody = (scope) => {
-    if (data.limits === "closed") return "";
+    if (nobody[data.limits]) return "";
     if (data.open && (data.limits === "unlimited" || scope === data.default_scope)) return "Anyone can use it now, even without a key";
     return data.limits === "unlimited" ? "Every key can use it now, because account-scope does not run" : "";
   };
@@ -643,23 +645,27 @@ function usesOf(data) {
     const open = everybody(scopeOf.get(id));
     if (off && data.limits !== "limited") return el("p", { class: "uses" }, "Switched off, so nobody can use it now.", meant);
     if (open) return el("p", { class: "uses warn" }, open + ".", meant);
-    if (data.limits === "closed") return el("p", { class: "uses warn" }, "Nobody can use it now: the gateway does not serve without account-scope.", meant);
+    if (nobody[data.limits]) return el("p", { class: "uses warn" }, `Nobody can use it now: ${nobody[data.limits]}.`, meant);
     if (!named.length && !rest) return el("p", { class: "uses" }, "No consumer uses it.");
     return el("p", { class: "uses" }, "Used by ", named.length > 0 && el("b", {}, named.join(", ")), named.length > 0 && rest && " and ", rest, ".");
   };
   const last = " One that has no other account stops working.";
   // what taking an account away, or giving it back, does to whom
+  const later = (id, gone) => `Nobody can use it now: ${nobody[data.limits]}. ${listed(id) ? `Once account-scope runs, these ${gone}: ${listed(id)}.` : "No key is meant to reach it."}`;
   const losing = (id) => {
+    if (nobody[data.limits]) return later(id, "go without it");
     const open = everybody(scopeOf.get(id));
     if (open) return `${open}. They all lose it at once.`;
     return listed(id) ? `These lose it at once: ${listed(id)}.${last}` : "No key reaches it now.";
   };
   const pausing = (id) => {
+    if (nobody[data.limits]) return later(id, "go without it until you switch it on again");
     const open = everybody(scopeOf.get(id));
     if (open) return `${open}. Until you switch it on again, nobody can.`;
     return listed(id) ? `Until you switch it on again, these go without it: ${listed(id)}.${last}` : "Until you switch it on again, no key reaches it.";
   };
   const resuming = (id) => {
+    if (nobody[data.limits]) return later(id, "can use it again");
     if (data.limits === "unlimited") return data.open ? "Anyone can use it again at once, even without a key." : "Every key can use it again at once, because account-scope does not run.";
     if (data.open && scopeOf.get(id) === data.default_scope) return "Anyone can use it again at once, even without a key.";
     return "Its consumers can use it again at once.";

@@ -268,6 +268,10 @@ nothing limits and that reach every account of the default scope. `first` marks 
 there. Consumers and unnamed keys have a `last_used_at` once usage was recorded for them, see
 [Usage per consumer](#usage-per-consumer).
 
+`active` says whether `account-scope` runs on the gateway's current config. `refused` is true when the
+plugin is loaded but does not take that config: every request is then turned away until the config is
+corrected.
+
 An unnamed key is addressed by `fingerprint` and `index` from the same entry of `unnamed_list`. If the
 key at that index has another fingerprint, the list changed since it was read: the answer is
 `key_list_changed` and nothing is written.
@@ -279,10 +283,10 @@ key at that index has another fingerprint, the list changed since it was read: t
 - `DELETE /unnamed-keys/<fingerprint>?index=2` removes the key, also while `account-scope` is off. The
   gateway's first key is refused, with `force` too.
 
-Consumer changes write a new config file next to the old one and rename it into place, so a power cut
+Changes to the config write a new file next to the old one and rename it into place, so a power cut
 leaves the old config or the new one. A symlink stays, and so do owner, mode and extended attributes.
-Where that isn't possible, for example in a read-only folder or with a config file mounted on its own
-in a container, the file is written in place. Keep `access` before `plugins` in such a file: a write
+Where that isn't possible, for example in a read-only folder, with a config file mounted on its own
+in a container, with several hard links or with a macOS access list, the file is written in place. Keep `access` before `plugins` in such a file: a write
 cut short during a revoke then can't leave the key without its limit.
 
 Errors are `{"error": "<code>", "message": "..."}` and never repeat what was sent.

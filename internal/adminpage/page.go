@@ -93,7 +93,10 @@ type Options struct {
 	Mode func() string
 	// Available answers and returns false while the management API is off
 	Available func(*gin.Context) bool
-	Version   string
+	// OtherLogin says whether something besides the client keys, a plugin, lets
+	// clients in. Without client keys everybody gets in only if nothing does.
+	OtherLogin func() bool
+	Version    string
 }
 
 // Page is the back office of one gateway.
@@ -184,7 +187,12 @@ func localClient(c *gin.Context) bool {
 // connection a TLS state, an empty one over http. A cookie marked Secure there
 // is dropped by Safari, which makes no exception for this machine.
 func secureRequest(c *gin.Context) bool {
-	return c.Request.TLS != nil && c.Request.TLS.HandshakeComplete || strings.EqualFold(strings.TrimSpace(c.GetHeader("X-Forwarded-Proto")), "https")
+	if c.Request.TLS != nil && c.Request.TLS.HandshakeComplete {
+		return true
+	}
+	// with several proxies the first value is what the browser used
+	first, _, _ := strings.Cut(c.GetHeader("X-Forwarded-Proto"), ",")
+	return strings.EqualFold(strings.TrimSpace(first), "https")
 }
 
 func (p *Page) document(c *gin.Context) { serve(c, "index.html") }

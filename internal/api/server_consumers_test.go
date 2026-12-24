@@ -30,6 +30,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	"github.com/tanguc/ay-gateway/internal/mcpserver"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 	"golang.org/x/crypto/bcrypt"
@@ -86,6 +87,9 @@ type fakeScopeHost struct {
 	mu       sync.Mutex
 	inactive bool
 	refuse   bool
+	// degraded is a plugin that runs on, but refused the config it was given.
+	// inactive goes with it
+	degraded bool
 	onRefuse func()
 	running  *config.Config
 	applied  int
@@ -110,6 +114,12 @@ func (f *fakeScopeHost) PluginCurrent(string) bool {
 	return !f.inactive
 }
 
+func (f *fakeScopeHost) PluginActive(string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.inactive || f.degraded
+}
+
 func (f *fakeScopeHost) PluginInstalled(string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -119,8 +129,11 @@ func (f *fakeScopeHost) PluginInstalled(string) bool {
 func (f *fakeScopeHost) WaitPluginConfig(ctx context.Context, _ string, match func(*config.Config) bool) error {
 	for {
 		f.mu.Lock()
-		done, refuse := f.running != nil && match(f.running), f.refuse
+		done, refuse, degraded := f.running != nil && match(f.running), f.refuse, f.degraded
 		f.mu.Unlock()
+		if done && degraded {
+			return pluginhost.ErrPluginConfigRefused
+		}
 		if done && refuse {
 			if f.onRefuse != nil {
 				f.onRefuse()

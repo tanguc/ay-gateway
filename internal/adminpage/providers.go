@@ -244,19 +244,36 @@ type reach struct {
 	// Anyone is set when it takes no key at all: the gateway has none, and then
 	// lets everybody in like a key without a limit
 	Anyone bool `json:"anyone"`
+	// Login is set when a plugin lets clients in too, besides the keys
+	Login bool `json:"login"`
 }
 
 const (
 	limited   = "limited"   // account-scope runs
 	unlimited = "unlimited" // it does not: every key reaches every account
 	closed    = "closed"    // it does not, and the gateway answers nobody without it
+	refused   = "refused"   // it does not take its config and turns every request away
 )
 
-// limitsOf says what the groups and pins of a config are worth now. active is
-// whether account-scope runs on this config.
-func limitsOf(state *consumers.State, active bool) string {
+// running is what the gateway says about itself at this moment.
+type running struct {
+	// Active is whether account-scope runs on the config the gateway has
+	Active bool `json:"active"`
+	// Refused is whether it is there but did not take that config
+	Refused bool `json:"refused"`
+	// login is whether a plugin lets clients in as well
+	login bool
+}
+
+// limitsOf says what the groups and pins of a config are worth now. The running
+// gateway can be a moment behind the file, so both have a say: a plugin the file
+// turns off limits nobody, and one that cannot take the file lets nobody in.
+func limitsOf(state *consumers.State, live running) string {
+	on := state.PluginsEnabled && state.Enabled
 	switch {
-	case active:
+	case on && live.Refused, on && live.Active && state.Validate() != nil:
+		return refused
+	case on && live.Active:
 		return limited
 	case slices.ContainsFunc(state.Require, func(id string) bool { return strings.TrimSpace(id) == consumers.PluginID }):
 		return closed
@@ -274,24 +291,21 @@ func clientKeyCount(state *consumers.State) int {
 	return n
 }
 
-// scopeActive asks the running gateway whether account-scope runs. ok is false
-// when it answered.
-func (p *Page) scopeActive(c *gin.Context, s session) (active, ok bool) {
-	var live struct {
-		Active bool `json:"active"`
-	}
+// runningNow asks the running gateway. ok is false when it answered.
+func (p *Page) runningNow(c *gin.Context, s session) (live running, ok bool) {
 	ok = p.read(c, s, v8+"/consumers", nil, &live)
-	return live.Active, ok
+	live.login = p.opts.OtherLogin()
+	return live, ok
 }
 
-func reachOf(root *yaml.Node, id string, active bool) (reach, error) {
+func reachOf(root *yaml.Node, id string, live running) (reach, error) {
 	state, err := consumers.FromRoot(root)
 	if err != nil {
 		return reach{}, err
 	}
-	out := reach{Named: []string{}, Limits: limitsOf(state, active), Keys: clientKeyCount(state)}
+	out := reach{Named: []string{}, Limits: limitsOf(state, live), Keys: clientKeyCount(state), Login: live.login}
 	group, ok := state.ScopeOf(id)
-	out.Anyone = out.Keys == 0 && (out.Limits == unlimited || ok && group == state.DefaultScope)
+	out.Anyone = out.Keys == 0 && !out.Login && (out.Limits == unlimited || ok && group == state.DefaultScope)
 	if !ok {
 		return out, nil
 	}
@@ -312,7 +326,7 @@ func reachOf(root *yaml.Node, id string, active bool) (reach, error) {
 
 func (r reach) equal(o reach) bool {
 	return r.Group == o.Group && r.Whole == o.Whole && slices.Equal(r.Named, o.Named) &&
-		r.Limits == o.Limits && r.Keys == o.Keys && r.Anyone == o.Anyone
+		r.Limits == o.Limits && r.Keys == o.Keys && r.Anyone == o.Anyone && r.Login == o.Login
 }
 
 // keyRequest names one key by its place and its fingerprint: the place alone
@@ -581,7 +595,7 @@ func (p *Page) checkProviderKey(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	active, ok := p.scopeActive(c, s)
+	live, ok := p.runningNow(c, s)
 	if !ok {
 		return
 	}
@@ -589,7 +603,7 @@ func (p *Page) checkProviderKey(c *gin.Context, s session) {
 	if err == nil {
 		err = checkAccounts(f.raw, next, nil, []string{id})
 	}
-	who, errReach := reachOf(f.root, id, active)
+	who, errReach := reachOf(f.root, id, live)
 	if err = errors.Join(err, errReach); err != nil {
 		refuseEdit(c, err)
 		return
@@ -610,11 +624,11 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	active, ok := p.scopeActive(c, s)
+	live, ok := p.runningNow(c, s)
 	if !ok {
 		return
 	}
-	who, err := reachOf(f.root, id, active)
+	who, err := reachOf(f.root, id, live)
 	if err != nil {
 		refuseEdit(c, err)
 		return
@@ -660,15 +674,23 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		return
 	}
 	before, _ := accountOf(req.Provider, group, key)
-	was, err := reachOf(f.root, before, true)
+	was, err := reachOf(f.root, before, running{Active: true})
 	if err != nil || before == "" {
 		refuseEdit(c, errors.Join(err, errTangled))
 		return
 	}
 	old.Value, old.Tag, old.Style = value, "!!str", yaml.DoubleQuotedStyle
 	after, _ := accountOf(req.Provider, group, key)
-	follow(at(f.root, "plugins", "configs", consumers.PluginID), consumers.Glob(before), consumers.Glob(after))
-	now, err := reachOf(f.root, after, true)
+	inUse, ok := p.idsInUse(c, s, f)
+	if !ok {
+		return
+	}
+	follow(at(f.root, "plugins", "configs", consumers.PluginID), consumers.Glob(before), consumers.Glob(after), inUse)
+	if consumers.BlockTooLarge(f.root) {
+		refuse(c, http.StatusConflict, "limits_too_large", "The account-scope settings would be larger than the plugin accepts. Nothing was saved.")
+		return
+	}
+	now, err := reachOf(f.root, after, running{Active: true})
 	if err == nil && !now.equal(was) {
 		err = errReach
 	}
@@ -683,13 +705,45 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 	p.commit(c, s, f, req.Provider+" / "+scalar(group, "name")+", key replaced", gone, made)
 }
 
+// replacedMark stands behind an id in a group whose key was replaced here. Ids
+// without it are never taken out: someone may have listed one ahead of its key.
+const replacedMark = "# replaced, goes with the next one"
+
+// idsInUse has "config" for the account of every key in the config, also of the
+// ones that are off, and "live" for the others the running gateway still has.
+// ok is false when it answered.
+func (p *Page) idsInUse(c *gin.Context, s session, f *configFile) (map[string]string, bool) {
+	var live struct {
+		Accounts []struct {
+			ID string `json:"id"`
+		} `json:"accounts"`
+	}
+	if !p.read(c, s, v8+"/consumers", nil, &live) {
+		return nil, false
+	}
+	out := map[string]string{}
+	for _, a := range live.Accounts {
+		out[consumers.Glob(a.ID)] = "live"
+	}
+	for _, provider := range keyProviders {
+		for _, group := range items(at(f.root, "api-keys", provider)) {
+			for _, key := range items(at(group, "keys")) {
+				if id, _ := accountOf(provider, group, key); id != "" {
+					out[consumers.Glob(id)] = "config"
+				}
+			}
+		}
+	}
+	return out, true
+}
+
 // follow gives a new account id the place of an old one in the lists of the
 // account-scope plugin. A pin swaps the two. A group keeps the old id next to
 // the new one: the running gateway takes the new lists before it drops the old
 // account, and an account no group names is open to every key without a limit.
-// The old id stays for good. It names nothing then, and should the old key ever
-// come back, it is in its closed group again.
-func follow(block *yaml.Node, from, to string) {
+// The old id gets a mark, and the next replacement in that group takes it out
+// once no account and no key has it. An id whose key came back loses the mark.
+func follow(block *yaml.Node, from, to string, inUse map[string]string) {
 	for _, part := range []string{"scopes", "pins"} {
 		all := at(block, part)
 		if all == nil || all.Kind != yaml.MappingNode {
@@ -708,8 +762,25 @@ func follow(block *yaml.Node, from, to string) {
 					for ; old >= 0; old = names(from) {
 						list.Content[old].Value = to
 					}
-				case names(to) < 0:
-					list.Content = slices.Insert(list.Content, old+1, text(to))
+				default:
+					list.Content = slices.DeleteFunc(list.Content, func(n *yaml.Node) bool {
+						id := strings.TrimSpace(n.Value)
+						if n.LineComment != replacedMark || id == from {
+							return false
+						}
+						if inUse[id] == "config" {
+							n.LineComment = ""
+						}
+						return inUse[id] == "" && n.HeadComment == "" && n.FootComment == ""
+					})
+					old = names(from)
+					// a comment in a list on one line would break it up
+					if one := list.Content[old]; one.LineComment == "" && list.Style&yaml.FlowStyle == 0 {
+						one.LineComment = replacedMark
+					}
+					if names(to) < 0 {
+						list.Content = slices.Insert(list.Content, old+1, text(to))
+					}
 				}
 			}
 		}

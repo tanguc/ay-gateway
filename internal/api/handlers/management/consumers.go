@@ -5,6 +5,7 @@ package management
 
 import (
 	"context"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/pluginhost"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"gopkg.in/yaml.v3"
 )
@@ -33,6 +35,9 @@ const (
 	maxConsumerBody   = 64 << 10
 	// consumerApplyWait bounds the wait for the plugin to take a change
 	consumerApplyWait = 15 * time.Second
+	// scopeSettleWait bounds the wait for an answer to a config that is just
+	// being applied
+	scopeSettleWait = 2 * time.Second
 
 	managedHere  = "gateway"
 	managedOther = "other"
@@ -40,12 +45,15 @@ const (
 	unnamedKeyWarning = "no pin and no scope lists this key, so it reaches every account of the default scope"
 	emptyWarning      = "account-scope is off because no consumer is left; making one turns it on again"
 	inactiveWarning   = "account-scope is not active on the current config, so nothing enforces the pins; changes are refused until it is"
+	refusedWarning    = "account-scope refuses its config and turns every request away until that is corrected; the gateway log says what it refuses"
 )
 
 // AccountScopeHost is what the consumers API needs from the plugin host.
 type AccountScopeHost interface {
 	// PluginCurrent reports whether the plugin is active on the config the host has
 	PluginCurrent(id string) bool
+	// PluginActive reports whether it is registered, on an older config as well
+	PluginActive(id string) bool
 	// WaitPluginConfig waits until the plugin runs on a config match accepts
 	WaitPluginConfig(ctx context.Context, id string, match func(*config.Config) bool) error
 	// PluginInstalled reports whether the plugin could be turned on
@@ -154,7 +162,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 		return
 	}
 	host := h.accountScopeHost()
-	active := host != nil && host.PluginCurrent(consumers.PluginID)
+	active, refused := scopeRunning(c.Request.Context(), host)
 	origins := h.consumerOrigins()
 	accounts := h.consumerAccounts()
 	used := consumerusage.Default().LastUsed(c.Request.Context())
@@ -194,7 +202,9 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 		choices = append(choices, choosableAccount{a, scope})
 	}
 	warnings := []string{}
-	if !active && state.CanTurnOn() && host != nil && host.PluginInstalled(consumers.PluginID) {
+	if refused {
+		warnings = append(warnings, refusedWarning)
+	} else if !active && state.CanTurnOn() && host != nil && host.PluginInstalled(consumers.PluginID) {
 		warnings = append(warnings, emptyWarning)
 	} else if !active {
 		warnings = append(warnings, inactiveWarning)
@@ -206,9 +216,29 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
-		"active": active, "default_scope": state.DefaultScope, "scopes": slices.Sorted(maps.Keys(state.Scopes)),
+		"active": active, "refused": refused, "default_scope": state.DefaultScope, "scopes": slices.Sorted(maps.Keys(state.Scopes)),
 		"accounts": choices, "consumers": list, "unnamed_list": unnamed, "scope_list": scoped, "warnings": warnings,
 	})
+}
+
+// scopeRunning says whether account-scope runs on the current config. One that
+// refused it keeps its place in the gateway and rejects every request, which is
+// not the same as a plugin that is off.
+func scopeRunning(ctx context.Context, host AccountScopeHost) (active, refused bool) {
+	if host == nil {
+		return false, false
+	}
+	if host.PluginCurrent(consumers.PluginID) {
+		return true, false
+	}
+	if !host.PluginActive(consumers.PluginID) {
+		return false, false
+	}
+	// it may only be about to take the config
+	ctx, cancel := context.WithTimeout(ctx, scopeSettleWait)
+	defer cancel()
+	err := host.WaitPluginConfig(ctx, consumers.PluginID, func(*config.Config) bool { return true })
+	return host.PluginCurrent(consumers.PluginID), errors.Is(err, pluginhost.ErrPluginConfigRefused) && host.PluginActive(consumers.PluginID)
 }
 
 // lastUse is the last recorded use of a consumer. Its keys may have been

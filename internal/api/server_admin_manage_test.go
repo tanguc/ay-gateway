@@ -7,9 +7,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
+	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
@@ -274,14 +277,34 @@ func TestReplacingAProviderKeyKeepsWhoReachesIt(t *testing.T) {
 	m.post(t, "/api/providers/replace", `{`+at("claude", 1, 0, upSpare)+`,"new_key":"sk-acme-upstream-7777"}`)
 	now = configAccounts(t, m.host.running)
 	kept := `            - "` + old[upSpare].ID + `" # the spare key is for the team` + "\n"
-	same(t, m.file(t), swap(t, before, upSpare, "sk-acme-upstream-7777", kept, kept+`            - "`+now["sk-acme-upstream-7777"].ID+`"`+"\n"))
+	line := func(key, mark string) string {
+		return `            - "` + configAccounts(t, m.host.running)[key].ID + `"` + mark + "\n"
+	}
+	first := line("sk-acme-upstream-7777", "")
+	same(t, m.file(t), swap(t, before, upSpare, "sk-acme-upstream-7777", kept, kept+first))
+
+	// the next one marks an id nobody described, and the one after takes it out
+	const mark = " # replaced, goes with the next one"
+	marked := line("sk-acme-upstream-7777", mark)
+	m.post(t, "/api/providers/replace", `{`+at("claude", 1, 0, "sk-acme-upstream-7777")+`,"new_key":"sk-acme-upstream-8888"}`)
+	second := line("sk-acme-upstream-8888", "")
+	same(t, m.file(t), swap(t, before, upSpare, "sk-acme-upstream-8888", kept, kept+marked+second))
+	secondMarked := line("sk-acme-upstream-8888", mark)
+	m.post(t, "/api/providers/replace", `{`+at("claude", 1, 0, "sk-acme-upstream-8888")+`,"new_key":"sk-acme-upstream-6666"}`)
+	same(t, m.file(t), swap(t, before, upSpare, "sk-acme-upstream-6666", kept, kept+secondMarked+line("sk-acme-upstream-6666", "")))
+	last := line("sk-acme-upstream-6666", mark)
+
+	// a key that comes back finds its id, without the mark
+	m.post(t, "/api/providers/replace", `{`+at("claude", 1, 0, "sk-acme-upstream-6666")+`,"new_key":"sk-acme-upstream-8888"}`)
+	same(t, m.file(t), swap(t, before, upSpare, "sk-acme-upstream-8888", kept, kept+second+last))
+	now = configAccounts(t, m.host.running)
 	raw := []byte(m.adminBrowser.do(t, "GET", "/api/consumers", "").Body.String())
 	var list struct {
 		Accounts []struct{ ID, Scope string }
 	}
 	_ = json.Unmarshal(raw, &list)
 	for _, a := range list.Accounts {
-		if a.ID == now["sk-acme-upstream-7777"].ID && a.Scope != "team" {
+		if a.ID == now["sk-acme-upstream-8888"].ID && a.Scope != "team" {
 			t.Errorf("the new key is in group %q", a.Scope)
 		}
 	}
@@ -290,6 +313,26 @@ func TestReplacingAProviderKeyKeepsWhoReachesIt(t *testing.T) {
 			t.Fatalf("history = %s", raw)
 		}
 	}
+}
+
+// The plugin refuses a block over its limit and then turns everybody away.
+func TestReplacingAProviderKeyStopsBeforeTheBlockIsTooLarge(t *testing.T) {
+	var many strings.Builder
+	for i := range 330 {
+		fmt.Fprintf(&many, "        p%03d:\n          credentials: [\"one.json\"]\n          client_keys_sha256: [\"%064x\"]\n", i, i)
+	}
+	// the longest name that still fits leaves no room for one more id
+	ids := configAccounts(t, newManageEnv(t).host.running)
+	doc := func(size int) string {
+		return swap(t, manageDoc, "        acme:\n", many.String()+"        pad:\n          credentials: [\""+strings.Repeat("x", size)+"\"]\n          client_keys_sha256: [\""+strings.Repeat("f", 64)+"\"]\n        acme:\n")
+	}
+	size := sort.Search(60<<10, func(size int) bool {
+		root, err := config.DecodeFirstConfigDocument([]byte(strings.NewReplacer("SPAREID", ids[upSpare].ID, "TWOID", ids[upTwo].ID).Replace(doc(size))))
+		return err != nil || consumers.BlockTooLarge(root.Content[0])
+	}) - 1
+	m := newManageEnvOf(t, doc(size-60))
+	wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers/replace", `{`+at("claude", 1, 0, upSpare)+`,"new_key":"`+upNew+`"}`), http.StatusConflict, "limits_too_large")
+	same(t, m.file(t), m.start)
 }
 
 func TestSwitchingAProviderKeyOffAndOnRestoresTheConfig(t *testing.T) {
@@ -318,10 +361,10 @@ func TestAddingAProviderKeySaysWhoReachesItFirst(t *testing.T) {
 	out := m.post(t, "/api/providers/check", `{`+fields+`}`)
 	same(t, m.file(t), m.start)
 	var plan struct{ Reach json.RawMessage }
-	if json.Unmarshal([]byte(out), &plan) != nil || string(plan.Reach) != `{"group":"main","named":[],"whole":2,"limits":"limited","keys":3,"anyone":false}` {
+	if json.Unmarshal([]byte(out), &plan) != nil || string(plan.Reach) != `{"group":"main","named":[],"whole":2,"limits":"limited","keys":3,"anyone":false,"login":false}` {
 		t.Fatalf("check = %s", out)
 	}
-	for _, reach := range []string{"", `,"reach":{"group":"main","named":[],"whole":1,"limits":"limited","keys":3,"anyone":false}`, `,"reach":{"group":"main","named":[],"whole":2}`} {
+	for _, reach := range []string{"", `,"reach":{"group":"main","named":[],"whole":1,"limits":"limited","keys":3,"anyone":false,"login":false}`, `,"reach":{"group":"main","named":[],"whole":2}`} {
 		wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers", `{`+fields+reach+`,`+confirm+`}`), http.StatusConflict, "reach_changed")
 	}
 	same(t, m.file(t), m.start)
@@ -364,12 +407,14 @@ func TestReachWhileAccountScopeDoesNotRun(t *testing.T) {
 		limits, reach string
 		open          bool
 	}{
-		{"it runs", nil, false, "limited", `"whole":2,"limits":"limited","keys":3,"anyone":false}`, false},
-		{"stopped and required", nil, true, "closed", `"whole":2,"limits":"closed","keys":3,"anyone":false}`, false},
-		{"stopped", optional, true, "unlimited", `"whole":2,"limits":"unlimited","keys":3,"anyone":false}`, false},
-		{"not in the config", missing, true, "unlimited", `"limits":"unlimited","keys":3,"anyone":false}`, false},
-		{"no client key", noKeys, false, "limited", `"whole":0,"limits":"limited","keys":0,"anyone":true}`, true},
-		{"stopped, no client key", func(doc string) string { return noKeys(optional(doc)) }, true, "unlimited", `"whole":0,"limits":"unlimited","keys":0,"anyone":true}`, true},
+		{"it runs", nil, false, "limited", `"whole":2,"limits":"limited","keys":3,"anyone":false,"login":false}`, false},
+		{"stopped and required", nil, true, "closed", `"whole":2,"limits":"closed","keys":3,"anyone":false,"login":false}`, false},
+		{"stopped", optional, true, "unlimited", `"whole":2,"limits":"unlimited","keys":3,"anyone":false,"login":false}`, false},
+		{"not in the config", missing, true, "unlimited", `"limits":"unlimited","keys":3,"anyone":false,"login":false}`, false},
+		{"no client key", noKeys, false, "limited", `"whole":0,"limits":"limited","keys":0,"anyone":true,"login":false}`, true},
+		{"refuses its config", optional, true, "refused", `"whole":2,"limits":"refused","keys":3,"anyone":false,"login":false}`, false},
+		{"refuses its config and required", nil, true, "refused", `"whole":2,"limits":"refused","keys":3,"anyone":false,"login":false}`, false},
+		{"stopped, no client key", func(doc string) string { return noKeys(optional(doc)) }, true, "unlimited", `"whole":0,"limits":"unlimited","keys":0,"anyone":true,"login":false}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := manageDoc
@@ -377,7 +422,7 @@ func TestReachWhileAccountScopeDoesNotRun(t *testing.T) {
 				doc = tc.change(doc)
 			}
 			m := newManageEnvOf(t, doc)
-			m.host.inactive = tc.off
+			m.host.inactive, m.host.degraded = tc.off, tc.limits == "refused"
 			out := m.post(t, "/api/providers/check", `{`+fields+`}`)
 			var plan struct{ Reach json.RawMessage }
 			if json.Unmarshal([]byte(out), &plan) != nil || !strings.HasSuffix(string(plan.Reach), tc.reach) {
@@ -393,16 +438,77 @@ func TestReachWhileAccountScopeDoesNotRun(t *testing.T) {
 			}
 			// it stops or starts between the question and the answer
 			m.host.mu.Lock()
-			m.host.inactive = !tc.off
+			m.host.inactive, m.host.degraded = !tc.off, false
 			m.host.mu.Unlock()
 			add := `{` + fields + `,"reach":` + string(plan.Reach) + `,` + confirm + `}`
-			wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers", add), http.StatusConflict, "reach_changed")
-			same(t, m.file(t), m.start)
+			if tc.name != "not in the config" { // then it cannot start
+				wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers", add), http.StatusConflict, "reach_changed")
+				same(t, m.file(t), m.start)
+			}
 			m.host.mu.Lock()
-			m.host.inactive = tc.off
+			m.host.inactive, m.host.degraded = tc.off, tc.limits == "refused"
 			m.host.mu.Unlock()
 			m.post(t, "/api/providers", add)
 		})
+	}
+}
+
+// The file says one thing and the running gateway, a moment behind it, another.
+func TestReachGoesByTheFileToo(t *testing.T) {
+	const fields = `"provider":"claude","group":-1,"group_name":"extra","key":"` + upNew + `"`
+	optional := swap(t, manageDoc, "  require:\n    - account-scope\n", "")
+	for name, tc := range map[string]struct{ from, old, new, limits string }{
+		"switched off":            {optional, "account-scope:\n      enabled: true", "account-scope:\n      enabled: false", "unlimited"},
+		"all plugins off":         {optional, "plugins:\n  enabled: true", "plugins:\n  enabled: false", "unlimited"},
+		"switched off, required":  {manageDoc, "account-scope:\n      enabled: true", "account-scope:\n      enabled: false", "closed"},
+		"a pin that can not work": {optional, "            - \"ACMESUM\"", "            - \"ACME\"", "refused"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newManageEnvOf(t, tc.from)
+			before := m.post(t, "/api/providers/check", `{`+fields+`}`)
+			old := strings.Replace(tc.old, "ACMESUM", consumers.Sum(acmeKey), 1)
+			if err := os.WriteFile(m.path, []byte(swap(t, m.file(t), old, tc.new)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			out := m.post(t, "/api/providers/check", `{`+fields+`}`)
+			if !strings.Contains(before, `"limits":"limited"`) || !strings.Contains(out, `"limits":"`+tc.limits+`"`) {
+				t.Errorf("before %s\nafter %s", before, out)
+			}
+			var plan struct{ Reach json.RawMessage }
+			_ = json.Unmarshal([]byte(before), &plan)
+			wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers", `{`+fields+`,"reach":`+string(plan.Reach)+`,`+confirm+`}`), http.StatusConflict, "reach_changed")
+			if raw := m.adminBrowser.do(t, "GET", "/api/consumers", "").Body.String(); !strings.Contains(raw, `"limits":"`+tc.limits+`"`) {
+				t.Errorf("consumers = %s", raw)
+			}
+		})
+	}
+}
+
+type pluginLogin struct{}
+
+func (pluginLogin) Identifier() string { return "plugin:acme:login" }
+func (pluginLogin) Authenticate(context.Context, *http.Request) (*sdkaccess.Result, *sdkaccess.AuthError) {
+	return nil, sdkaccess.NewNoCredentialsError()
+}
+
+// Without client keys everybody gets in, but not when a plugin checks clients.
+func TestAPluginThatChecksClientsKeepsTheGatewayClosed(t *testing.T) {
+	i, j := strings.Index(manageDoc, "  api-keys:\n    # the gateway's"), strings.Index(manageDoc, "management:\n")
+	m := newManageEnvOf(t, manageDoc[:i]+"  api-keys: []\n"+manageDoc[j:])
+	m.server.accessManager = sdkaccess.NewManager()
+	for _, login := range []bool{false, true} {
+		if login {
+			m.server.accessManager.SetProviders([]sdkaccess.Provider{pluginLogin{}})
+		}
+		_, denied := m.server.accessManager.Authenticate(context.Background(), httptest.NewRequest("GET", "/v1/models", nil))
+		if (denied != nil) != login {
+			t.Fatalf("login %v: the gateway says %v", login, denied)
+		}
+		out := m.post(t, "/api/providers/check", `{"provider":"claude","group":-1,"group_name":"extra","key":"`+upNew+`"}`)
+		raw := m.adminBrowser.do(t, "GET", "/api/consumers", "").Body.String()
+		if !strings.Contains(out, fmt.Sprintf(`"anyone":%v,"login":%v`, !login, login)) || !strings.Contains(raw, fmt.Sprintf(`"open":%v`, !login)) || !strings.Contains(raw, fmt.Sprintf(`"login":%v`, login)) {
+			t.Errorf("login %v: %s\n%s", login, out, raw)
+		}
 	}
 }
 

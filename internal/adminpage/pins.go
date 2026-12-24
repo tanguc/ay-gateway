@@ -79,16 +79,22 @@ func (p *Page) listConsumers(c *gin.Context, s session) {
 	// what the groups and lists are worth now. Without a config to tell, the
 	// page shows them as worth nothing
 	limits, open := unlimited, false
-	var active bool
-	_ = json.Unmarshal(out["active"], &active)
-	if active {
+	var live running
+	_ = json.Unmarshal(out["active"], &live.Active)
+	_ = json.Unmarshal(out["refused"], &live.Refused)
+	switch {
+	case live.Active:
 		limits = limited
+	case live.Refused:
+		limits = refused
 	}
+	login := p.opts.OtherLogin()
 	if f != nil {
 		if state, errState := consumers.FromRoot(f.root); errState == nil {
-			limits, open = limitsOf(state, active), clientKeyCount(state) == 0
+			limits, open = limitsOf(state, live), clientKeyCount(state) == 0 && !login
 		}
 	}
+	out["login"] = json.RawMessage(strconv.FormatBool(login))
 	out["limits"] = json.RawMessage(`"` + limits + `"`)
 	out["open"] = json.RawMessage(strconv.FormatBool(open))
 	c.JSON(http.StatusOK, out)

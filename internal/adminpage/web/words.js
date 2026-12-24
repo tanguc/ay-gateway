@@ -95,6 +95,12 @@ export function provider(id) {
 }
 
 const fronts = { web: "Back office", mcp: "MCP", cli: "Command line", "ay-bar": "AyBar", api: "Another program" };
+// why the gateway serves nobody at all now, by the limits it reports
+export const nobody = {
+  closed: "the gateway does not serve without account-scope",
+  refused: "account-scope refuses its config and turns every request away",
+};
+
 export const front = (id) => (Object.hasOwn(fronts, id) ? fronts[id] : id);
 
 // whose is a name of the usage list. Some stand for requests without a consumer.
