@@ -162,7 +162,8 @@ func (p *Page) gate(c *gin.Context) {
 }
 
 // localClient is the management API's rule, except that a request a proxy on
-// this machine passes on for someone else does not count as local.
+// this machine passes on does not count as local. The address a proxy gives is
+// not enough to go by: some pass on what the client wrote there.
 func localClient(c *gin.Context) bool {
 	loopback := func(ip string) bool { return ip == "127.0.0.1" || ip == "::1" }
 	if !loopback(c.ClientIP()) {
@@ -177,11 +178,19 @@ func localClient(c *gin.Context) bool {
 			}
 		}
 	}
-	return c.GetHeader("Forwarded") == ""
+	for _, name := range []string{"Forwarded", "Via", "X-Forwarded-Host"} {
+		if len(c.Request.Header.Values(name)) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
+// secureRequest looks at the handshake: the gateway's listener gives every
+// connection a TLS state, an empty one over http. A cookie marked Secure there
+// is dropped by Safari, which makes no exception for this machine.
 func secureRequest(c *gin.Context) bool {
-	return c.Request.TLS != nil || strings.EqualFold(strings.TrimSpace(c.GetHeader("X-Forwarded-Proto")), "https")
+	return c.Request.TLS != nil && c.Request.TLS.HandshakeComplete || strings.EqualFold(strings.TrimSpace(c.GetHeader("X-Forwarded-Proto")), "https")
 }
 
 func (p *Page) document(c *gin.Context) { serve(c, "index.html") }
