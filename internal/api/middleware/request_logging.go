@@ -584,6 +584,10 @@ func shouldLogRequest(path string) bool {
 	if path == "/mcp" || strings.HasPrefix(path, "/mcp/") {
 		return false
 	}
+	// so does the back office, and its sign-in has the management key
+	if path == "/admin" || strings.HasPrefix(path, "/admin/") {
+		return false
+	}
 
 	return true
 }

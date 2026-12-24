@@ -483,6 +483,7 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 			DisableAutoUpdatePanel: true,
 			PanelGitHubRepository:  "new/repo",
 			SecretKey:              "",
+			AdminPage:              "off",
 		},
 		SDKConfig: sdkconfig.SDKConfig{
 			RequestLog:                 true,
@@ -528,6 +529,7 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 	expectContains(t, details, "codex-api-key count: 1 -> 2")
 	expectContains(t, details, "remote-management.disable-control-panel: false -> true")
 	expectContains(t, details, "remote-management.disable-auto-update-panel: false -> true")
+	expectContains(t, details, `remote-management.admin-page: "" -> "off"`)
 	expectContains(t, details, "remote-management.panel-github-repository: old -> new")
 	expectContains(t, details, "remote-management.secret-key: deleted")
 }

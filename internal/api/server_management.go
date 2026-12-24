@@ -23,6 +23,7 @@ func (s *Server) registerManagementRoutes() {
 
 	s.registerManagementV8Routes()
 	s.registerMCPRoute()
+	s.registerAdminPage()
 	s.engine.POST("/v0/management/oauth-callback", s.managementAvailabilityMiddleware(), s.mgmt.PostOAuthCallback)
 	s.engine.GET("/v0/management/oauth-callback", s.managementAvailabilityMiddleware(), s.mgmt.GetOAuthCallback)
 

@@ -121,6 +121,12 @@ management:
   # Leave empty to disable the Management API entirely (404 for /v0/management and /v8/management routes).
   secret-key: ""
 
+  # Where the built-in back office at /admin opens:
+  #   local   this machine only, also when allow-remote is true (default)
+  #   remote  wherever allow-remote lets management calls in; put TLS in front
+  #   off     nowhere
+  # admin-page: local
+
   # Disable the bundled management control panel asset download and HTTP route when true.
   disable-control-panel: false
 
