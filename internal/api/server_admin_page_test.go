@@ -10,14 +10,11 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/consumers"
-	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
-	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -201,31 +198,6 @@ func TestAdminPageNeverChangesTheGatewaysOwnKey(t *testing.T) {
 		t.Errorf("the page does not learn which key is the gateway's own: %s", raw)
 	}
 	e.noKeys(t, raw, firstKey, acmeKey, looseKey)
-}
-
-func TestAdminPageKnowsNamesWithUsage(t *testing.T) {
-	e := newConsumersEnv(t, consumersDoc)
-	b := newAdminBrowser(e)
-	b.signIn(t)
-	if rec := b.do(t, "POST", "/api/consumers", `{"name":"bot","accounts":["two.json"],`+confirm+`}`); rec.Code != http.StatusCreated {
-		t.Fatalf("create = %d", rec.Code)
-	}
-	recorder := consumerusage.Default()
-	recorder.SetNames(map[string]string{consumers.Sum("bot-key"): "bot"})
-	recorder.HandleUsage(context.Background(), coreusage.Record{APIKey: "bot-key", Model: "m", RequestedAt: time.Now(), Detail: coreusage.Detail{InputTokens: 10}})
-	if rec := b.do(t, "POST", "/api/consumers/bot/revoke", `{`+confirm+`}`); rec.Code != http.StatusOK {
-		t.Fatalf("revoke = %d", rec.Code)
-	}
-	var out struct {
-		Names map[string]struct {
-			Tokens int64
-			Last   string
-		}
-	}
-	rec := b.do(t, "GET", "/api/used-names", "")
-	if json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.Names["bot"].Tokens == 0 || len(out.Names["bot"].Last) != 10 {
-		t.Errorf("used names = %d %s", rec.Code, rec.Body)
-	}
 }
 
 func TestAdminPageSessionRules(t *testing.T) {

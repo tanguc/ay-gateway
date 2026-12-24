@@ -277,16 +277,19 @@ async function consumers() {
       ],
     });
   };
-  const canAdd = data.active && data.accounts.length > 0;
+  // off only because no limited key is left: making one turns it on
+  const starts = data.warnings.some((w) => w.includes("turns it on again"));
+  const canAdd = (data.active || starts) && data.accounts.length > 0;
   const add = () => canAdd && button("New consumer", () => create(data), { class: "main" });
 
   return [
     head("Consumers", "One sign-in per account, then one key per consumer. A key only reaches the accounts you tick for it.", mine.length > 0 && add()),
-    !data.active && note("Changes are off", "The account-scope plugin is not running. It is what limits keys to their accounts, so nothing can be changed until it runs again."),
+    !data.active && !starts && note("Changes are off", "The account-scope plugin is not running. It is what limits keys to their accounts, so nothing can be changed until it runs again."),
     data.active && data.warnings.some((w) => w.includes("plugins.require")) &&
       note("The limits can fall away", "account-scope is not in plugins.require of the gateway's config. If the plugin stops, every key reaches every account."),
     usage.failed && note("Usage is missing", usage.failed),
     usage.persistent === false && note("Usage is not kept", "The gateway has no local store, so these numbers start again at zero when it restarts."),
+    usage.recording === false && note("Usage is not counted now", "The gateway counts tokens only while the account-scope plugin runs."),
     mine.length
       ? el("ul", { class: "rows" }, mine.map(line))
       : el(
@@ -454,7 +457,7 @@ async function revoke(c) {
   await refresh();
   const about = [
     done.warning && note("Check this key", "The revoke is saved, but the running gateway did not confirm it. Restart the gateway if the key still works."),
-    done.account_scope_disabled && note("account-scope is now off", "That was the last limited key, and the plugin does not run with nothing to limit. Turn it on again in the gateway's config before you make a new consumer."),
+    done.account_scope_disabled && note("account-scope is now off", "That was the last limited key, and the plugin does not run with nothing to limit."),
   ].filter(Boolean);
   main.querySelector(".head")?.after(...about);
 }
@@ -774,6 +777,7 @@ function usageBlock(usage) {
 
 function history(audit) {
   if (audit.failed) return note("The history is missing", audit.failed);
+  if (audit.warning) return el("div", {}, note("The history has holes", audit.warning), history({ ...audit, warning: "" }));
   if (!audit.enabled) return note("The history is off", "The gateway has no place to keep it.");
   if (!audit.entries?.length) return el("div", { class: "state" }, el("h2", {}, "No change yet"), el("p", {}, "Every change someone makes to this gateway shows up here."));
   return el(
@@ -802,6 +806,7 @@ async function activity() {
   return [
     head("Activity", "What each consumer used, and who changed what on this gateway."),
     usage.persistent === false && note("Usage is not kept", "The gateway has no local store, so these numbers start again at zero when it restarts."),
+    usage.recording === false && note("Usage is not counted now", "The gateway counts tokens only while the account-scope plugin runs."),
     usage.failed ? note("Usage is missing", usage.failed) : usageBlock(usage),
     el("section", {}, el("h2", {}, "Changes"), el("p", {}, "Changes to consumers, accounts and settings, newest first. Keys are never written down."), el("div", { class: "more" }, history(audit))),
   ];
