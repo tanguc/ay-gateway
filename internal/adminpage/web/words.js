@@ -10,7 +10,15 @@ const refusals = {
   ambiguous_scope: "One of these accounts is in several groups at once, so no key can reach it. Fix the groups in the gateway's config first.",
   last_client_key: "This is the gateway's only key. Without one it would answer everybody, so it stays. Make another consumer first.",
   not_found: "This consumer is gone. Refresh the page.",
-  protected: "This key was not made here and something else may run on it, so this page leaves it alone.",
+  protected: "This key was made elsewhere, so its name has to be typed to confirm. Refresh the page and try again.",
+  name_mismatch: "The name you typed is not the name of this key.",
+  gateway_key: "This is the gateway's own key. Local tools use it, so it cannot be changed here.",
+  account_gone: "This account is no longer on the gateway. Refresh the page.",
+  sign_in_elsewhere: "This account cannot be signed in to from here. Use the command line on the gateway's machine.",
+  sign_in_failed: "The gateway could not start this sign-in. Its log says why.",
+  no_google_client: "A Gemini sign-in needs your own Google OAuth client in the environment the gateway runs in.",
+  wrong_address: "This address is not from this sign-in. Copy the whole address of the last page, with everything after the question mark.",
+  sign_in_over: "This sign-in is over. Close this and start again.",
   account_scope_inactive: "The account-scope plugin is not running, and it is what limits keys to their accounts. Changes wait until it runs again.",
   invalid_account_scope: "The account-scope settings in the gateway's config are not valid. Fix them first; nothing was saved.",
   unsupported_config: "The gateway's config is not in a form this change can be saved to. Nothing was saved.",
@@ -66,6 +74,8 @@ export function deed(entry) {
     "POST /auth-files": "add an account",
     "GET /oauth/auth-url": "start a sign-in to",
     "POST /oauth/auth-url": "start a sign-in to",
+    "DELETE /oauth/session": "cancel a sign-in",
+    "POST /oauth/callback": "finish a sign-in",
   }[`${entry.method} ${route}`];
   if (known) return on(known);
   if (route.startsWith("/config")) return on("change the config:");

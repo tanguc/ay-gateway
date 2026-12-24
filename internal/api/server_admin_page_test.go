@@ -10,10 +10,14 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/consumers"
+	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -87,7 +91,7 @@ func TestAdminPageRunsConsumersThroughTheManagementAPI(t *testing.T) {
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &made) != nil || made.Key == "" {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body)
 	}
-	if rec = b.do(t, "PUT", "/api/consumers/bot/accounts", `{"accounts":["one.json"]}`); rec.Code != http.StatusOK {
+	if rec = b.do(t, "PUT", "/api/consumers/bot/accounts", `{"accounts":["one.json"],`+confirm+`}`); rec.Code != http.StatusOK {
 		t.Fatalf("accounts = %d %s", rec.Code, rec.Body)
 	}
 	if rec = b.do(t, "POST", "/api/consumers/bot/key", `{`+confirm+`}`); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), made.Key) {
@@ -105,7 +109,7 @@ func TestAdminPageRunsConsumersThroughTheManagementAPI(t *testing.T) {
 	if n := strings.Count(rec.Body.String(), `"front":"web"`); n != 4 {
 		t.Errorf("%d changes came from web: %s", n, rec.Body)
 	}
-	for _, path := range []string{"/api/usage", "/api/accounts", "/api/session"} {
+	for _, path := range []string{"/api/usage", "/api/used-names", "/api/accounts", "/api/session"} {
 		if rec = b.do(t, "GET", path, ""); rec.Code != http.StatusOK {
 			t.Errorf("%s = %d %s", path, rec.Code, rec.Body)
 		}
@@ -133,6 +137,7 @@ func TestAdminPageAsksForTheKeyAgain(t *testing.T) {
 		}
 		wantCode(t, b.do(t, "POST", path, body+`"admin_key":"wrong"}`), http.StatusForbidden, "wrong_key")
 	}
+	wantCode(t, b.do(t, "PUT", "/api/consumers/bot/accounts", `{"accounts":["one.json"]}`), http.StatusBadRequest, "key_missing")
 	// four wrong keys, and the session is still there
 	if rec := b.do(t, "GET", "/api/session", ""); rec.Code != http.StatusOK {
 		t.Fatalf("session = %d %s", rec.Code, rec.Body)
@@ -148,16 +153,79 @@ func TestAdminPageAsksForTheKeyAgain(t *testing.T) {
 	}
 }
 
-func TestAdminPageNeverForcesAProtectedPin(t *testing.T) {
+func TestAdminPageForcesAProtectedPinOnlyWithItsName(t *testing.T) {
 	e := newConsumersEnv(t, consumersDoc)
 	b := newAdminBrowser(e)
 	b.signIn(t)
-	wantCode(t, b.do(t, "POST", "/api/consumers/acme/revoke", `{`+confirm+`}`), http.StatusConflict, "protected")
-	wantCode(t, b.do(t, "POST", "/api/consumers/acme/revoke?force=true", `{`+confirm+`}`), http.StatusConflict, "protected")
-	wantCode(t, b.do(t, "POST", "/api/consumers/acme/key", `{"force":true,`+confirm+`}`), http.StatusBadRequest, "invalid_body")
-	wantCode(t, b.do(t, "PUT", "/api/consumers/acme/accounts", `{"force":true,"accounts":["two.json"]}`), http.StatusBadRequest, "invalid_body")
+	acme := "/api/consumers/acme"
+	wantCode(t, b.do(t, "POST", acme+"/revoke", `{`+confirm+`}`), http.StatusConflict, "protected")
+	wantCode(t, b.do(t, "POST", acme+"/revoke?force=true", `{`+confirm+`}`), http.StatusConflict, "protected")
+	wantCode(t, b.do(t, "POST", acme+"/key", `{"force":true,`+confirm+`}`), http.StatusBadRequest, "invalid_body")
+	wantCode(t, b.do(t, "PUT", acme+"/accounts", `{"accounts":["two.json"],`+confirm+`}`), http.StatusConflict, "protected")
 	wantCode(t, b.do(t, "POST", "/api/consumers/acme%3Fforce=true/revoke", `{`+confirm+`}`), http.StatusNotFound, "not_found")
+	wantCode(t, b.do(t, "POST", acme+"/revoke", `{"confirm_name":"Acme",`+confirm+`}`), http.StatusBadRequest, "name_mismatch")
+	wantCode(t, b.do(t, "POST", acme+"/revoke", `{"confirm_name":"acme"}`), http.StatusBadRequest, "key_missing")
+	wantCode(t, b.do(t, "POST", acme+"/revoke", `{"confirm_name":"acme","admin_key":"wrong"}`), http.StatusForbidden, "wrong_key")
+	wantCode(t, b.do(t, "POST", acme+"/revoke", `{"confirm_name":"acme","accounts":["two.json"],`+confirm+`}`), http.StatusBadRequest, "invalid_body")
 	same(t, e.file(t), e.start)
+
+	named := `"confirm_name":"acme",` + confirm + `}`
+	if rec := b.do(t, "PUT", acme+"/accounts", `{"accounts":["two.json"],`+named); rec.Code != http.StatusOK {
+		t.Fatalf("accounts = %d %s", rec.Code, rec.Body)
+	}
+	same(t, e.file(t), strings.Replace(e.start, `- "one.json"`, `- "two.json"`, 1))
+	rec := b.do(t, "POST", acme+"/key", `{`+named)
+	var made struct{ Key string }
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &made) != nil || made.Key == "" || strings.Contains(e.file(t), acmeKey) {
+		t.Fatalf("replace = %d", rec.Code)
+	}
+	// it stays someone else's after a change
+	wantCode(t, b.do(t, "POST", acme+"/revoke", `{`+confirm+`}`), http.StatusConflict, "protected")
+	if rec = b.do(t, "POST", acme+"/revoke", `{`+named); rec.Code != http.StatusOK || strings.Contains(e.file(t), made.Key) {
+		t.Fatalf("revoke = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAdminPageNeverChangesTheGatewaysOwnKey(t *testing.T) {
+	doc := strings.Replace(consumersDoc, "        acme:\n", "        own:\n          credentials:\n            - \"two.json\"\n          client_keys_sha256:\n            - \""+consumers.Sum(firstKey)+"\"\n        acme:\n", 1)
+	e := newConsumersEnv(t, doc)
+	b := newAdminBrowser(e)
+	b.signIn(t)
+	named := `"confirm_name":"own",` + confirm + `}`
+	wantCode(t, b.do(t, "PUT", "/api/consumers/own/accounts", `{"accounts":["one.json"],`+named), http.StatusConflict, "gateway_key")
+	wantCode(t, b.do(t, "POST", "/api/consumers/own/key", `{`+named), http.StatusConflict, "gateway_key")
+	wantCode(t, b.do(t, "POST", "/api/consumers/own/revoke", `{`+named), http.StatusConflict, "gateway_key")
+	same(t, e.file(t), e.start)
+	raw := b.do(t, "GET", "/api/consumers", "").Body.String()
+	if !strings.Contains(raw, `"gateway_key":"`+consumers.Short(consumers.Sum(firstKey))+`"`) {
+		t.Errorf("the page does not learn which key is the gateway's own: %s", raw)
+	}
+	e.noKeys(t, raw, firstKey, acmeKey, looseKey)
+}
+
+func TestAdminPageKnowsNamesWithUsage(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	b := newAdminBrowser(e)
+	b.signIn(t)
+	if rec := b.do(t, "POST", "/api/consumers", `{"name":"bot","accounts":["two.json"],`+confirm+`}`); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d", rec.Code)
+	}
+	recorder := consumerusage.Default()
+	recorder.SetNames(map[string]string{consumers.Sum("bot-key"): "bot"})
+	recorder.HandleUsage(context.Background(), coreusage.Record{APIKey: "bot-key", Model: "m", RequestedAt: time.Now(), Detail: coreusage.Detail{InputTokens: 10}})
+	if rec := b.do(t, "POST", "/api/consumers/bot/revoke", `{`+confirm+`}`); rec.Code != http.StatusOK {
+		t.Fatalf("revoke = %d", rec.Code)
+	}
+	var out struct {
+		Names map[string]struct {
+			Tokens int64
+			Last   string
+		}
+	}
+	rec := b.do(t, "GET", "/api/used-names", "")
+	if json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.Names["bot"].Tokens == 0 || len(out.Names["bot"].Last) != 10 {
+		t.Errorf("used names = %d %s", rec.Code, rec.Body)
+	}
 }
 
 func TestAdminPageSessionRules(t *testing.T) {

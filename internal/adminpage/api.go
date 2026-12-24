@@ -13,7 +13,6 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 )
 
@@ -23,8 +22,8 @@ const (
 )
 
 // registerAPI lists every management route the page can reach. There is no
-// general way through, and force, which overrides the protection of pins made
-// elsewhere, is never passed on.
+// general way through. force, which overrides the protection of pins made
+// elsewhere, is sent by changeConsumer alone.
 func (p *Page) registerAPI(api *gin.RouterGroup) {
 	read := func(route, target string, query ...string) {
 		api.GET(route, p.signedIn(func(c *gin.Context, s session) {
@@ -37,7 +36,8 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 			p.pass(c, s, http.MethodGet, target, q, nil)
 		}))
 	}
-	read("/consumers", v8+"/consumers")
+	api.GET("/consumers", p.signedIn(p.listConsumers))
+	api.GET("/used-names", p.signedIn(p.usedNames))
 	read("/usage", v8+"/observability/usage/consumers", "from", "to")
 	read("/audit", v8+"/observability/audit", "limit")
 	// ask the provider for what is left, a minute from the cache
@@ -46,6 +46,7 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 		p.pass(c, s, http.MethodGet, v0+"/account-info", url.Values{"provider": {"copilot"}}, nil)
 	}))
 	api.GET("/accounts", p.signedIn(p.listAccounts))
+	p.registerSignIn(api)
 
 	api.POST("/consumers", p.signedIn(func(c *gin.Context, s session) {
 		var req struct {
@@ -57,26 +58,9 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, gin.H{"name": req.Name, "accounts": req.Accounts})
 		}
 	}))
-	api.PUT("/consumers/:name/accounts", p.signedIn(func(c *gin.Context, s session) {
-		var req struct {
-			Accounts []string `json:"accounts"`
-		}
-		if readBody(c, &req) {
-			p.pass(c, s, http.MethodPut, consumerPath(c)+"/accounts", nil, gin.H{"accounts": req.Accounts})
-		}
-	}))
-	confirmed := func(method, suffix string) gin.HandlerFunc {
-		return p.signedIn(func(c *gin.Context, s session) {
-			var req struct {
-				AdminKey string `json:"admin_key"`
-			}
-			if readBody(c, &req) && p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
-				p.pass(c, s, method, consumerPath(c)+suffix, nil, nil)
-			}
-		})
-	}
-	api.POST("/consumers/:name/key", confirmed(http.MethodPost, "/key"))
-	api.POST("/consumers/:name/revoke", confirmed(http.MethodDelete, ""))
+	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
+	api.POST("/consumers/:name/key", p.changeConsumer(http.MethodPost, "/key"))
+	api.POST("/consumers/:name/revoke", p.changeConsumer(http.MethodDelete, ""))
 	api.POST("/accounts/status", p.signedIn(func(c *gin.Context, s session) {
 		var req struct {
 			Name      string `json:"name"`
@@ -97,10 +81,6 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 		p.pass(c, s, http.MethodPatch, v8+"/credentials/status", nil,
 			gin.H{"name": req.Name, "auth_index": req.AuthIndex, "disabled": *req.Disabled})
 	}))
-}
-
-func consumerPath(c *gin.Context) string {
-	return v8 + "/consumers/" + url.PathEscape(c.Param("name"))
 }
 
 // call runs one management route as this session.
@@ -173,33 +153,29 @@ type account struct {
 	Cooldowns      json.RawMessage `json:"cooldowns,omitempty"`
 	Quota          json.RawMessage `json:"quota,omitempty"`
 	AccountType    string          `json:"account_type,omitempty"`
+	// CanSignIn is set by the page, see canSignIn
+	CanSignIn bool `json:"can_sign_in"`
 }
 
-func (p *Page) listAccounts(c *gin.Context, s session) {
-	status, raw, ok := p.call(c, s, http.MethodGet, v8+"/credentials", nil, nil)
-	if !ok {
-		return
-	}
-	if status != http.StatusOK {
-		c.Data(status, "application/json; charset=utf-8", raw)
-		return
-	}
+func (p *Page) accounts(c *gin.Context, s session) ([]account, bool) {
 	var out struct {
 		Files []account `json:"files"`
 	}
-	if err := json.Unmarshal(raw, &out); err != nil {
-		log.WithError(err).Error("admin page: the account list cannot be read")
-		refuse(c, http.StatusInternalServerError, "read_failed", "The gateway could not read its account list.")
-		return
-	}
-	if out.Files == nil {
-		out.Files = []account{}
+	if !p.read(c, s, v8+"/credentials", nil, &out) {
+		return nil, false
 	}
 	for i := range out.Files {
 		if strings.EqualFold(out.Files[i].AccountType, "api_key") {
 			// the label of a key entry can be a part of the key
 			out.Files[i].Label = ""
 		}
+		out.Files[i].CanSignIn = canSignIn(out.Files[i])
 	}
-	c.JSON(http.StatusOK, gin.H{"accounts": out.Files})
+	return append([]account{}, out.Files...), true
+}
+
+func (p *Page) listAccounts(c *gin.Context, s session) {
+	if list, ok := p.accounts(c, s); ok {
+		c.JSON(http.StatusOK, gin.H{"accounts": list})
+	}
 }
