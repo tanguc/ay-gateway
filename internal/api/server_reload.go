@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/access"
 	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
@@ -33,8 +35,12 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	scopes := consumers.FromConfig(newCfg)
 	s.keyScopes.Store(scopes)
 	consumerusage.Default().SetNames(scopes.Names())
+	clientkeys.Default().Set(&newCfg.SDKConfig, scopes.PinNames())
+	if len(newCfg.ManagedKeys) > 0 && !slices.ContainsFunc(newCfg.APIKeys, config.IsKeyGuard) {
+		log.Warn("access.managed-keys was edited by hand and access.api-keys has no guard entry: an older gateway version could let everyone in. Any change through the management API adds it")
+	}
 	if s.tunnelHub != nil {
-		s.tunnelHub.UpdateAllowedAPIKeys(newCfg.APIKeys)
+		s.tunnelHub.UpdateAllowedAPIKeys(newCfg.ClientKeys())
 	}
 	if s.accessManager == nil {
 		return false

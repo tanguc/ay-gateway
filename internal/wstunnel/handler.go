@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
+	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 )
 
 const (
@@ -45,6 +47,10 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if authStatus != 0 {
 		writeJSONError(w, http.StatusUnauthorized, "invalid or missing api key")
+		return
+	}
+	if refused := clientkeys.Default().Check(apiKey); refused != nil {
+		refused.Write(w, r.URL.Path)
 		return
 	}
 
@@ -103,7 +109,16 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	guardedWriter.conn.postUpgrade.Store(true)
 	p := newPeer(h, apiKey, uuid, name, serverType, role, conn, h.sendQueueSize, h.maxPeerQueuedBytes)
-	h.commitPeer(p, reservation)
+	if !h.commitPeer(p, reservation) {
+		return
+	}
+	stopWatching := clientkeys.Default().Watch(apiKey, func(refused *clientkeys.Refusal) {
+		p.close(websocket.ClosePolicyViolation, refused.Message, true)
+	})
+	go func() {
+		<-p.closed
+		stopWatching()
+	}()
 }
 
 func (h *Hub) authenticateRequest(r *http.Request, query url.Values) (string, int) {

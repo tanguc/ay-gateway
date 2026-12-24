@@ -2,12 +2,14 @@ package musecode
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/thinking"
 )
@@ -210,6 +212,9 @@ func (h *Handler) HandleModels(c *gin.Context) {
 		inputs = ModelInputsFromGlobalRegistry(registry.GetGlobalRegistry())
 	}
 
+	if allowed := clientkeys.Default().ModelFilter(c.GetString("userApiKey")); allowed != nil {
+		inputs = slices.DeleteFunc(inputs, func(m ModelInput) bool { return !allowed(m.ID) })
+	}
 	payload := BuildModelsResponse(inputs)
 	body, errMarshal := MarshalCompact(payload)
 	if errMarshal != nil {

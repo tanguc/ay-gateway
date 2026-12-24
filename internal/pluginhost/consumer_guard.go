@@ -40,11 +40,11 @@ func (h *Host) setRuntimeConfig(cfg *config.Config) {
 	if old := h.runtimeConfig; old != nil {
 		listed := map[string]struct{}{}
 		if cfg != nil {
-			for _, key := range cfg.APIKeys {
+			for _, key := range cfg.ClientKeys() {
 				listed[session.CallerScope(key)] = struct{}{}
 			}
 		}
-		for _, key := range old.APIKeys {
+		for _, key := range old.ClientKeys() {
 			scope := session.CallerScope(key)
 			if _, still := listed[scope]; still || scope == "" {
 				continue
@@ -79,7 +79,7 @@ func (h *Host) callerRetired(req pluginapi.SchedulerPickRequest) bool {
 	cfg := h.runtimeConfig
 	h.mu.Unlock()
 	if cfg != nil {
-		for _, key := range cfg.APIKeys {
+		for _, key := range cfg.ClientKeys() {
 			if session.CallerScope(key) == scope {
 				return false
 			}

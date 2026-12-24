@@ -4,9 +4,15 @@
 package consumers
 
 import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"maps"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/tanguc/ay-gateway/internal/config"
 	"gopkg.in/yaml.v3"
 )
 
@@ -23,6 +29,16 @@ type Change struct {
 	AddKey string
 	// DropSums are the hashes of the client keys that go
 	DropSums []string
+	// Entry holds the keys of the consumer with their rules. When it is nil
+	// they are plain keys
+	Entry *config.ManagedKey
+	// OutSums are the hashes of the keys that leave api-keys for the entry,
+	// and In are the keys that come back when the last rule is gone
+	OutSums []string
+	In      []string
+	// RulesOnly is set for a change that leaves the pin as it is. It does not
+	// need the plugin
+	RulesOnly bool
 	// Disable turns account-scope off: no pin and no scope is left, and the
 	// plugin refuses such a config
 	Disable bool
@@ -49,7 +65,7 @@ func (s *State) PlanAdopt(name string, ids []string, ref KeyRef, force bool) (*C
 	if err != nil {
 		return nil, err
 	}
-	if sum == Sum(s.Keys[0]) && !force {
+	if s.first(sum) && !force {
 		return nil, refuse("protected", "this is the gateway's first client key, which local tools use as the gateway's own. Send force to limit it anyway")
 	}
 	return s.planNew(name, ids, sum)
@@ -61,7 +77,7 @@ func (s *State) PlanRevokeUnnamed(ref KeyRef) (*Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	if sum == Sum(s.Keys[0]) {
+	if s.first(sum) {
 		return nil, refuse("protected", "this is the gateway's first client key, which local tools use as the gateway's own. It cannot be revoked here")
 	}
 	return &Change{DropSums: []string{sum}}, nil
@@ -76,10 +92,10 @@ type KeyRef struct {
 }
 
 func (s *State) unnamed(ref KeyRef) (string, error) {
-	if ref.Index < 0 || ref.Index >= len(s.Keys) || strings.TrimSpace(s.Keys[ref.Index]) == "" || Short(Sum(s.Keys[ref.Index])) != ref.Fingerprint {
+	if ref.Index < 0 || ref.Index >= len(s.Plain) || strings.TrimSpace(s.Plain[ref.Index]) == "" || Short(Sum(s.Plain[ref.Index])) != ref.Fingerprint {
 		return "", refuse("key_list_changed", "no key with this fingerprint is at this index; read the list again")
 	}
-	sum := Sum(s.Keys[ref.Index])
+	sum := Sum(s.Plain[ref.Index])
 	if slices.ContainsFunc(s.Keys, func(k string) bool { return Sum(k) != sum && Short(Sum(k)) == ref.Fingerprint }) {
 		return "", refuse("ambiguous_key", "two client keys have this fingerprint; change them in the config file")
 	}
@@ -104,6 +120,9 @@ func (s *State) planNew(name string, ids []string, sum string) (*Change, error) 
 	}
 	if _, ok := s.Scopes[name]; ok || name == s.DefaultScope {
 		return nil, refuse("name_in_use", "an account-scope scope has this name")
+	}
+	if s.Entry(name) != nil {
+		return nil, refuse("name_in_use", "access.managed-keys still has an entry with this name; revoke it first")
 	}
 	pin, err := s.Place(ids)
 	if err != nil {
@@ -139,31 +158,189 @@ func (s *State) PlanAccounts(name string, ids []string) (*Change, error) {
 		return nil, err
 	}
 	pin.KeySums = old.KeySums
-	return &Change{Name: name, Pin: &pin}, nil
+	return &Change{Name: name, Pin: &pin, Entry: s.Entry(name)}, nil
 }
 
-// PlanKey plans one new key in place of all keys of a consumer.
-func (s *State) PlanKey(name, key string) (*Change, error) {
+// PlanKey plans a new key for a consumer. The old ones end with it, or at
+// until, so that both work for a while.
+func (s *State) PlanKey(name, key string, now time.Time, until *time.Time) (*Change, error) {
 	old, err := s.pin(name)
 	if err != nil {
 		return nil, err
 	}
-	pin := old
-	pin.KeySums = []string{Sum(key)}
-	return &Change{Name: name, Pin: &pin, AddKey: key, DropSums: old.KeySums}, nil
+	entry := s.draft(name)
+	keys := []config.ManagedKeyValue{{Key: key}}
+	if until != nil {
+		if s.FirstKey(name) {
+			return nil, firstKeyRefusal()
+		}
+		for _, k := range entry.Keys {
+			if ended(k, now) {
+				continue
+			}
+			if k.EndsAt != nil {
+				return nil, refuse("overlap_running", "an earlier key of this consumer still works; end that overlap first")
+			}
+			k.EndsAt = until
+			keys = append(keys, k)
+		}
+		if len(keys) == 1 {
+			return nil, refuse("no_key", "the gateway has no key for this consumer that could go on working")
+		}
+	}
+	entry.Keys = keys
+	c := s.settle(name, old, entry, now)
+	c.AddKey = key
+	return c, nil
 }
 
-// PlanRevoke plans the end of a consumer: its keys and its pin.
+// PlanEndOverlap plans the end of the keys that were replaced.
+func (s *State) PlanEndOverlap(name string, now time.Time) (*Change, error) {
+	old, err := s.pin(name)
+	if err != nil {
+		return nil, err
+	}
+	entry := s.draft(name)
+	n := len(entry.Keys)
+	entry.Keys = slices.DeleteFunc(entry.Keys, func(k config.ManagedKeyValue) bool { return k.EndsAt != nil })
+	if len(entry.Keys) == n {
+		return nil, refuse("no_overlap", "no earlier key of this consumer is left")
+	}
+	if len(entry.Keys) == 0 {
+		return nil, refuse("no_key", "every key of this consumer has an end; make a new key instead")
+	}
+	return s.settle(name, old, entry, now), nil
+}
+
+// PlanRules plans new rules. edit changes the ones the consumer has.
+func (s *State) PlanRules(name string, now time.Time, edit func(*config.ManagedKey)) (*Change, error) {
+	old, err := s.pin(name)
+	if err != nil {
+		return nil, err
+	}
+	entry := s.draft(name)
+	if len(entry.Keys) == 0 {
+		return nil, refuse("no_key", "the gateway has no key for this consumer, so there is nothing to set rules for")
+	}
+	edit(&entry)
+	if entry.HasRules() && s.FirstKey(name) {
+		return nil, firstKeyRefusal()
+	}
+	c := s.settle(name, old, entry, now)
+	// the pin keeps the hash of a key that ended until its next change, so
+	// that a pause never has to wait for the plugin
+	c.Pin, c.RulesOnly = &old, true
+	return c, nil
+}
+
+func firstKeyRefusal() error {
+	return refuse("first_key", "this is the gateway's first client key, which local tools use as the gateway's own. It cannot have rules or an overlap; make another consumer for that")
+}
+
+func ended(k config.ManagedKeyValue, now time.Time) bool {
+	return k.EndsAt != nil && !now.Before(*k.EndsAt)
+}
+
+// draft returns the rules of a consumer with the keys the gateway has for it,
+// whichever list they are in.
+func (s *State) draft(name string) config.ManagedKey {
+	entry := config.ManagedKey{Name: name}
+	if have := s.Entry(name); have != nil {
+		entry = *have
+	}
+	entry.Models = slices.Clone(entry.Models)
+	entry.Keys = nil
+	for _, sum := range s.Pins[name].KeySums {
+		if k, ok := s.value(sum); ok {
+			entry.Keys = append(entry.Keys, k)
+		}
+	}
+	return entry
+}
+
+func (s *State) value(sum string) (config.ManagedKeyValue, bool) {
+	for _, m := range s.Managed {
+		for _, k := range m.Keys {
+			if Sum(k.Key) == sum {
+				return k, true
+			}
+		}
+	}
+	for _, key := range s.Plain {
+		if Sum(key) == sum {
+			return config.ManagedKeyValue{Key: strings.TrimSpace(key)}, true
+		}
+	}
+	return config.ManagedKeyValue{}, false
+}
+
+// settle works out where the keys of entry go: into managed-keys while there
+// is a rule, into api-keys otherwise. All of it is one change of the config.
+func (s *State) settle(name string, old Pin, entry config.ManagedKey, now time.Time) *Change {
+	entry.Keys = slices.DeleteFunc(entry.Keys, func(k config.ManagedKeyValue) bool { return ended(k, now) })
+	pin := old
+	pin.KeySums = nil
+	for _, k := range entry.Keys {
+		pin.KeySums = append(pin.KeySums, Sum(k.Key))
+	}
+	c := &Change{Name: name, Pin: &pin}
+	known := slices.Clone(old.KeySums)
+	if have := s.Entry(name); have != nil {
+		for _, k := range have.Keys {
+			known = append(known, Sum(k.Key))
+		}
+	}
+	for _, sum := range known {
+		if !slices.Contains(pin.KeySums, sum) && !slices.Contains(c.DropSums, sum) {
+			c.DropSums = append(c.DropSums, sum)
+		}
+	}
+	if entry.HasRules() {
+		if entry.ID == "" {
+			entry.ID = newID()
+		}
+		c.Entry, c.OutSums = &entry, pin.KeySums
+		return c
+	}
+	for _, k := range entry.Keys {
+		if _, held := s.value(Sum(k.Key)); held && !slices.ContainsFunc(s.Plain, func(p string) bool { return Sum(p) == Sum(k.Key) }) {
+			c.In = append(c.In, k.Key)
+		}
+	}
+	return c
+}
+
+func newID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b) // never fails, it ends the process instead
+	return hex.EncodeToString(b)
+}
+
+// PlanRevoke plans the end of a consumer: its keys, its rules and its pin.
 func (s *State) PlanRevoke(name string) (*Change, error) {
 	old, err := s.pin(name)
-	if err != nil {
+	entry := s.Entry(name)
+	if err != nil && entry == nil {
 		return nil, err
 	}
+	drop := slices.Clone(old.KeySums)
+	if entry != nil {
+		for _, k := range entry.Keys {
+			if sum := Sum(k.Key); !slices.Contains(drop, sum) {
+				drop = append(drop, sum)
+			}
+		}
+	}
 	if !slices.ContainsFunc(s.Keys, func(k string) bool {
-		return strings.TrimSpace(k) != "" && !slices.Contains(old.KeySums, Sum(k))
+		return strings.TrimSpace(k) != "" && !slices.Contains(drop, Sum(k))
 	}) {
 		// a gateway without any client key lets every request in
 		return nil, refuse("last_client_key", "this is the gateway's only client key; without one the gateway would accept every request. Add another key first")
+	}
+	c := &Change{Name: name, DropSums: drop}
+	if err != nil {
+		c.RulesOnly = true // it has no pin
+		return c, nil
 	}
 	others := 0
 	for scope := range s.Scopes {
@@ -171,7 +348,8 @@ func (s *State) PlanRevoke(name string) (*Change, error) {
 			others++
 		}
 	}
-	return &Change{Name: name, DropSums: old.KeySums, Disable: len(s.Pins) == 1 && others == 0}, nil
+	c.Disable = len(s.Pins) == 1 && others == 0
+	return c, nil
 }
 
 func (s *State) pin(name string) (Pin, error) {
@@ -185,38 +363,32 @@ func (s *State) pin(name string) (Pin, error) {
 // FirstKey reports whether the pin lists the gateway's first client key, the
 // one ay and other local tools read as the gateway's own.
 func (s *State) FirstKey(name string) bool {
-	return len(s.Keys) > 0 && slices.Contains(s.Pins[name].KeySums, Sum(s.Keys[0]))
+	return slices.ContainsFunc(s.Pins[name].KeySums, s.first)
 }
+
+func (s *State) first(sum string) bool { return len(s.Plain) > 0 && sum == Sum(s.Plain[0]) }
 
 // Apply writes the change into a config tree in the v8 layout.
 func (c *Change) Apply(root *yaml.Node) error {
-	keys := ensure(ensure(root, "access", yaml.MappingNode), "api-keys", yaml.SequenceNode)
-	plugins := ensure(root, "plugins", yaml.MappingNode)
-	block := ensure(ensure(plugins, "configs", yaml.MappingNode), PluginID, yaml.MappingNode)
-	if keys == nil || block == nil {
+	access := ensure(root, "access", yaml.MappingNode)
+	keys := ensure(access, "api-keys", yaml.SequenceNode)
+	if keys == nil {
 		return refuse("unsupported_config", "the config does not have the form this change needs")
 	}
-	added := c.AddKey == ""
-	var kept []*yaml.Node
-	for _, item := range keys.Content {
-		if slices.Contains(c.DropSums, Sum(item.Value)) {
-			// a replacement takes the place of the key it replaces
-			if !added {
-				next := quoted(c.AddKey)
-				next.HeadComment, next.LineComment, next.FootComment = item.HeadComment, item.LineComment, item.FootComment
-				kept, added = append(kept, next), true
-			}
-			continue
-		}
-		kept = append(kept, item)
-	}
-	if !added {
-		kept = append(kept, quoted(c.AddKey))
-	}
-	keys.Content = kept
-
+	keys.Content = c.plainAfter(keys.Content)
 	if c.Name == "" {
 		return nil
+	}
+	if err := c.applyEntry(access); err != nil {
+		return err
+	}
+	if c.RulesOnly {
+		return nil
+	}
+	plugins := ensure(root, "plugins", yaml.MappingNode)
+	block := ensure(ensure(plugins, "configs", yaml.MappingNode), PluginID, yaml.MappingNode)
+	if block == nil {
+		return refuse("unsupported_config", "the config does not have the form this change needs")
 	}
 	if c.Pin == nil {
 		remove(child(block, "pins"), c.Name)
@@ -260,6 +432,120 @@ func (c *Change) Apply(root *yaml.Node) error {
 	return nil
 }
 
+// plainAfter is what the change makes of the entries of api-keys.
+func (c *Change) plainAfter(items []*yaml.Node) []*yaml.Node {
+	toAdd := slices.Clone(c.In)
+	if c.AddKey != "" && c.Entry == nil {
+		toAdd = append(toAdd, c.AddKey)
+	}
+	kept := []*yaml.Node{}
+	for _, item := range items {
+		sum := Sum(item.Value)
+		if slices.Contains(c.OutSums, sum) {
+			continue
+		}
+		if slices.Contains(c.DropSums, sum) {
+			// a replacement takes the place of the key it replaces
+			if c.AddKey != "" && slices.Contains(toAdd, c.AddKey) {
+				next := quoted(c.AddKey)
+				next.HeadComment, next.LineComment, next.FootComment = item.HeadComment, item.LineComment, item.FootComment
+				kept = append(kept, next)
+				toAdd = slices.DeleteFunc(toAdd, func(k string) bool { return k == c.AddKey })
+			}
+			continue
+		}
+		kept = append(kept, item)
+	}
+	for _, key := range toAdd {
+		kept = append(kept, quoted(key))
+	}
+	return kept
+}
+
+func (c *Change) applyEntry(access *yaml.Node) error {
+	list := child(access, "managed-keys")
+	at := -1
+	if !absent(list) {
+		if list.Kind != yaml.SequenceNode {
+			return refuse("unsupported_config", "access.managed-keys is not a list")
+		}
+		at = slices.IndexFunc(list.Content, func(n *yaml.Node) bool {
+			name := child(n, "name")
+			return name != nil && name.Value == c.Name
+		})
+	}
+	if c.Entry == nil {
+		if at >= 0 {
+			list.Content = slices.Delete(list.Content, at, at+1)
+			if len(list.Content) == 0 {
+				remove(access, "managed-keys")
+			}
+		}
+		return nil
+	}
+	node := &yaml.Node{}
+	if err := node.Encode(c.Entry); err != nil {
+		return refuse("unsupported_config", "the rules cannot be written")
+	}
+	if at >= 0 {
+		old := list.Content[at]
+		node.HeadComment, node.LineComment, node.FootComment = old.HeadComment, old.LineComment, old.FootComment
+		list.Content[at] = node
+		return nil
+	}
+	list = ensure(access, "managed-keys", yaml.SequenceNode)
+	list.Content = append(list.Content, node)
+	return nil
+}
+
+// After returns the state with the change in it. The key lists other than
+// Managed are those of before.
+func (c *Change) After(before *State) *State {
+	after := *before
+	after.Managed = c.managedAfter(before.Managed)
+	after.Pins = maps.Clone(before.Pins)
+	if after.Pins == nil {
+		after.Pins = map[string]Pin{}
+	}
+	if c.Pin == nil {
+		delete(after.Pins, c.Name)
+	} else {
+		after.Pins[c.Name] = *c.Pin
+	}
+	return &after
+}
+
+// managedAfter is what the change makes of the entries with rules.
+func (c *Change) managedAfter(list config.ManagedKeys) config.ManagedKeys {
+	out := slices.Clone(list)
+	if c.Name == "" {
+		return out
+	}
+	at := slices.IndexFunc(out, func(m config.ManagedKey) bool { return m.Name == c.Name })
+	switch {
+	case c.Entry == nil && at >= 0:
+		out = slices.Delete(out, at, at+1)
+	case c.Entry != nil && at >= 0:
+		out[at] = *c.Entry
+	case c.Entry != nil:
+		out = append(out, *c.Entry)
+	}
+	return out
+}
+
+// sameManaged compares by the written form: the same time can have two
+// different values in memory.
+func sameManaged(a, b config.ManagedKeys) bool {
+	x, errX := yaml.Marshal([]config.ManagedKey(a))
+	y, errY := yaml.Marshal([]config.ManagedKey(b))
+	return errX == nil && errY == nil && len(a) == len(b) && (len(a) == 0 || bytes.Equal(x, y))
+}
+
+// SameEntry reports whether two entries hold the same keys and rules.
+func SameEntry(a, b config.ManagedKey) bool {
+	return sameManaged(config.ManagedKeys{a}, config.ManagedKeys{b})
+}
+
 // Check compares the state before the change with the one about to be saved.
 // It is the last gate before the write: no key may lose its pin, and nothing
 // but the consumer's own keys and pin may differ.
@@ -267,20 +553,26 @@ func (c *Change) Check(before, after *State) error {
 	broken := func(what string) error {
 		return refuse("unsafe_change", "refused: the saved config would %s", what)
 	}
+	var items []*yaml.Node
+	for _, k := range before.Plain {
+		items = append(items, plain(k))
+	}
 	var want []string
-	added := c.AddKey == ""
-	for _, k := range before.Keys {
-		if !slices.Contains(c.DropSums, Sum(k)) {
-			want = append(want, k)
-		} else if !added {
-			want, added = append(want, c.AddKey), true
-		}
+	for _, n := range c.plainAfter(items) {
+		want = append(want, n.Value)
 	}
-	if !added {
-		want = append(want, c.AddKey)
-	}
-	if !slices.Equal(want, after.Keys) {
+	if !slices.Equal(want, after.Plain) {
 		return broken("change other client keys")
+	}
+	if !sameManaged(c.managedAfter(before.Managed), after.Managed) {
+		return broken("change the rules of other client keys")
+	}
+	if len(after.Managed) > 0 && !after.Guard {
+		// an older version would see no key at all and let everyone in
+		return broken("open the gateway to everyone on an older version")
+	}
+	if len(before.Keys) > 0 && len(after.Keys) == 0 {
+		return broken("leave the gateway without a client key")
 	}
 	pins := len(before.Pins)
 	if _, had := before.Pins[c.Name]; c.Pin != nil && !had {
@@ -313,7 +605,7 @@ func (c *Change) Check(before, after *State) error {
 			return broken("change the scopes")
 		}
 	}
-	if c.Name == "" {
+	if c.Name == "" || c.RulesOnly {
 		// works with the plugin off too, so only that must stay as it was
 		if before.PluginsEnabled != after.PluginsEnabled || before.Enabled != after.Enabled || !slices.Equal(before.Require, after.Require) {
 			return broken("change account-scope")
@@ -344,6 +636,18 @@ func (c *Change) Applied(s *State) bool {
 	}
 	if slices.ContainsFunc(s.Keys, func(k string) bool { return slices.Contains(c.DropSums, Sum(k)) }) {
 		return false
+	}
+	if c.Name != "" {
+		var have, want config.ManagedKeys
+		if e := s.Entry(c.Name); e != nil {
+			have = config.ManagedKeys{*e}
+		}
+		if c.Entry != nil {
+			want = config.ManagedKeys{*c.Entry}
+		}
+		if !sameManaged(have, want) {
+			return false
+		}
 	}
 	if c.Enable && !s.Enabled {
 		return false

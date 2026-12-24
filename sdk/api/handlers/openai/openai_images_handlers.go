@@ -1210,6 +1210,14 @@ func (h *OpenAIAPIHandler) imagesEditsFromJSON(c *gin.Context) {
 	h.collectImagesFromResponses(c, responsesReq, responseFormat)
 }
 
+// imageModelOf is the image model of a request from buildImagesResponsesRequest.
+func imageModelOf(responsesReq []byte) string {
+	if model := strings.TrimSpace(ojson.GetBytesNoCopy(responsesReq, "tools.0.model").String()); model != "" {
+		return strings.Clone(model)
+	}
+	return defaultImagesToolModel
+}
+
 func buildImagesResponsesRequest(prompt string, images []string, toolJSON []byte) []byte {
 	reqDoc := ojson.NewDoc([]byte(`{"instructions":"","stream":true,"reasoning":{"effort":"medium","summary":"auto"},"parallel_tool_calls":true,"include":["reasoning.encrypted_content"],"model":"","store":false,"tool_choice":{"type":"image_generation"}}`))
 	mainModel := defaultImagesMainModel
@@ -1828,6 +1836,7 @@ func (h *OpenAIAPIHandler) collectImagesFromResponses(c *gin.Context, responsesR
 	cliCtx = handlers.WithDisallowFreeAuth(cliCtx)
 	stopKeepAlive := h.StartNonStreamingKeepAlive(c, cliCtx)
 
+	cliCtx = handlers.WithClientModel(cliCtx, imageModelOf(responsesReq))
 	mainModel := strings.Clone(strings.TrimSpace(ojson.GetBytesNoCopy(responsesReq, "model").String()))
 	if mainModel == "" {
 		mainModel = defaultImagesMainModel
@@ -2021,6 +2030,7 @@ func (h *OpenAIAPIHandler) streamImagesFromResponses(c *gin.Context, responsesRe
 
 	cliCtx, cliCancel := h.GetContextWithCancel(h, c, context.Background())
 	cliCtx = handlers.WithDisallowFreeAuth(cliCtx)
+	cliCtx = handlers.WithClientModel(cliCtx, imageModelOf(responsesReq))
 	mainModel := strings.Clone(strings.TrimSpace(ojson.GetBytesNoCopy(responsesReq, "model").String()))
 	if mainModel == "" {
 		mainModel = defaultImagesMainModel

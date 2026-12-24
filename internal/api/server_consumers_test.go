@@ -31,6 +31,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	"github.com/tanguc/ay-gateway/internal/mcpserver"
 	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 	"golang.org/x/crypto/bcrypt"
@@ -186,8 +187,12 @@ func newConsumersEnv(t *testing.T, doc string) *consumersEnv {
 	host := &fakeScopeHost{running: cfg}
 	h := management.NewHandler(cfg, path, manager)
 	h.SetAccountScopeHost(host)
-	h.SetConfigReloadHook(func(_ context.Context, c *config.Config) { host.apply(c) })
-	s := &Server{cfg: cfg, engine: gin.New(), mgmt: h}
+	s := &Server{cfg: cfg, engine: gin.New(), mgmt: h, accessManager: sdkaccess.NewManager()}
+	s.applyAccessConfig(nil, cfg)
+	h.SetConfigReloadHook(func(_ context.Context, c *config.Config) {
+		s.applyAccessConfig(nil, c)
+		host.apply(c)
+	})
 	s.engine.Use(originMiddleware())
 	s.managementRoutesEnabled.Store(true)
 	s.registerManagementRoutes()
@@ -1030,7 +1035,7 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 			}
 		}
 	}
-	if n != 11 {
-		t.Errorf("%d consumer routes, want 11", n)
+	if n != 14 {
+		t.Errorf("%d consumer routes, want 14", n)
 	}
 }

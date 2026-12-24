@@ -18,6 +18,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/thinking"
@@ -540,6 +541,12 @@ type BaseAPIHandler struct {
 
 // ListedModels leaves out the models the client of c cannot use.
 func (h *BaseAPIHandler) ListedModels(c *gin.Context, models []map[string]any) []map[string]any {
+	if allowed := clientkeys.Default().ModelFilter(c.GetString("userApiKey")); allowed != nil {
+		models = slices.DeleteFunc(models, func(model map[string]any) bool {
+			id, _ := model["id"].(string)
+			return !allowed(id)
+		})
+	}
 	if h == nil || h.ModelsForClient == nil {
 		return models
 	}

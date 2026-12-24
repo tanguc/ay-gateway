@@ -11,6 +11,7 @@ import (
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
@@ -45,6 +46,7 @@ func (h *Handler) HandleDirectWebsocket(c *gin.Context) {
 	if requestedModel == "" {
 		requestedModel = defaultStandardRealtimeModel
 	}
+	c.Set(requestedModelContextKey, requestedModel)
 	selectionModel := codexRealtimeModel(requestedModel)
 	tokenSession := clientSecretSession(c)
 	if len(tokenSession) > 0 {
@@ -231,6 +233,15 @@ func (h *Handler) HandleDirectWebsocket(c *gin.Context) {
 			return
 		}
 	}
+
+	principal, _ := requestOwner(c)
+	stopWatching := clientkeys.Default().Watch(principal, func(*clientkeys.Refusal) {
+		go func() {
+			_ = closeDownstream()
+			_ = closeUpstream()
+		}()
+	})
+	defer stopWatching()
 
 	if errRelay := relayWebsockets(downstream, upstream); errRelay != nil && !isNormalWebsocketClose(errRelay) {
 		helps.RecordAPIWebsocketError(ctx, h.currentConfig(), "relay", errRelay)

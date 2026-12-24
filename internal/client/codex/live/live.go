@@ -19,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
@@ -56,6 +57,11 @@ type mediaRelaySession interface {
 type mediaRelayFactory interface {
 	NewSession(context.Context, string, mediaSessionRoute) (mediaRelaySession, string, error)
 }
+
+// requestedModelContextKey holds the model as the client named it. Several
+// names of the realtime API stand for one upstream model, and the model rule of
+// a client key may list either.
+const requestedModelContextKey = "ay.live_requested_model"
 
 type mediaSessionRoute struct {
 	proxyURL   string
@@ -223,6 +229,7 @@ func (h *Handler) Handle(c *gin.Context) {
 	if errPayload == nil {
 		upstreamBody, upstreamContentType, model, errPayload = applyClientSecretCallSession(upstreamBody, upstreamContentType, model, clientSecretSession(c))
 	}
+	c.Set(requestedModelContextKey, model)
 	if errPayload == nil {
 		upstreamBody, model, errPayload = rewriteCallRequestModel(upstreamBody, upstreamContentType, model)
 	}
@@ -511,6 +518,15 @@ func mediaCredentialName(selected *auth.Auth, authIndex string) string {
 }
 
 func (h *Handler) selectOAuth(ctx context.Context, model string, opts coreexecutor.Options) (*auth.HomeDispatchSelection, *auth.Auth, error) {
+	if c, _ := ctx.Value("gin").(*gin.Context); c != nil {
+		// joining a session or hanging up names no model and is not a new one
+		if asked, opens := c.Get(requestedModelContextKey); opens {
+			name, _ := asked.(string)
+			if refused := clientkeys.Default().AdmitLive(c.GetString("userApiKey"), model, name); refused != nil {
+				return nil, nil, refused
+			}
+		}
+	}
 	var selection *auth.HomeDispatchSelection
 	var selected *auth.Auth
 	var errSelect error
@@ -860,6 +876,11 @@ func writeLiveError(c *gin.Context, status int, message string) {
 }
 
 func writeSelectionError(c *gin.Context, err error) {
+	var refused *clientkeys.Refusal
+	if errors.As(err, &refused) {
+		refused.Write(c.Writer, c.Request.URL.Path)
+		return
+	}
 	status := clienterror.HTTPStatusFromErrorOr(err, http.StatusServiceUnavailable)
 	for _, value := range auth.SafeResponseHeaders(err).Values("Retry-After") {
 		c.Writer.Header().Add("Retry-After", value)

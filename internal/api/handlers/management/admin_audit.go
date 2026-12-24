@@ -323,8 +323,9 @@ func (h *Handler) clientKeys() []string {
 	if h.cfg == nil {
 		return nil
 	}
-	out := make([]string, 0, len(h.cfg.APIKeys))
-	for _, key := range h.cfg.APIKeys {
+	keys := h.cfg.ClientKeys()
+	out := make([]string, 0, len(keys))
+	for _, key := range keys {
 		out = append(out, strings.TrimSpace(key))
 	}
 	return out

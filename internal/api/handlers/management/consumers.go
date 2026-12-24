@@ -20,6 +20,7 @@ import (
 	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
@@ -118,6 +119,8 @@ type consumerKey struct {
 	Fingerprint string `json:"fingerprint"`
 	// Present is false when the gateway no longer has the key
 	Present bool `json:"present"`
+	// EndsAt is set for a replaced key that works until then
+	EndsAt *time.Time `json:"ends_at,omitempty"`
 }
 
 type consumerView struct {
@@ -132,7 +135,13 @@ type consumerView struct {
 	KeyList     []consumerKey     `json:"key_list"`
 	CreatedAt   *time.Time        `json:"created_at,omitempty"`
 	LastUsedAt  *time.Time        `json:"last_used_at,omitempty"`
-	Warning     string            `json:"warning,omitempty"`
+	// State is active, paused, expired or no_key
+	State string `json:"state"`
+	// Rules is null for a consumer without any
+	Rules *consumerRules `json:"rules"`
+	// Use counts from the first rule on
+	Use     *clientkeys.Use `json:"use,omitempty"`
+	Warning string          `json:"warning,omitempty"`
 }
 
 type otherKeyView struct {
@@ -150,13 +159,7 @@ type otherKeyView struct {
 // ListConsumers returns every client key of the gateway: the named ones with
 // the accounts they reach, those a scope lists, and those nothing limits.
 func (h *Handler) ListConsumers(c *gin.Context) {
-	h.mu.Lock()
-	_, _, doc, _, err := h.readConfigV8()
-	h.mu.Unlock()
-	var state *consumers.State
-	if err == nil {
-		state, err = consumers.FromRoot(doc.Content[0])
-	}
+	state, err := h.consumerState()
 	if err != nil {
 		refuseConsumer(c, err)
 		return
@@ -170,6 +173,10 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	for _, key := range state.Keys {
 		present[consumers.Sum(key)] = true
 	}
+	first := ""
+	if len(state.Plain) > 0 {
+		first = consumers.Sum(state.Plain[0])
+	}
 
 	list := []consumerView{}
 	for name, pin := range state.Pins {
@@ -181,10 +188,10 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 
 	unnamed, scoped := []otherKeyView{}, []otherKeyView{}
 	names := state.Names()
-	for i, key := range state.Keys {
+	for i, key := range state.Plain {
 		sum := consumers.Sum(key)
 		kind, owner := state.Owner(sum)
-		v := otherKeyView{Index: i, Fingerprint: consumers.Short(sum), UsageName: names[sum], Scope: state.DefaultScope, First: sum == consumers.Sum(state.Keys[0])}
+		v := otherKeyView{Index: i, Fingerprint: consumers.Short(sum), UsageName: names[sum], Scope: state.DefaultScope, First: sum == first}
 		switch kind {
 		case "pin":
 		case "scope":
@@ -214,8 +221,21 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	if len(unnamed) > 0 {
 		warnings = append(warnings, "some client keys have no pin and reach every account of the default scope, see unnamed_list")
 	}
+	orphans := []string{}
+	for _, entry := range state.Managed {
+		if _, ok := state.Pins[entry.Name]; !ok {
+			orphans = append(orphans, entry.Name)
+		}
+	}
+	if len(orphans) > 0 {
+		warnings = append(warnings, "some keys with rules have no pin and are refused, see rules_without_pin; revoke them by that name")
+	}
+	if len(state.Managed) > 0 && !state.Guard {
+		warnings = append(warnings, "access.api-keys has no guard entry, so an older gateway version could let everyone in; any change of the config adds it")
+	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
+		"rules_without_pin": orphans, "limits_available": clientkeys.Default().StoreReady(), "time_zone": time.Now().Format("-07:00"),
 		"active": active, "refused": refused, "default_scope": state.DefaultScope, "scopes": slices.Sorted(maps.Keys(state.Scopes)),
 		"accounts": choices, "consumers": list, "unnamed_list": unnamed, "scope_list": scoped, "warnings": warnings,
 	})
@@ -270,10 +290,34 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 			v.Accounts = append(v.Accounts, a)
 		}
 	}
+	now := time.Now()
+	entry := state.Entry(name)
+	ends := map[string]*time.Time{}
+	if entry != nil {
+		for _, key := range entry.Keys {
+			ends[consumers.Sum(key.Key)] = key.EndsAt
+		}
+		v.Rules = rulesOf(entry)
+		if use, ok := clientkeys.Default().UseOf(entry.ID); ok {
+			v.Use = &use
+		}
+	}
 	live := false
 	for _, sum := range pin.KeySums {
-		live = live || present[sum]
-		v.KeyList = append(v.KeyList, consumerKey{Fingerprint: consumers.Short(sum), Present: present[sum]})
+		end := ends[sum]
+		usable := present[sum] && (end == nil || now.Before(*end))
+		live = live || usable
+		v.KeyList = append(v.KeyList, consumerKey{Fingerprint: consumers.Short(sum), Present: usable, EndsAt: end})
+	}
+	switch {
+	case !live:
+		v.State = "no_key"
+	case entry != nil && entry.ExpiresAt != nil && !now.Before(*entry.ExpiresAt):
+		v.State = "expired"
+	case entry != nil && entry.Paused:
+		v.State = "paused"
+	default:
+		v.State = "active"
 	}
 	if o, ok := origins[name]; ok && slices.Contains(pin.KeySums, o.KeySum) {
 		v.ManagedBy, v.CreatedAt = managedHere, &o.CreatedAt
@@ -297,6 +341,9 @@ type consumerRequest struct {
 	create bool
 	// unpinned is set for the revoke of a key without a pin, which needs no plugin
 	unpinned bool
+	// rules is set for a change that leaves the pin alone. It needs no plugin
+	// either: the gateway enforces rules itself
+	rules bool
 }
 
 func readConsumerRequest(c *gin.Context) (consumerRequest, error) {
@@ -367,24 +414,6 @@ func (h *Handler) PutConsumerAccounts(c *gin.Context) {
 			return nil, err
 		}
 		return s.PlanAccounts(req.Name, ids)
-	})
-}
-
-// ReplaceConsumerKey gives a consumer a new key and ends the old one in the
-// same write. The answer is the only time the key is shown.
-func (h *Handler) ReplaceConsumerKey(c *gin.Context) {
-	req, err := namedConsumerRequest(c)
-	if err != nil {
-		refuseConsumer(c, err)
-		return
-	}
-	key, err := consumers.NewKey()
-	if err != nil {
-		refuseConsumer(c, err)
-		return
-	}
-	h.changeConsumer(c, http.StatusOK, req, func(s *consumers.State) (*consumers.Change, error) {
-		return s.PlanKey(req.Name, key)
 	})
 }
 
@@ -478,11 +507,11 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	defer h.consumers.mu.Unlock()
 	inactive := &updateError{http.StatusConflict, "account_scope_inactive", inactiveWarning}
 	host := h.accountScopeHost()
-	if host == nil {
+	if host == nil && !req.rules {
 		refuseConsumer(c, inactive)
 		return
 	}
-	current := host.PluginCurrent(consumers.PluginID)
+	current := host != nil && host.PluginCurrent(consumers.PluginID)
 	canStart := req.create && !current && host.PluginInstalled(consumers.PluginID)
 	var (
 		before *consumers.State
@@ -496,6 +525,7 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		switch {
 		case req.unpinned:
 			// no pin is involved, and the key going away is safe at any time
+		case req.rules:
 		case canStart && before.CanTurnOn():
 			// off with nothing to enforce, which Validate would refuse; Check
 			// validates the result
@@ -525,6 +555,13 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), h.consumerWait())
 	defer cancel()
 	applied := h.applyConsumerChange(ctx, host, up.reload, change)
+	if applied != nil && change.Pin != nil && (change.RulesOnly || change.AddKey == "" && len(change.DropSums) > 0) {
+		// it is saved. Undoing could let a key work that was just stopped
+		log.WithError(applied).WithField("consumer", change.Name).Error("consumers: the change is saved but not confirmed by the running gateway")
+		useConfigServerID(c, up.serverID)
+		refuseConsumer(c, &updateError{http.StatusBadGateway, "not_confirmed", "the change is saved, but the running gateway did not confirm it. Restart the gateway to be sure"})
+		return
+	}
 	if applied != nil && change.Pin != nil {
 		log.WithError(applied).WithField("consumer", change.Name).Error("consumers: account-scope did not take the change, going back")
 		msg := "account-scope did not take the change, so it was undone; see the gateway log"
@@ -557,10 +594,16 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		out["revoked"] = true
 		out["account_scope_disabled"] = change.Disable
 	} else {
-		after := consumerStateAfter(before, change)
+		after := change.After(before)
 		present := map[string]bool{}
-		for _, sum := range change.Pin.KeySums {
-			present[sum] = true
+		for _, key := range before.Keys {
+			present[consumers.Sum(key)] = true
+		}
+		for _, sum := range change.DropSums {
+			present[sum] = false
+		}
+		if change.AddKey != "" {
+			present[consumers.Sum(change.AddKey)] = true
 		}
 		out["consumer"] = consumerViewOf(after, change.Name, *change.Pin, h.consumerAccounts(), h.consumerOrigins(), present)
 	}
@@ -580,13 +623,6 @@ func checkConsumerChange(change *consumers.Change, before *consumers.State, root
 		return &updateError{http.StatusConflict, "too_many_consumers", "the account-scope block would be larger than the plugin accepts"}
 	}
 	return change.Check(before, after)
-}
-
-func consumerStateAfter(before *consumers.State, change *consumers.Change) *consumers.State {
-	after := *before
-	after.Pins = maps.Clone(before.Pins)
-	after.Pins[change.Name] = *change.Pin
-	return &after
 }
 
 func (h *Handler) consumerWait() time.Duration {
@@ -609,9 +645,14 @@ func (h *Handler) applyConsumerChange(ctx context.Context, host AccountScopeHost
 		}()
 		h.reloadConfigAfterManagementSave(context.WithoutCancel(ctx), reload)
 	}()
-	err := host.WaitPluginConfig(ctx, consumers.PluginID, func(cfg *config.Config) bool {
-		return change.Applied(consumers.FromConfig(cfg))
-	})
+	var err error
+	if change.RulesOnly {
+		err = waitForRules(ctx, change)
+	} else {
+		err = host.WaitPluginConfig(ctx, consumers.PluginID, func(cfg *config.Config) bool {
+			return change.Applied(consumers.FromConfig(cfg))
+		})
+	}
 	// the plugin can be ahead of the rest of the reload, which ends the key itself
 	select {
 	case <-done:
@@ -754,7 +795,7 @@ func (h *Handler) recordOrigin(change *consumers.Change) {
 		origins[change.Name] = consumerOrigin{KeySum: change.Pin.KeySums[0], CreatedAt: time.Now().UTC().Truncate(time.Second)}
 	case change.AddKey == "":
 		return
-	case had && slices.Contains(change.DropSums, old.KeySum):
+	case had && (slices.Contains(change.DropSums, old.KeySum) || slices.Contains(change.Pin.KeySums, old.KeySum)):
 		old.KeySum = change.Pin.KeySums[0]
 		origins[change.Name] = old
 	default:

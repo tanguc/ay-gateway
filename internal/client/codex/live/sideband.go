@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
@@ -128,6 +129,13 @@ func (s *sessionStore) put(callID string, session liveSession) liveSession {
 			endHomeSelection(previous.session, "session_replaced")
 		}
 	}
+	stopWatching := clientkeys.Default().Watch(session.ownerPrincipal, func(*clientkeys.Refusal) {
+		go s.complete(session, "client_key_stopped")
+	})
+	session.resources.add(func() error {
+		stopWatching()
+		return nil
+	})
 	return session
 }
 

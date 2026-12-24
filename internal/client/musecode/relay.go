@@ -20,6 +20,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	metaauth "github.com/tanguc/ay-gateway/internal/auth/meta"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/registry"
@@ -121,6 +122,13 @@ func (h *Handler) Handle(c *gin.Context) {
 	if c.Request.Method == http.MethodGet && c.Request.URL.Path == "/muse-code/models" {
 		h.HandleModels(c)
 		return
+	}
+	if c.Request.Method == http.MethodPost {
+		// searches name no model, and their tokens are not reported
+		if refused := clientkeys.Default().AdmitAnyModel(c.GetString("userApiKey"), true); refused != nil {
+			refused.Write(c.Writer, c.Request.URL.Path)
+			return
+		}
 	}
 	if !isAllowedEndpoint(c.Request.Method, c.Request.URL.Path) {
 		c.AbortWithStatus(http.StatusNotFound)

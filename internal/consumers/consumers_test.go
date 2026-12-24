@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -130,7 +131,7 @@ func TestApplyWritesTheExactConfig(t *testing.T) {
 			doc = strings.Replace(doc, "credentials: \n", "credentials:\n", 1)
 			return strings.Replace(doc, `client_keys_sha256: ["`+Sum("acme-key")+`"]`, "client_keys_sha256:\n            - \""+Sum("acme-key")+`"`, 1)
 		}},
-		{"replace key", func(s *State) (*Change, error) { return s.PlanKey("acme", "new-key") }, func(doc string) string {
+		{"replace key", func(s *State) (*Change, error) { return s.PlanKey("acme", "new-key", time.Now(), nil) }, func(doc string) string {
 			doc = strings.Replace(doc, "- acme-key #", "- \"new-key\" #", 1)
 			doc = strings.Replace(doc, `["one.json"]`, "\n            - \"one.json\"", 1)
 			doc = strings.Replace(doc, "credentials: \n", "credentials:\n", 1)
@@ -204,14 +205,14 @@ func TestPlanRefusals(t *testing.T) {
 	}
 	for _, plan := range []func() (*Change, error){
 		func() (*Change, error) { return s.PlanRevoke("nobody") },
-		func() (*Change, error) { return s.PlanKey("nobody", "k") },
+		func() (*Change, error) { return s.PlanKey("nobody", "k", time.Now(), nil) },
 		func() (*Change, error) { return s.PlanAccounts("nobody", one) },
 	} {
 		if _, err := plan(); code(err) != "not_found" {
 			t.Errorf("err = %v, want not_found", err)
 		}
 	}
-	s.Keys = []string{"acme-key"}
+	s.Keys, s.Plain = []string{"acme-key"}, []string{"acme-key"}
 	if _, err := s.PlanRevoke("acme"); code(err) != "last_client_key" {
 		t.Errorf("revoke of the only key: %v", err)
 	}
@@ -227,7 +228,7 @@ func TestCheckRefusesAnythingButThePlannedChange(t *testing.T) {
 	}
 	good := func() *State {
 		s := base()
-		s.Keys = append(s.Keys, "new-key")
+		s.Plain = append(s.Plain, "new-key")
 		s.Pins["bot"] = *c.Pin
 		return s
 	}
@@ -236,9 +237,9 @@ func TestCheckRefusesAnythingButThePlannedChange(t *testing.T) {
 	}
 	for name, spoil := range map[string]func(*State){
 		"new key without pin":   func(s *State) { delete(s.Pins, "bot") },
-		"pin without new key":   func(s *State) { s.Keys = s.Keys[:2] },
-		"other key gone":        func(s *State) { s.Keys = s.Keys[1:] },
-		"extra key":             func(s *State) { s.Keys = append(s.Keys, "extra") },
+		"pin without new key":   func(s *State) { s.Plain = s.Plain[:2] },
+		"other key gone":        func(s *State) { s.Plain = s.Plain[1:] },
+		"extra key":             func(s *State) { s.Plain = append(s.Plain, "extra") },
 		"other pin gone":        func(s *State) { delete(s.Pins, "acme") },
 		"other pin changed":     func(s *State) { p := s.Pins["acme"]; p.Credentials = []string{"*"}; s.Pins["acme"] = p },
 		"wider pin":             func(s *State) { p := s.Pins["bot"]; p.Credentials = []string{"*"}; s.Pins["bot"] = p },
@@ -345,13 +346,13 @@ func TestTwoKeysWithTheSameFingerprintAreRefused(t *testing.T) {
 		seen[short] = key
 	}
 	s := stateOf(t, rootOf(t, testDoc))
-	ref := KeyRef{Index: len(s.Keys), Fingerprint: Short(Sum(a))}
-	s.Keys = append(s.Keys, a, a)
+	ref := KeyRef{Index: len(s.Plain), Fingerprint: Short(Sum(a))}
+	s.Keys, s.Plain = append(s.Keys, a, a), append(s.Plain, a, a)
 	change, err := s.PlanRevokeUnnamed(ref)
 	if err != nil || !slices.Equal(change.DropSums, []string{Sum(a)}) {
 		t.Fatalf("one key listed twice: %+v, %v", change, err)
 	}
-	s.Keys = append(s.Keys, b)
+	s.Keys, s.Plain = append(s.Keys, b), append(s.Plain, b)
 	if _, err = s.PlanRevokeUnnamed(ref); code(err) != "ambiguous_key" {
 		t.Fatalf("err = %v", err)
 	}

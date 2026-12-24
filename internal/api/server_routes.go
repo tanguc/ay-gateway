@@ -23,12 +23,14 @@ import (
 	"github.com/tanguc/ay-gateway/internal/client/grokbuild"
 	"github.com/tanguc/ay-gateway/internal/client/musecode"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/home"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
 	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
+	"github.com/tanguc/ay-gateway/internal/wsrelay"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers/claude"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers/gemini"
@@ -395,6 +397,15 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 		Model string `json:"model"`
 	}
 	_ = json.Unmarshal(body, &routing)
+	policy, clientKey := clientkeys.Default(), c.GetString("userApiKey")
+	refused := policy.AdmitAnyModel(clientKey, true)
+	if model := strings.TrimSpace(routing.Model); model != "" && refused == nil {
+		refused = policy.Admit(clientKey, model, false)
+	}
+	if refused != nil {
+		refused.Write(c.Writer, c.Request.URL.Path)
+		return
+	}
 	upstreamRequestBody := sanitizeCodexAlphaSearchBody(body)
 
 	selectionHeaders := c.Request.Header.Clone()
@@ -622,7 +633,8 @@ func (s *Server) AttachWebsocketRoute(path string, handler http.Handler) {
 		authMiddleware(c)
 	}
 	finalHandler := func(c *gin.Context) {
-		handler.ServeHTTP(c.Writer, c.Request)
+		// empty without ws-auth, and then nothing limits the connection
+		handler.ServeHTTP(c.Writer, c.Request.WithContext(wsrelay.WithClientKey(c.Request.Context(), c.GetString("userApiKey"))))
 		c.Abort()
 	}
 
@@ -725,6 +737,9 @@ func (s *Server) handleGrokModels(c *gin.Context) {
 		models = grokModelsFromHomeEntries(entries)
 	} else {
 		infos := registry.GetGlobalRegistry().GetAvailableModelInfos()
+		if allowed := clientkeys.Default().ModelFilter(c.GetString("userApiKey")); allowed != nil {
+			infos = slices.DeleteFunc(infos, func(info *registry.ModelInfo) bool { return !allowed(info.ID) })
+		}
 		if usable := s.modelsForClient(c); usable != nil {
 			infos = slices.DeleteFunc(infos, func(info *registry.ModelInfo) bool { return !usable[strings.TrimSpace(info.ID)] })
 		}

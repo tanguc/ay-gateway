@@ -67,7 +67,14 @@ func (p Pin) Equal(o Pin) bool {
 
 // State is the part of a config that decides which key reaches which account.
 type State struct {
-	Keys           []string
+	// Keys are all client keys: the plain ones first, then those with rules
+	Keys []string
+	// Plain are the keys of access.api-keys, without the guard entry
+	Plain []string
+	// Managed are the keys with rules
+	Managed config.ManagedKeys
+	// Guard is set when api-keys holds the guard entry
+	Guard          bool
 	PluginsEnabled bool
 	Require        []string
 	Enabled        bool
@@ -126,9 +133,16 @@ func ValidName(name string) bool { return nameRe.MatchString(name) }
 func FromRoot(root *yaml.Node) (*State, error) {
 	s := &State{}
 	var err error
-	if s.Keys, err = stringList(child(root, "access", "api-keys")); err != nil {
+	sdk := config.SDKConfig{}
+	if sdk.APIKeys, err = stringList(child(root, "access", "api-keys")); err != nil {
 		return nil, refuse("unsupported_config", "access.api-keys is not a list of keys")
 	}
+	if managed := child(root, "access", "managed-keys"); !absent(managed) {
+		if err = managed.Decode(&sdk.ManagedKeys); err != nil {
+			return nil, refuse("unsupported_config", "access.managed-keys is not in the form the gateway takes")
+		}
+	}
+	s.readKeys(&sdk)
 	if s.Require, err = stringList(child(root, "plugins", "require")); err != nil {
 		return nil, refuse("unsupported_config", "plugins.require is not a list of plugin ids")
 	}
@@ -147,7 +161,8 @@ func FromConfig(cfg *config.Config) *State {
 	if cfg == nil {
 		return nil
 	}
-	s := &State{Keys: cfg.APIKeys, PluginsEnabled: cfg.Plugins.Enabled, Require: cfg.Plugins.Require}
+	s := &State{PluginsEnabled: cfg.Plugins.Enabled, Require: cfg.Plugins.Require}
+	s.readKeys(&cfg.SDKConfig)
 	item, ok := cfg.Plugins.Configs[PluginID]
 	s.Enabled = ok && item.Enabled != nil && *item.Enabled
 	block := &item.Raw
@@ -158,6 +173,27 @@ func FromConfig(cfg *config.Config) *State {
 		return nil
 	}
 	return s
+}
+
+func (s *State) readKeys(cfg *config.SDKConfig) {
+	s.Keys, s.Managed = cfg.ClientKeys(), cfg.ManagedKeys
+	for _, key := range cfg.APIKeys {
+		if config.IsKeyGuard(key) {
+			s.Guard = true
+		} else {
+			s.Plain = append(s.Plain, key)
+		}
+	}
+}
+
+// Entry returns the entry with the rules of a consumer, nil when it has none.
+func (s *State) Entry(name string) *config.ManagedKey {
+	for i := range s.Managed {
+		if s.Managed[i].Name == name {
+			return &s.Managed[i]
+		}
+	}
+	return nil
 }
 
 func (s *State) readBlock(block *yaml.Node) error {
@@ -412,6 +448,19 @@ func (s *State) Names() map[string]string {
 	for name, pin := range s.Pins {
 		for _, sum := range pin.KeySums {
 			out[sum] = name
+		}
+	}
+	return out
+}
+
+// PinNames maps the key hashes of the pins to the names of their consumers.
+func (s *State) PinNames() map[string]string {
+	out := map[string]string{}
+	if s != nil {
+		for name, pin := range s.Pins {
+			for _, sum := range pin.KeySums {
+				out[sum] = name
+			}
 		}
 	}
 	return out

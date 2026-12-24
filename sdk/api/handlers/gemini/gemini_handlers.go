@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	. "github.com/tanguc/ay-gateway/internal/constant"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/registry"
@@ -53,10 +55,23 @@ func (h *GeminiAPIHandler) Models() []map[string]any {
 	return modelRegistry.GetAvailableModels("gemini")
 }
 
+// allowedModels leaves out the models the rules of the client key exclude.
+func (h *GeminiAPIHandler) allowedModels(c *gin.Context) []map[string]any {
+	allowed := clientkeys.Default().ModelFilter(c.GetString("userApiKey"))
+	models := h.Models()
+	if allowed == nil {
+		return models
+	}
+	return slices.DeleteFunc(models, func(model map[string]any) bool {
+		name, _ := model["name"].(string)
+		return !allowed(strings.TrimPrefix(name, "models/"))
+	})
+}
+
 // GeminiModels handles the Gemini models listing endpoint.
 // It returns a JSON response containing available Gemini models and their specifications.
 func (h *GeminiAPIHandler) GeminiModels(c *gin.Context) {
-	rawModels := h.Models()
+	rawModels := h.allowedModels(c)
 	normalizedModels := make([]map[string]any, 0, len(rawModels))
 	defaultMethods := []string{"generateContent"}
 	for _, model := range rawModels {
@@ -103,7 +118,7 @@ func (h *GeminiAPIHandler) GeminiGetHandler(c *gin.Context) {
 	action := strings.TrimPrefix(request.Action, "/")
 
 	// Get dynamic models from the global registry and find the matching one
-	availableModels := h.Models()
+	availableModels := h.allowedModels(c)
 	var targetModel map[string]any
 
 	for _, model := range availableModels {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 )
 
 // Manager exposes a websocket endpoint that proxies Gemini requests to
@@ -157,6 +158,21 @@ func (m *Manager) handleWebsocket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	go s.run(context.Background())
+	if key, _ := r.Context().Value(clientKey{}).(string); key != "" {
+		release := clientkeys.Default().Watch(key, func(refused *clientkeys.Refusal) { go s.cleanup(refused) })
+		go func() {
+			<-s.closed
+			release()
+		}()
+	}
+}
+
+type clientKey struct{}
+
+// WithClientKey names the client key a connection was opened with, so that it
+// closes when the key is paused or ends.
+func WithClientKey(ctx context.Context, key string) context.Context {
+	return context.WithValue(ctx, clientKey{}, key)
 }
 
 // Send forwards the message to the specific provider connection and returns a channel

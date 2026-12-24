@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/util"
@@ -423,6 +424,10 @@ func (h *OpenAIResponsesAPIHandler) authenticateResponsesWebsocketTurn(c *gin.Co
 		if msg == "" {
 			msg = authErr.Error()
 		}
+		var refused *clientkeys.Refusal
+		if errors.As(authErr, &refused) {
+			return "", &interfaces.ErrorMessage{StatusCode: refused.Status, Error: refused.ForPath(req.URL.Path)}
+		}
 		return "", &interfaces.ErrorMessage{
 			StatusCode: authErr.HTTPStatusCode(),
 			Error:      errors.New(msg),
@@ -432,6 +437,7 @@ func (h *OpenAIResponsesAPIHandler) authenticateResponsesWebsocketTurn(c *gin.Co
 		return "", nil
 	}
 	if c != nil && updateRequestContext {
+		handlers.StartClientTurn(c)
 		c.Set("userApiKey", result.Principal)
 		c.Set("accessProvider", result.Provider)
 		if len(result.Metadata) > 0 {
@@ -525,6 +531,14 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 		}
 	}
 	wsTimelineLog := newWebsocketTimelineLog(requestLogEnabled, websocketTimelineSourceFromContext(c))
+	stopWatching := clientkeys.Default().Watch(c.GetString("userApiKey"), func(refused *clientkeys.Refusal) {
+		// not on the caller's time: it may be applying a config
+		go func() {
+			defer cancelSocket(refused)
+			_, _ = writeResponsesWebsocketError(writer, wsTimelineLog, &interfaces.ErrorMessage{StatusCode: refused.Status, Error: refused.ForPath("")})
+		}()
+	})
+	defer stopWatching()
 	localInterrupt := newResponsesLocalInterrupt()
 	// Advanced on every upstream loss: input read under an older epoch predates the loss.
 	var inputEpoch atomic.Uint64
@@ -931,6 +945,10 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 				allowCompactionReplayBypass,
 			)
 		}
+		if errMsg == nil && !isPrewarm {
+			// an error of the execution would close the socket without a word
+			errMsg = h.AdmitClientRequest(context.WithValue(context.Background(), "gin", c), ojson.GetBytesNoCopy(requestJSON, "model").String())
+		}
 		if errMsg != nil {
 			h.LoggingAPIResponseError(context.WithValue(context.Background(), "gin", c), errMsg)
 			markAPIResponseTimestamp(c)
@@ -1050,6 +1068,15 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 							StatusCode: http.StatusUnauthorized,
 							Error:      errors.New("client credential changed during the websocket stream; reconnect"),
 						}
+					}
+					if errAuth == nil {
+						// this turn stays on the open upstream socket, so no execution method sees it
+						turnModel := strings.TrimSpace(ojson.GetBytesNoCopy(turnPayload, "model").String())
+						if turnModel == "" {
+							turnModel = modelName
+						}
+						steer := ojson.GetBytesNoCopy(turnPayload, "type").String() == "response.steer"
+						errAuth = h.AdmitClientTurn(cliCtx, c, turnModel, !steer)
 					}
 					if errAuth == nil {
 						return nil, nil

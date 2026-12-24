@@ -49,10 +49,12 @@ var videoAuthBindings = newVideoAuthBindingStore()
 type xaiVideoCreateMetadata struct {
 	Model        string
 	RoutingModel string
-	Prompt       string
-	Seconds      string
-	Size         string
-	CreatedAt    int64
+	// Asked is the model as the client named it
+	Asked     string
+	Prompt    string
+	Seconds   string
+	Size      string
+	CreatedAt int64
 }
 
 type videoAuthBinding struct {
@@ -492,6 +494,7 @@ func buildXAIVideosCreateRequest(rawJSON []byte, model string) ([]byte, xaiVideo
 	meta := xaiVideoCreateMetadata{
 		Model:        responseVideosModel(model),
 		RoutingModel: routingXAIVideosModel(model),
+		Asked:        model,
 		Prompt:       prompt,
 		Seconds:      seconds,
 		Size:         size,
@@ -893,6 +896,7 @@ func (h *OpenAIAPIHandler) VideosRetrieve(c *gin.Context) {
 	selectedAuthID := ""
 	cliCtx = h.contextWithVideoAuthBinding(cliCtx, videoID)
 	executionModel := h.modelWithVideoAuthBinding(videoID, defaultXAIVideosModel)
+	cliCtx = handlers.WithClientModel(cliCtx, "") // asks about a video that exists
 	cliCtx = handlers.WithSelectedAuthIDCallback(cliCtx, func(authID string) {
 		selectedAuthID = authID
 	})
@@ -956,6 +960,7 @@ func (h *OpenAIAPIHandler) VideosContent(c *gin.Context) {
 	selectedAuthID := ""
 	cliCtx = h.contextWithVideoAuthBinding(cliCtx, videoID)
 	executionModel := h.modelWithVideoAuthBinding(videoID, defaultXAIVideosModel)
+	cliCtx = handlers.WithClientModel(cliCtx, "") // asks about a video that exists
 	cliCtx = handlers.WithSelectedAuthIDCallback(cliCtx, func(authID string) {
 		selectedAuthID = authID
 	})
@@ -1086,6 +1091,9 @@ func (h *OpenAIAPIHandler) collectXAIVideosNative(c *gin.Context, rawJSON []byte
 	if !bindCreatedVideoAuth {
 		cliCtx = h.contextWithVideoAuthBinding(cliCtx, videoID)
 		executionModel = h.modelWithVideoAuthBinding(videoID, model)
+		cliCtx = handlers.WithClientModel(cliCtx, "") // asks about a video that exists
+	} else if asked := strings.TrimSpace(ojson.GetBytesNoCopy(rawJSON, "model").String()); asked != "" {
+		cliCtx = handlers.WithClientModel(cliCtx, asked)
 	}
 	cliCtx = handlers.WithSelectedAuthIDCallback(cliCtx, func(authID string) {
 		selectedAuthID = authID
@@ -1124,6 +1132,9 @@ func (h *OpenAIAPIHandler) collectXAIVideosCreate(c *gin.Context, xaiReq []byte,
 	routingModel := strings.TrimSpace(meta.RoutingModel)
 	if routingModel == "" {
 		routingModel = routingXAIVideosModel(meta.Model)
+	}
+	if meta.Asked != "" {
+		cliCtx = handlers.WithClientModel(cliCtx, meta.Asked)
 	}
 	stopKeepAlive := h.StartNonStreamingKeepAlive(c, cliCtx)
 	resp, upstreamHeaders, errMsg := h.ExecuteWithAuthManager(cliCtx, xaiVideosHandlerType, routingModel, xaiReq, "")

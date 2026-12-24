@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/MoeForge/moego/json"
@@ -70,7 +71,7 @@ const (
 var consumerTools = []toolSpec{
 	{
 		name: "consumers_list", title: "List consumers", effect: read,
-		description: "List the accounts a consumer can get and every client key of the gateway: consumers (a named key limited to chosen accounts), keys that an account-scope scope lists, and unnamed keys, which reach every account of the default scope. Keys are never shown, only the first 8 characters of their hash.",
+		description: "List the accounts a consumer can get and every client key of the gateway: consumers (a named key limited to chosen accounts), keys that an account-scope scope lists, and unnamed keys, which reach every account of the default scope. Each consumer comes with its rules, what it used towards its limits and its state (active, paused, expired, no_key). Keys are never shown, only the first 8 characters of their hash.",
 		routes:      []string{"GET /v8/management/consumers"},
 		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
 			return call(ctx, c, http.MethodGet, v8+"/consumers", nil, nil)
@@ -105,12 +106,69 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "consumer_replace_key", title: "Replace consumer key", effect: destructive,
-		description: "Give a consumer a new key; the old one stops working at once. The reply holds the new key in clear, once: give it to the user, it cannot be read again.",
+		description: "Give a consumer a new key. The old one stops working at once, or works on for overlap_minutes and then ends by itself. The reply holds the new key in clear, once: give it to the user, it cannot be read again.",
 		routes:      []string{"POST /v8/management/consumers/:name/key"},
+		props: props("name", pStr("Name of the consumer."),
+			"overlap_minutes", pInt("How long the old key works next to the new one, up to 129600 (90 days). 0 or left out: it ends now."),
+			"force", pBool(forceText)),
+		req: []string{"name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return callForKey(ctx, c, consumerPath(a, "/key"), a.pick("overlap_minutes", "force"))
+		},
+	},
+	{
+		name: "consumer_end_overlap", title: "End key overlap", effect: destructive,
+		description: "End the replaced key of a consumer now instead of at the end of its overlap. The new key works on.",
+		routes:      []string{"DELETE /v8/management/consumers/:name/overlap"},
 		props:       props("name", pStr("Name of the consumer."), "force", pBool(forceText)),
 		req:         []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return callForKey(ctx, c, consumerPath(a, "/key"), a.pick("force"))
+			return call(ctx, c, http.MethodDelete, consumerPath(a, "/overlap"), a.query("force"), nil)
+		},
+	},
+	{
+		name: "consumer_set_rules", title: "Change consumer rules", effect: destructive, idempotent: true,
+		description: "Pause or resume a consumer, and set its expiry, allowed models and limits. Only the fields given change, and a field named in clear loses its rule. Tokens are input, output and cache writes; cache reads don't count. A pause or an expiry also closes open sessions. At a limit requests get 429 until the next minute, day or month in the gateway's time zone. The gateway's first client key can't have rules.",
+		routes:      []string{"PATCH /v8/management/consumers/:name/rules"},
+		props: props(
+			"name", pStr("Name of the consumer."),
+			"paused", pBool("true refuses every request until it is false again. The other rules stay."),
+			"expires_at", pStr("When the consumer ends, with a time zone, like 2027-01-31T18:00:00Z."),
+			"models", pStrs("The only models it can use, by the names clients send. * stands for any text."),
+			"tokens_per_day", pInt("Tokens per calendar day."),
+			"tokens_per_month", pInt("Tokens per calendar month."),
+			"requests_per_minute", pInt("Requests in any 60 seconds."),
+			"clear", pStrs("Names of rules to take away, for example [\"expires_at\"]."),
+			"force", pBool(forceText),
+		),
+		req: []string{"name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			body := a.pick("paused", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute", "force")
+			clear, ok := a.raw("clear").([]any)
+			if a.has("clear") && !ok {
+				return textResult("clear must be a list of rule names", true), nil
+			}
+			for _, item := range clear {
+				field, _ := item.(string)
+				if !slices.Contains([]string{"paused", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}, field) {
+					return textResult("clear takes the names of rules only", true), nil
+				}
+				if _, both := body[field]; both {
+					return textResult("a rule can't be set and cleared in one call", true), nil
+				}
+				body[field] = nil
+			}
+			return call(ctx, c, http.MethodPatch, consumerPath(a, "/rules"), nil, body)
+		},
+	},
+	{
+		name: "consumer_reset_counts", title: "Reset consumer counts", effect: destructive,
+		description: "Set the tokens and requests that count towards the limits of a consumer to zero, so it can go on before the day or month ends. Usage totals stay.",
+		routes:      []string{"DELETE /v8/management/consumers/:name/counts"},
+		props:       props("name", pStr("Name of the consumer."), "force", pBool(forceText)),
+		req:         []string{"name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodDelete, consumerPath(a, "/counts"), a.query("force"), nil)
 		},
 	},
 	{

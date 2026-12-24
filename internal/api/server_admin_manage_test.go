@@ -159,7 +159,11 @@ func newManageEnvOf(t *testing.T, doc string) *manageEnv {
 	}
 	sync(live)
 	e.server.mgmt.SetAuthManager(manager)
-	e.server.mgmt.SetConfigReloadHook(func(_ context.Context, c *config.Config) { sync(c); e.host.apply(c) })
+	e.server.mgmt.SetConfigReloadHook(func(_ context.Context, c *config.Config) {
+		e.server.applyAccessConfig(nil, c)
+		sync(c)
+		e.host.apply(c)
+	})
 	m := &manageEnv{e, newAdminBrowser(e), manager}
 	m.signIn(t)
 	return m

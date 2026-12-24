@@ -14,6 +14,7 @@ import (
 	managementHandlers "github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/api/middleware"
 	codexlive "github.com/tanguc/ay-gateway/internal/client/codex/live"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/home"
 	"github.com/tanguc/ay-gateway/internal/httpwire"
@@ -360,7 +361,7 @@ func (s *Server) homeHeartbeatMiddleware() gin.HandlerFunc {
 }
 
 func (s *Server) exampleAPIKeySafeModeRequired(cfg *config.Config) bool {
-	return s != nil && s.exampleAPIKeySafeModeEnabled && cfg != nil && safemode.HasExampleAPIKeys(cfg.APIKeys)
+	return s != nil && s.exampleAPIKeySafeModeEnabled && cfg != nil && safemode.HasExampleAPIKeys(cfg.ClientKeys())
 }
 
 func (s *Server) exampleAPIKeySafeModeMiddleware() gin.HandlerFunc {
@@ -397,7 +398,7 @@ func (s *Server) serveExampleAPIKeyWarningPage(c *gin.Context) {
 	cfg := s.getConfig()
 	var keys []string
 	if cfg != nil {
-		keys = safemode.ExampleAPIKeys(cfg.APIKeys)
+		keys = safemode.ExampleAPIKeys(cfg.ClientKeys())
 	}
 	c.Header("Content-Type", "text/html; charset=utf-8")
 	c.Header("Cache-Control", "no-store")
@@ -537,6 +538,12 @@ func accessAuthMiddleware(manager *sdkaccess.Manager, realtimeError bool) gin.Ha
 		}
 
 		closeUnconsumedRequestOnAbort(c)
+		var refused *clientkeys.Refusal
+		if errors.As(err, &refused) {
+			refused.Write(c.Writer, c.Request.URL.Path)
+			c.Abort()
+			return
+		}
 		statusCode := err.HTTPStatusCode()
 		if statusCode >= http.StatusInternalServerError {
 			log.Errorf("authentication middleware error: %v", err)
@@ -588,6 +595,13 @@ func realtimeAuthMiddleware(manager *sdkaccess.Manager, handler *codexlive.Handl
 		provider := authorization.IssuerProvider
 		if provider == "" {
 			provider = "realtime-client-secret"
+		}
+		if refused := clientkeys.Default().Check(principal); refused != nil {
+			// a client secret lives as long as the key it was made with
+			closeUnconsumedRequestOnAbort(c)
+			refused.Write(c.Writer, c.Request.URL.Path)
+			c.Abort()
+			return
 		}
 		c.Set("userApiKey", principal)
 		c.Set("accessProvider", provider)

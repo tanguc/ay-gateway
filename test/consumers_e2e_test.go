@@ -49,6 +49,7 @@ type consumerE2E struct {
 	bin     string
 	cmd     *exec.Cmd
 	exited  chan struct{}
+	first   string // the config it started with
 
 	mu   sync.Mutex
 	hits []string
@@ -224,7 +225,10 @@ func (e *consumerE2E) stop() {
 
 func only(hits map[string]int, group string, n int) bool { return len(hits) == 1 && hits[group] == n }
 
-func TestConsumersE2E(t *testing.T) {
+// newConsumerE2E starts a gateway with four accounts and returns a way to name
+// them in a request.
+func newConsumerE2E(t *testing.T) (*consumerE2E, func(names ...string) string) {
+	t.Helper()
 	plugin := os.Getenv("AY_BULKHEAD_DIR")
 	if plugin == "" {
 		t.Skip("AY_BULKHEAD_DIR is not set")
@@ -317,7 +321,13 @@ api-keys:
 		raw, _ := json.Marshal(out)
 		return string(raw)
 	}
+	e.first = cfg
+	return e, ids
+}
 
+func TestConsumersE2E(t *testing.T) {
+	e, ids := newConsumerE2E(t)
+	scratch, cfg := e.scratch, e.first
 	if codes, hits := e.chat(e2eOwnKey, 12); codes[200] != 12 || hits["main-a"] == 0 || hits["main-b"] == 0 || len(hits) != 2 {
 		t.Fatalf("own key: %v %v", codes, hits)
 	}

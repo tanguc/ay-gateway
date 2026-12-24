@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
@@ -16,15 +17,17 @@ func Register(cfg *sdkconfig.SDKConfig) {
 		return
 	}
 
-	keys := normalizeKeys(cfg.APIKeys)
-	if len(keys) == 0 {
+	// before the keys are accepted, so none works without its rules
+	clientkeys.Default().Set(cfg, nil)
+
+	if !cfg.NeedsClientKey() {
 		sdkaccess.UnregisterProvider(sdkaccess.AccessProviderTypeConfigAPIKey)
 		return
 	}
 
 	sdkaccess.RegisterProvider(
 		sdkaccess.AccessProviderTypeConfigAPIKey,
-		newProvider(sdkaccess.DefaultAccessProviderName, keys),
+		newProvider(sdkaccess.DefaultAccessProviderName, normalizeKeys(cfg.ClientKeys())),
 	)
 }
 
@@ -54,9 +57,6 @@ func (p *provider) Identifier() string {
 
 func (p *provider) Authenticate(_ context.Context, r *http.Request) (*sdkaccess.Result, *sdkaccess.AuthError) {
 	if p == nil {
-		return nil, sdkaccess.NewNotHandledError()
-	}
-	if len(p.keys) == 0 {
 		return nil, sdkaccess.NewNotHandledError()
 	}
 	authHeader := r.Header.Get("Authorization")
@@ -90,6 +90,11 @@ func (p *provider) Authenticate(_ context.Context, r *http.Request) (*sdkaccess.
 			continue
 		}
 		if _, ok := p.keys[candidate.value]; ok {
+			if refused := clientkeys.Default().Check(candidate.value); refused != nil {
+				denied := sdkaccess.NewDeniedError(refused.Message, refused.Status)
+				denied.Cause = refused
+				return nil, denied
+			}
 			return &sdkaccess.Result{
 				Provider:  p.Identifier(),
 				Principal: candidate.value,

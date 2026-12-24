@@ -10,6 +10,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
@@ -45,5 +46,11 @@ func flushConsumerUsage() {
 	defer cancel()
 	if err := consumerusage.Default().Flush(ctx); err != nil {
 		log.WithError(err).Error("consumer usage: totals of the last seconds are lost")
+	}
+	if _, ok := kvstore.LocalClient(); !ok {
+		return
+	}
+	if err := clientkeys.Default().Flush(ctx); err != nil {
+		log.WithError(err).Error("client key limits: the counts of the last seconds are lost")
 	}
 }
