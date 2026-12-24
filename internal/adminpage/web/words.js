@@ -11,7 +11,7 @@ const refusals = {
   last_client_key: "This is the gateway's only key. Without one it would answer everybody, so it stays. Make another consumer first.",
   not_found: "This consumer is gone. Refresh the page.",
   protected: "This key was made elsewhere, so its name has to be typed to confirm. Refresh the page and try again.",
-  name_mismatch: "The name you typed is not the name of this key.",
+  name_mismatch: "The name you typed is not the right one.",
   gateway_key: "This is the gateway's own key. Local tools use it, so it cannot be changed here.",
   account_gone: "This account is no longer on the gateway. Refresh the page.",
   sign_in_elsewhere: "This account cannot be signed in to from here. Use the command line on the gateway's machine.",
@@ -28,6 +28,23 @@ const refusals = {
   config_changed: "Something else is changing the gateway's config. Nothing was saved, try again.",
   invalid_config: "The gateway's config is not valid with this change. Nothing was saved.",
   write_failed: "The gateway cannot write its config file. Nothing was saved.",
+  invalid_number: "Priority is a whole number, weight a whole number from 0 to 1,000,000.",
+  invalid_proxy: "Write the proxy as socks5://host:port, http://host:port or https://host:port, or the word direct for none.",
+  invalid_alias: "Each line needs a model and another name for it, and each other name can be there once.",
+  nothing_changed: "Nothing is changed yet.",
+  invalid_key: "Paste the whole key, in one line and without spaces.",
+  key_known: "This key is already there.",
+  key_moved: "The provider keys changed in the meantime. Nothing was saved. Close this and refresh the page.",
+  key_twice: "The gateway would not take this key as an account of its own: the same key is there already, or a setting it needs is missing. Nothing was saved.",
+  reach_changed: "Who can use this key changed in the meantime. Nothing was saved. Close this and start again.",
+  group_known: "This provider already has an entry with this name. Add the key to that one, or pick another name.",
+  invalid_group: "Give it a name of letters, digits, spaces, dots and dashes, 63 characters at most.",
+  invalid_address: "Give the address of the provider's API, starting with https:// and without a password in it.",
+  invalid_prefix: "A prefix is one word without a slash.",
+  no_models: "Give at least one model. The gateway cannot ask this kind of provider for its list.",
+  plugin_locked: "This plugin is changed in the gateway's config, not here.",
+  plugin_gone: "This plugin is no longer there. Refresh the page.",
+  log_gone: "The gateway no longer keeps this request.",
   read_failed: "The gateway cannot read this from its disk. Its log says why.",
 };
 
@@ -45,9 +62,27 @@ export function refusal(status, body) {
   return message || (code.includes(" ") ? code : `The gateway answered with an error (${status}).`);
 }
 
+// a key from the config has an id like <kind>:<name>:<hash> and no other name
+export function nameOf(account) {
+  const [kind, name, hash] = account.id.split(":");
+  // the label of a login that has no name is its provider's
+  const label = account.label !== account.provider && account.label;
+  return account.email || account.key_name || label || (hash ? `${kind === "openai-compatibility" ? name : "key"} (${hash.slice(0, 6)})` : account.id.replace(/\.json$/, ""));
+}
+
+// a provider's error is often JSON, its message is the part to read
+export function plainError(text) {
+  try {
+    const { error, message } = JSON.parse(text);
+    return error?.message || message || (typeof error === "string" ? error : text);
+  } catch {
+    return text;
+  }
+}
+
 const providers = {
   claude: "Claude", codex: "Codex", copilot: "Copilot", "github-copilot": "Copilot", gemini: "Gemini", antigravity: "Antigravity",
-  kimi: "Kimi", "kimi-ai": "Kimi", xai: "xAI", devin: "Devin", meta: "Meta", vertex: "Vertex", "openai-compatibility": "OpenAI compatible",
+  kimi: "Kimi", "kimi-ai": "Kimi", xai: "xAI", devin: "Devin", meta: "Meta", vertex: "Vertex", interactions: "Gemini Interactions", "openai-compatibility": "OpenAI compatible",
 };
 export function provider(id) {
   if (Object.hasOwn(providers, id)) return providers[id];
@@ -76,6 +111,12 @@ export function deed(entry) {
     "POST /oauth/auth-url": "start a sign-in to",
     "DELETE /oauth/session": "cancel a sign-in",
     "POST /oauth/callback": "finish a sign-in",
+    "PATCH /credentials/fields": "change the settings of",
+    "PATCH /auth-files/fields": "change the settings of",
+    "POST /credentials/verify": "test",
+    "POST /routing/cooldown/reset": "clear the cooldown of an account",
+    "PUT /config.yaml": entry.front === "web" ? "provider keys:" : "replace the config",
+    "PATCH /config": "change the setting",
   }[`${entry.method} ${route}`];
   if (known) return on(known);
   if (route.startsWith("/config")) return on("change the config:");

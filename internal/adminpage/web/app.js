@@ -3,8 +3,12 @@
 
 import { columns } from "./chart.js";
 import { signIn } from "./sign-in.js";
-import { ask, el, field, keyInput, say, showKey, svg } from "./ui.js";
-import { addDays, ago, count, deed, front, longDay, moment, provider, refusal } from "./words.js";
+import { accountMenu } from "./account.js";
+import { logs } from "./logs.js";
+import { providers } from "./providers.js";
+import { settings } from "./settings.js";
+import { ask, el, field, keyInput, note, say, showKey, showState } from "./ui.js";
+import { addDays, ago, count, deed, front, longDay, moment, nameOf, plainError, provider, refusal } from "./words.js";
 
 const main = document.getElementById("main");
 const nav = document.getElementById("nav");
@@ -39,7 +43,10 @@ async function api(path, { method = "GET", body } = {}) {
     const lost = method === "GET" ? "" : " This change may or may not be saved: refresh the page once it answers.";
     throw new Refused(`The gateway does not answer at ${location.host}.${lost}`, "unreachable");
   }
-  if (answer.ok && data) return data;
+  if (answer.ok && data) {
+    for (const a of data.key_names ? [...data.accounts, ...data.consumers.flatMap((c) => c.accounts)] : []) a.key_name = data.key_names[a.id];
+    return data;
+  }
   if (answer.status === 401) {
     signedOut("You were signed out. That happens after 30 minutes without use, and when the gateway restarts.");
     throw new Refused("You are signed out.", "signed_out");
@@ -114,7 +121,9 @@ signOutButton.addEventListener("click", async () => {
 
 // screens
 
-const screens = { consumers, accounts, activity };
+// what the screens in other files need from this one
+const page = { api, head, soft, usesOf, refresh: () => refresh(), tell: (...notes) => main.querySelector(".head")?.after(...notes) };
+const screens = { consumers, accounts, providers: () => providers(page), activity, logs: () => logs(page), settings: () => settings(page) };
 let turn = 0;
 
 function start() {
@@ -154,7 +163,7 @@ async function load(name, focus) {
   }
 }
 
-const refresh = () => load(location.hash.slice(1) in screens ? location.hash.slice(1) : "consumers");
+const refresh = () => load(Object.hasOwn(screens, location.hash.slice(1)) ? location.hash.slice(1) : "consumers");
 
 function trouble(error) {
   if (!(error instanceof Refused)) console.error(error);
@@ -180,26 +189,17 @@ function head(title, text, ...buttons) {
   );
 }
 
-const note = (title, text) => el("div", { class: "note" }, el("b", {}, title), text);
-
 const tokens = (row) => row.input_tokens + row.output_tokens + row.cache_read_tokens + row.cache_write_tokens + row.other_tokens;
 
 // soft turns a failed side request into a note, so the rest still shows
-const soft = (promise) =>
-  promise.catch((error) => {
+function soft(promise) {
+  return promise.catch((error) => {
     if (error.code === "signed_out" || error.code === "unreachable") throw error;
     return { failed: error.message };
   });
+}
 
 // consumers
-
-// a key from the config has an id like <kind>:<name>:<hash> and no other name
-function nameOf(account) {
-  const [kind, name, hash] = account.id.split(":");
-  // the label of a login that has no name is its provider's
-  const label = account.label !== account.provider && account.label;
-  return account.email || label || (hash ? `${kind === "openai-compatibility" ? name : "key"} (${hash.slice(0, 6)})` : account.id.replace(/\.json$/, ""));
-}
 
 function chips(list) {
   if (!list.length) return el("ul", {}, el("li", { class: "chip" }, "no account"));
@@ -464,23 +464,6 @@ async function revoke(c) {
 
 // accounts
 
-const marks = {
-  works: () => svg("circle", { cx: 7, cy: 7, r: 6, fill: "#8ad9ae" }),
-  limit: () => svg("path", { d: "M1 1H13V13H1Z", fill: "#f3bb62" }),
-  signin: () => svg("path", { d: "M7 0L14 13H0Z", fill: "#ff7a8a" }),
-  off: () => svg("circle", { cx: 7, cy: 7, r: 5, fill: "none", stroke: "#a99a92", "stroke-width": 2 }),
-};
-
-// a provider's error is often JSON, its message is the part to read
-function plainError(text) {
-  try {
-    const { error, message } = JSON.parse(text);
-    return error?.message || message || (typeof error === "string" ? error : text);
-  } catch {
-    return text;
-  }
-}
-
 function howToSignIn(a) {
   if (a.can_sign_in) return "";
   if (/^kimi/.test(a.provider)) return ["Kimi does not say who signed in, so this page can't renew it safely. Run ", el("code", {}, "ay-gateway -kimi-login"), " on the gateway's machine; that adds a new account to tick for its consumers."];
@@ -504,14 +487,6 @@ function stateOf(a) {
   }
   return ["works", "Works", ""];
 }
-
-const showState = (mark, state, more) =>
-  el(
-    "div",
-    { class: "st" },
-    svg("svg", { width: 14, height: 14, viewBox: "0 0 14 14", "aria-hidden": "true" }, marks[mark]()),
-    el("div", {}, state, more && more.length > 0 && el("small", {}, more)),
-  );
 
 const windows = { five_hour: "5 hours", seven_day: "7 days", seven_day_opus: "7 days, Opus", seven_day_sonnet: "7 days, Sonnet", primary: "Main limit", secondary: "Second limit" };
 
@@ -556,21 +531,28 @@ function seenLimits(a) {
   });
 }
 
+// usesOf says who can use an account: the consumers by name, the other keys by
+// their number.
+function usesOf(data) {
+  const names = (id) => data.consumers.filter((c) => c.accounts.some((a) => a.id === id)).map((c) => c.name);
+  const scopeOf = new Map(data.accounts.map((a) => [a.id, a.scope]));
+  const others = (scope) => {
+    const some = (n, what) => n > 0 && `${n} ${n === 1 ? "key" : "keys"} ${what}`;
+    const whole = data.scope_list.filter((k) => k.scope === scope).length;
+    return [scope === data.default_scope && some(data.unnamed_list.length, "without a name"), some(whole, "of its whole group")].filter(Boolean).join(" and ");
+  };
+  const usedBy = (id) => {
+    const named = names(id);
+    const rest = others(scopeOf.get(id));
+    if (!named.length && !rest) return el("p", { class: "uses" }, "No consumer uses it.");
+    return el("p", { class: "uses" }, "Used by ", named.length > 0 && el("b", {}, named.join(", ")), named.length > 0 && rest && " and ", rest, ".");
+  };
+  return { names, others, usedBy, scopeOf: (id) => scopeOf.get(id) };
+}
+
 async function accounts() {
   const [list, data] = await Promise.all([api("/accounts"), api("/consumers")]);
-  const users = (id) => data.consumers.filter((c) => c.accounts.some((a) => a.id === id)).map((c) => c.name);
-  const scopeOf = new Map(data.accounts.map((a) => [a.id, a.scope]));
-  const free = data.unnamed_list.length;
-  const usedBy = (id) => {
-    const names = users(id);
-    const whole = data.scope_list.filter((k) => k.scope === scopeOf.get(id)).length;
-    const some = (n, what) => n > 0 && `${n} ${n === 1 ? "key" : "keys"} ${what}`;
-    const rest = [scopeOf.get(id) === data.default_scope && some(free, "without a name"), some(whole, "of its whole group")].filter(Boolean).join(" and ");
-    if (!names.length && !rest) return el("p", { class: "uses" }, "No consumer uses it.");
-    return el("p", { class: "uses" }, "Used by ", names.length > 0 && el("b", {}, names.join(", ")), names.length > 0 && rest && " and ", rest, ".");
-  };
-  const signedIn = new Set(list.accounts.map((a) => a.id));
-  const keys = data.accounts.filter((a) => !signedIn.has(a.id));
+  const { names, usedBy } = usesOf(data);
   const waiting = new Map();
 
   const items = list.accounts.map((a) => {
@@ -591,8 +573,10 @@ async function accounts() {
         "div",
         { class: "acts" },
         state === "Needs sign-in" && a.can_sign_in && el("button", { type: "button", class: "main", "aria-label": `Sign in to ${nameOf(a)} again`, onclick: () => renew(a) }, "Sign in"),
-        el("button", { type: "button", "aria-label": `Switch ${a.disabled ? "on" : "off"} ${nameOf(a)}`, onclick: () => toggle(a, users(a.id)) }, a.disabled ? "Switch on" : "Switch off"),
+        el("button", { type: "button", "aria-label": `Switch ${a.disabled ? "on" : "off"} ${nameOf(a)}`, onclick: () => toggle(a, names(a.id)) }, a.disabled ? "Switch on" : "Switch off"),
+        el("button", { type: "button", class: "quiet", "aria-label": `More for ${nameOf(a)}`, onclick: () => accountMenu(page, a, names(a.id)) }, "More"),
       ),
+      a.note && el("p", { class: "uses" }, a.note),
       usedBy(a.id),
     );
   });
@@ -624,22 +608,10 @@ async function accounts() {
   if (list.accounts.some((a) => /copilot/.test(a.provider) && !a.disabled)) later("/limits/copilot", "logins", copilotLimits);
 
   return [
-    head("Accounts", ["Every consumer you give an account to shares its sign-in. Add a new account with ", el("code", {}, "ay login"), " in a terminal: that also makes its key and its command there."]),
+    head("Accounts", ["Every consumer you give an account to shares its sign-in. Add a new account with ", el("code", {}, "ay login"), " in a terminal: that also makes its key and its command there. Accounts that work with a key of your own are under ", el("a", { href: "#providers" }, "Providers"), "."]),
     items.length
       ? el("ul", { class: "rows acct" }, items)
       : el("div", { class: "state" }, el("h2", {}, "No account signed in"), el("p", {}, "Run ", el("code", {}, "ay login"), " in a terminal, then refresh this page.")),
-    keys.length > 0 &&
-      el(
-        "section",
-        {},
-        el("h2", {}, "Provider keys"),
-        el("p", {}, "Accounts that work with a key from the gateway's config, without a sign-in. The gateway does not report their state or limits, and they are switched on and off in the config."),
-        el(
-          "ul",
-          { class: "rows acct" },
-          keys.map((a) => el("li", {}, el("div", { class: "who" }, el("h3", {}, nameOf(a)), el("p", {}, provider(a.provider))), el("div", { class: "st" }, el("div", {}, a.disabled ? "Switched off" : "Switched on")), usedBy(a.id))),
-        ),
-      ),
   ];
 }
 
@@ -657,7 +629,7 @@ async function renew(a) {
 }
 
 async function toggle(a, names) {
-  const body = { name: a.name, auth_index: a.auth_index, disabled: !a.disabled };
+  const body = { name: a.name, disabled: !a.disabled };
   const send = (key) => api("/accounts/status", { method: "POST", body: { ...body, ...(key && { admin_key: key }) } });
   const done = await ask(
     a.disabled

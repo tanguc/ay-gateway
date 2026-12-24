@@ -6,8 +6,15 @@ binary and loads nothing from anywhere else. Sign in with the management key (`m
 - **Consumers**: every client key with its accounts, tokens and last use. Make one, change its
   accounts, replace its key, revoke it. See [Keys made elsewhere](#keys-made-elsewhere) for the rest.
 - **Accounts**: every signed-in account with its state, limits and consumers. Switch one on or off,
-  or [sign in to it again](#signing-in-again).
+  or [sign in to it again](#signing-in-again). Under More: a test request (it uses a few tokens and
+  is sent on a click only), its models, clear its cooldown, its settings (note, priority, weight,
+  proxy, model names, left-out models), remove it.
+- **Providers**: the [provider keys](#provider-keys) of the config. Add, replace, switch, test, remove.
 - **Activity**: tokens by day, consumer and model, and the changes made to the gateway.
+- **Logs**: [failed requests, warnings and errors](#logs), newest first, by account and consumer.
+- **Settings**: routing, retries, cooldowns, logs, and plugins with the settings they describe. Groups
+  are only shown, and so is what decides who gets in: `allow-remote`, the management key, `admin-page`,
+  the address, `account-scope`, `plugins.require` and `request-log`.
 
 ## Where it opens
 
@@ -31,8 +38,8 @@ another client doesn't count as local.
 - The session cookie is `HttpOnly`, `SameSite=Strict`, limited to `/admin`, and `Secure` over https.
   Browsers send cookies to every port of a host, so each request also needs a token that only this
   page's origin can read.
-- Every change of a consumer, a sign-in to an account and switching one off ask for the management
-  key again.
+- Every change asks for the management key again, except switching an account on, clearing a cooldown
+  and a test request. Removing something also asks for its name.
 - The page reaches a fixed list of management routes. Its changes are in the
   [audit trail](management-api-v8.md#audit-trail) with the front `web`.
 
@@ -49,6 +56,36 @@ another client doesn't count as local.
 
 Usage is kept under a consumer's name for 400 days, also after a revoke. A new consumer with a name
 that was used before starts with those numbers, and the dialog says so.
+
+## Provider keys
+
+A key goes in and never comes out: the page gets the first 8 digits of its SHA-256. The management API
+can only replace the whole key list of a provider, which loses the comments in it. So the gateway reads
+its config, changes the one entry and writes it back in one step, which is refused when the config
+changed in between. Comments and order stay; blank lines between entries can go. Before it saves:
+
+- **Add** shows who can use the key at once: keys without a limit in the same group, and consumers whose
+  pattern matches. If that is not what happens at the moment of saving, nothing is saved.
+- **Replace** gives the account a new id. Pins and scopes of `account-scope` that name the old id follow
+  in the same write, and the gateway checks that exactly the same consumers reach it.
+- **Switch off** excludes every model (`"*"` in the key's `excluded-models`); an `openai-compatibility`
+  entry has one switch, `disabled`, for all its keys.
+- **Remove** takes the entry too when it was its last key.
+
+A config that uses YAML anchors under `api-keys` is only shown.
+
+## Logs
+
+The log needs `observability.logs.logging-to-file`, the failed requests `error-request-logs`. Those files
+hold whole prompts. The list shows time, status, route, model, error, account and consumer; the request
+itself opens on a click. Client keys, provider keys, tokens and passwords are blanked by what they look
+like, so something private in the text of a prompt still shows. The consumer comes from the shortened key in the
+file and is left out when two keys look the same.
+
+## Removing an account
+
+This deletes its login file, without a copy. Signing in again is the only way back. Pins that name the
+file stay in the config, so the same account has its consumers back after a new sign-in.
 
 ## Signing in again
 

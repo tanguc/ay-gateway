@@ -31,6 +31,93 @@ export function field(label, input, hint) {
 
 export const keyInput = () => el("input", { type: "password", autocomplete: "off", required: true, spellcheck: "false", name: "admin-key" });
 
+export const note = (title, text) => el("div", { class: "note" }, el("b", {}, title), text);
+
+const marks = {
+  works: () => svg("circle", { cx: 7, cy: 7, r: 6, fill: "#8ad9ae" }),
+  limit: () => svg("path", { d: "M1 1H13V13H1Z", fill: "#f3bb62" }),
+  signin: () => svg("path", { d: "M7 0L14 13H0Z", fill: "#ff7a8a" }),
+  off: () => svg("circle", { cx: 7, cy: 7, r: 5, fill: "none", stroke: "#a99a92", "stroke-width": 2 }),
+};
+
+export const showState = (mark, state, more) =>
+  el(
+    "div",
+    { class: "st" },
+    svg("svg", { width: 14, height: 14, viewBox: "0 0 14 14", "aria-hidden": "true" }, marks[mark]()),
+    el("div", {}, state, more && more.length > 0 && el("small", {}, more)),
+  );
+
+export function textInput(value = "", props) {
+  const input = el("input", { type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", ...props });
+  input.value = value ?? "";
+  return input;
+}
+
+export function select(options, value) {
+  const input = el("select", {}, options.map(([id, text]) => el("option", { value: id }, text)));
+  input.value = value ?? options[0][0];
+  return input;
+}
+
+// lines is a list with one entry per line
+export function lines(list) {
+  const input = el("textarea", { rows: "4", autocapitalize: "off", spellcheck: "false" });
+  input.value = list.join("\n");
+  return { input, read: () => input.value.split("\n").map((v) => v.trim()).filter(Boolean) };
+}
+
+export const tucked = (title, ...children) => el("details", {}, el("summary", {}, title), el("div", { class: "in" }, children));
+
+// aliases edits a list of models and the names callers use for them
+export function aliases(list, forks) {
+  const box = el("div", { class: "pairs" });
+  const add = (one = { name: "", alias: "", fork: true }) => {
+    const model = textInput(one.name, { "aria-label": "Model", placeholder: "model" });
+    const other = textInput(one.alias === one.name && !forks ? "" : one.alias, { "aria-label": "Other name", placeholder: "other name" });
+    const keep = forks && el("input", { type: "checkbox", checked: one.fork });
+    const line = el(
+      "div",
+      { class: "pair" },
+      model,
+      other,
+      el("button", { type: "button", class: "quiet", "aria-label": "Remove this line", onclick: () => line.remove() }, "Remove"),
+      keep && el("label", {}, keep, el("span", {}, "Its own name keeps working too")),
+    );
+    line.read = () => ({ name: model.value.trim(), alias: other.value.trim(), ...(forks && { fork: keep.checked }) });
+    box.append(line);
+    return model;
+  };
+  for (const one of list) add(one);
+  return {
+    node: el("div", {}, box, el("button", { type: "button", onclick: () => add().focus() }, "Add a line")),
+    read: () => [...box.children].map((line) => line.read()).filter((one) => one.name || one.alias),
+  };
+}
+
+// sheet is a dialog to read or to pick from. body gets the function that
+// closes it, with the result.
+export function sheet(title, body, wide) {
+  return new Promise((done) => {
+    let result;
+    const box = el("dialog", { class: wide && "wide", "aria-labelledby": "dialog-title", onclose: () => { box.remove(); done(result); } });
+    const close = (value) => { result = value; box.close(); };
+    box.append(
+      el("div", { class: "sheet" }, el("h2", { id: "dialog-title" }, title), body(close), el("div", { class: "acts" }, el("button", { type: "button", class: "quiet", onclick: () => close() }, "Close"))),
+    );
+    document.body.append(box);
+    box.showModal();
+  });
+}
+
+// menu holds the actions that are not needed every day
+export async function menu(title, items) {
+  const pick = await sheet(title, (close) =>
+    el("ul", { class: "menu" }, items.filter(Boolean).map((one) => el("li", {}, el("button", { type: "button", class: one.danger && "danger", onclick: () => close(one) }, one.name), el("p", {}, one.hint)))),
+  );
+  return pick?.run();
+}
+
 // ask shows a form in a dialog. run gets called on submit; what it throws is
 // shown in the form, which keeps what was typed. Resolves with the result of
 // run, or undefined when the person cancels.

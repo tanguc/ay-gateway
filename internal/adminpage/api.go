@@ -45,7 +45,6 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	api.GET("/limits/copilot", p.signedIn(func(c *gin.Context, s session) {
 		p.pass(c, s, http.MethodGet, v0+"/account-info", url.Values{"provider": {"copilot"}}, nil)
 	}))
-	api.GET("/accounts", p.signedIn(p.listAccounts))
 	p.registerSignIn(api)
 
 	api.POST("/consumers", p.signedIn(func(c *gin.Context, s session) {
@@ -61,29 +60,14 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
 	api.POST("/consumers/:name/key", p.changeConsumer(http.MethodPost, "/key"))
 	api.POST("/consumers/:name/revoke", p.changeConsumer(http.MethodDelete, ""))
-	api.POST("/accounts/status", p.signedIn(func(c *gin.Context, s session) {
-		var req struct {
-			Name      string `json:"name"`
-			AuthIndex string `json:"auth_index"`
-			Disabled  *bool  `json:"disabled"`
-			AdminKey  string `json:"admin_key"`
-		}
-		if !readBody(c, &req) {
-			return
-		}
-		if req.Disabled == nil {
-			refuse(c, http.StatusBadRequest, "invalid_body", "The gateway could not read this request.")
-			return
-		}
-		if *req.Disabled && !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
-			return
-		}
-		p.pass(c, s, http.MethodPatch, v8+"/credentials/status", nil,
-			gin.H{"name": req.Name, "auth_index": req.AuthIndex, "disabled": *req.Disabled})
-	}))
+	p.registerAccounts(api)
+	p.registerProviders(api)
+	p.registerSettings(api)
+	p.registerLogs(api)
 }
 
-// call runs one management route as this session.
+// call runs one management route as this session. ok is false when it answered:
+// for a refused session and a refused client.
 func (p *Page) call(c *gin.Context, s session, method, path string, query url.Values, body any) (int, []byte, bool) {
 	raw := []byte{}
 	if body != nil {
@@ -93,39 +77,52 @@ func (p *Page) call(c *gin.Context, s session, method, path string, query url.Va
 			return 0, nil, false
 		}
 	}
+	rec := p.send(c, s, method, path, query, http.Header{"Content-Type": {"application/json"}}, raw)
+	if p.turnedAway(c, rec) {
+		return 0, nil, false
+	}
+	return rec.Code, rec.Body.Bytes(), true
+}
+
+// send runs a management route through the gateway's own router.
+func (p *Page) send(c *gin.Context, s session, method, path string, query url.Values, header http.Header, raw []byte) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
 	req, err := http.NewRequestWithContext(c.Request.Context(), method, path, bytes.NewReader(raw))
 	if err != nil {
-		refuse(c, http.StatusBadRequest, "invalid_body", "The gateway could not read this request.")
-		return 0, nil, false
+		rec.WriteHeader(http.StatusBadRequest)
+		return rec
 	}
 	req.RemoteAddr, req.Host = c.Request.RemoteAddr, c.Request.Host
+	req.Header = header
 	// the management check sees the same client as this page did
 	for _, name := range []string{"X-Forwarded-For", "X-Real-Ip", "X-Forwarded-Proto"} {
 		req.Header[name] = c.Request.Header.Values(name)
 	}
 	req.Header.Set("Authorization", "Bearer "+s.key)
-	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(management.FrontHeader, "web")
-	rec := httptest.NewRecorder()
 	p.opts.Router.ServeHTTP(rec, req)
+	return rec
+}
 
+// turnedAway answers when the management check refused the session or the client.
+func (p *Page) turnedAway(c *gin.Context, rec *httptest.ResponseRecorder) bool {
 	switch rec.Code {
 	case http.StatusUnauthorized:
 		p.sessions.drop(cookieOf(c))
 		signedOut(c)
-		return 0, nil, false
+		return true
 	case http.StatusForbidden:
 		var out struct {
 			Error string `json:"error"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &out)
 		refuseAccess(c, out.Error)
-		return 0, nil, false
+		return true
 	}
-	return rec.Code, rec.Body.Bytes(), true
+	return false
 }
 
 func (p *Page) pass(c *gin.Context, s session, method, path string, query url.Values, body any) {
@@ -153,6 +150,12 @@ type account struct {
 	Cooldowns      json.RawMessage `json:"cooldowns,omitempty"`
 	Quota          json.RawMessage `json:"quota,omitempty"`
 	AccountType    string          `json:"account_type,omitempty"`
+	// Source is "file" for an account with a login file
+	Source string `json:"source"`
+	// runtime settings the list has, see accountSettings for the others
+	Priority *int   `json:"priority,omitempty"`
+	Weight   *int   `json:"weight,omitempty"`
+	Note     string `json:"note,omitempty"`
 	// CanSignIn is set by the page, see canSignIn
 	CanSignIn bool `json:"can_sign_in"`
 }

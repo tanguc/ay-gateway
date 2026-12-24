@@ -73,6 +73,9 @@ func (p *Page) listConsumers(c *gin.Context, s session) {
 	}
 	// a fingerprint is hex, so this is valid JSON
 	out["gateway_key"] = json.RawMessage(`"` + first + `"`)
+	if names, err := json.Marshal(p.keyNames(c, s)); err == nil {
+		out["key_names"] = names
+	}
 	c.JSON(http.StatusOK, out)
 }
 

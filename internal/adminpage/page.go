@@ -5,7 +5,9 @@
 // binary, a sign-in with the management key, and a short list of API routes.
 // Each of those runs the matching management route in-process through the
 // gateway's own router, so access rules, validation and the audit trail stay
-// those of the management API. The page holds no logic of its own.
+// those of the management API. Two things are worked out here: what may leave
+// the server (no key, no login, secrets in logs blanked), and changes of single
+// provider keys, which that API has no route for (providers.go).
 package adminpage
 
 import (

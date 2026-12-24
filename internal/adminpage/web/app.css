@@ -34,8 +34,8 @@ h3{font-size:19px;line-height:1.25;font-weight:700;overflow-wrap:anywhere}
 .brand p{display:flex;flex-direction:column;line-height:1.25}
 .brand b{font-size:18px}
 .brand span{color:#d9c5bc;font-size:12.5px}
-nav{display:flex;gap:4px;align-self:stretch}
-nav a{display:flex;align-items:center;padding:14px;color:#d9c5bc;text-decoration:none;font-weight:600;border-bottom:4px solid transparent;border-top:4px solid transparent}
+nav{display:flex;align-self:stretch}
+nav a{display:flex;align-items:center;padding:14px 12px;color:#d9c5bc;text-decoration:none;font-weight:600;border-bottom:4px solid transparent;border-top:4px solid transparent}
 nav a:hover{color:var(--text)}
 nav a[aria-current]{color:var(--text);border-bottom-color:var(--accent)}
 #sign-out{margin-left:auto}
@@ -89,7 +89,7 @@ section>p{color:var(--text2);max-width:70ch;margin-top:6px}
 .warn{color:var(--amber)!important}
 
 /* accounts */
-.acct>li{grid-template-columns:minmax(200px,1.2fr) minmax(150px,.7fr) minmax(220px,1.3fr) 98px;align-items:start}
+.acct>li{grid-template-columns:minmax(200px,1.2fr) minmax(150px,.7fr) minmax(200px,1.2fr) 184px;align-items:start}
 .st{display:flex;gap:9px;font-weight:600}
 .st svg{flex:none;margin-top:4px}
 .st small{display:block;font-weight:400;color:var(--text2);font-size:14px;overflow-wrap:anywhere}
@@ -104,6 +104,29 @@ section>p{color:var(--text2);max-width:70ch;margin-top:6px}
 .dim{color:var(--text3);font-size:14px}
 .uses{grid-column:1/-1;font-size:14.5px;color:var(--text2)}
 .uses b{color:var(--text);font-weight:600}
+
+/* providers: one entry per name, its keys beside it */
+.prov>li{grid-template-columns:minmax(220px,.8fr) minmax(0,2fr);align-items:start}
+.prov .who h2{font-size:19px;overflow-wrap:anywhere}
+.prov .who p{overflow-wrap:anywhere}
+.keys{display:grid;gap:14px}
+.keys li{display:grid;grid-template-columns:minmax(110px,.6fr) minmax(140px,.8fr) auto;gap:6px 20px;align-items:center}
+.keys li+li{border-top:1px solid var(--line);padding-top:14px}
+
+/* logs and settings */
+.first{margin-top:0}
+.log>li{grid-template-columns:120px minmax(0,1fr) auto;align-items:start;gap:8px 20px;padding:16px 0}
+.log p{overflow-wrap:anywhere}
+.log .text{white-space:pre-wrap;font-size:13.5px;grid-column:2/-1}
+.log+.state,section>.state,section>.note{margin-top:16px}
+.bar-head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+.bar-head p,.log+p{color:var(--text2)}
+.facts{margin-top:16px;border-top:1px solid var(--line)}
+.facts>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 24px;padding:11px 0;border-bottom:1px solid var(--line)}
+.facts dt{color:var(--text2)}
+.facts dd{font-weight:600;overflow-wrap:anywhere}
+.facts small{display:block;font-weight:400;font-size:14px;color:var(--text3);overflow-wrap:anywhere}
+.plug>li{grid-template-columns:minmax(200px,1fr) minmax(200px,1fr) auto}
 
 /* activity */
 .filters{display:flex;flex-wrap:wrap;gap:12px 28px;margin-bottom:20px}
@@ -149,7 +172,29 @@ dialog form,.sheet{padding:24px clamp(18px,4vw,28px);display:grid;gap:18px}
 dialog p{color:var(--text2)}
 .field label,.field legend{display:block;font-weight:600;margin-bottom:6px}
 .field small{display:block;color:var(--text2);font-size:14px;margin-top:6px}
-input[type=text],input[type=password]{width:100%;font:400 16px/1.4 "JetBrains Mono",Menlo,monospace;color:var(--text);background:var(--well);border:1px solid var(--edge);border-radius:8px;padding:10px 12px;min-height:46px}
+input[type=text],input[type=password],select,textarea{width:100%;font:400 16px/1.4 "JetBrains Mono",Menlo,monospace;color:var(--text);background:var(--well);border:1px solid var(--edge);border-radius:8px;padding:10px 12px;min-height:46px}
+select{font-family:Archivo,Arial,sans-serif}
+textarea{resize:vertical}
+.filters .field{flex:0 1 260px}
+details{border:1px solid var(--line);border-radius:10px}
+summary{padding:12px 14px;font-weight:600;cursor:pointer;min-height:44px}
+.in{display:grid;gap:18px}
+details .in{padding:4px 14px 16px}
+.pairs{display:grid;gap:12px}
+.pairs:not(:empty){margin-bottom:12px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px}
+.pair label{grid-column:1/-1;display:flex;gap:10px;align-items:center;font-weight:400;font-size:14.5px;margin:0;min-height:32px}
+.pair label input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
+.menu{display:grid;gap:16px}
+.menu li{display:grid;gap:6px;justify-items:start}
+.menu p{font-size:14.5px}
+.plain{columns:2 220px;font-size:14px;overflow-wrap:anywhere}
+.wide{width:min(980px,calc(100vw - 24px))}
+.parts{display:grid;gap:12px}
+pre{margin:0;padding:4px 14px 14px;font:400 13.5px/1.55 "JetBrains Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
+.parts details>p{padding:0 14px 12px}
+.note .in-line{display:inline}
+.head a,section a{color:var(--focus)}
 .pick{border:1px solid var(--line);border-radius:10px;max-height:300px;overflow:auto}
 .pick b{display:block;padding:10px 12px 2px;font-size:13px;color:var(--text3)}
 .pick label{display:flex;gap:12px;align-items:center;font-weight:500;margin:0;padding:9px 12px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
@@ -174,10 +219,20 @@ dialog .note{margin:0;background:var(--well)}
   .rows:not(.acct)>li{grid-template-columns:minmax(150px,220px) minmax(0,1fr)}
   .rows:not(.acct) .nums{grid-column:1/-1}
 }
-@media (max-width:640px){
+@media (max-width:960px){
   .top .wrap{gap:0 12px}
-  nav{order:3;width:100%;margin:0 -12px}
+  nav{order:3;width:calc(100% + 24px);margin:0 -12px}
   nav a{padding:10px 12px;border-top:0}
+}
+@media (max-width:640px){
+  /* six screens in two rows, so none is out of sight */
+  nav{display:grid;grid-template-columns:repeat(3,1fr)}
+  .prov>li,.keys li,.log>li,.plug>li{grid-template-columns:minmax(0,1fr)}
+  .log .text{grid-column:auto}
+  .log button{justify-self:start}
+  .facts>div{grid-template-columns:minmax(0,1fr)}
+  .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .pair button{grid-column:1/-1;justify-self:start}
   .rows>li,.rows:not(.acct)>li,.acct>li{grid-template-columns:minmax(0,1fr);gap:12px}
   .reach::before{width:18px}
   .nums{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px}

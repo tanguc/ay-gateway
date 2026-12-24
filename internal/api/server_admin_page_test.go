@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -140,6 +141,16 @@ func TestAdminPageAsksForTheKeyAgain(t *testing.T) {
 		t.Fatalf("session = %d %s", rec.Code, rec.Body)
 	}
 	same(t, e.file(t), before)
+	// the page switches only accounts the gateway lists, which have a file
+	file := filepath.Join(filepath.Dir(e.path), "two.json")
+	if err := os.WriteFile(file, []byte(`{"type":"claude"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := coreauth.NewManager(nil, nil, nil)
+	if _, err := manager.Register(coreauth.WithSkipPersist(context.Background()), &coreauth.Auth{ID: "two.json", FileName: "two.json", Provider: "claude", Attributes: map[string]string{"path": file}}); err != nil {
+		t.Fatal(err)
+	}
+	e.server.mgmt.SetAuthManager(manager)
 	// switching on asks for nothing, a missing direction is refused
 	wantCode(t, b.do(t, "POST", "/api/accounts/status", `{"name":"two.json"}`), http.StatusBadRequest, "invalid_body")
 	if rec := b.do(t, "POST", "/api/accounts/status", `{"name":"two.json","disabled":false}`); rec.Code != http.StatusOK {
