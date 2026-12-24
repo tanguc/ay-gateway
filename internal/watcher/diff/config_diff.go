@@ -234,6 +234,11 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	} else if !reflect.DeepEqual(trimStrings(oldCfg.APIKeys), trimStrings(newCfg.APIKeys)) {
 		changes = append(changes, "api-keys: values updated (count unchanged, redacted)")
 	}
+	if len(oldCfg.ManagedKeys) != len(newCfg.ManagedKeys) {
+		changes = append(changes, fmt.Sprintf("managed-keys count: %d -> %d", len(oldCfg.ManagedKeys), len(newCfg.ManagedKeys)))
+	} else if !reflect.DeepEqual(oldCfg.ManagedKeys, newCfg.ManagedKeys) {
+		changes = append(changes, "managed-keys: updated (count unchanged, redacted)")
+	}
 	if len(oldCfg.GeminiKey) != len(newCfg.GeminiKey) {
 		changes = append(changes, fmt.Sprintf("gemini-api-key count: %d -> %d", len(oldCfg.GeminiKey), len(newCfg.GeminiKey)))
 	} else {

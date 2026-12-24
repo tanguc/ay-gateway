@@ -14,6 +14,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/util"
 )
@@ -76,6 +77,18 @@ func (p *Page) clientKeys(c *gin.Context, s session) (callers, bool) {
 	var keys []string
 	if status == http.StatusOK {
 		_ = json.Unmarshal(raw, &keys)
+	}
+	if status, raw, ok = p.call(c, s, http.MethodGet, v8+"/config/access/managed-keys", nil, nil); !ok {
+		return out, false
+	}
+	var managed []config.ManagedKey
+	if status == http.StatusOK {
+		_ = json.Unmarshal(raw, &managed)
+	}
+	for _, one := range managed {
+		for _, key := range one.Keys {
+			keys = append(keys, key.Key)
+		}
 	}
 	var list struct {
 		Consumers []struct {

@@ -3,6 +3,7 @@ package management
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/MoeForge/moego/json"
@@ -155,7 +156,11 @@ func (h *Handler) deleteFromStringList(c *gin.Context, targetOf func() *[]string
 }
 
 // api-keys
-func (h *Handler) GetAPIKeys(c *gin.Context) { c.JSON(200, gin.H{"api-keys": h.cfg.APIKeys}) }
+func (h *Handler) GetAPIKeys(c *gin.Context) {
+	// the guard entry is last, so the indexes stay right without it
+	keys := slices.Clone(h.cfg.APIKeys)
+	c.JSON(200, gin.H{"api-keys": slices.DeleteFunc(keys, config.IsKeyGuard)})
+}
 func (h *Handler) PutAPIKeys(c *gin.Context) {
 	h.putStringList(c, func(v []string) {
 		h.cfg.APIKeys = append([]string(nil), v...)

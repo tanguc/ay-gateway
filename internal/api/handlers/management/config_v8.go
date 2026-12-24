@@ -197,6 +197,7 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 		}
 	}
 	stripAPIKeysAuthIndexesFromRoot(root)
+	config.EnsureKeyGuard(root)
 	id, errID := config.EnsureManagementServerID(root)
 	if errID != nil {
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "invalid_config", "message": errID.Error()})

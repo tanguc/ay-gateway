@@ -14,6 +14,9 @@ import (
 // Existing v8 documents are saved in the latest layout. Successful migration
 // also synchronizes cfg's OAuth scope for runtime snapshots.
 func SaveConfigPreserveComments(configFile string, cfg *Config, migrateV8 ...bool) error {
+	if cfg != nil {
+		cfg.APIKeys = guarded(cfg.APIKeys, len(cfg.ManagedKeys) > 0)
+	}
 	var migrated *Config
 	var commented []ArchivedV8Section
 	err := withConfigFile(configFile, configWrite, func(file *lockedConfigFile) error {

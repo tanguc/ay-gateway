@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
+
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 func TestNewClientWithBaseURL(t *testing.T) {
@@ -164,4 +166,14 @@ func indexString(s, substr string) int {
 		}
 	}
 	return -1
+}
+
+func TestTheKeyListLeavesOutTheGuard(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode([]string{"key-1", "key-2", config.NewKeyGuard()})
+	}))
+	defer srv.Close()
+	if keys, err := NewClientWithBaseURL(srv.URL, "secret").GetAPIKeys(); err != nil || len(keys) != 2 || keys[1] != "key-2" {
+		t.Errorf("keys = %v, %v", keys, err)
+	}
 }

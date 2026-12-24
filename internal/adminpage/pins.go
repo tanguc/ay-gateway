@@ -12,6 +12,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 )
 
@@ -54,7 +55,7 @@ func (p *Page) gatewayKey(c *gin.Context, s session) (string, bool) {
 		refuse(c, http.StatusInternalServerError, "read_failed", "The gateway could not read its client keys.")
 		return "", false
 	}
-	if len(keys) == 0 {
+	if len(keys) == 0 || config.IsKeyGuard(keys[0]) {
 		return "", true
 	}
 	return consumers.Short(consumers.Sum(keys[0])), true

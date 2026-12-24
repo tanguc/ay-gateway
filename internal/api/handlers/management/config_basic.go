@@ -39,6 +39,11 @@ func WriteConfig(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
+	if config.EnsureKeyGuard(doc.Content[0]) {
+		if data, err = config.ReplaceFirstConfigDocument(data, doc); err != nil {
+			return err
+		}
+	}
 	var commented []config.ArchivedV8Section
 	if config.IsV8ConfigLayout(doc.Content[0]) {
 		normalized, _, sections, errNorm := config.NormalizeConfigLayoutSilent(data, true)

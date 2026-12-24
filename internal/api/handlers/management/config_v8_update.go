@@ -88,6 +88,7 @@ func (h *Handler) updateConfigV8Locked(edit, check func(root *yaml.Node) error) 
 		return nil, err
 	}
 	stripAPIKeysAuthIndexesFromRoot(root)
+	config.EnsureKeyGuard(root)
 	id, err := config.EnsureManagementServerID(root)
 	if err != nil {
 		return nil, errConfigRejected

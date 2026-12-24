@@ -984,3 +984,22 @@ func TestBuildConfigChangeDetails_VertexRequestScopedErrors(t *testing.T) {
 		t.Fatalf("expected no diff between nil and empty RequestScopedErrors slices, got %v", noDiff)
 	}
 }
+
+func TestManagedKeyChangesAreReportedWithoutTheKeys(t *testing.T) {
+	with := func(paused bool) *config.Config {
+		cfg := &config.Config{}
+		cfg.ManagedKeys = config.ManagedKeys{{ID: "a", Name: "acme", Paused: paused, Keys: []config.ManagedKeyValue{{Key: "planted-key"}}}}
+		return cfg
+	}
+	for _, tc := range []struct {
+		old, new *config.Config
+		want     string
+	}{
+		{&config.Config{}, with(false), "managed-keys count: 0 -> 1"},
+		{with(false), with(true), "managed-keys: updated (count unchanged, redacted)"},
+	} {
+		if got := BuildConfigChangeDetails(tc.old, tc.new); len(got) != 1 || got[0] != tc.want {
+			t.Errorf("changes = %q, want %q", got, tc.want)
+		}
+	}
+}

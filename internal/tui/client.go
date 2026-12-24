@@ -5,12 +5,15 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/MoeForge/moego/json"
+
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 // Client wraps HTTP calls to the management API.
@@ -694,7 +697,9 @@ func (c *Client) GetLogs(after int64, limit int) ([]string, int64, error) {
 func (c *Client) GetAPIKeys() ([]string, error) {
 	value, code, err := c.v8ConfigGet("access/api-keys")
 	if err == nil {
-		return stringSlice(value)
+		keys, errKeys := stringSlice(value)
+		// it is the last entry, so the indexes of the others hold
+		return slices.DeleteFunc(keys, config.IsKeyGuard), errKeys
 	}
 	if err == errV8ConfigNodeMissing {
 		return nil, nil
