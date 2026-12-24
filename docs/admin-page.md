@@ -4,9 +4,9 @@
 binary and loads nothing from anywhere else. Sign in with the management key (`management.secret-key`).
 
 - **Consumers**: every client key with its accounts, tokens and last use. Make one, change its
-  accounts, replace its key, revoke it. Keys made elsewhere are shown but not changed here.
-- **Accounts**: every signed-in account with its state, limits and consumers. Switch one on or off.
-  Signing in stays with `ay login`.
+  accounts, replace its key, revoke it. See [Keys made elsewhere](#keys-made-elsewhere) for the rest.
+- **Accounts**: every signed-in account with its state, limits and consumers. Switch one on or off,
+  or [sign in to it again](#signing-in-again).
 - **Activity**: tokens by day, consumer and model, and the changes made to the gateway.
 
 ## Where it opens
@@ -31,9 +31,39 @@ another client doesn't count as local.
 - The session cookie is `HttpOnly`, `SameSite=Strict`, limited to `/admin`, and `Secure` over https.
   Browsers send cookies to every port of a host, so each request also needs a token that only this
   page's origin can read.
-- Making, replacing and revoking a key and switching an account off ask for the management key again.
-- The page reaches a fixed list of management routes and never sends `force`. Its changes are in the
+- Every change of a consumer, a sign-in to an account and switching one off ask for the management
+  key again.
+- The page reaches a fixed list of management routes. Its changes are in the
   [audit trail](management-api-v8.md#audit-trail) with the front `web`.
+
+## Keys made elsewhere
+
+- **Named keys made by `ay` or by hand** can be changed, replaced and revoked too. The dialog says
+  what stops working, and the name has to be typed next to the management key. Only then does the
+  page send `force`. Changing the accounts of such a key replaces its patterns (`claude-*`) with
+  exactly the accounts that are ticked.
+- **The gateway's own key**, the first one in `access.api-keys`, and the keys of a scope are only
+  shown.
+- **Keys without a name** are only shown. The management API can't remove or name one without
+  rewriting the whole key list, which loses the comments next to the other keys.
+
+Usage is kept under a consumer's name for 400 days, also after a revoke. A new consumer with a name
+that was used before starts with those numbers, and the dialog says so.
+
+## Signing in again
+
+An account that needs a sign-in has a button for it. The page opens the provider in a new tab. Copilot,
+xAI and Meta show a page or a code and the back office notices when you are done; Claude, Codex, Gemini
+(Antigravity) and Devin end on a `localhost` address, which you paste into the page. That works from any
+machine, and the gateway opens no port for it.
+
+The new sign-in goes into the same credential file, so its id, pins, aliases and settings stay. The
+gateway refuses a sign-in of another account and keeps the old one. For a Claude login saved without its
+organization it can only compare the account, so pick the same organization.
+
+Not from here: Kimi, which doesn't say who signed in; Copilot on a company's GitHub; and new accounts.
+`ay login` also writes a profile, a key and a command on the machine you work on, which a page of the
+gateway can't do.
 
 ## Working on it
 
