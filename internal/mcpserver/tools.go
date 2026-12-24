@@ -788,6 +788,10 @@ func (j jsonValue) MarshalJSON() ([]byte, error) { return json.Marshal(j.v) }
 
 // yamlHasMasked reports the first scalar in a YAML stream that looks masked.
 func yamlHasMasked(raw string) (string, bool) {
+	// a block that is a comment can be put back later, so its keys count too
+	if m := maskedInComment.FindStringSubmatch(raw); m != nil {
+		return m[1], true
+	}
 	dec := yaml.NewDecoder(strings.NewReader(raw))
 	for {
 		var n yaml.Node

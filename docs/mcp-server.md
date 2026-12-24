@@ -98,6 +98,8 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
   header values, proxy passwords and secret-looking plugin fields come back as
   `sk-...abcd` or `****`. Every secret value in the config file is also scrubbed
   from free text such as logs. Emails in credential listings are kept.
+- Comments of the config file are masked too, since they can hold settings that were switched off
+  and the `managed-keys` block an older version turned into one.
 - Write tools refuse masked values, so a read-modify-write can't overwrite a real
   key with its mask.
 - Requests to `/mcp` are never written to the request log.

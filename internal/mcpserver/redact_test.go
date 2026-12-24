@@ -6,6 +6,8 @@ package mcpserver
 import (
 	"strings"
 	"testing"
+
+	"github.com/MoeForge/moego/json"
 )
 
 func TestMask(t *testing.T) {
@@ -99,6 +101,9 @@ func TestFindMaskedAndYAML(t *testing.T) {
 	if _, ok := yamlHasMasked("access:\n  api-keys:\n    - \"cli...0001\"\n"); !ok {
 		t.Fatal("masked YAML not detected")
 	}
+	if _, ok := yamlHasMasked("access: {}\n# managed-keys:\n# - keys:\n#     - key: \"cli...0001\"\n"); !ok {
+		t.Fatal("a masked key in a comment is not detected")
+	}
 	if _, ok := yamlHasMasked("access:\n  api-keys:\n    - real-client-key-000\n"); ok {
 		t.Fatal("real YAML flagged")
 	}
@@ -145,5 +150,74 @@ func TestToolAnnotations(t *testing.T) {
 		if strings.HasSuffix(spec.name, "_delete") && spec.effect != destructive {
 			t.Errorf("%s should be destructive", spec.name)
 		}
+	}
+}
+
+func TestSecretsInCommentsAreMasked(t *testing.T) {
+	// what a gateway that doesn't know managed-keys leaves behind, and what
+	// people comment out by hand
+	raw := `access:
+  api-keys:
+    - "main-client-key-0001"
+    # - retired-client-key-0002
+    - third-client-key-0003 # was: api-key: inline-client-key-0004
+  # api-keys: [flow-client-key-0005, "flow-client-key-0006"]
+routing:
+  strategy: round-robin # keep me
+  # The key: used in the next block. Tokens: 5
+# proxy-url: socks5://user:proxy-pass-0007@127.0.0.1:1080
+#   headers:
+#     X-Custom: header-value-0008
+# private-key: |
+#   first private line
+#   second private line
+#
+# password: two words
+# access.managed-keys:
+# - id: 9f86d081884c7d65
+#   name: bot
+#   keys:
+#     - key: plainword
+#       ends-at: 2027-01-31T18:00:00Z
+#     - key: 'managed-client-key-0009'
+#     # - key: older-client-key-0010
+#   models: [gpt-6]
+#   limits:
+#     tokens-per-day: 2000000
+# - {id: second, name: two, keys: [{key: managed-client-key-0011}], api-keys: [flow-client-key-0012]}
+`
+	secrets := []string{"client-key-00", "proxy-pass", "header-value", "private line", "two words", "plainword"}
+	kept := []string{"strategy: round-robin # keep me", "The key: used in the next block", "id: 9f86d081884c7d65", "name: bot", "models: [gpt-6]", "tokens-per-day: 2000000", "ends-at: 2027-01-31T18:00:00Z", "id: second", "user:"}
+	broken := raw + "  - : :\n\tnot yaml"
+	inJSON, _ := json.Marshal(map[string]string{"content": raw})
+	r := newRedactor(nil)
+	for name, out := range map[string]string{"yaml": r.YAML([]byte(raw)), "broken yaml": r.YAML([]byte(broken)), "text": r.text(raw), "in JSON": r.JSON(inJSON)} {
+		for _, s := range secrets {
+			if s == "client-key-00" && name == "broken yaml" || s == "client-key-00" && name == "text" {
+				out = strings.NewReplacer("main-client-key-0001", "", "third-client-key-0003", "").Replace(out)
+			}
+			if name == "in JSON" {
+				out = strings.NewReplacer("main-client-key-0001", "", "third-client-key-0003", "").Replace(out)
+			}
+			if strings.Contains(out, s) {
+				t.Errorf("%s: %q leaked:\n%s", name, s, out)
+			}
+		}
+		for _, s := range kept {
+			if !strings.Contains(out, s) {
+				t.Errorf("%s: %q is gone:\n%s", name, s, out)
+			}
+		}
+	}
+	// other answers can repeat them outside the file
+	known := newRedactor(commentSecrets(raw))
+	if out := known.JSON([]byte(`{"line":"used by managed-client-key-0009 and retired-client-key-0002"}`)); strings.Contains(out, "client-key-00") {
+		t.Errorf("not known elsewhere: %s", out)
+	}
+	if out := known.text("a plainword"); out != "a plainword" {
+		t.Errorf("a plain word is hidden everywhere: %s", out)
+	}
+	if once := r.text(raw); r.text(once) != once {
+		t.Errorf("masking twice changes the text:\n%s\n%s", once, r.text(once))
 	}
 }

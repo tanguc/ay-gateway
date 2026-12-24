@@ -25,6 +25,7 @@ const mcpTestKey = "mcp-test-management-key-6a1f"
 
 // planted secrets that must never come back from any tool
 var mcpPlanted = []string{
+	"managed-planted-in-comment-8888",
 	mcpTestKey,
 	"client-planted-key-000111222",
 	"sk-ant-planted-claude-0123456789",
@@ -84,7 +85,7 @@ codex-api-key:
     base-url: "https://codex.example/v1"
 openai-compatibility:
   - name: compat
-    base-url: "https://compat.example/v1"
+    base-url: "https://compat.example/managed-planted-in-comment-8888/v1"
     api-key-entries:
       - api-key: "compat-planted-entry-key-4321"
 plugins:
@@ -97,6 +98,11 @@ plugins:
       pins:
         - account: work
           key: "plugin-planted-pin-key-abcdef"
+# access.managed-keys:
+# - id: 9f86d081884c7d65
+#   name: bot
+#   keys:
+#     - key: managed-planted-in-comment-8888
 `
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {

@@ -63,6 +63,7 @@ var secretKeyAllow = map[string]struct{}{
 	"cachedtokens": {}, "reasoningtokens": {}, "tokens": {}, "apikeycount": {}, "keycount": {},
 	"hasapikey": {}, "hastoken": {}, "hasrefreshtoken": {}, "tokenexpiry": {}, "tokenexpiresat": {},
 	"apikeyusage": {}, "apikeyindex": {}, "keyindex": {},
+	"tokensperday": {}, "tokenspermonth": {},
 }
 
 var (
@@ -83,6 +84,8 @@ var (
 	jsonSecretField = regexp.MustCompile(`(?i)("(?:access_token|refresh_token|id_token|api_key|apikey|api-key|secret|secret_key|password|cookie|session_key|client_secret)"\s*:\s*")([^"]*)(")`)
 	// queryParam matches secret query parameters inside URLs.
 	queryParam = regexp.MustCompile(`(?i)([?&](?:key|api_key|apikey|token|access_token|refresh_token)=)([^&\s"']+)`)
+	// urlPassword matches the password in a URL.
+	urlPassword = regexp.MustCompile(`([a-z][a-z0-9+.-]*://[^\s/:@"']*:)([^\s/@"']+)@`)
 	// bearerWord matches "Bearer <token>" outside a header line.
 	bearerWord = regexp.MustCompile(`(?i)(bearer\s+)([A-Za-z0-9._\-~+/=]{8,})`)
 	// maskShape recognizes values produced by mask so write tools can refuse them.
@@ -158,6 +161,12 @@ func newRedactor(known []string) *redactor {
 
 // text scrubs free text: known literals first, then secret-shaped patterns.
 func (r *redactor) text(s string) string {
+	return r.patterns(scrubComments(s, mask))
+}
+
+// patterns is text without a look at comments, for text that isn't laid out in
+// the lines of a config file.
+func (r *redactor) patterns(s string) string {
 	for _, k := range r.known {
 		if strings.Contains(s, k) {
 			s = strings.ReplaceAll(s, k, mask(k))
@@ -192,6 +201,7 @@ func (r *redactor) text(s string) string {
 		}
 		return sub[1] + mask(sub[2])
 	})
+	s = urlPassword.ReplaceAllString(s, "${1}****@")
 	for _, p := range valuePatterns {
 		s = p.ReplaceAllStringFunc(s, mask)
 	}
@@ -252,7 +262,7 @@ func (r *redactor) JSON(raw []byte) string {
 		return r.text(string(raw))
 	}
 	// final pass catches secrets that sit in innocently named fields
-	return r.text(string(out))
+	return r.patterns(string(out))
 }
 
 // YAML redacts a YAML document, keeping its comments and layout.

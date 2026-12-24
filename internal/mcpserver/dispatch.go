@@ -117,6 +117,7 @@ func (c *caller) knownSecrets(ctx context.Context) []string {
 	if err != nil || !res.ok() {
 		return out
 	}
+	out = append(out, commentSecrets(string(res.body))...)
 	dec := yaml.NewDecoder(bytes.NewReader(res.body))
 	for {
 		var v any
