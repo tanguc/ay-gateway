@@ -1083,7 +1083,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 							turnModel = modelName
 						}
 						steer := ojson.GetBytesNoCopy(turnPayload, "type").String() == "response.steer"
-						errAuth = h.AdmitClientTurn(cliCtx, c, turnModel, !steer)
+						errAuth = h.AdmitClientTurn(cliCtx, c, turnModel, turnPayload, !steer)
 					}
 					if errAuth == nil {
 						return nil, nil

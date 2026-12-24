@@ -109,6 +109,9 @@ type Policy struct {
 	watchers map[*watcher]struct{}
 	timer    *time.Timer
 
+	// pending are the meters that wait for the report of their request
+	pending sync.Map
+
 	flushMu   sync.Mutex
 	schedMu   sync.Mutex
 	scheduled bool

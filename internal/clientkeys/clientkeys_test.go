@@ -132,7 +132,7 @@ func TestTokenLimitsCountWhatTheyShouldAndEndWithThePeriod(t *testing.T) {
 	p.HandleUsage(context.Background(), used(c.now(), testKey, 1, 0, 0, 0))
 	// 22:00 in the zone of the gateway, not in UTC
 	wantCode(t, p.Admit(testKey, "m", true), CodeDay, http.StatusTooManyRequests, 2*time.Hour)
-	if use, _ := p.UseOf("id-1"); use.Day != (Period{"2026-12-30", 100, 5000}) || use.Month != (Period{"2026-12", 100, 5000}) || !use.Saved {
+	if use, _ := p.UseOf("id-1"); use.Day != (Period{"2026-12-30", 100, 5000, 0}) || use.Month != (Period{"2026-12", 100, 5000, 0}) || !use.Saved {
 		t.Errorf("use = %+v", use)
 	}
 	c.add(2 * time.Hour)

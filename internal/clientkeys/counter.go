@@ -41,6 +41,8 @@ type Period struct {
 	Tokens int64 `json:"tokens"`
 	// CacheReads are shown and never count
 	CacheReads int64 `json:"cache_read_tokens"`
+	// Estimated is the part of Tokens that no provider reported
+	Estimated int64 `json:"estimated_tokens"`
 }
 
 func (p *Period) roll(name string) {
@@ -113,6 +115,7 @@ func (p *Policy) loadLocked(ctx context.Context, c *counter) error {
 			case v.have.Name == v.saved.Name:
 				v.have.Tokens += v.saved.Tokens
 				v.have.CacheReads += v.saved.CacheReads
+				v.have.Estimated += v.saved.Estimated
 			}
 		}
 		var recent []int64
@@ -128,35 +131,44 @@ func (p *Policy) loadLocked(ctx context.Context, c *counter) error {
 }
 
 // HandleUsage counts the tokens of a finished request.
-func (p *Policy) HandleUsage(_ context.Context, record coreusage.Record) {
+func (p *Policy) HandleUsage(ctx context.Context, record coreusage.Record) {
 	r, _, _ := p.find(record.APIKey)
 	if r == nil {
 		return
 	}
 	tokens := coreusage.EnsureTokenBreakdownForProvider(record.Detail, record.Provider, record.ExecutorType).TokenBreakdown
 	// unclassified tokens count: leaving them out would be a way past a limit
-	add := tokens.Input.UncachedTokens + tokens.Input.CacheWriteTokens + tokens.Output.TotalTokens + tokens.UnclassifiedTokens
-	reads := tokens.Input.CacheReadTokens
-	if add <= 0 && reads <= 0 {
+	in, out := max(tokens.Input.UncachedTokens+tokens.Input.CacheWriteTokens, 0), max(tokens.Output.TotalTokens+tokens.UnclassifiedTokens, 0)
+	reads := max(tokens.Input.CacheReadTokens, 0)
+	if in+out+reads == 0 {
 		return
 	}
+	p.count(r.count, record.RequestedAt, in+out, reads, 0)
+	if m := meterFrom(ctx); m != nil {
+		// a provider that splits nothing has reported the input as well
+		m.reported(in+reads+tokens.UnclassifiedTokens, out)
+	}
+}
+
+// count adds tokens to the day and month a request began in, as the usage
+// statistics do.
+func (p *Policy) count(c *counter, at time.Time, tokens, reads, estimated int64) {
 	now := p.now()
-	at := record.RequestedAt
 	if at.IsZero() || at.After(now) {
 		at = now
 	}
 	at = at.In(now.Location())
-	c := r.count
 	c.mu.Lock()
 	c.rollLocked(now)
-	// a request counts for the day it began, as in the usage statistics
 	for _, v := range []struct {
 		period *Period
 		name   string
 	}{{&c.Day, at.Format(dayLayout)}, {&c.Month, at.Format(monthLayout)}} {
 		if v.period.Name == v.name {
-			v.period.Tokens += max(add, 0)
-			v.period.CacheReads += max(reads, 0)
+			// an estimate that shrinks can meet counts that were reset
+			v.period.Tokens = max(v.period.Tokens+tokens, 0)
+			v.period.CacheReads += reads
+			v.period.Estimated = max(v.period.Estimated+estimated, 0)
 		}
 	}
 	c.changedLocked()
@@ -178,15 +190,24 @@ func (p *Policy) schedule(d time.Duration) {
 		p.schedMu.Lock()
 		p.scheduled = false
 		p.schedMu.Unlock()
-		if err := p.Flush(context.Background()); err != nil && !errors.Is(err, errNoStore) {
+		if err := p.flush(context.Background()); err != nil && !errors.Is(err, errNoStore) {
 			log.WithError(err).Warn("client key limits: the counts are not saved, trying again")
 			p.schedule(retryDelay)
 		}
 	})
 }
 
-// Flush saves the counts that changed.
+// Flush saves the counts that changed, with an estimate for each request whose
+// usage is still to come. It is for the end of the process.
 func (p *Policy) Flush(ctx context.Context) error {
+	p.pending.Range(func(m, _ any) bool {
+		m.(*Meter).settle()
+		return true
+	})
+	return p.flush(ctx)
+}
+
+func (p *Policy) flush(ctx context.Context) error {
 	p.flushMu.Lock()
 	defer p.flushMu.Unlock()
 	p.mu.RLock()

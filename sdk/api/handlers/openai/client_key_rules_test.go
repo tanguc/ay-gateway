@@ -18,6 +18,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
@@ -211,5 +212,28 @@ func TestNoWebsocketFrameNamesAnotherModel(t *testing.T) {
 		if _, msg, err := s.ReadMessage(); err != nil || !strings.Contains(string(msg), want) {
 			t.Errorf("%s: %s %v", frame, msg, err)
 		}
+	}
+}
+
+func TestATurnOnAnOpenStreamIsEstimatedToo(t *testing.T) {
+	if err := kvstore.ConfigureLocal(true, t.TempDir()+"/kv.db"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = kvstore.ShutdownLocal() })
+	s := openRuledSocket(t, true, config.ManagedKey{Limits: config.ManagedKeyLimits{TokensPerDay: 100000}})
+	s.executor.followUps = []string{`{"type":"response.create","model":"test-model","input":"` + strings.Repeat("word", 1000) + `"}`}
+	s.turn("test-model")
+	_ = s.Close()
+	// the end of the process counts what no provider reported
+	var use clientkeys.Use
+	for range 200 {
+		_ = clientkeys.Default().Flush(context.Background())
+		if use, _ = clientkeys.Default().UseOf(ruleID(t)); use.Day.Estimated > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if use.Day.Estimated < 1000 {
+		t.Errorf("the second turn is not in the estimate: %+v", use.Day)
 	}
 }

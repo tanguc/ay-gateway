@@ -38,16 +38,23 @@ func PublishRefused(ctx context.Context, model string, known bool) {
 
 type attemptedKey struct{}
 
+type attemptMark struct {
+	done   atomic.Bool
+	parent *attemptMark
+}
+
 // WithAttemptMark lets MarkAttempted tell that an account was tried for the
-// request of ctx.
+// request of ctx. Marks further out are told as well.
 func WithAttemptMark(ctx context.Context) (context.Context, *atomic.Bool) {
-	mark := &atomic.Bool{}
-	return context.WithValue(ctx, attemptedKey{}, mark), mark
+	mark := &attemptMark{}
+	mark.parent, _ = ctx.Value(attemptedKey{}).(*attemptMark)
+	return context.WithValue(ctx, attemptedKey{}, mark), &mark.done
 }
 
 // MarkAttempted notes that an account is tried.
 func MarkAttempted(ctx context.Context) {
-	if mark, ok := ctx.Value(attemptedKey{}).(*atomic.Bool); ok {
-		mark.Store(true)
+	mark, _ := ctx.Value(attemptedKey{}).(*attemptMark)
+	for ; mark != nil; mark = mark.parent {
+		mark.done.Store(true)
 	}
 }

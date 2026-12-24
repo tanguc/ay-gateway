@@ -347,6 +347,13 @@ and `null` takes the rule away:
 - The tokens of a request are known when it ends. Requests that run when a limit is reached finish, so
   a consumer can go over a token limit by what they use. `requests_per_minute` is exact, and is the way
   to keep that small. A turn on a websocket and a token count are requests too, a model list is not.
+- A provider reports the tokens at the end of its answer. When a client hangs up before that, or none are
+  reported, the gateway estimates them for a consumer with a token limit: the input from the size of
+  the request, 4 bytes a token, and the output from the text already sent. What was reported so far
+  is the least it takes, and a report that comes later replaces the estimate. Files count as 1000 tokens or more
+  by size. `estimated_tokens` is the estimated part of `tokens`. An estimate can't tell cached input, so
+  all of it counts, and it doesn't see what the provider keeps, as with `previous_response_id`. A request
+  that the provider refused counts nothing.
 - A token limit needs the local store and is refused with `no_local_store` without one. When the store
   can't be read later, the consumer gets 503 `token_count_unavailable` instead of running without its
   limit. The other rules work without the store.

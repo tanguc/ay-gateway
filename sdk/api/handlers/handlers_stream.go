@@ -131,6 +131,7 @@ func (h *BaseAPIHandler) streamWithPluginExecutor(ctx context.Context, entryProt
 		attribution  *pluginapi.UsageAttribution
 		errStream    error
 	)
+	coreusage.MarkAttempted(execCtx)
 	if attrHost, ok := host.(pluginExecutorAttributionHost); ok && attrHost != nil {
 		streamResult, attribution, errStream = attrHost.ExecutePluginExecutorStreamWithAttribution(execCtx, executorPluginID, req, opts)
 	} else {
@@ -359,6 +360,13 @@ func (h *BaseAPIHandler) executeStreamWithAuthManagerFormats(ctx context.Context
 		close(errChan)
 		return nil, nil, errChan
 	}
+	ctx, meter := meterRequest(ctx, rawJSON, execOptions)
+	data, headers, errs := h.runStreamWithAuthManagerFormats(ctx, entryProtocol, exitProtocol, modelName, rawJSON, alt, allowImageModel, execOptions)
+	data, errs = meterStream(ctx, meter, data, errs)
+	return data, headers, errs
+}
+
+func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, entryProtocol, exitProtocol, modelName string, rawJSON []byte, alt string, allowImageModel bool, execOptions modelExecutionOptions) (<-chan []byte, http.Header, <-chan *interfaces.ErrorMessage) {
 	originalRequestedModel := modelName
 	// Speech-only models are reachable solely through the speech entry protocol.
 	execOptions.AllowSpeechModel = isModelExecutionSpeechProtocol(entryProtocol)
