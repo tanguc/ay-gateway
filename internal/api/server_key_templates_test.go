@@ -14,6 +14,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"gopkg.in/yaml.v3"
 )
 
 const v8t = "/v8/management/key-templates"
@@ -167,6 +168,50 @@ func TestAHandEditedKeyShowsThatItDiffers(t *testing.T) {
 	if fmt.Sprint(list["differ"]) != "[bot]" {
 		t.Errorf("differ = %v in\n%s", list["differ"], doc)
 	}
+}
+
+func TestATemplateDoesNotReplaceHandEditsUnasked(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	e.must(t, http.StatusCreated, "POST", v8t, `{"name":"basic","accounts":["one.json","two.json"],"tokens_per_day":900}`)
+	e.must(t, http.StatusCreated, "POST", v8c, `{"name":"bot","template":"basic"}`)
+	e.must(t, http.StatusCreated, "POST", v8c, `{"name":"app","template":"basic"}`)
+	root := map[string]any{}
+	if err := yaml.Unmarshal([]byte(e.file(t)), &root); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range root["access"].(map[string]any)["managed-keys"].([]any) {
+		if m := m.(map[string]any); m["name"] == "bot" {
+			m["models"] = []string{"small"}
+			m["limits"] = map[string]any{"tokens-per-day": 5, "requests-per-minute": 2}
+		}
+	}
+	pins := root["plugins"].(map[string]any)["configs"].(map[string]any)["account-scope"].(map[string]any)["pins"].(map[string]any)
+	pins["bot"].(map[string]any)["credentials"] = []string{"one.json"}
+	raw, _ := yaml.Marshal(root)
+	if err := os.WriteFile(e.path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := e.file(t)
+	out := e.must(t, http.StatusConflict, "PATCH", v8t+"/basic", `{"tokens_per_day":1000}`)
+	want := `map[loses:map[accounts:[one.json] models:[small] requests_per_minute:2 tokens_per_day:5] name:bot]`
+	if out["error"] != "edits_would_be_lost" || fmt.Sprint(out["consumers"]) != "["+want+"]" {
+		t.Errorf("%v", out)
+	}
+	same(t, e.file(t), before)
+	text, isErr := callTool(t, e.client(t), "key_template_change", map[string]any{"name": "basic", "tokens_per_day": 1000})
+	if !isErr || !strings.Contains(text, "edits_would_be_lost") {
+		t.Errorf("tool: %s", text)
+	}
+	// what the edit already says is not lost
+	out = e.must(t, http.StatusConflict, "PATCH", v8t+"/basic", `{"accounts":["one.json"],"models":["small"],"tokens_per_day":5}`)
+	if fmt.Sprint(out["consumers"]) != "[map[loses:map[requests_per_minute:2] name:bot]]" {
+		t.Errorf("%v", out)
+	}
+	e.must(t, http.StatusOK, "PATCH", v8t+"/basic", `{"tokens_per_day":1000,"replace_edits":true}`)
+	if entry := stateOfFile(t, e.file(t)).Entry("bot"); entry.Limits.TokensPerDay != 1000 || len(entry.Models) != 0 {
+		t.Errorf("%+v", entry)
+	}
+	e.must(t, http.StatusOK, "PATCH", v8t+"/basic", `{"tokens_per_day":1001}`)
 }
 
 func TestATemplateFollowsAReplacedProviderKey(t *testing.T) {

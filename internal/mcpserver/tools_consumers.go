@@ -235,10 +235,11 @@ var consumerTools = []toolSpec{
 		props: props("name", pStr("Name of the template."), "accounts", pStrs(accountsText+" The whole new list."),
 			"models", pStrs("The only models, by the names clients send. * stands for any text."), "tokens_per_day", pInt("Tokens per calendar day."),
 			"tokens_per_month", pInt("Tokens per calendar month."), "requests_per_minute", pInt("Requests in any 60 seconds."),
-			"clear", pStrs("Names of limits to take away, for example [\"models\"].")),
+			"clear", pStrs("Names of limits to take away, for example [\"models\"]."),
+			"replace_edits", pBool("Set true to replace values that were set by hand for a consumer. Without it the call is refused and lists them.")),
 		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			body, problem := rulesBody(a, templateLimits, "accounts")
+			body, problem := rulesBody(a, templateLimits, "accounts", "replace_edits")
 			if problem != "" {
 				return textResult(problem, true), nil
 			}
@@ -265,7 +266,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "config_version_diff", title: "Compare config version", effect: read,
-		description: "What going back to a config version would change, by setting names only, without values. refused says why it can't be restored.",
+		description: "What going back to a config version would change, by setting names only, without values. widens says what client keys could do that they can't do now, refused why it can't be restored.",
 		routes:      []string{"GET /v8/management/config-versions/:id"},
 		props:       props("id", pStr("Id from config_versions_list.")), req: []string{"id"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
@@ -274,7 +275,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "config_version_restore", title: "Go back to config version", effect: destructive,
-		description: "Set the config back to an earlier version. Client keys with their rules, templates and accounts, the management key and where data is stored stay as they are now, so no revoked or paused key works again. Look at config_version_diff first.",
+		description: "Set the config back to an earlier version. Client keys with their rules, templates and accounts, the management settings, the address and where data is stored stay as they are now, so no revoked or paused key works again. Look at config_version_diff first.",
 		routes:      []string{"POST /v8/management/config-versions/:id/restore"},
 		props:       props("id", pStr("Id from config_versions_list.")), req: []string{"id"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {

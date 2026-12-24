@@ -72,6 +72,67 @@ func samePlace(a, b Pin) bool {
 	return a.Equal(b)
 }
 
+// Edits are the values of a consumer that were changed by hand and that an
+// edit of its template would replace. Those that stay the same are empty.
+type Edits struct {
+	Name     string
+	Accounts []string
+	Models   []string
+	Limits   config.ManagedKeyLimits
+	// Fields names them, as in the API. An empty list or a zero can be an edit
+	Fields []string
+}
+
+// EditsLost returns what an edit of a template takes from its consumers.
+func (s *State) EditsLost(next *config.KeyTemplate) []Edits {
+	old := s.Template(next.Name)
+	if old == nil {
+		return nil
+	}
+	sameModels := func(a, b []string) bool {
+		return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+	}
+	var out []Edits
+	for _, user := range s.UsersOf(next.Name) {
+		pin, ok := s.Pins[user]
+		if !ok {
+			continue
+		}
+		entry, lost := s.Entry(user), Edits{Name: user}
+		placed := func(t *config.KeyTemplate) bool {
+			place, err := s.Place(t.Accounts)
+			place.KeySums = pin.KeySums
+			return err == nil && samePlace(place, pin)
+		}
+		if !placed(old) && !placed(next) {
+			lost.Accounts = append(slices.Clone(pin.Credentials), pin.Shared...)
+			lost.Fields = append(lost.Fields, "accounts")
+		}
+		if !sameModels(entry.Models, old.Models) && !sameModels(entry.Models, next.Models) {
+			lost.Models = entry.Models
+			lost.Fields = append(lost.Fields, "models")
+		}
+		for _, l := range []struct {
+			name           string
+			have, was, now int64
+			to             *int64
+		}{
+			{"tokens_per_day", entry.Limits.TokensPerDay, old.Limits.TokensPerDay, next.Limits.TokensPerDay, &lost.Limits.TokensPerDay},
+			{"tokens_per_month", entry.Limits.TokensPerMonth, old.Limits.TokensPerMonth, next.Limits.TokensPerMonth, &lost.Limits.TokensPerMonth},
+			{"requests_per_minute", entry.Limits.RequestsPerMinute, old.Limits.RequestsPerMinute, next.Limits.RequestsPerMinute, &lost.Limits.RequestsPerMinute},
+		} {
+			if l.have != l.was && l.have != l.now {
+				*l.to = l.have
+				lost.Fields = append(lost.Fields, l.name)
+			}
+		}
+		if len(lost.Fields) > 0 {
+			out = append(out, lost)
+		}
+	}
+	return out
+}
+
 // PlanCreateFrom plans a new consumer with a new key and the values of a
 // template.
 func (s *State) PlanCreateFrom(name, template, key string) (*Change, error) {

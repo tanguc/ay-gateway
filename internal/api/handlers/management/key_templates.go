@@ -77,6 +77,31 @@ type templateBody struct {
 	TokensPerDay      json.RawMessage `json:"tokens_per_day"`
 	TokensPerMonth    json.RawMessage `json:"tokens_per_month"`
 	RequestsPerMinute json.RawMessage `json:"requests_per_minute"`
+	// ReplaceEdits agrees that values changed by hand are lost
+	ReplaceEdits bool `json:"replace_edits"`
+}
+
+// editsLost refuses a change that would replace what somebody set by hand for
+// one consumer, which is often stricter than the template.
+func editsLost(lost []consumers.Edits) error {
+	if len(lost) == 0 {
+		return nil
+	}
+	list := []gin.H{}
+	for _, e := range lost {
+		values := map[string]any{"accounts": e.Accounts, "models": e.Models, "tokens_per_day": e.Limits.TokensPerDay,
+			"tokens_per_month": e.Limits.TokensPerMonth, "requests_per_minute": e.Limits.RequestsPerMinute}
+		loses := gin.H{}
+		for _, field := range e.Fields {
+			loses[field] = values[field]
+			if values[field] == int64(0) { // no limit
+				loses[field] = nil
+			}
+		}
+		list = append(list, gin.H{"name": e.Name, "loses": loses})
+	}
+	return &detailedError{&updateError{http.StatusConflict, "edits_would_be_lost",
+		"some consumers of this template have values that were set by hand and would be replaced. Send replace_edits to go on, or detach them first"}, gin.H{"consumers": list}}
 }
 
 // CreateKeyTemplate makes a named set of accounts, models and limits.
@@ -145,6 +170,11 @@ func (h *Handler) saveTemplate(c *gin.Context, name string, create bool, body te
 		})
 		if err != nil {
 			return nil, err
+		}
+		if !body.ReplaceEdits {
+			if err = editsLost(s.EditsLost(tc.Template)); err != nil {
+				return nil, err
+			}
 		}
 		return tc, needsStore(had, tc.Template.Limits)
 	})
