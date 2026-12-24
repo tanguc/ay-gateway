@@ -13,6 +13,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 )
 
@@ -72,11 +73,7 @@ const auditWarning = "X-Ay-Audit-Warning"
 // inside is the session for what the page only reads to work something out.
 // What comes back must not go to the person as it is.
 func (s session) inside() session {
-	if s.who != nil && s.who.Access.Limited {
-		who := *s.who
-		who.Access.Limited = false
-		s.who = &who
-	}
+	s.wide = true
 	return s
 }
 
@@ -98,6 +95,20 @@ func (p *Page) call(c *gin.Context, s session, method, path string, query url.Va
 	return rec.Code, rec.Body.Bytes(), true
 }
 
+// person is who a management route runs for. That route asks again right before
+// it writes: it may have waited for others until then.
+func (p *Page) person(s session) management.Person {
+	of := func(who adminpeople.Current) management.Person {
+		return management.Person{ID: who.Person.ID, Name: who.Person.Name, Limited: who.Access.Limited && !s.wide, Accounts: who.Access.Accounts}
+	}
+	out := of(*s.who)
+	out.Still = func() (management.Person, bool) {
+		who, _, may := p.still(s)
+		return of(who), may
+	}
+	return out
+}
+
 // send runs a management route through the gateway's own router.
 func (p *Page) send(c *gin.Context, s session, method, path string, query url.Values, header http.Header, raw []byte) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
@@ -106,7 +117,7 @@ func (p *Page) send(c *gin.Context, s session, method, path string, query url.Va
 	}
 	ctx := c.Request.Context()
 	if s.who != nil {
-		ctx = management.WithPerson(ctx, management.Person{ID: s.who.Person.ID, Name: s.who.Person.Name, Limited: s.who.Access.Limited, Accounts: s.who.Access.Accounts})
+		ctx = management.WithPerson(ctx, p.person(s))
 	}
 	req, err := http.NewRequestWithContext(ctx, method, path, bytes.NewReader(raw))
 	if err != nil {
@@ -133,6 +144,14 @@ func (p *Page) send(c *gin.Context, s session, method, path string, query url.Va
 
 // turnedAway answers when the management check refused the session or the client.
 func (p *Page) turnedAway(c *gin.Context, rec *httptest.ResponseRecorder) bool {
+	if s, ok := c.Value(sessionKey).(session); ok && s.who != nil && (rec.Code == http.StatusUnauthorized || rec.Code == http.StatusForbidden) {
+		if _, signedIn, _ := p.still(s); !signedIn {
+			signedOut(c)
+		} else {
+			noRight(c)
+		}
+		return true
+	}
 	switch rec.Code {
 	case http.StatusUnauthorized:
 		p.sessions.drop(cookieOf(c))

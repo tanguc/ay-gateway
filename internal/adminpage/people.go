@@ -39,6 +39,7 @@ func (p *Page) registerPeople(api *gin.RouterGroup) {
 	api.POST("/me/link", p.asPerson(p.ownLink))
 
 	api.GET("/people", p.signedIn(p.listPeople))
+	api.GET("/people/:id", p.signedIn(p.showPerson))
 	api.POST("/people/first/options", p.signedIn(p.askFirst))
 	api.POST("/people/first", p.signedIn(p.first))
 	api.POST("/people/start-over", p.signedIn(p.startOver))
@@ -80,6 +81,8 @@ var peopleRefusals = []struct {
 	{adminpeople.ErrOver, http.StatusConflict, "question_over", "This took too long or was answered already. Try again."},
 	{adminpeople.ErrInvite, http.StatusForbidden, "link_over", "This link does not work any more. Ask for a new one."},
 	{adminpeople.ErrKnown, http.StatusConflict, "passkey_known", "This passkey is there already."},
+	{adminpeople.ErrSignedOut, http.StatusUnauthorized, "signed_out", "You are signed out. Sign in again."},
+	{adminpeople.ErrNoRight, http.StatusForbidden, "no_right", "Your role does not allow this."},
 	{adminpeople.ErrRights, http.StatusBadRequest, "invalid_rights", "These rights do not fit together. Changing and removing need seeing."},
 	{adminpeople.ErrBeyond, http.StatusForbidden, "beyond_rights", "You can only give or change what you may do yourself."},
 	{adminpeople.ErrLastOwner, http.StatusConflict, "last_owner", "The last owner has to stay an owner who can sign in."},
@@ -213,15 +216,15 @@ func (p *Page) signInPasskey(c *gin.Context) {
 	in, err := p.opts.People.SignIn(req.State, req.Credential, list, p.browser(c))
 	if err != nil {
 		p.tries.add(c.ClientIP())
-		what := "passkey refused"
+		what, budget := "passkey refused", byStranger
 		if errors.Is(err, adminpeople.ErrCopied) {
-			what = "passkey refused, it may have been copied,"
+			what, budget = "passkey refused, it may have been copied,", byCopied
 		}
-		p.failed(c, in.Person.Name, what, adminpeople.Cause(err))
+		p.failed(c, budget, in.Person, what, adminpeople.Cause(err))
 		refusePeople(c, err)
 		return
 	}
-	p.record(c, in.Person, in.Person.Name, "signed in with "+in.Passkey+", "+in.Session.Device+", "+in.Session.Address)
+	p.recordOwn(c, ofSessions, in.Person, "signed in with "+in.Passkey+", "+in.Session.Device+", "+in.Session.Address)
 	p.welcome(c, in)
 }
 
@@ -260,7 +263,7 @@ func (p *Page) openLink(c *gin.Context) (req linkRequest, i adminpeople.Invite, 
 		return req, i, false
 	}
 	p.tries.add(c.ClientIP())
-	p.failed(c, "", "link refused", "")
+	p.failed(c, byStranger, adminpeople.Person{}, "link refused", "")
 	refusePeople(c, adminpeople.ErrInvite)
 	return req, i, false
 }
@@ -298,7 +301,7 @@ func (p *Page) join(c *gin.Context) {
 	list, _ := p.places()
 	in, used, err := p.opts.People.Join(req.Link, req.State, req.Credential, p.passkeyName(c, req.Name), list, p.browser(c))
 	if err != nil {
-		p.failed(c, used.Name, "new passkey refused", adminpeople.Cause(err))
+		p.failed(c, byStranger, adminpeople.Person{Name: used.Name}, "new passkey refused", adminpeople.Cause(err))
 		refusePeople(c, err)
 		return
 	}
@@ -348,7 +351,11 @@ func (p *Page) confirm(c *gin.Context, who adminpeople.Current) {
 	list, _ := p.places()
 	action, err := p.opts.People.Confirm(who.Session.ID, req.State, req.Credential, list)
 	if err != nil {
-		p.failed(c, who.Person.Name, "confirmation refused", adminpeople.Cause(err))
+		budget := ofSessions + who.Person.ID
+		if errors.Is(err, adminpeople.ErrCopied) {
+			budget = byCopied
+		}
+		p.failed(c, budget, who.Person, "confirmation refused", adminpeople.Cause(err))
 		refusePeople(c, err)
 		return
 	}
@@ -405,8 +412,10 @@ func (p *Page) endOwnSessions(c *gin.Context, who adminpeople.Current) {
 		refusePeople(c, err)
 		return
 	}
-	p.record(c, who.Person, who.Person.Name, "signed out "+strconv.Itoa(n)+" of their own")
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "ended": n})
+	if n != (adminpeople.Ended{}) {
+		p.recordOwn(c, ofSessions, who.Person, "their own: "+ended(n))
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "ended": n.Sessions})
 }
 
 func (p *Page) askPasskey(c *gin.Context, who adminpeople.Current) {
@@ -430,11 +439,11 @@ func (p *Page) addPasskey(c *gin.Context, who adminpeople.Current) {
 	list, _ := p.places()
 	key, err := p.opts.People.AddPasskey(who.Session.ID, req.State, req.Credential, p.passkeyName(c, req.Name), list)
 	if err != nil {
-		p.failed(c, who.Person.Name, "new passkey refused", adminpeople.Cause(err))
+		p.failed(c, ofSessions+who.Person.ID, who.Person, "new passkey refused", adminpeople.Cause(err))
 		refusePeople(c, err)
 		return
 	}
-	p.record(c, who.Person, who.Person.Name, "new passkey "+key.Name)
+	p.recordOwn(c, ofPasskeys, who.Person, "new passkey "+key.Name)
 	c.JSON(http.StatusCreated, gin.H{"status": "ok", "id": key.ID, "name": key.Name})
 }
 
@@ -445,16 +454,19 @@ func (p *Page) renamePasskey(c *gin.Context, who adminpeople.Current) {
 	if !readBody(c, &req) {
 		return
 	}
-	if err := p.opts.People.RenamePasskey(who.Person.ID, c.Param("passkey"), req.Name); err != nil {
+	name, changed, err := p.opts.People.RenamePasskey(who.Actor(), c.Param("passkey"), req.Name)
+	if err != nil {
 		refusePeople(c, err)
 		return
 	}
-	p.record(c, who.Person, who.Person.Name, "passkey renamed to "+req.Name)
+	if changed {
+		p.recordOwn(c, ofSessions, who.Person, "passkey renamed to "+name)
+	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
 func (p *Page) removeOwnPasskey(c *gin.Context, who adminpeople.Current) {
-	p.dropPasskey(c, session{who: &who}, who.Person.ID)
+	p.dropPasskey(c, session{who: &who, rule: rule{own: true}}, who.Person.ID)
 }
 
 func (p *Page) dropPasskey(c *gin.Context, s session, id string) {
@@ -472,7 +484,11 @@ func (p *Page) done(c *gin.Context, s session, target, detail string, more gin.H
 	if s.who != nil {
 		who = s.who.Person
 	}
-	p.record(c, who, target, detail)
+	if s.rule.own {
+		p.recordOwn(c, ofPasskeys, who, detail)
+	} else {
+		p.record(c, who, target, detail)
+	}
 	out := gin.H{"status": "ok"}
 	for name, value := range more {
 		out[name] = value
@@ -499,7 +515,7 @@ func (p *Page) ownLink(c *gin.Context, who adminpeople.Current) {
 		Origin string `json:"origin"`
 	}
 	if readBody(c, &req) {
-		p.sendLink(c, session{who: &who}, who.Person.ID, req.Origin, adminpeople.DeviceTime)
+		p.sendLink(c, session{who: &who, rule: rule{own: true}}, who.Person.ID, req.Origin, adminpeople.DeviceTime)
 	}
 }
 
@@ -551,6 +567,45 @@ func (p *Page) listPeople(c *gin.Context, s session) {
 		"other_devices": gin.H{"missing": p.missing(), "places": append([]adminpeople.Place{}, at...)}})
 }
 
+func ended(n adminpeople.Ended) string {
+	out := "signed out " + strconv.Itoa(n.Sessions)
+	if n.Links > 0 {
+		out += ", link for another device taken back"
+	}
+	return out
+}
+
+// heldKeys adds the client keys a person was shown and that still work. They
+// stay when the person goes, so whoever removes them can revoke these too.
+func (p *Page) heldKeys(c *gin.Context, s session, id string, into gin.H) {
+	if !s.may(adminpeople.Keys, adminpeople.See) {
+		return
+	}
+	keys, err := p.opts.Gateway.KeysOf(id)
+	if err != nil {
+		log.WithError(err).Error("admin page: the client keys of a person cannot be listed")
+		into["client_keys"] = nil
+		return
+	}
+	into["client_keys"] = keys
+}
+
+func (p *Page) showPerson(c *gin.Context, s session) {
+	people, sessions, _ := p.opts.People.People()
+	at := slices.IndexFunc(people, func(one adminpeople.Person) bool { return one.ID == c.Param("id") })
+	if at < 0 {
+		refusePeople(c, adminpeople.ErrNotFound)
+		return
+	}
+	current := ""
+	if s.who != nil {
+		current = s.who.Session.ID
+	}
+	out := personView(people[at], sessions, p.opts.People.Roles(), current)
+	p.heldKeys(c, s, people[at].ID, out)
+	c.JSON(http.StatusOK, out)
+}
+
 // keyUse ties the setup of the first person to one session of the admin key.
 func keyUse(c *gin.Context) string {
 	sum := sha256.Sum256([]byte("first " + cookieOf(c)))
@@ -582,7 +637,7 @@ func (p *Page) first(c *gin.Context, _ session) {
 	list, _ := p.places()
 	in, err := p.opts.People.First(keyUse(c), req.State, req.Credential, p.passkeyName(c, req.Name), list, p.browser(c))
 	if err != nil {
-		p.failed(c, "", "new passkey refused", adminpeople.Cause(err))
+		p.failed(c, byKeyHere, adminpeople.Person{}, "new passkey refused", adminpeople.Cause(err))
 		refusePeople(c, err)
 		return
 	}
@@ -785,7 +840,10 @@ func (p *Page) removePerson(c *gin.Context, s session) {
 		refusePeople(c, err)
 		return
 	}
-	p.done(c, s, one.Name, "removed", nil)
+	// after the removal, so that a key they were getting at this moment is in it
+	more := gin.H{}
+	p.heldKeys(c, s, one.ID, more)
+	p.done(c, s, one.Name, "removed", more)
 }
 
 func (p *Page) endSessions(c *gin.Context, s session) {
@@ -800,7 +858,11 @@ func (p *Page) endSessions(c *gin.Context, s session) {
 		refusePeople(c, err)
 		return
 	}
-	p.done(c, s, one.Name, "signed out "+strconv.Itoa(n), gin.H{"ended": n})
+	if n == (adminpeople.Ended{}) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "ended": 0})
+		return
+	}
+	p.done(c, s, one.Name, ended(n), gin.H{"ended": n.Sessions})
 }
 
 func (p *Page) removePasskey(c *gin.Context, s session) {

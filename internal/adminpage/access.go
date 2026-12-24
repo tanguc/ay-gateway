@@ -4,9 +4,12 @@
 package adminpage
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
@@ -113,6 +116,7 @@ var rules = map[string]rule{
 	"GET /logs/failed": right(adminpeople.Texts, adminpeople.See, askNever),
 
 	"GET /people":                               right(adminpeople.People, adminpeople.See, askNever),
+	"GET /people/:id":                           right(adminpeople.People, adminpeople.See, askNever),
 	"POST /people/first/options":                right(adminpeople.People, adminpeople.Change, askEach),
 	"POST /people/first":                        right(adminpeople.People, adminpeople.Change, askEach),
 	"POST /people/start-over":                   right(adminpeople.People, adminpeople.Remove, askEach),
@@ -140,9 +144,42 @@ func action(c *gin.Context) string {
 	return c.Request.Method + " " + strings.TrimPrefix(c.Request.URL.Path, Path+"/api")
 }
 
-// access runs before every route of the API: it finds the session and applies
-// the rule of the route. Handlers get the session from signedIn.
+// bodyTime is how long a client may take to send a request.
+var bodyTime = 15 * time.Second
+
+// takeBody reads the whole request before anything is decided. Rights that were
+// checked while a client still holds the body back would be old by the time the
+// change is made.
+func takeBody(c *gin.Context) bool {
+	body := c.Request.Body
+	if body == nil || body == http.NoBody {
+		return true
+	}
+	conn := http.NewResponseController(c.Writer)
+	_ = conn.SetReadDeadline(time.Now().Add(bodyTime)) // the recorder of a test has none
+	raw, err := io.ReadAll(io.LimitReader(body, maxBody+1))
+	if err != nil {
+		c.Header("Connection", "close")
+		refuse(c, http.StatusRequestTimeout, "body_missing", "The gateway did not get the whole request in time.")
+		return false
+	}
+	_ = conn.SetReadDeadline(time.Time{})
+	c.Request.Body = io.NopCloser(bytes.NewReader(raw))
+	return true
+}
+
+// allows says whether someone may use a route. Without a rule only owners may.
+func (r rule) allows(who adminpeople.Access) bool {
+	return r.own || who.Owner || slices.ContainsFunc(r.any, func(n need) bool { return who.May(n.area, n.act) })
+}
+
+// access runs before every route of the API: it reads the request, finds the
+// session and applies the rule of the route. Handlers get the session from
+// signedIn. A person is looked up once more where the change is made, see still.
 func (p *Page) access(c *gin.Context) {
+	if !takeBody(c) {
+		return
+	}
 	r, known := ruleOf(c)
 	if r.open {
 		c.Next()
@@ -153,14 +190,14 @@ func (p *Page) access(c *gin.Context) {
 		signedOut(c)
 		return
 	}
+	s.rule = r
 	c.Set(sessionKey, s)
 	if s.who == nil {
 		c.Next()
 		return
 	}
-	who := s.who.Access
-	if !r.own && !who.Owner && !slices.ContainsFunc(r.any, func(n need) bool { return who.May(n.area, n.act) }) {
-		refuse(c, http.StatusForbidden, "no_right", "Your role does not allow this.")
+	if !r.allows(s.who.Access) {
+		noRight(c)
 		return
 	}
 	if !known && c.Request.Method != http.MethodGet {
@@ -179,6 +216,17 @@ func (p *Page) access(c *gin.Context) {
 		}
 	}
 	c.Next()
+}
+
+func noRight(c *gin.Context) {
+	refuse(c, http.StatusForbidden, "no_right", "Your role does not allow this.")
+}
+
+// still looks the person of a session up again: signed in, and with every right
+// this request takes.
+func (p *Page) still(s session) (who adminpeople.Current, signedIn, may bool) {
+	who, signedIn = p.opts.People.Look(s.who.Session.ID)
+	return who, signedIn, signedIn && s.rule.allows(who.Access) && !slices.ContainsFunc(s.also, func(n need) bool { return !who.Access.May(n.area, n.act) })
 }
 
 // askAgain tells the page to ask for the passkey. With each the check has to
@@ -213,5 +261,9 @@ func (s session) actor() adminpeople.Actor {
 	if s.who == nil {
 		return adminpeople.Key()
 	}
-	return s.who.Actor()
+	by := s.who.Actor()
+	if len(s.rule.any) > 0 {
+		by.Need = adminpeople.Need{Area: s.rule.any[0].area, Act: s.rule.any[0].act}
+	}
+	return by
 }

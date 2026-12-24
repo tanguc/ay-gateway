@@ -64,6 +64,9 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 		}
 	}()
 
+	if refusedPerson(c) {
+		return
+	}
 	ctx := c.Request.Context()
 
 	targetAuth, _ := h.lookupAuthFile(name, authIndex)
@@ -100,6 +103,10 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 
 	if coreauth.IsConfigAPIKeyAuth(targetAuth) {
 		h.mu.Lock()
+		if refusedPerson(c) {
+			h.mu.Unlock()
+			return
+		}
 		handled, errToggle := toggleConfigAPIKeyExcludedAll(h.cfg, targetAuth, *req.Disabled)
 		if errToggle != nil {
 			h.mu.Unlock()
@@ -130,10 +137,16 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 	}
 
 	updatedAuth, committed, errModify := h.authManager.Modify(ctx, targetAuth.ID, targetAuth.RegistrationEpoch, func(current *coreauth.Auth) error {
+		if err := personStill(ctx); err != nil {
+			return err
+		}
 		applyAuthDisabledState(current, *req.Disabled)
 		return nil
 	})
 	if errModify != nil {
+		if refusedPerson(c) {
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to update auth: %v", errModify)})
 		return
 	}
@@ -346,9 +359,15 @@ func (h *Handler) PatchAuthFileFields(c *gin.Context) {
 	}
 
 	updatedAuth, committed, errModify := h.authManager.Modify(ctx, targetAuth.ID, targetAuth.RegistrationEpoch, func(current *coreauth.Auth) error {
+		if err := personStill(ctx); err != nil {
+			return err
+		}
 		return applyAuthFileFieldsPatch(current, req, requestRetryPatch)
 	})
 	if errModify != nil {
+		if refusedPerson(c) {
+			return
+		}
 		var patchErr *authFileFieldPatchError
 		if errors.As(errModify, &patchErr) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": patchErr.message})

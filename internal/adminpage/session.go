@@ -41,6 +41,11 @@ const (
 // person when who is set.
 type session struct {
 	who *adminpeople.Current
+	// rule is that of the route, and also what this request takes besides
+	rule rule
+	also []need
+	// wide leaves out the limit to accounts, see inside
+	wide bool
 	// key is needed to pass the management API's own check on each call. It is
 	// held here, in memory, and never sent to the browser.
 	key   string
@@ -190,7 +195,11 @@ func (p *Page) checkKey(c *gin.Context, key string) bool {
 	if ok {
 		return true
 	}
-	p.failed(c, "", "admin key refused", "")
+	budget := byStranger
+	if localClient(c) {
+		budget = byKeyHere
+	}
+	p.failed(c, budget, adminpeople.Person{}, "admin key refused", "")
 	log.WithField("client_ip", c.ClientIP()).Warn("admin page: an admin key was refused")
 	if status == http.StatusUnauthorized {
 		// not 401: a wrong key typed to confirm a change leaves the session alone

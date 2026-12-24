@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 )
 
@@ -19,6 +20,41 @@ type Person struct {
 	// Limited people reach only the consumers within Accounts
 	Limited  bool
 	Accounts []string
+	// Still looks the person up again. It is false when they are signed out or
+	// have lost the right the request takes
+	Still func() (Person, bool)
+}
+
+// PersonChanged is the error of a change whose person may no longer make it.
+const PersonChanged = "person_changed"
+
+// now is the person at this moment. Whoever waits for a lock asks after it.
+func (p Person) now() (Person, error) {
+	if p.Still == nil {
+		return p, nil
+	}
+	still, ok := p.Still()
+	if !ok {
+		return p, &updateError{http.StatusForbidden, PersonChanged, "this person may no longer do this"}
+	}
+	return still, nil
+}
+
+// personStill is nil for the management key and for a person who may go on. It
+// belongs right before a write, behind every lock.
+func personStill(ctx context.Context) error {
+	p, _ := personFrom(ctx)
+	_, err := p.now()
+	return err
+}
+
+// refusedPerson answers when personStill says no.
+func refusedPerson(c *gin.Context) bool {
+	err := personStill(c.Request.Context())
+	if err != nil {
+		refuseConsumer(c, err)
+	}
+	return err != nil
 }
 
 type personKey struct{}
@@ -58,13 +94,40 @@ func (p Person) within(pin consumers.Pin) bool {
 // mayTouch is checked with the config locked, before a change is planned. A
 // consumer outside the person's accounts looks like one that is not there.
 func (p Person) mayTouch(before *consumers.State, req consumerRequest) error {
-	if !p.Limited || req.create {
+	if !p.Limited {
 		return nil
 	}
-	if pin, ok := before.Pins[req.Name]; ok && p.within(pin) {
-		return nil
+	if pin, ok := before.Pins[req.Name]; !req.create && (!ok || !p.within(pin)) {
+		return &updateError{http.StatusNotFound, "not_found", "no consumer or pin has this name"}
 	}
-	return &updateError{http.StatusNotFound, "not_found", "no consumer or pin has this name"}
+	// before anything is looked up, so the answer is the same whether the
+	// gateway has such an account or not
+	if slices.ContainsFunc(req.Accounts, func(id string) bool { return !slices.Contains(p.Accounts, id) }) {
+		return errOutside
+	}
+	return nil
+}
+
+var errOutside = &updateError{http.StatusConflict, "outside_accounts", "this reaches an account that is not one of yours"}
+
+// plain leaves out of a refusal what a limited person cannot see: names of
+// scopes, and what it is that already has a name.
+func (p Person) plain(err error) error {
+	if !p.Limited || err == nil {
+		return err
+	}
+	e := asUpdateError(err)
+	switch e.code {
+	case "unknown_account":
+		return errOutside
+	case "mixed_scopes":
+		return &updateError{e.status, e.code, "one key cannot reach these accounts together; make one key for each"}
+	case "ambiguous_scope":
+		return &updateError{e.status, e.code, "no key can reach one of these accounts"}
+	case "name_in_use":
+		return &updateError{e.status, e.code, "this name is taken"}
+	}
+	return err
 }
 
 // mayMake checks what a planned change leaves behind.
@@ -74,7 +137,7 @@ func (p Person) mayMake(change *consumers.Change) error {
 	}
 	// a pin that is new without a new key takes over a key of someone else
 	if change.Pin == nil || !p.within(*change.Pin) || change.New && change.AddKey == "" {
-		return &updateError{http.StatusConflict, "outside_accounts", "this reaches an account that is not one of yours"}
+		return errOutside
 	}
 	return nil
 }

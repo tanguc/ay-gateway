@@ -195,6 +195,8 @@ var (
 	ErrTooMany    = errors.New("there are too many of these")
 	ErrLastWayIn  = errors.New("this is the last passkey of this person")
 	ErrSetUp      = errors.New("there are people already")
+	ErrSignedOut  = errors.New("this session is over")
+	ErrNoRight    = errors.New("this person no longer has the right for this")
 )
 
 const maxName = 64

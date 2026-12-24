@@ -32,7 +32,12 @@ type peopleEnv struct {
 // newPeopleEnv is a gateway behind a trusted proxy with https.
 func newPeopleEnv(t *testing.T, setting string) *peopleEnv {
 	t.Helper()
-	e := &peopleEnv{consumersEnv: newConsumersEnv(t, strings.Replace(consumersDoc, `secret-key: "SECRET"`, `secret-key: "SECRET"`+setting, 1))}
+	return peopleOn(t, newConsumersEnv(t, strings.Replace(consumersDoc, `secret-key: "SECRET"`, `secret-key: "SECRET"`+setting, 1)))
+}
+
+func peopleOn(t *testing.T, on *consumersEnv) *peopleEnv {
+	t.Helper()
+	e := &peopleEnv{consumersEnv: on}
 	e.server.trustedProxies = []string{"198.51.100.1", "10.0.0.0/8"}
 	if err := e.server.engine.SetTrustedProxies(e.server.trustedProxies); err != nil {
 		t.Fatal(err)

@@ -4,6 +4,8 @@
 package adminpage
 
 import (
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/adminpeople/softkey"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 )
 
 type fakeGateway struct{ lines []adminaudit.Entry }
@@ -28,6 +31,8 @@ func (g *fakeGateway) RecordPeople(e adminaudit.Entry) bool {
 	g.lines = append(g.lines, e)
 	return true
 }
+
+func (*fakeGateway) KeysOf(string) ([]management.HeldKey, error) { return nil, nil }
 
 func newTestPage(t *testing.T) (*Page, *gin.Engine) {
 	t.Helper()
@@ -183,19 +188,81 @@ func TestTriesAreBounded(t *testing.T) {
 	if s.tooMany("192.0.2.7") {
 		t.Error("the wait does not end")
 	}
+}
 
-	kept := 0
+func TestLinesHaveABudgetEach(t *testing.T) {
+	var lines []adminaudit.Entry
+	b := newBudgets(func(e adminaudit.Entry) bool { lines = append(lines, e); return true })
+	at := time.Unix(1_000_000, 0)
+	b.now = func() time.Time { return at }
 	for range 500 {
-		if yes, _ := s.record(); yes {
-			kept++
-		}
+		b.add(byStranger, adminaudit.Entry{Detail: "a stranger", Target: "x"})
 	}
-	if kept != failuresKept {
-		t.Errorf("%d of 500 failures are in the history", kept)
+	if len(lines) != linesKept {
+		t.Errorf("%d of 500 lines about strangers", len(lines))
 	}
+	b.add(byCopied, adminaudit.Entry{Detail: "a copied passkey"})
+	b.add(byKeyHere, adminaudit.Entry{Detail: "a wrong key"})
+	b.add(ofSessions+"1", adminaudit.Entry{Detail: "one person"})
+	b.add(ofPasskeys+"1", adminaudit.Entry{Detail: "their passkey"})
+	if len(lines) != linesKept+4 {
+		t.Errorf("strangers used up the room of others: %d lines", len(lines))
+	}
+	// the count comes by itself, without another try
 	at = at.Add(tryTime)
-	if yes, skipped := s.record(); !yes || skipped != 500-failuresKept {
-		t.Errorf("the next line says %v %d", yes, skipped)
+	b.flush()
+	if last := lines[len(lines)-1]; len(lines) != linesKept+5 || !strings.HasPrefix(last.Detail, "480 more") || last.Target != "" {
+		t.Errorf("%d lines, the last is %+v", len(lines), last)
+	}
+	b.flush()
+	if b.add(byStranger, adminaudit.Entry{}); len(lines) != linesKept+6 || len(b.list) != 1 {
+		t.Errorf("a new window has %d lines and %d budgets", len(lines), len(b.list))
+	}
+}
+
+// a change of settings from two areas takes both rights until it is written
+func TestAPersonStillTakesEveryRight(t *testing.T) {
+	p, _ := newTestPage(t)
+	key := adminpeople.Key()
+	change := []adminpeople.Act{adminpeople.See, adminpeople.Change}
+	role, err := p.opts.People.SaveRole(key, "", "Both", adminpeople.Rights{adminpeople.Routing: change, adminpeople.Settings: change})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie, token := signedInAs(t, p, role.ID)
+	who, ok := p.opts.People.Use(cookie, token, "")
+	if !ok {
+		t.Fatal("not signed in")
+	}
+	s := session{who: &who, rule: rules["POST /settings"], also: []need{{adminpeople.Routing, adminpeople.Change}, {adminpeople.Settings, adminpeople.Change}}}
+	if _, in, may := p.still(s); !in || !may {
+		t.Fatalf("at first: signed in %v, may %v", in, may)
+	}
+	if _, err = p.opts.People.SaveRole(key, role.ID, "Both", adminpeople.Rights{adminpeople.Routing: change}); err != nil {
+		t.Fatal(err)
+	}
+	if _, in, may := p.still(s); !in || may {
+		t.Errorf("without one of them: signed in %v, may %v", in, may)
+	}
+}
+
+func TestABodyHasToArriveInTime(t *testing.T) {
+	_, engine := newTestPage(t)
+	before := bodyTime
+	bodyTime = 200 * time.Millisecond
+	t.Cleanup(func() { bodyTime = before })
+	srv := httptest.NewServer(engine)
+	defer srv.Close()
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	_, _ = io.WriteString(conn, "POST /admin/api/sign-in/options HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{")
+	raw, err := io.ReadAll(conn)
+	if err != nil || !strings.HasPrefix(string(raw), "HTTP/1.1 408") || !strings.Contains(string(raw), "body_missing") {
+		t.Errorf("%v %s", err, raw)
 	}
 }
 

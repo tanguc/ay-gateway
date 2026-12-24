@@ -364,7 +364,9 @@ type Current struct {
 }
 
 // Actor is the person of this session.
-func (c Current) Actor() Actor { return Actor{ID: c.Person.ID, Name: c.Person.Name, Access: c.Access} }
+func (c Current) Actor() Actor {
+	return Actor{ID: c.Person.ID, Name: c.Person.Name, Access: c.Access, Session: c.Session.ID}
+}
 
 func (s *Store) sessionOf(cookie string) *Session {
 	if cookie == "" || s.err != nil {
@@ -398,12 +400,30 @@ func (s *Store) Use(cookie, token, address string) (out Current, ok bool) {
 		// a full disk must not sign anybody out, it is logged
 		_ = s.changeLocked(func(*document) error { return nil })
 	}
+	return s.view(one, p), true
+}
+
+func (s *Store) view(one *Session, p *Person) Current {
 	role, _ := s.doc.role(p.Role)
-	out = Current{Session: *one, Person: *p, Role: role.Name, Access: s.doc.accessOf(p)}
+	out := Current{Session: *one, Person: *p, Role: role.Name, Access: s.doc.accessOf(p)}
 	if c := s.checks[one.ID]; c != nil {
 		out.Fresh = c.fresh
 	}
-	return out, true
+	return out
+}
+
+// Look returns a session as it is now, for a request that has waited since Use.
+func (s *Store) Look(session string) (Current, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err == nil {
+		for _, one := range s.doc.Sessions {
+			if p := s.doc.person(one.Person); one.ID == session && !s.over(one) && p != nil && !p.Off && p.passkey(one.Passkey) != nil {
+				return s.view(one, p), true
+			}
+		}
+	}
+	return Current{}, false
 }
 
 // SignOut ends the session of a cookie.

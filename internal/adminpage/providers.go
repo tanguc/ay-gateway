@@ -412,17 +412,17 @@ func refuseEdit(c *gin.Context, err error) {
 
 // commit checks and saves a change of the provider keys, then waits until the
 // running gateway has the accounts it makes.
-func (p *Page) commit(c *gin.Context, s session, f *configFile, about string, gone, made []string) {
+func (p *Page) commit(c *gin.Context, s session, f *configFile, about string, gone, made []string) (saved bool) {
 	next, err := f.bytes()
 	if err == nil {
 		err = checkAccounts(f.raw, next, gone, made)
 	}
 	if err != nil {
 		refuseEdit(c, err)
-		return
+		return false
 	}
 	if !p.saveConfig(c, s, f, about) {
-		return
+		return false
 	}
 	applied := waitFor(c, func() (bool, bool) {
 		status, raw, ok := p.call(c, s, http.MethodGet, v8+"/consumers", nil, nil)
@@ -446,6 +446,7 @@ func (p *Page) commit(c *gin.Context, s session, f *configFile, about string, go
 	if !c.IsAborted() {
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "applied": applied})
 	}
+	return true
 }
 
 type newKey struct {
@@ -710,8 +711,7 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 	if req.Provider == compatible && isOff(req.Provider, group, key) {
 		gone, made = nil, nil // a provider that is off makes no account
 	}
-	p.commit(c, s, f, req.Provider+" / "+scalar(group, "name")+", key replaced", gone, made)
-	if !c.IsAborted() {
+	if p.commit(c, s, f, req.Provider+" / "+scalar(group, "name")+", key replaced", gone, made) {
 		if err = p.opts.People.ReplaceAccount(before, after); err != nil {
 			log.WithError(err).Error("admin page: people limited to the account of a replaced key do not have the new one yet")
 		}

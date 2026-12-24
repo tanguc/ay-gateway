@@ -572,7 +572,7 @@ func TestSessionsEndWithThePerson(t *testing.T) {
 	e.must(err)
 	_, n, err := e.EndSessions(e.actor(bob), bob.Person.ID, "", bob.Session.ID)
 	e.must(err)
-	if n != 1 || !e.alive(bob) || e.alive(more) {
+	if n.Sessions != 1 || !e.alive(bob) || e.alive(more) {
 		t.Error("signing out the others ended the wrong ones")
 	}
 	_, _, err = e.EndSessions(e.actor(bob), in.Person.ID, in.Session.ID, "")
@@ -662,7 +662,7 @@ func TestNobodyGivesWhatTheyDoNotHave(t *testing.T) {
 	}
 	_, _, err = e.RemovePasskey(c, in.Person.ID, in.Session.Passkey)
 	want(t, err, ErrBeyond)
-	// what counts is the role of this moment, not of when the request came in
+	// what counts is the person of this moment, not of when the request came in
 	_, err = e.Edit(ada, carol.Person.ID, Edit{Grant: &Grant{Role: keysSee}})
 	e.must(err)
 	_, _, err = e.Invite(c, "Fay", Grant{Role: keysSee}, time.Hour)
@@ -852,6 +852,125 @@ func TestDeviceName(t *testing.T) {
 	} {
 		if got := DeviceName(agent); got != want {
 			t.Errorf("DeviceName(%q) = %q, want %q", agent, got, want)
+		}
+	}
+}
+
+func TestALostPhoneLeavesNoLinkBehind(t *testing.T) {
+	for name, end := range map[string]func(e *env, by Actor, in SignedIn) error{
+		"its passkey removed": func(e *env, by Actor, in SignedIn) error {
+			_, _, err := e.RemovePasskey(by, by.ID, in.Session.Passkey)
+			return err
+		},
+		"signed out": func(e *env, by Actor, in SignedIn) error {
+			_, n, err := e.EndSessions(by, by.ID, in.Session.ID, "")
+			if n != (Ended{1, 1}) {
+				t.Errorf("ended %+v", n)
+			}
+			return err
+		},
+		"all others signed out": func(e *env, by Actor, in SignedIn) error {
+			_, _, err := e.EndSessions(by, by.ID, "", by.Session)
+			return err
+		},
+		"all signed out by the key": func(e *env, by Actor, in SignedIn) error {
+			_, _, err := e.EndSessions(Key(), by.ID, "", "")
+			return err
+		},
+	} {
+		e := newEnv(t)
+		in, _ := e.first()
+		ada := e.actor(in)
+		_, token, err := e.DeviceLink(ada, ada.ID, time.Hour)
+		e.must(err)
+		lost, _, err := e.open(token, there)
+		e.must(err)
+		i, token, err := e.DeviceLink(e.actor(lost), ada.ID, 48*time.Hour)
+		e.must(err)
+		if i.Expires.Sub(i.Created) != DeviceTime {
+			t.Errorf("a link to oneself lives for %s", i.Expires.Sub(i.Created))
+		}
+		e.must(end(e, ada, lost))
+		if _, _, err = e.open(token, there); !errors.Is(err, ErrInvite) {
+			t.Errorf("%s: its link still works: %v", name, err)
+		}
+		// nothing is left that refers to what is gone
+		e.restart()
+		if _, _, err = e.State(); err != nil {
+			t.Errorf("%s: after a restart: %v", name, err)
+		}
+	}
+}
+
+func TestSwitchingOffTakesLinksBack(t *testing.T) {
+	e := newEnv(t)
+	in, _ := e.first()
+	ada, on, off := e.actor(in), false, true
+	carol, _ := e.join(ada, "Carol", Grant{Role: Owner})
+	_, forCarol, err := e.DeviceLink(ada, carol.Person.ID, time.Hour)
+	e.must(err)
+	_, byCarol, err := e.Invite(e.actor(carol), "Bob", Grant{Role: Viewer}, time.Hour)
+	e.must(err)
+	_, err = e.Edit(ada, carol.Person.ID, Edit{Off: &off})
+	e.must(err)
+	_, err = e.Edit(ada, carol.Person.ID, Edit{Off: &on})
+	e.must(err)
+	for name, token := range map[string]string{"for": forCarol, "by": byCarol} {
+		if _, ok := e.OpenInvite(token); ok {
+			t.Errorf("the link %s someone who was switched off works again", name)
+		}
+	}
+}
+
+func TestAChangeNeedsASessionAndARightStill(t *testing.T) {
+	e := newEnv(t)
+	in, _ := e.first()
+	ada := e.actor(in)
+	boss := e.role("Boss", Rights{People: {See, Change}, Usage: {See}})
+	see := e.role("Seeing", Rights{Usage: {See}})
+	carol, _ := e.join(ada, "Carol", Grant{Role: boss})
+	c := e.actor(carol)
+	c.Need = Need{People, Change}
+	_, link, err := e.Invite(c, "Bob", Grant{Role: see}, time.Hour)
+	e.must(err)
+	_, err = e.Edit(ada, carol.Person.ID, Edit{Grant: &Grant{Role: see}})
+	e.must(err)
+	_, _, err = e.Invite(c, "Eve", Grant{Role: see}, time.Hour)
+	want(t, err, ErrNoRight)
+	if _, ok := e.OpenInvite(link); ok {
+		t.Error("the invite of someone who may no longer invite still works")
+	}
+	c.Need = Need{}
+	_, _, err = e.EndSessions(ada, carol.Person.ID, "", "")
+	e.must(err)
+	_, _, err = e.DeviceLink(c, c.ID, time.Hour)
+	want(t, err, ErrSignedOut)
+	_, _, err = e.RenamePasskey(c, carol.Session.Passkey, "x")
+	want(t, err, ErrSignedOut)
+}
+
+func TestAQuestionKeepsItsKind(t *testing.T) {
+	e := newEnv(t)
+	in, _ := e.first()
+	_, state, err := e.AskPasskey(in.Session.ID, here)
+	e.must(err)
+	if _, err = e.opened(state, kindAdd, in.Session.ID, places); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{kindConfirm, kindFirst, kindJoin, kindSignIn} {
+		_, err = e.opened(state, kind, in.Session.ID, places)
+		want(t, err, ErrOver)
+	}
+}
+
+func TestRenamingKeepsTheCleanName(t *testing.T) {
+	e := newEnv(t)
+	in, _ := e.first()
+	for i, raw := range []string{"  my \n phone ", "my phone"} {
+		name, changed, err := e.RenamePasskey(e.actor(in), in.Session.Passkey, raw)
+		e.must(err)
+		if name != "my phone" || changed != (i == 0) {
+			t.Errorf("%q: %q %v", raw, name, changed)
 		}
 	}
 }

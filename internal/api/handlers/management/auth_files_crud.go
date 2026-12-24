@@ -567,6 +567,9 @@ func (h *Handler) deleteAuthFileByName(ctx context.Context, name string) (string
 	}
 	release := h.beginSIWCFileMutation(ctx, targetPath)
 	defer release()
+	if err := personStill(ctx); err != nil {
+		return filepath.Base(name), http.StatusForbidden, errors.New(PersonChanged)
+	}
 	if errRemove := os.Remove(targetPath); errRemove != nil {
 		if os.IsNotExist(errRemove) {
 			return filepath.Base(name), http.StatusNotFound, errAuthFileNotFound

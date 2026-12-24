@@ -380,8 +380,9 @@ func (h *Handler) Middleware() gin.HandlerFunc {
 		snapshot := h.managementAuthSnapshot()
 		allowed, statusCode, errMsg := true, 0, ""
 		if person, signedIn := personFrom(c.Request.Context()); signedIn {
-			if allowed = person.mayCall(c.Request.Method, c.FullPath()); !allowed {
-				statusCode, errMsg = http.StatusForbidden, "not allowed for this person"
+			person, err := person.now()
+			if allowed = err == nil && person.mayCall(c.Request.Method, c.FullPath()); !allowed {
+				statusCode, errMsg = http.StatusForbidden, PersonChanged
 			}
 		} else {
 			allowed, statusCode, errMsg = h.authenticateManagementKey(snapshot, AttemptsOf(c), localClient, provided)

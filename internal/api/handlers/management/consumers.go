@@ -77,6 +77,9 @@ type consumerAdmin struct {
 	originMu sync.Mutex
 	// origin is used while there is no local store
 	origin map[string]consumerOrigin
+	// holders are the people who were shown a key, by its hash. It is used while
+	// there is no local store
+	holders map[string]string
 }
 
 // consumerOrigin marks a consumer made by this API. The key hash ties it to
@@ -558,6 +561,10 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	)
 	up, err := h.updateConfigV8(func(root *yaml.Node) error {
 		var err error
+		// again: this request may have waited for others
+		if person, err = person.now(); err != nil {
+			return err
+		}
 		if before, err = consumers.FromRoot(root); err != nil {
 			return err
 		}
@@ -579,7 +586,7 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 			return err
 		}
 		if change, err = plan(before); err != nil {
-			return err
+			return person.plain(err)
 		}
 		if err = person.mayMake(change); err != nil {
 			return err
@@ -612,6 +619,7 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		return
 	}
 	h.recordOrigin(change)
+	h.recordHolder(change, before, person.ID)
 	if applied != nil {
 		// the file is right, and undoing would bring a revoked key back
 		log.WithError(applied).WithField("consumer", change.Name).Error("consumers: the revoke is saved but not confirmed by the running gateway")

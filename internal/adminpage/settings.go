@@ -247,6 +247,7 @@ func (p *Page) changeSettings(c *gin.Context, s session) {
 			refuse(c, http.StatusForbidden, "no_right", "Your role does not allow to change "+one.path+".")
 			return
 		}
+		s.also = append(s.also, need{one.area(), adminpeople.Change})
 		value, ok := one.parse(raw)
 		if !ok {
 			refuse(c, http.StatusBadRequest, "invalid_value", "One of these values does not fit: "+one.path+".")
