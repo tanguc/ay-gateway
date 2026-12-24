@@ -277,6 +277,10 @@ twice. The image tool's tokens have a row of their own model without a request. 
 `unnamed:<fingerprint>`, keys of a scope as `scope:<name>`, requests without a key as `other:no-key`
 and those of another sign-in method as `other:login`.
 
+A new consumer with the name of a revoked one starts at zero. The totals of the earlier one then show
+as `bot#1`, the next as `bot#2`. A replaced key goes on counting for the same consumer. A pin that is
+removed and made again by hand while the gateway is stopped counts as a replaced key.
+
 Usage is recorded only while the `account-scope` plugin is active, and `recording` says whether it
 is. The `usage-statistics-enabled` setting has no effect on it.
 

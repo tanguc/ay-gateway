@@ -124,7 +124,10 @@ func TestRecordDuringAFlushIsNotLost(t *testing.T) {
 	store := openStore(t)
 	r := recorder(store)
 	r.HandleUsage(context.Background(), record("bot-key", "a", noon))
-	store.onSet = func() { r.HandleUsage(context.Background(), record("bot-key", "a", noon)) }
+	store.onSet = func() {
+		store.onSet = nil
+		r.HandleUsage(context.Background(), record("bot-key", "a", noon))
+	}
 	if err := r.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -326,5 +329,121 @@ func BenchmarkHandleUsage(b *testing.B) {
 	rec := record("bot-key", "a", noon)
 	for b.Loop() {
 		r.HandleUsage(context.Background(), rec)
+	}
+}
+
+func byConsumer(t *testing.T, r *Recorder) string {
+	t.Helper()
+	got := map[string]int64{}
+	for _, row := range read(t, r) {
+		got[row.Consumer] += row.Requests
+	}
+	return fmt.Sprint(got)
+}
+
+func restarted(r *Recorder) *Recorder {
+	next := recorderOn(r)
+	next.SetActive(func() bool { return true })
+	return next
+}
+
+func TestANameUsedAgainCountsOnItsOwn(t *testing.T) {
+	store := openStore(t)
+	ctx := context.Background()
+	names := func(keys ...string) map[string]string {
+		out := map[string]string{consumers.Sum("loose"): "unnamed:x"}
+		for _, key := range keys {
+			out[consumers.Sum(key)] = "bot"
+		}
+		return out
+	}
+	use := func(r *Recorder, key string, n int) {
+		for range n {
+			r.HandleUsage(ctx, record(key, "a", noon))
+		}
+	}
+	check := func(r *Recorder, want string) {
+		t.Helper()
+		if got := byConsumer(t, r); got != want {
+			t.Fatalf("got %s, want %s", got, want)
+		}
+	}
+	r := recorder(store)
+	r.SetNames(names("bot-key"))
+	use(r, "bot-key", 3)
+	// a replaced key is the same consumer
+	r.SetNames(names("key-2"))
+	use(r, "key-2", 1)
+	check(r, "map[bot:4]")
+	// a config that lost the pin for a moment, too
+	r.SetNames(names())
+	r.SetNames(names("key-2"))
+	use(r, "key-2", 1)
+	check(r, "map[bot:5]")
+
+	r.SetNames(names())
+	use(r, "key-2", 1) // under way during the revoke
+	check(r, "map[bot:6]")
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r = restarted(r) // restarted while the name was free
+	r.SetNames(names())
+	r.SetNames(names("key-3"))
+	use(r, "key-3", 2)
+	check(r, "map[bot:2 bot#1:6]")
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r = restarted(r)
+	r.SetNames(names("key-3"))
+	check(r, "map[bot:2 bot#1:6]")
+	rep, err := r.Read(ctx, noon, noon, "bot")
+	if err != nil || len(rep.Rows) != 1 || rep.Rows[0].Requests != 2 {
+		t.Fatalf("report = %+v, err %v", rep, err)
+	}
+	r.SetNames(names())
+	r.SetNames(names("key-4"))
+	use(r, "key-4", 1)
+	check(r, "map[bot:1 bot#1:6 bot#2:2]")
+}
+
+func TestLastUseSurvivesARestart(t *testing.T) {
+	store := openStore(t)
+	ctx := context.Background()
+	r := recorder(store)
+	r.HandleUsage(ctx, record("bot-key", "a", noon))
+	r.HandleUsage(ctx, record("bot-key", "a", noon.Add(-time.Hour)))
+	if got := r.LastUsed(ctx)["bot"]; !got.Equal(noon) {
+		t.Fatalf("last use = %v", got)
+	}
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r = recorder(store)
+	if got := r.LastUsed(ctx)["bot"]; !got.Equal(noon) {
+		t.Fatalf("after a restart = %v", got)
+	}
+	if len(r.LastUsed(ctx)) != 1 {
+		t.Fatalf("last uses = %v", r.LastUsed(ctx))
+	}
+}
+
+func TestUnreadableNamesAreNotOverwritten(t *testing.T) {
+	store := openStore(t)
+	ctx := context.Background()
+	if _, err := store.KVSet(ctx, metaKey, []byte("{broken"), kvstore.KVSetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	r := recorder(store)
+	r.HandleUsage(ctx, record("bot-key", "a", noon))
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _, _ := store.KVGet(ctx, metaKey); string(raw) != "{broken" {
+		t.Fatalf("stored = %s", raw)
+	}
+	if got := byConsumer(t, r); got != "map[bot:1]" {
+		t.Fatalf("got %s", got)
 	}
 }

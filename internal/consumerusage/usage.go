@@ -105,6 +105,7 @@ type Recorder struct {
 	mu        sync.Mutex
 	active    func() bool
 	names     map[string]string
+	meta      metaState
 	pending   map[rowKey]Totals
 	scheduled bool
 
@@ -128,14 +129,6 @@ func init() { coreusage.RegisterNamedPlugin("consumer-usage", defaultRecorder) }
 
 // Default is the gateway's recorder.
 func Default() *Recorder { return defaultRecorder }
-
-// SetNames tells which name each key hash counts for. Names of hashes that
-// are gone stay: a request can end after its key was revoked.
-func (r *Recorder) SetNames(names map[string]string) {
-	r.mu.Lock()
-	maps.Copy(r.names, names)
-	r.mu.Unlock()
-}
 
 // SetActive sets what decides whether usage is recorded. Without it nothing
 // is: the totals belong to consumers, so they are kept while account-scope runs.
@@ -194,6 +187,7 @@ func (r *Recorder) HandleUsage(ctx context.Context, record coreusage.Record) {
 	t := r.pending[key]
 	t.Add(add)
 	r.pending[key] = t
+	r.usedLocked(key.consumer, add.LastAt)
 	r.scheduleLocked(flushDelay)
 }
 
@@ -242,6 +236,7 @@ func (r *Recorder) Flush(ctx context.Context) error {
 		return nil
 	}
 	r.mu.Lock()
+	r.loadMetaLocked(ctx)
 	batch := maps.Clone(r.pending)
 	r.mu.Unlock()
 	days := map[string][]rowKey{}
@@ -275,6 +270,7 @@ func (r *Recorder) Flush(ctx context.Context) error {
 		}
 		r.mu.Unlock()
 	}
+	errs = append(errs, r.saveMeta(ctx, client))
 	return errors.Join(errs...)
 }
 
@@ -318,14 +314,22 @@ func (r *Recorder) Read(ctx context.Context, from, to time.Time, consumer string
 		}
 	}
 	r.mu.Lock()
+	r.loadMetaLocked(ctx)
+	shown := map[string]string{}
 	for key, t := range r.pending {
 		if d, in := merged[key.day]; in {
 			d.add(key.consumer, key.model, t)
 		}
 	}
+	for _, d := range merged {
+		for label := range d {
+			shown[label] = r.shownLocked(label)
+		}
+	}
 	r.mu.Unlock()
 	for name, d := range merged {
-		for who, models := range d {
+		for label, models := range d {
+			who := shown[label]
 			if consumer != "" && who != consumer {
 				continue
 			}
