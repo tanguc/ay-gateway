@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	pathpkg "path"
 	"strings"
 
 	"github.com/MoeForge/moego/json"
@@ -759,14 +760,19 @@ var tools = []toolSpec{
 // managementPath validates a management_request path.
 func managementPath(raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.IsAbs() || u.RawQuery != "" {
+	if err != nil || u.IsAbs() || u.Host != "" || strings.ContainsAny(raw, "?#") {
 		return "", fmt.Errorf("path must be a plain route path, put query parameters in query")
 	}
 	p := u.Path
 	if strings.Contains(p, "..") || !(strings.HasPrefix(p, v0+"/") || strings.HasPrefix(p, v8+"/")) {
 		return "", fmt.Errorf("path must start with %s/ or %s/", v0, v8)
 	}
+	// the route is parsed again when the request is made, so an escape left
+	// over here would only turn into its character after the check below
 	clean := strings.TrimRight(p, "/")
+	if strings.ContainsAny(p, "%?#\\") || pathpkg.Clean(p) != clean {
+		return "", fmt.Errorf("path must be a plain route path without escapes")
+	}
 	for _, b := range blockedPaths {
 		if strings.EqualFold(clean, b) {
 			return "", fmt.Errorf("%s is not available over MCP: it returns or sends stored secrets", b)

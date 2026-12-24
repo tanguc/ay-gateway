@@ -114,6 +114,10 @@ func TestManagementPath(t *testing.T) {
 		"/v1/models", "/v0/management/../v1/models", "http://evil/v0/management/x", "/v0/management/config?x=1",
 		"/v0/management/auth-files/download", "/v8/management/credentials/download/", "/v8/management/requests/api-call",
 		"/v0/management/api-call", "/V0/management/config",
+		"/v8/management/credentials/%64ownload", "/v8/management/credentials/%2564ownload", "/v8/management/credentials/%252564ownload",
+		"/v8/management/requests/api%2dcall", "/v8/management/requests/api%252dcall", "/v8/management/requests%2Fapi-call",
+		"/v0/management/api%2Dcall", "/v0/management/api%252Dcall", "/v0/management/API-CALL/", "/v0/management//api-call", "/v0/management/./api-call",
+		"/v0/management/api-call%3Fx", "/v0/management/api-call%23x", "/v0/management/api-call#x", "/v0/management/api-call?", "//evil/v0/management/config",
 	} {
 		if _, err := managementPath(bad); err == nil {
 			t.Errorf("%s accepted", bad)
