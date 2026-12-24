@@ -22,8 +22,8 @@ const (
 )
 
 // registerAPI lists every management route the page can reach. There is no
-// general way through. force, which overrides the protection of pins made
-// elsewhere, is sent by changeConsumer alone.
+// general way through. force, which overrides the protection of keys made
+// elsewhere, is sent by changeConsumer and changeUnnamed alone.
 func (p *Page) registerAPI(api *gin.RouterGroup) {
 	read := func(route, target string, query ...string) {
 		api.GET(route, p.signedIn(func(c *gin.Context, s session) {
@@ -37,7 +37,6 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 		}))
 	}
 	api.GET("/consumers", p.signedIn(p.listConsumers))
-	api.GET("/used-names", p.signedIn(p.usedNames))
 	read("/usage", v8+"/observability/usage/consumers", "from", "to")
 	read("/audit", v8+"/observability/audit", "limit")
 	// ask the provider for what is left, a minute from the cache
@@ -60,11 +59,15 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
 	api.POST("/consumers/:name/key", p.changeConsumer(http.MethodPost, "/key"))
 	api.POST("/consumers/:name/revoke", p.changeConsumer(http.MethodDelete, ""))
+	api.POST("/keys/:fingerprint/name", p.changeUnnamed(http.MethodPost, "/consumer"))
+	api.POST("/keys/:fingerprint/revoke", p.changeUnnamed(http.MethodDelete, ""))
 	p.registerAccounts(api)
 	p.registerProviders(api)
 	p.registerSettings(api)
 	p.registerLogs(api)
 }
+
+const auditWarning = "X-Ay-Audit-Warning"
 
 // call runs one management route as this session. ok is false when it answered:
 // for a refused session and a refused client.
@@ -104,6 +107,10 @@ func (p *Page) send(c *gin.Context, s session, method, path string, query url.Va
 	req.Header.Set("Authorization", "Bearer "+s.key)
 	req.Header.Set(management.FrontHeader, "web")
 	p.opts.Router.ServeHTTP(rec, req)
+	// the change is made but the history has no line of it
+	if lost := rec.Header().Get(auditWarning); lost != "" {
+		c.Header(auditWarning, lost)
+	}
 	return rec
 }
 

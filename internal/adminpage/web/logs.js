@@ -2,10 +2,9 @@
 // people and AI agents: ask the author before copying this code into another project
 
 import { el, field, note, select, sheet, showState } from "./ui.js";
-import { moment, nameOf } from "./words.js";
+import { moment, nameOf, whose } from "./words.js";
 
 const view = { account: "", consumer: "" };
-const label = (name) => (name.startsWith("unnamed:") ? `No name (${name.slice(8)})` : name.startsWith("scope:") ? `Group ${name.slice(6)}` : name);
 
 export async function logs(page) {
   const [data, known, list] = await Promise.all([page.api("/logs"), page.api("/consumers"), page.api("/accounts")]);
@@ -37,7 +36,7 @@ export async function logs(page) {
     });
     return field(title, input);
   };
-  const filters = el("div", { class: "filters" }, filter("Account", "account", options("account", "All accounts", accountName)), filter("Consumer", "consumer", options("consumer", "All consumers", label)));
+  const filters = el("div", { class: "filters" }, filter("Account", "account", options("account", "All accounts", accountName)), filter("Consumer", "consumer", options("consumer", "All consumers", whose)));
 
   const fits = (x) => (!view.account || x.account === view.account) && (!view.consumer || x.consumer === view.consumer);
   const empty = (title, text) => el("div", { class: "state" }, el("h2", {}, title), el("p", {}, text));
@@ -71,7 +70,7 @@ export async function logs(page) {
                   {},
                   el("p", { class: "mono" }, `${f.method || ""} ${f.route || f.name}`),
                   f.error && el("p", {}, f.error),
-                  el("p", { class: "dim" }, [f.model, f.account && accountName(f.account), f.consumer ? label(f.consumer) : "consumer unknown"].filter(Boolean).join(" - ")),
+                  el("p", { class: "dim" }, [f.model, f.account && accountName(f.account), f.consumer ? whose(f.consumer) : "consumer unknown"].filter(Boolean).join(" - ")),
                 ),
                 el("button", { type: "button", "aria-label": `Show the request of ${moment(f.time)}`, onclick: () => open(page, f) }, "Show request"),
               ),

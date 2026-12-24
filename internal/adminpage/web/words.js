@@ -2,13 +2,17 @@
 // people and AI agents: ask the author before copying this code into another project
 
 const refusals = {
-  invalid_name: "This name does not work. Use lower-case letters, digits, dashes and underscores, start with a letter or digit, 63 characters at most.",
+  invalid_name: "This name does not work. Use lower-case letters, digits, dashes and underscores, start with a letter or digit, 63 characters at most. It can't look like a key.",
   name_in_use: "This name is taken. Pick another one.",
   no_accounts: "Tick at least one account.",
   unknown_account: "One of these accounts is no longer on the gateway. Close this and refresh the page.",
   unsupported_account: "One of these accounts cannot be used for a consumer key.",
   ambiguous_scope: "One of these accounts is in several groups at once, so no key can reach it. Fix the groups in the gateway's config first.",
   last_client_key: "This is the gateway's only key. Without one it would answer everybody, so it stays. Make another consumer first.",
+  key_list_changed: "The list of keys changed in the meantime. Nothing was saved.",
+  key_not_unnamed: "This key got a name or a group in the meantime. Nothing was saved. Refresh the page.",
+  ambiguous_key: "Two keys look the same here, so the gateway can't tell which one you mean. Change them in its config file.",
+  revoke_not_confirmed: "The revoke is saved, but the running gateway did not confirm it.",
   not_found: "This consumer is gone. Refresh the page.",
   protected: "This key was made elsewhere, so its name has to be typed to confirm. Refresh the page and try again.",
   name_mismatch: "The name you typed is not the right one.",
@@ -92,10 +96,24 @@ export function provider(id) {
 const fronts = { web: "Back office", mcp: "MCP", cli: "Command line", "ay-bar": "AyBar", api: "Another program" };
 export const front = (id) => (Object.hasOwn(fronts, id) ? fronts[id] : id);
 
+// whose is a name of the usage list. Some stand for requests without a consumer.
+export function whose(name) {
+  if (name === "(other)") return "All the rest";
+  if (name === "other:no-key") return "Without a key";
+  if (name === "other:login") return "Another sign-in";
+  if (name.startsWith("unnamed:")) return `No name (${name.slice(8)})`;
+  if (name.startsWith("scope:")) return `Group ${name.slice(6)}`;
+  const earlier = /^(.+)#(\d+)$/.exec(name);
+  return earlier ? `${earlier[1]}, revoked (${earlier[2]})` : name;
+}
+
 export function deed(entry) {
-  const what = entry.target || "";
+  const what = (entry.target || "").replace(/^unnamed:/, "");
   const on = (text) => text[0].toUpperCase() + text.slice(1) + (what && " " + what);
   const route = entry.route.replace(/^\/v[08]\/management/, "");
+  const key = /^unnamed:(\w+)$/.exec(entry.detail || "")?.[1];
+  if (key) return `Name the key ${key} ${what}`;
+  if (["enabled", "disabled"].includes(entry.detail)) return `Switch ${entry.detail === "enabled" ? "on" : "off"} ${what}`;
   const known = {
     "POST /consumers": "new consumer",
     "PUT /consumers/:name/accounts": "change the accounts of",
@@ -111,6 +129,9 @@ export function deed(entry) {
     "POST /oauth/auth-url": "start a sign-in to",
     "DELETE /oauth/session": "cancel a sign-in",
     "POST /oauth/callback": "finish a sign-in",
+    "DELETE /unnamed-keys/:fingerprint": "revoke the key without a name",
+    "GET /credentials/download": entry.front === "web" ? "look at the settings of" : "download the login of",
+    "GET /auth-files/download": "download the login of",
     "PATCH /credentials/fields": "change the settings of",
     "PATCH /auth-files/fields": "change the settings of",
     "POST /credentials/verify": "test",

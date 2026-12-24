@@ -218,6 +218,8 @@ dialog .note{margin:0;background:var(--well)}
   .acct>li{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .rows:not(.acct)>li{grid-template-columns:minmax(150px,220px) minmax(0,1fr)}
   .rows:not(.acct) .nums{grid-column:1/-1}
+  .rows.prov>li{grid-template-columns:minmax(0,1fr)}
+  .rows.log>li{grid-template-columns:120px minmax(0,1fr) auto}
 }
 @media (max-width:960px){
   .top .wrap{gap:0 12px}
@@ -227,7 +229,7 @@ dialog .note{margin:0;background:var(--well)}
 @media (max-width:640px){
   /* six screens in two rows, so none is out of sight */
   nav{display:grid;grid-template-columns:repeat(3,1fr)}
-  .prov>li,.keys li,.log>li,.plug>li{grid-template-columns:minmax(0,1fr)}
+  .rows.prov>li,.keys li,.rows.log>li,.plug>li{grid-template-columns:minmax(0,1fr)}
   .log .text{grid-column:auto}
   .log button{justify-self:start}
   .facts>div{grid-template-columns:minmax(0,1fr)}

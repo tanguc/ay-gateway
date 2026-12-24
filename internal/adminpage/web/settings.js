@@ -117,7 +117,11 @@ async function change(page, title, items, all) {
     body: inputs.map((one) => one.node),
     button: "Save",
     needsKey: true,
-    run: (key) => page.api("/settings", { method: "POST", body: { values: Object.fromEntries(inputs.map((one) => one.read()).filter((v) => !v.same).map((v) => [v.path, v.value])), admin_key: key } }),
+    run: (key) => page.api("/settings", { method: "POST", body: { values: Object.fromEntries(inputs.map((one) => one.read()).filter((v) => !v.same).map((v) => [v.path, v.value])), admin_key: key } }).catch((error) => {
+        // the gateway names the field by its path, the form by its label
+        for (const [path, [name]] of Object.entries(items)) error.message = error.message.replace(path, name);
+        throw error;
+      }),
   });
   if (!done) return;
   say(`${title} is changed.`);

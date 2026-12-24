@@ -49,13 +49,15 @@ another client doesn't count as local.
   what stops working, and the name has to be typed next to the management key. Only then does the
   page send `force`. Changing the accounts of such a key replaces its patterns (`claude-*`) with
   exactly the accounts that are ticked.
-- **The gateway's own key**, the first one in `access.api-keys`, and the keys of a scope are only
-  shown.
-- **Keys without a name** are only shown. The management API can't remove or name one without
-  rewriting the whole key list, which loses the comments next to the other keys.
+- **Keys without a name** reach every account of their group. Give one a name: the key stays the same
+  and works on, with only the accounts you tick. Revoking one asks for its fingerprint. If the list of
+  keys changed in between, nothing is saved and the page reads it again.
+- **The gateway's own key**, the first one in `access.api-keys`, can get a name after a warning and its
+  fingerprint: `ay` and other local tools use it. It can't be revoked here, and once it has a name the
+  page only shows it. Keys of a scope are only shown.
 
-Usage is kept under a consumer's name for 400 days, also after a revoke. A new consumer with a name
-that was used before starts with those numbers, and the dialog says so.
+Usage is kept for 400 days, also after a revoke. A new consumer with an earlier name starts at zero, and
+the earlier one shows in Activity as `bot, revoked (1)`.
 
 ## Provider keys
 

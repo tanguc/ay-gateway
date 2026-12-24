@@ -107,7 +107,7 @@ func TestAdminPageRunsConsumersThroughTheManagementAPI(t *testing.T) {
 	if n := strings.Count(rec.Body.String(), `"front":"web"`); n != 4 {
 		t.Errorf("%d changes came from web: %s", n, rec.Body)
 	}
-	for _, path := range []string{"/api/usage", "/api/used-names", "/api/accounts", "/api/session"} {
+	for _, path := range []string{"/api/usage", "/api/accounts", "/api/session"} {
 		if rec = b.do(t, "GET", path, ""); rec.Code != http.StatusOK {
 			t.Errorf("%s = %d %s", path, rec.Code, rec.Body)
 		}

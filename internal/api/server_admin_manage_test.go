@@ -183,6 +183,48 @@ func swap(t *testing.T, doc string, pairs ...string) string {
 	return doc
 }
 
+func TestAdminPageNamesAndRevokesUnnamedKeys(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	b := newAdminBrowser(e)
+	b.signIn(t)
+	path := func(key, what string) string {
+		return "/api/keys/" + consumers.Short(consumers.Sum(key)) + "/" + what
+	}
+	typed := func(key string) string { return `"confirm_name":"` + consumers.Short(consumers.Sum(key)) + `",` }
+	for _, tc := range []struct {
+		path, body string
+		status     int
+		code       string
+	}{
+		{path(looseKey, "name"), `"index":2,"name":"bot","accounts":["one.json"]`, 400, "key_missing"},
+		{path(looseKey, "name"), `"index":1,"name":"bot","accounts":["one.json"],` + confirm, 409, "key_list_changed"},
+		{path(looseKey, "name"), `"name":"bot","accounts":["one.json"],` + confirm, 400, "invalid_body"},
+		{path(looseKey, "name"), `"index":2,"name":"bot","force":true,"accounts":["one.json"],` + confirm, 400, "invalid_body"},
+		{path(looseKey, "revoke"), `"index":2,` + confirm, 400, "name_mismatch"},
+		{path(firstKey, "name"), `"index":0,"name":"own","accounts":["one.json"],` + confirm, 400, "name_mismatch"},
+		{path(firstKey, "revoke"), `"index":0,` + typed(firstKey) + confirm, 409, "gateway_key"},
+	} {
+		wantCode(t, b.do(t, "POST", tc.path, `{`+tc.body+`}`), tc.status, tc.code)
+	}
+	same(t, e.file(t), e.start)
+	if rec := b.do(t, "POST", path(looseKey, "name"), `{"index":2,"name":"bot","accounts":["one.json"],`+confirm+`}`); rec.Code != 200 || strings.Contains(rec.Body.String(), looseKey) {
+		t.Fatalf("name = %d %s", rec.Code, rec.Body)
+	}
+	if doc := e.file(t); strings.Count(doc, looseKey) != 1 || !strings.Contains(doc, consumers.Sum(looseKey)) {
+		t.Errorf("config = %s", doc)
+	}
+	if rec := b.do(t, "POST", path(firstKey, "name"), `{"index":0,"name":"own","accounts":["one.json"],`+typed(firstKey)+confirm+`}`); rec.Code != 200 {
+		t.Fatalf("name the first = %d %s", rec.Code, rec.Body)
+	}
+
+	e = newConsumersEnv(t, consumersDoc)
+	b = newAdminBrowser(e)
+	b.signIn(t)
+	if rec := b.do(t, "POST", path(looseKey, "revoke"), `{"index":2,`+typed(looseKey)+confirm+`}`); rec.Code != 200 || strings.Contains(e.file(t), looseKey) {
+		t.Fatalf("revoke = %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestProviderKeysAreNeverShown(t *testing.T) {
 	m := newManageEnv(t)
 	rec := m.adminBrowser.do(t, "GET", "/api/providers", "")

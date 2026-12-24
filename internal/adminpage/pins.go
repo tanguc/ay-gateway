@@ -6,15 +6,13 @@ package adminpage
 import (
 	"net/http"
 	"net/url"
-	"slices"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/consumers"
-	"github.com/tanguc/ay-gateway/internal/consumerusage"
 )
 
 func unreadable(c *gin.Context, err error, what string) {
@@ -156,38 +154,45 @@ func (p *Page) mayForce(c *gin.Context, s session, name string) (force, ok bool)
 	return false, true
 }
 
-type usedName struct {
-	Tokens int64  `json:"tokens"`
-	Last   string `json:"last"`
-}
-
-// usedNames lists the names with stored usage. Usage stays under a name after
-// its consumer is revoked, so a new one with that name starts with it.
-func (p *Page) usedNames(c *gin.Context, s session) {
-	var usage struct {
-		Rows []struct {
-			Day      string `json:"day"`
-			Consumer string `json:"consumer"`
-			Input    int64  `json:"input_tokens"`
-			Output   int64  `json:"output_tokens"`
-			Read     int64  `json:"cache_read_tokens"`
-			Write    int64  `json:"cache_write_tokens"`
-			Other    int64  `json:"other_tokens"`
-		} `json:"rows"`
-	}
-	from := time.Now().AddDate(0, 0, 1-consumerusage.MaxDays).Format(consumerusage.DayLayout)
-	if !p.read(c, s, v8+"/observability/usage/consumers", url.Values{"from": {from}}, &usage) {
-		return
-	}
-	names := map[string]usedName{}
-	for _, row := range usage.Rows {
-		if !consumers.ValidName(row.Consumer) {
-			continue
+// changeUnnamed names or revokes a key nothing limits so far. The page did not
+// make it, so its fingerprint has to be typed for a revoke. For the gateway's
+// own key a name needs that too, and only then force is sent.
+func (p *Page) changeUnnamed(method, suffix string) gin.HandlerFunc {
+	return p.signedIn(func(c *gin.Context, s session) {
+		var req struct {
+			Index       *int     `json:"index"`
+			Name        string   `json:"name"`
+			Accounts    []string `json:"accounts"`
+			ConfirmName string   `json:"confirm_name"`
+			AdminKey    string   `json:"admin_key"`
 		}
-		n := names[row.Consumer]
-		n.Tokens += row.Input + row.Output + row.Read + row.Write + row.Other
-		n.Last = slices.Max([]string{n.Last, row.Day})
-		names[row.Consumer] = n
-	}
-	c.JSON(http.StatusOK, gin.H{"names": names})
+		if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+			return
+		}
+		fingerprint := c.Param("fingerprint")
+		if req.Index == nil {
+			badBody(c)
+			return
+		}
+		first, ok := p.gatewayKey(c, s)
+		if !ok {
+			return
+		}
+		own := fingerprint == first
+		revoke := method == http.MethodDelete
+		if own && revoke {
+			refuse(c, http.StatusConflict, "gateway_key", "This is the gateway's own key. It cannot be revoked here.")
+			return
+		}
+		if (own || revoke) && req.ConfirmName != fingerprint {
+			refuse(c, http.StatusBadRequest, "name_mismatch", "What you typed is not this key.")
+			return
+		}
+		target := v8 + "/unnamed-keys/" + url.PathEscape(fingerprint) + suffix
+		if revoke {
+			p.pass(c, s, method, target, url.Values{"index": {strconv.Itoa(*req.Index)}}, nil)
+			return
+		}
+		p.pass(c, s, method, target, nil, gin.H{"index": *req.Index, "name": req.Name, "accounts": req.Accounts, "force": own})
+	})
 }

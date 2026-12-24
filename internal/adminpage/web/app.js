@@ -8,7 +8,7 @@ import { logs } from "./logs.js";
 import { providers } from "./providers.js";
 import { settings } from "./settings.js";
 import { ask, el, field, keyInput, note, say, showKey, showState } from "./ui.js";
-import { addDays, ago, count, deed, front, longDay, moment, nameOf, plainError, provider, refusal } from "./words.js";
+import { addDays, ago, count, deed, front, longDay, moment, nameOf, plainError, provider, refusal, whose } from "./words.js";
 
 const main = document.getElementById("main");
 const nav = document.getElementById("nav");
@@ -27,6 +27,7 @@ class Refused extends Error {
 
 // The token is not the admin key and does nothing without the session cookie,
 // which scripts can't read.
+let unrecorded = false; // a change went through that the history does not have
 async function api(path, { method = "GET", body } = {}) {
   let answer;
   let data;
@@ -43,6 +44,7 @@ async function api(path, { method = "GET", body } = {}) {
     const lost = method === "GET" ? "" : " This change may or may not be saved: refresh the page once it answers.";
     throw new Refused(`The gateway does not answer at ${location.host}.${lost}`, "unreachable");
   }
+  if (answer.headers.has("X-Ay-Audit-Warning")) unrecorded = true;
   if (answer.ok && data) {
     for (const a of data.key_names ? [...data.accounts, ...data.consumers.flatMap((c) => c.accounts)] : []) a.key_name = data.key_names[a.id];
     return data;
@@ -152,6 +154,8 @@ async function load(name, focus) {
     const nodes = await screens[name]();
     if (mine !== turn || nav.hidden) return;
     main.replaceChildren(...nodes.flat().filter(Boolean));
+    if (unrecorded) page.tell(note("The last change is not in the history", "The change itself went through, but the gateway could not write it down. Its log says why."));
+    unrecorded = false;
     if (focus) main.querySelector("h1")?.focus();
   } catch (error) {
     if (mine === turn && error.code !== "signed_out") trouble(error);
@@ -222,31 +226,31 @@ function tally(usage) {
   return (name) => (usage.failed ? null : out.get(name) || { today: 0, week: 0, last: "" });
 }
 
-function numbers(sum) {
+function numbers(sum, last, none = "not seen yet") {
   const cell = (label, value, props) => el("div", props, el("dt", {}, label), el("dd", {}, value));
   return el(
     "dl",
     { class: "nums" },
     cell("Tokens today", sum ? count(sum.today) : "unknown"),
     cell("Last 7 days", sum ? count(sum.week) : "unknown"),
-    cell("Last use", sum ? ago(sum.last) || "not in 90 days" : "unknown", { class: "when" }),
+    cell("Last use", ago(last) || none, { class: "when" }),
   );
 }
 
-function row({ title, id, accounts: reach, sum, locked, foot }) {
+function row({ title, id, accounts: reach, sum, last, none, locked, foot }) {
   return el(
     "li",
     { class: locked && "locked" },
     el("div", { class: "who" }, el("h3", {}, title), id && el("p", {}, "key ", el("span", { class: "mono" }, id))),
     el("div", { class: "reach" }, chips(reach)),
-    numbers(sum),
+    numbers(sum, last, none),
     el("div", { class: "foot" }, foot),
   );
 }
 
 async function consumers() {
   const since = new Date();
-  since.setDate(since.getDate() - 89);
+  since.setDate(since.getDate() - 7);
   const [data, usage] = await Promise.all([api("/consumers"), soft(api("/usage?from=" + since.toLocaleDateString("sv-SE")))]);
   const of = tally(usage);
   const reachOf = (scope) => data.accounts.filter((a) => a.scope === scope);
@@ -262,6 +266,7 @@ async function consumers() {
       id: c.key_list.map((k) => k.fingerprint).join(", "),
       accounts: c.accounts,
       sum: of(c.name),
+      last: c.last_used_at,
       locked: c.protected,
       foot: [
         c.key_list.every((k) => !k.present) && el("p", { class: "warn" }, "The gateway no longer has this key, so nobody can use it."),
@@ -311,12 +316,24 @@ async function consumers() {
         "section",
         {},
         el("h2", {}, "Keys without a name"),
-        el("p", {}, `Nothing limits these keys. Each one reaches every account in the group ${data.default_scope}, also the ones you add later. This page cannot change them yet; remove one from access.api-keys in the gateway's config.`),
+        el("p", {}, `Nothing limits these keys. Each one reaches every account in the group ${data.default_scope}, also the ones you add later. Give one a name and it keeps working, with only the accounts you tick.`),
         el(
           "ul",
           { class: "rows" },
           data.unnamed_list.map((k) =>
-            row({ title: "No name", id: k.fingerprint, accounts: reachOf(k.scope), sum: of(k.usage_name), locked: true, foot: k.index === 0 && el("p", {}, "This is the gateway's own key. Local tools use it, so leave it in place.") }),
+            row({
+              title: "No name",
+              id: k.fingerprint,
+              accounts: reachOf(k.scope),
+              sum: of(k.usage_name),
+              last: k.last_used_at,
+              locked: true,
+              foot: [
+                k.first && el("p", {}, "This is the gateway's own key. Local tools use it, so it can't be revoked here."),
+                canAdd && button("Give it a name", () => nameKey(data, k), { "aria-label": `Give the key ${k.fingerprint} a name` }),
+                !k.first && button("Revoke", () => revokeUnnamed(k), { class: "danger", "aria-label": `Revoke the key ${k.fingerprint}` }),
+              ],
+            }),
           ),
         ),
       ),
@@ -326,7 +343,7 @@ async function consumers() {
         {},
         el("h2", {}, "Keys of a whole group"),
         el("p", {}, "The gateway's config gives these keys every account of one group. Their use is counted per group."),
-        el("ul", { class: "rows" }, data.scope_list.map((k) => row({ title: `Group ${k.scope}`, id: k.fingerprint, accounts: reachOf(k.scope), sum: of(k.usage_name), locked: true }))),
+        el("ul", { class: "rows" }, data.scope_list.map((k) => row({ title: `Group ${k.scope}`, id: k.fingerprint, accounts: reachOf(k.scope), sum: of(k.usage_name), last: of(k.usage_name)?.last, none: "not in 7 days", locked: true }))),
       ),
   ];
 }
@@ -375,28 +392,15 @@ function change(c, path, method, body, key, typed) {
   return api(`/consumers/${encodeURIComponent(c.name)}${path}`, { method, body: { ...body, admin_key: key, ...(typed && { confirm_name: typed }) } });
 }
 
+const NAME_HINT = "Lower-case letters, digits, dashes and underscores. For example: bot, laptop, acme-ci.";
+const nameInput = () => el("input", { type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", maxlength: "63" });
+
 async function create(data) {
-  const name = el("input", { type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", maxlength: "63" });
+  const name = nameInput();
   const pick = picker(data);
-  const history = el("p", { class: "warn", role: "status", hidden: true });
-  let used = {};
-  const look = () => {
-    const before = Object.hasOwn(used, name.value.trim()) && !data.consumers.some((c) => c.name === name.value.trim()) && used[name.value.trim()];
-    history.hidden = !before && !used.failed;
-    history.textContent = used.failed
-      ? "The page could not check whether this name was used before. If it was, its old numbers come back with it."
-      : before
-        ? `An earlier consumer had this name until ${longDay(before.last)}. Its ${count(before.tokens)} tokens will count for the new one too. Pick another name to start at zero.`
-        : "";
-  };
-  name.addEventListener("input", look);
-  soft(api("/used-names")).then((answer) => {
-    used = answer.failed ? answer : answer.names;
-    look();
-  }, () => {});
   const made = await ask({
     title: "New consumer",
-    body: [field("Name", name, "Lower-case letters, digits, dashes and underscores. For example: bot, laptop, acme-ci."), history, pick.node],
+    body: [field("Name", name, NAME_HINT), pick.node],
     button: "Make the key",
     needsKey: true,
     run: (key) => api("/consumers", { method: "POST", body: { name: name.value.trim(), accounts: pick.ids(), admin_key: key } }),
@@ -450,16 +454,86 @@ async function revoke(c) {
     danger: true,
     needsKey: true,
     confirmName,
-    run: (key, typed) => change(c, "/revoke", "POST", {}, key, typed),
+    run: (key, typed) => confirmed(change(c, "/revoke", "POST", {}, key, typed)),
   });
   if (!done) return;
-  say(`${c.name} is revoked.`);
+  if (!done.unconfirmed) say(`${c.name} is revoked.`);
   await refresh();
   const about = [
-    done.warning && note("Check this key", "The revoke is saved, but the running gateway did not confirm it. Restart the gateway if the key still works."),
+    done.unconfirmed && unconfirmed(),
     done.account_scope_disabled && note("account-scope is now off", "That was the last limited key, and the plugin does not run with nothing to limit."),
   ].filter(Boolean);
   main.querySelector(".head")?.after(...about);
+}
+
+const unconfirmed = () => note("The key may still work", "The revoke is saved, but the running gateway did not confirm it. Restart the gateway to be sure.");
+
+// confirmed keeps apart a revoke that is saved and may not hold yet: the form
+// is done then, but the page must not call the key gone.
+const confirmed = (promise) =>
+  promise.catch((error) => {
+    if (error.code === "revoke_not_confirmed") return { unconfirmed: true };
+    throw error;
+  });
+
+// A key without a name is found by its place in the list. When the list moved,
+// the page reads it again instead of guessing.
+const inList = (promise) =>
+  promise.catch((error) => {
+    if (error.code === "key_list_changed") return { moved: true };
+    throw error;
+  });
+
+async function moved() {
+  await refresh();
+  page.tell(note("The list of keys has changed", "Someone changed the keys in the meantime, so nothing was saved. This is the list as it is now: look again and repeat it."));
+}
+
+const unnamed = (k, what, body) => inList(api(`/keys/${encodeURIComponent(k.fingerprint)}/${what}`, { method: "POST", body: { index: k.index, ...body } }));
+
+async function nameKey(data, k) {
+  const name = nameInput();
+  const pick = picker(data);
+  const done = await ask({
+    title: `Give the key ${k.fingerprint} a name`,
+    text: "The key stays the same, so whatever uses it keeps working. From then on it reaches only the accounts you tick, and not the ones you add later.",
+    body: [
+      k.first &&
+        note("This is the gateway's own key", "ay and other tools on the gateway's machine use it for themselves. After this they only reach the accounts you tick, and commands that need another one stop working. This page can't change or revoke it afterwards; that takes the config file."),
+      field("Name", name, NAME_HINT),
+      pick.node,
+    ],
+    button: "Give it this name",
+    danger: k.first,
+    needsKey: true,
+    confirmName: k.first && k.fingerprint,
+    run: (key, typed) => unnamed(k, "name", { name: name.value.trim(), accounts: pick.ids(), admin_key: key, ...(typed && { confirm_name: typed }) }),
+  });
+  if (!done) return;
+  if (done.moved) return moved();
+  say(`The key is now called ${done.name}.`);
+  await refresh();
+  page.tell(note(`The key ${k.fingerprint} is now called ${done.name}`, "It counts its tokens under this name from now on. What it used before stays in Activity under its old label."));
+}
+
+async function revokeUnnamed(k) {
+  const done = await ask({
+    title: `Revoke the key ${k.fingerprint}?`,
+    text: "It stops working at once, on every machine that uses it. The gateway keeps no copy, so this cannot be undone.",
+    body: [
+      note("Nobody knows who uses it", ["This key has no name. ", k.last_used_at ? `It was last used: ${ago(k.last_used_at)}.` : "The gateway has not seen it in use since it counts.", " To find out more, give it a name first and watch it in Activity."]),
+    ],
+    button: "Revoke it",
+    danger: true,
+    needsKey: true,
+    confirmName: k.fingerprint,
+    run: (key, typed) => confirmed(unnamed(k, "revoke", { admin_key: key, confirm_name: typed })),
+  });
+  if (!done) return;
+  if (done.moved) return moved();
+  await refresh();
+  if (done.unconfirmed) page.tell(unconfirmed());
+  else say(`The key ${k.fingerprint} is revoked.`);
 }
 
 // accounts
@@ -654,9 +728,6 @@ async function toggle(a, names) {
 
 const view = { days: 7, by: "consumer", rows: 30 };
 
-const label = (name) =>
-  name.startsWith("unnamed:") ? `No name (${name.slice(8)})` : name.startsWith("scope:") ? `Group ${name.slice(6)}` : name;
-
 function choice(title, name, options, pick) {
   return el(
     "fieldset",
@@ -676,7 +747,7 @@ function usageBlock(usage) {
       return;
     }
     // colours come from the whole 30 days, so a filter never repaints a name
-    const nameIn = (r) => (view.by === "consumer" ? label(r.consumer) : r.model);
+    const nameIn = (r) => (view.by === "consumer" ? whose(r.consumer) : r.model);
     const sums = new Map();
     for (const r of usage.rows) sums.set(nameIn(r), (sums.get(nameIn(r)) || 0) + tokens(r));
     const top = [...sums].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n]) => n).sort();
@@ -716,7 +787,7 @@ function usageBlock(usage) {
                 "tr",
                 {},
                 el("td", { class: "t" }, longDay(r.day)),
-                el("td", {}, label(r.consumer)),
+                el("td", {}, whose(r.consumer)),
                 el("td", {}, r.model),
                 n(count(r.requests) + (r.failed ? ` (${count(r.failed)} failed)` : "")),
                 n(count(r.input_tokens + r.other_tokens)),
@@ -749,7 +820,7 @@ function usageBlock(usage) {
 
 function history(audit) {
   if (audit.failed) return note("The history is missing", audit.failed);
-  if (audit.warning) return el("div", {}, note("The history has holes", audit.warning), history({ ...audit, warning: "" }));
+  if (audit.missed > 0) return el("div", {}, note("The history has holes", `${audit.missed} ${audit.missed === 1 ? "change is" : "changes are"} missing since the gateway started, because it could not write them down. Its log says why.`), history({ ...audit, missed: 0 }));
   if (!audit.enabled) return note("The history is off", "The gateway has no place to keep it.");
   if (!audit.entries?.length) return el("div", { class: "state" }, el("h2", {}, "No change yet"), el("p", {}, "Every change someone makes to this gateway shows up here."));
   return el(
@@ -779,6 +850,7 @@ async function activity() {
     head("Activity", "What each consumer used, and who changed what on this gateway."),
     usage.persistent === false && note("Usage is not kept", "The gateway has no local store, so these numbers start again at zero when it restarts."),
     usage.recording === false && note("Usage is not counted now", "The gateway counts tokens only while the account-scope plugin runs."),
+    usage.unreadable_days?.length > 0 && note("Some days are missing", `The gateway can't read what it stored for ${usage.unreadable_days.map(longDay).join(", ")}, so the numbers below are too low.`),
     usage.failed ? note("Usage is missing", usage.failed) : usageBlock(usage),
     el("section", {}, el("h2", {}, "Changes"), el("p", {}, "Changes to consumers, accounts and settings, newest first. Keys are never written down."), el("div", { class: "more" }, history(audit))),
   ];
