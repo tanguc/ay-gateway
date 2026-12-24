@@ -43,6 +43,8 @@ type Store struct {
 	scheduled bool
 
 	flushMu sync.Mutex
+
+	modelNames
 }
 
 var std = &Store{client: kvstore.LocalClient, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }}
@@ -65,6 +67,10 @@ func (s *Store) Forget() {
 }
 
 func (s *Store) add(key string, r Request) {
+	r.Model = s.clean(r.Model)
+	for i := range r.Tries {
+		r.Tries[i].Model = s.clean(r.Tries[i].Model)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if key != "" && r.Consumer == "" {
@@ -78,11 +84,8 @@ func (s *Store) add(key string, r Request) {
 // Refused keeps a request that reached no account. consumer is its name, or
 // empty for the one of key.
 func (s *Store) Refused(key, consumer, model string, err Error) {
-	if consumers.LooksLikeToken(model) {
-		model = ""
-	}
 	now := time.Now()
-	s.add(key, Request{Time: now, First: &now, Count: 1, Consumer: consumer, Model: cut(model), Result: Refused, Error: &err, Tries: []Try{}})
+	s.add(key, Request{Time: now, First: &now, Count: 1, Consumer: consumer, Model: model, Result: Refused, Error: &err, Tries: []Try{}})
 }
 
 // equalLocked returns the kept refusal r is a repeat of.

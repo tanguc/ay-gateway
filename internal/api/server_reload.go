@@ -28,6 +28,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+func (s *Server) isManagementKey(value string) bool {
+	return s.mgmt != nil && s.mgmt.IsManagementKey(value)
+}
+
 func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	if s == nil || newCfg == nil {
 		return false
@@ -38,6 +42,7 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	names := scopes.Names()
 	consumerusage.Default().SetNames(names)
 	tries.Default().SetNames(names)
+	tries.Default().SetSecrets(newCfg.ClientKeys(), s.isManagementKey)
 	logging.SetConsumerNames(func(name string) bool {
 		if scopes == nil {
 			return false

@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"github.com/tanguc/ay-gateway/sdk/ay/executionregistry"
 	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
@@ -534,7 +536,8 @@ func TestExecuteStreamWithAuthManager_RetriesAfterDroppedBootstrapPayload(t *tes
 		return pluginapi.StreamChunkInterceptResponse{Body: cloneBytes(req.Body), DropChunk: string(req.Body) == "drop"}
 	}})
 
-	dataChan, _, errChan := handler.ExecuteStreamWithAuthManager(context.Background(), "openai", "bootstrap-model", []byte(`{"model":"bootstrap-model"}`), "")
+	requestID := fmt.Sprintf("retried-stream-%d", time.Now().UnixNano())
+	dataChan, _, errChan := handler.ExecuteStreamWithAuthManager(logging.WithRequestID(context.Background(), requestID), "openai", "bootstrap-model", []byte(`{"model":"bootstrap-model"}`), "")
 	var got []byte
 	for chunk := range dataChan {
 		got = append(got, chunk...)
@@ -552,6 +555,17 @@ func TestExecuteStreamWithAuthManager_RetriesAfterDroppedBootstrapPayload(t *tes
 	}
 	if strings.Join(intercepted, ",") != "drop,ok" {
 		t.Fatalf("intercepted payloads = %v, want [drop ok] without double interception", intercepted)
+	}
+
+	// one request of the client, that worked in the end
+	var records []tries.Request
+	var err error
+	// the record is kept right after the stream closes
+	for end := time.Now().Add(5 * time.Second); err == nil && len(records) == 0 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		records, err = tries.Default().List(context.Background(), 10, func(r tries.Request) bool { return r.ID == requestID })
+	}
+	if err != nil || len(records) != 1 || records[0].Result != tries.Worked || len(records[0].Tries) != 2 || records[0].Tries[1].Error != nil {
+		t.Errorf("records = %+v, %v", records, err)
 	}
 }
 

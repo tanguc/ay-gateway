@@ -508,6 +508,26 @@ func (h *Handler) authenticateManagementKey(cfg managementAuthConfig, clientIP s
 	return true, 0, ""
 }
 
+// IsManagementKey reports whether value opens the management API. It is slow
+// on purpose, like the hash the key is kept as.
+func (h *Handler) IsManagementKey(value string) bool {
+	if value == "" {
+		return false
+	}
+	h.mu.Lock()
+	hash := ""
+	if h.cfg != nil {
+		hash = h.cfg.RemoteManagement.SecretKey
+	}
+	h.mu.Unlock()
+	for _, secret := range []string{h.envSecret, h.localPassword} {
+		if secret != "" && subtle.ConstantTimeCompare([]byte(value), []byte(secret)) == 1 {
+			return true
+		}
+	}
+	return hash != "" && h.authCache.compare([]byte(hash), []byte(value)) == nil
+}
+
 // persistLocked saves the current in-memory config to disk.
 // It expects the caller to hold h.mu.
 func (h *Handler) persistLocked(c *gin.Context) bool {

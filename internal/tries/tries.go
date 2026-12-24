@@ -64,6 +64,13 @@ type Request struct {
 
 // Collector gathers the tries of one request. A nil one gathers nothing.
 type Collector struct {
+	*record
+	// turn tells the runs of a request apart: the stream of an earlier one can
+	// end after the next has begun
+	turn int
+}
+
+type record struct {
 	store *Store
 	key   string
 
@@ -73,14 +80,56 @@ type Collector struct {
 	answer *Try
 	final  *Error
 	done   bool
+	turn   int
+	// held keeps the record open between runs, ended is how the last one ended
+	held  bool
+	ended *ending
 }
 
-type collectorKey struct{}
+type ending struct {
+	err      *Error
+	canceled bool
+}
+
+type (
+	collectorKey struct{}
+	holdKey      struct{}
+)
+
+// Hold makes all requests started with the context one, for a caller that may
+// start its request again. Its record ends with release.
+func (s *Store) Hold(ctx context.Context) (_ context.Context, release func()) {
+	r := &record{store: s, held: true}
+	return context.WithValue(ctx, holdKey{}, r), r.release
+}
+
+func (r *record) release() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.held = false
+	if r.ended != nil { // else the stream still runs, and ends it
+		r.endLocked(r.ended.err, r.ended.canceled)
+	}
+}
 
 // Start puts a collector for one request in ctx. key is the client key.
 func (s *Store) Start(ctx context.Context, requestID, key, model string, stream bool) (context.Context, *Collector) {
 	now := time.Now()
-	c := &Collector{store: s, key: key, began: now, req: Request{ID: requestID, Time: now, Model: cut(model), Stream: stream}}
+	r, _ := ctx.Value(holdKey{}).(*record)
+	if r == nil {
+		r = &record{store: s}
+	} else {
+		// what the request sets off further down is no run of it
+		ctx = context.WithValue(ctx, holdKey{}, (*record)(nil))
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.turn == 0 {
+		r.key, r.req = key, Request{ID: requestID, Time: now, Model: model, Stream: stream}
+	}
+	r.turn++
+	r.began, r.answer, r.final, r.ended = now, nil, nil, nil
+	c := &Collector{r, r.turn}
 	return context.WithValue(ctx, collectorKey{}, c), c
 }
 
@@ -93,10 +142,22 @@ func From(ctx context.Context) *Collector {
 	return c
 }
 
+// open locks the record for the run of c, if that is still the last one.
+func (c *Collector) open() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	if c.done || c.turn != c.record.turn {
+		c.mu.Unlock()
+		return false
+	}
+	return true
+}
+
 // Begin marks the start of an attempt.
 func (c *Collector) Begin() {
-	if c != nil {
-		c.mu.Lock()
+	if c.open() {
 		c.began = time.Now()
 		c.mu.Unlock()
 	}
@@ -104,38 +165,32 @@ func (c *Collector) Begin() {
 
 // Fail notes that the attempt that began last did not work.
 func (c *Collector) Fail(account, provider, model string, err Error) {
-	if c == nil {
+	if !c.open() {
 		return
 	}
-	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.done {
-		return
-	}
 	c.answer = nil
 	if len(c.req.Tries) == maxTries {
 		c.req.LeftOut++
 		return
 	}
-	c.req.Tries = append(c.req.Tries, Try{account, provider, cut(model), c.began, time.Since(c.began).Milliseconds(), &err})
+	c.req.Tries = append(c.req.Tries, Try{account, provider, model, c.began, time.Since(c.began).Milliseconds(), &err})
 }
 
 // Answer notes the account whose answer is on its way.
 func (c *Collector) Answer(account, provider, model string) {
-	if c == nil {
+	if !c.open() {
 		return
 	}
-	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.req.Tries) > 0 { // most requests work at once and need no record
-		c.answer = &Try{Account: account, Provider: provider, Model: cut(model), Started: c.began}
+		c.answer = &Try{Account: account, Provider: provider, Model: model, Started: c.began}
 	}
 }
 
 // Broken notes the error a client got in a stream that had begun.
 func (c *Collector) Broken(err Error) {
-	if c != nil {
-		c.mu.Lock()
+	if c.open() {
 		c.final = &err
 		c.mu.Unlock()
 	}
@@ -144,14 +199,18 @@ func (c *Collector) Broken(err Error) {
 // End keeps the request if a try failed or nobody could be tried. err is nil
 // for one that ended well.
 func (c *Collector) End(err *Error, canceled bool) {
-	if c == nil {
+	if !c.open() {
 		return
 	}
-	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.done {
+	if c.held {
+		c.ended = &ending{err, canceled}
 		return
 	}
+	c.endLocked(err, canceled)
+}
+
+func (c *record) endLocked(err *Error, canceled bool) {
 	c.done = true
 	if c.final != nil {
 		// who gets an error in a stream often hangs up at once
@@ -181,12 +240,4 @@ func (c *Collector) End(err *Error, canceled bool) {
 		r.Tries = append(r.Tries, *c.answer)
 	}
 	c.store.add(c.key, *r)
-}
-
-// cut bounds a name that a client chose.
-func cut(name string) string {
-	if len(name) > 200 {
-		return name[:200]
-	}
-	return name
 }

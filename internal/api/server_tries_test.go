@@ -79,6 +79,17 @@ func TestRefusalsOfAKeysRulesAreKeptOnce(t *testing.T) {
 	}
 }
 
+func TestTheManagementKeyIsNoModelName(t *testing.T) {
+	newConsumersEnv(t, consumersDoc)
+	tries.Default().Forget()
+	for _, name := range []string{mcpTestKey, acmeKey, "ordinary-model"} {
+		tries.Default().Refused("", "acme", name, tries.Error{Kind: "x"})
+	}
+	if got := refusals(t); strings.Contains(got, mcpTestKey) || strings.Contains(got, acmeKey) || !strings.Contains(got, "ordinary-model") {
+		t.Error(got)
+	}
+}
+
 func TestTheTriesRoute(t *testing.T) {
 	e := newConsumersEnv(t, consumersDoc)
 	store := tries.Default()

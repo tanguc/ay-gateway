@@ -117,7 +117,7 @@ func TestOnlyRequestsWithAFailedTryAreKept(t *testing.T) {
 	if len(list) != 3 || list[2].Result != Canceled || list[1].Result != Failed || list[1].Error.Kind != "network" {
 		t.Fatalf("%+v", list)
 	}
-	if r := list[0]; len(r.Tries) != maxTries || r.LeftOut != 3 || len(r.Tries[0].Model) != 200 || r.Error.Kind != "overloaded" {
+	if r := list[0]; len(r.Tries) != maxTries || r.LeftOut != 3 || r.Tries[0].Model != "" || r.Error.Kind != "overloaded" {
 		t.Errorf("%d tries, %d left out, %v", len(r.Tries), r.LeftOut, r.Error)
 	}
 	var none *Collector
@@ -250,5 +250,104 @@ func TestARepeatDuringASaveIsSavedToo(t *testing.T) {
 	timers[1]()
 	if list := all(t, newStore(kv)); len(list) != 1 || list[0].Count != 3 {
 		t.Errorf("%+v", list)
+	}
+}
+
+func TestARequestThatIsStartedAgainIsOne(t *testing.T) {
+	for name, c := range map[string]struct {
+		run  func(ctx context.Context, s *Store, release func())
+		want string
+	}{
+		"the second run works": {func(ctx context.Context, s *Store, release func()) {
+			_, first := s.Start(ctx, "id", "", "m", true)
+			first.Fail("a", "p", "m", Error{Kind: "timeout"})
+			first.Broken(Error{Kind: "timeout"})
+			_, second := s.Start(ctx, "id", "", "m", true)
+			second.Answer("b", "p", "m")
+			second.End(nil, false)
+			first.End(nil, true) // its stream closes late
+			release()
+		}, "worked a b;"},
+		"the second run finds no account": {func(ctx context.Context, s *Store, release func()) {
+			_, first := s.Start(ctx, "id", "", "m", true)
+			first.Fail("a", "p", "m", Error{Kind: "timeout"})
+			first.End(nil, false)
+			_, second := s.Start(ctx, "id", "", "m", true)
+			second.End(&Error{Kind: "overloaded"}, false)
+			release()
+		}, "failed overloaded a;"},
+		"the stream outlives the caller": {func(ctx context.Context, s *Store, release func()) {
+			_, c := s.Start(ctx, "id", "", "m", true)
+			c.Fail("a", "p", "m", Error{Kind: "timeout"})
+			c.Answer("b", "p", "m")
+			release()
+			c.End(nil, true)
+		}, "canceled a b;"},
+		"a request it sets off": {func(ctx context.Context, s *Store, release func()) {
+			inner, c := s.Start(ctx, "id", "", "m", true)
+			c.Fail("a", "p", "m", Error{Kind: "timeout"})
+			_, own := s.Start(inner, "id2", "", "m", false)
+			own.Fail("x", "p", "m", Error{Kind: "timeout"})
+			own.End(&Error{Kind: "timeout"}, false)
+			c.Answer("b", "p", "m")
+			c.End(nil, false)
+			release()
+		}, "failed timeout x;worked a b;"},
+		"nothing was started": {func(_ context.Context, _ *Store, release func()) { release() }, ""},
+	} {
+		s := newStore(nil)
+		ctx, release := s.Hold(context.Background())
+		c.run(ctx, s, release)
+		got := ""
+		for _, r := range all(t, s) {
+			got += r.Result
+			if r.Error != nil {
+				got += " " + r.Error.Kind
+			}
+			for _, try := range r.Tries {
+				got += " " + try.Account
+			}
+			got += ";"
+		}
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+func TestAModelNameHoldsNoSecretAndNoText(t *testing.T) {
+	s, asked := newStore(nil), 0
+	s.SetSecrets([]string{"acme-client-key", "abc"}, func(name string) bool { asked++; return name == "open-sesame" })
+	for name, want := range map[string]string{
+		"claude-opus-4-1[1m]": "claude-opus-4-1[1m]", "vendor/model:free": "vendor/model:free", "gpt-5(high)": "gpt-5(high)", "abc-1": "abc-1",
+		"acme-client-key": "", "x-acme-client-key": "", "abc": "", "open-sesame": "", "please read this": "", "a\nb": "", "名": "", "<b>": "",
+		strings.Repeat("a-", 51): "", "sk-ant-api03-planted": "",
+	} {
+		for range 2 {
+			s.Refused("", "acme", name, Error{Kind: "x"})
+			if got := all(t, s)[0].Model; got != want {
+				t.Errorf("%q is kept as %q, want %q", name, got, want)
+			}
+		}
+	}
+	if asked != 5 {
+		t.Errorf("the slow check ran %d times for 5 names", asked)
+	}
+	_, c := s.Start(context.Background(), "", "", "open-sesame", false)
+	c.Fail("a", "p", "open-sesame", Error{Kind: "x"})
+	c.End(nil, false)
+	if r := all(t, s)[0]; r.Model != "" || r.Tries[0].Model != "" {
+		t.Errorf("%+v", r)
+	}
+	for i := range 100 {
+		s.Refused("", "acme", fmt.Sprintf("name-%d", i), Error{Kind: "x"})
+	}
+	if asked > 30 {
+		t.Errorf("a client can start the slow check %d times", asked)
+	}
+	s.SetSecrets(nil, func(string) bool { return true })
+	s.modelNames.filled = time.Now().Add(-time.Hour)
+	if s.clean("abc-1") != "" {
+		t.Error("an old answer outlives a new management key")
 	}
 }
