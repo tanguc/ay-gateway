@@ -238,7 +238,7 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 	}
 	// Save the validated canonical tree directly: projecting runtime defaults
 	// back onto it loses explicit nulls, empty maps, and opaque plugin settings.
-	saved, errSave := config.WriteConfigFileCAS(h.configFilePath, onDisk, data)
+	saved, errSave := config.WriteConfigFileAtomicCAS(h.configFilePath, onDisk, data)
 	if errors.Is(errSave, config.ErrConfigFileChanged) {
 		if current, errCurrent := config.ReadConfigFileSnapshot(h.configFilePath); errCurrent == nil {
 			c.Header("ETag", configV8ETag(current.SourceHash()))

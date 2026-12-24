@@ -47,6 +47,27 @@ func TestAuthenticateManagementKey_LocalhostIPBan_BlocksCorrectKeyDuringBan(t *t
 	}
 }
 
+// A web page can make a browser send any number of these to 127.0.0.1.
+func TestRequestsWithoutAKeyDoNotLockTheAddress(t *testing.T) {
+	h := &Handler{cfg: &config.Config{}, failedAttempts: make(map[string]*attemptInfo), envSecret: "test-secret"}
+	for i := range 20 {
+		if allowed, status, _ := h.AuthenticateManagementKey("127.0.0.1", true, []string{"", " "}[i%2]); allowed || status != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: allowed=%v status=%d", i, allowed, status)
+		}
+	}
+	if allowed, status, message := h.AuthenticateManagementKey("127.0.0.1", true, "test-secret"); !allowed {
+		t.Fatalf("the right key afterwards = %d %s", status, message)
+	}
+	// nor do they take back what wrong keys have counted
+	for range 5 {
+		h.AuthenticateManagementKey("127.0.0.1", true, "wrong")
+		h.AuthenticateManagementKey("127.0.0.1", true, "")
+	}
+	if allowed, status, _ := h.AuthenticateManagementKey("127.0.0.1", true, "test-secret"); allowed || status != http.StatusForbidden {
+		t.Fatalf("after five wrong keys = %v %d", allowed, status)
+	}
+}
+
 func TestMiddlewareSetsSupportPluginHeader(t *testing.T) {
 
 	h := &Handler{

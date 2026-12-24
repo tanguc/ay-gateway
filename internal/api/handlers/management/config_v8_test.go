@@ -64,6 +64,10 @@ func TestConfigV8MigrationAndLegacyAPI(t *testing.T) {
 	if strings.Contains(string(saved), "config-version") || strings.Contains(string(saved), "routing:") {
 		t.Fatal("v0 migrated a legacy file")
 	}
+	// a file that is held in place, here by a second name, keeps its inode
+	if err = os.Link(path, path+".held"); err != nil {
+		t.Fatal(err)
+	}
 	originalFile, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +78,7 @@ func TestConfigV8MigrationAndLegacyAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !os.SameFile(originalFile, updatedFile) {
-		t.Fatal("v8 update replaced the mounted configuration inode")
+		t.Fatal("v8 update replaced a configuration file that is held in place")
 	}
 	saved, _ = os.ReadFile(path)
 	if !strings.Contains(string(saved), "config-version: 8") || !strings.Contains(string(saved), "# Keep this configuration") {

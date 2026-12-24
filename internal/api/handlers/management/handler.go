@@ -475,8 +475,9 @@ func (h *Handler) authenticateManagementKey(cfg managementAuthConfig, clientIP s
 		return false, http.StatusForbidden, "remote management key not set"
 	}
 
-	if provided == "" {
-		fail()
+	// no key is no guess: any web page can make a browser send such requests to
+	// 127.0.0.1, and counting them would lock out who works there
+	if strings.TrimSpace(provided) == "" {
 		return false, http.StatusUnauthorized, "missing management key"
 	}
 
