@@ -185,3 +185,31 @@ func TestAnImageMadeByAnotherModelGoesByTheImageModel(t *testing.T) {
 		}
 	}
 }
+
+func TestNoWebsocketFrameNamesAnotherModel(t *testing.T) {
+	s := openRuledSocket(t, true, config.ManagedKey{Models: []string{"test-model"}})
+	s.executor.followUps = []string{
+		`{"type":"response.create","model":"test-model","input":[],"tools":[{"type":"image_generation","model":"other-model"}]}`,
+		`{"type":"response.steer","input":[],"mod\u0065l":"other-model"}`,
+		`{"type":"response.create","model":"test-model","model":"other-model","input":[]}`,
+	}
+	s.turn("test-model")
+	for i, want := range []string{clientkeys.CodeModel, clientkeys.CodeModel, clientkeys.CodeUnclear} {
+		if i >= len(s.executor.answers) || !strings.Contains(s.executor.answers[i], want) {
+			t.Errorf("frame %d: %q, want %q", i, s.executor.answers, want)
+		}
+	}
+	s = openRuledSocket(t, false, config.ManagedKey{Models: []string{"test-model"}})
+	for frame, want := range map[string]string{
+		`{"type":"response.create","model":"test-model","input":[],"tools":[{"type":"image_generation","model":"other-model"}]}`: clientkeys.CodeModel,
+		`{"type":"response.create","model":"test-model","model":"other-model","input":[]}`:                                       clientkeys.CodeUnclear,
+		`{"type":"response.interrupt","response_id":"r","model":"other-model"}`:                                                  "this client key cannot use the requested model",
+	} {
+		if err := s.WriteMessage(websocket.TextMessage, []byte(frame)); err != nil {
+			t.Fatal(err)
+		}
+		if _, msg, err := s.ReadMessage(); err != nil || !strings.Contains(string(msg), want) {
+			t.Errorf("%s: %s %v", frame, msg, err)
+		}
+	}
+}

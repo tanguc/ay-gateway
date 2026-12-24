@@ -5,6 +5,7 @@ package api
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"fmt"
 	"net/http"
@@ -144,6 +145,49 @@ func TestEveryGeneratingRouteEnforcesModelsAndLimits(t *testing.T) {
 			if rec := send(s, http.MethodPost, path, acmeKey, fill(body, "")); strings.Contains(rec.Body.String(), "this client key") {
 				t.Errorf("%s refuses an allowed model: %s", path, rec.Body)
 			}
+		}
+		for path, body := range map[string]string{
+			"/v1/chat/completions":                         `{"model":"rules-allowed","models":["rules-other"],"messages":[{"role":"user","content":"hi"}]}`,
+			"/v1/messages":                                 `{"model":"rules-allowed","fallbacks":[{"model":"rules-other"}],"messages":[{"role":"user","content":"hi"}]}`,
+			"/v1/messages?advisor":                         `{"model":"rules-allowed","tools":[{"type":"advisor_20260301","name":"advisor","model":"rules-other"}],"messages":[{"role":"user","content":"hi"}]}`,
+			"/v1/responses":                                `{"model":"rules-allowed","input":"hi","tools":[{"type":"image_generation","model":"rules-other"}]}`,
+			"/v1beta/models/rules-allowed:countTokens":     `{"generateContentRequest":{"model":"models/rules-other","contents":[{"parts":[{"text":"hi"}]}]}}`,
+			"/v1beta/models/rules-allowed:generateContent": `{"model":"rules-other","contents":[{"parts":[{"text":"hi"}]}]}`,
+			"/v1/alpha/search":                             `{"model":"rules-allowed","Fallback":"rules-other","query":"hi"}`,
+			"/v1/realtime/client_secrets":                  `{"session":{"type":"realtime","model":"rules-other"}}`,
+		} {
+			if rec := send(s, http.MethodPost, path, acmeKey, body); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "this client key cannot use the requested model") {
+				t.Errorf("%s lets another model through: %d %s", path, rec.Code, rec.Body)
+			}
+		}
+		// readers differ in which of the two they take
+		for path, body := range generatingRoutes {
+			if !strings.Contains(body, "MODEL") {
+				continue
+			}
+			body = strings.TrimSuffix(fill(body, "rules-allowed"), "}")
+			for _, second := range []string{`,"model":"rules-other","model":"rules-allowed"}`, `,"model":"rules-allowed","mod\u0065l":"rules-allowed"}`} {
+				if rec := send(s, http.MethodPost, path, acmeKey, body+second); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "cannot tell which ones") {
+					t.Errorf("%s takes two models: %d %s", path, rec.Code, rec.Body)
+				}
+			}
+		}
+		for _, path := range []string{"/v1/alpha/search", "/muse-code/search"} {
+			if rec := send(s, http.MethodPost, path, acmeKey, `{"query":"hi"}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "cannot tell which ones") {
+				t.Errorf("%s without a model: %d %s", path, rec.Code, rec.Body)
+			}
+		}
+		var packed bytes.Buffer
+		zip := gzip.NewWriter(&packed)
+		_, _ = zip.Write([]byte(`{"model":"rules-allowed","fallbacks":["rules-other"],"messages":[]}`))
+		_ = zip.Close()
+		req := httptest.NewRequest(http.MethodPost, "/v1/messages", &packed)
+		req.Header.Set("Content-Encoding", "gzip")
+		req.Header.Set("Authorization", "Bearer "+acmeKey)
+		rec := httptest.NewRecorder()
+		s.engine.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("a packed body: %d %s", rec.Code, rec.Body)
 		}
 		for _, path := range []string{"/v1/videos/some-id", "/openai/v1/videos/some-id", "/openai/v1/videos/some-id/content"} {
 			if rec := send(s, http.MethodGet, path, acmeKey, ""); strings.Contains(rec.Body.String(), "this client key") {

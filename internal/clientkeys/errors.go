@@ -20,6 +20,7 @@ func (r *Refusal) Body(path string) []byte {
 		out = map[string]any{"type": "error", "error": map[string]any{"type": r.kind("api_error"), "message": r.Message}}
 	case strings.HasPrefix(path, "/v1beta"):
 		status := map[int]string{
+			http.StatusBadRequest:   "INVALID_ARGUMENT",
 			http.StatusUnauthorized: "UNAUTHENTICATED", http.StatusForbidden: "PERMISSION_DENIED",
 			http.StatusTooManyRequests: "RESOURCE_EXHAUSTED", http.StatusServiceUnavailable: "UNAVAILABLE",
 		}[r.Status]
@@ -37,6 +38,8 @@ func (r *Refusal) Body(path string) []byte {
 
 func (r *Refusal) kind(server string) string {
 	switch r.Status {
+	case http.StatusBadRequest:
+		return "invalid_request_error"
 	case http.StatusUnauthorized:
 		return "authentication_error"
 	case http.StatusForbidden:

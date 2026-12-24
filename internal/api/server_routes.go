@@ -398,9 +398,11 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 	}
 	_ = json.Unmarshal(body, &routing)
 	policy, clientKey := clientkeys.Default(), c.GetString("userApiKey")
-	refused := policy.AdmitAnyModel(clientKey, true)
-	if model := strings.TrimSpace(routing.Model); model != "" && refused == nil {
-		refused = policy.Admit(clientKey, model, false)
+	var refused *clientkeys.Refusal
+	if model := strings.TrimSpace(routing.Model); model != "" {
+		refused = policy.Admit(clientKey, model, true)
+	} else {
+		refused = policy.AdmitNoModel(clientKey, true)
 	}
 	if refused != nil {
 		refused.Write(c.Writer, c.Request.URL.Path)

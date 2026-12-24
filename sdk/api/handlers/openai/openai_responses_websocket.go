@@ -436,6 +436,9 @@ func (h *OpenAIResponsesAPIHandler) authenticateResponsesWebsocketTurn(c *gin.Co
 	if result == nil {
 		return "", nil
 	}
+	if refused := clientkeys.Default().AdmitBody(result.Principal, payload, ""); refused != nil {
+		return "", &interfaces.ErrorMessage{StatusCode: refused.Status, Error: refused.ForPath(req.URL.Path)}
+	}
 	if c != nil && updateRequestContext {
 		handlers.StartClientTurn(c)
 		c.Set("userApiKey", result.Principal)
@@ -543,6 +546,10 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 	// Advanced on every upstream loss: input read under an older epoch predates the loss.
 	var inputEpoch atomic.Uint64
 	input, inputDone := readResponsesWebsocketInput(socketCtx, cancelSocket, conn, func(payload []byte) error {
+		// it goes to the provider as it is, whatever else it holds
+		if refused := clientkeys.Default().AdmitBody(c.GetString("userApiKey"), payload, ""); refused != nil {
+			return refused
+		}
 		return h.forwardResponsesWebsocketInterrupt(socketCtx, passthroughSessionID, payload)
 	}, localInterrupt, writer, wsTimelineLog, &inputEpoch)
 	var duplexInput <-chan ayexecutor.WebsocketInput

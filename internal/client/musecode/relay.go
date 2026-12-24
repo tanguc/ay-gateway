@@ -125,7 +125,7 @@ func (h *Handler) Handle(c *gin.Context) {
 	}
 	if c.Request.Method == http.MethodPost {
 		// searches name no model, and their tokens are not reported
-		if refused := clientkeys.Default().AdmitAnyModel(c.GetString("userApiKey"), true); refused != nil {
+		if refused := clientkeys.Default().AdmitNoModel(c.GetString("userApiKey"), true); refused != nil {
 			refused.Write(c.Writer, c.Request.URL.Path)
 			return
 		}

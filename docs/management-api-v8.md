@@ -320,7 +320,7 @@ and `null` takes the rule away:
 | --- | --- |
 | `paused` | 403 `client_key_paused` |
 | `expires_at`, or the end of an overlap | 401 `client_key_expired`, `client_key_replaced` |
-| `models` | 403 `model_not_allowed`. The model lists leave the others out |
+| `models` | 403 `model_not_allowed`, or 400 `model_unclear`. The model lists leave the others out |
 | `tokens_per_day`, `tokens_per_month` | 429 `daily_token_limit_reached`, `monthly_token_limit_reached` |
 | `requests_per_minute` | 429 `requests_per_minute_reached` |
 
@@ -329,6 +329,11 @@ and `null` takes the rule away:
   `Retry-After`. The Anthropic form has no field for the code, only the message.
 - `models` takes the names clients send, where `*` stands for any text. A thinking suffix like
   `gpt-6(high)` doesn't matter. Images and videos go by the image or video model.
+- A key with `models` needs every model a request names on its list, not only the main one: fallbacks,
+  the model of an advisor or image tool, the one that transcribes a voice session. Bodies are searched
+  for fields with `model` in the name, conversations and tool schemas left out. 400 `model_unclear` means that a
+  top-level field is there twice, that such a field has no name in it, that the body isn't valid JSON,
+  or that a search names no model. Each message on an open websocket is checked the same way.
 - Tokens are input, output and cache writes. Cache reads don't count and are shown as
   `cache_read_tokens`. Days and months are calendar ones in the gateway's time zone (`time_zone` in
   `GET /consumers`), and a request counts for the day it began.

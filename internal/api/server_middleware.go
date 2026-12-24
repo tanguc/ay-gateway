@@ -2,6 +2,7 @@ package api
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"io"
 	"net"
@@ -14,6 +15,7 @@ import (
 	managementHandlers "github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/api/middleware"
 	codexlive "github.com/tanguc/ay-gateway/internal/client/codex/live"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/home"
@@ -530,7 +532,7 @@ func accessAuthMiddleware(manager *sdkaccess.Manager, realtimeError bool) gin.Ha
 				c.Request = c.Request.WithContext(reqCtx)
 			}
 			middleware.CaptureAuthenticatedRequestBody(c)
-			if c.IsAborted() {
+			if c.IsAborted() || !admitRequestBody(c) {
 				return
 			}
 			c.Next()
@@ -568,6 +570,32 @@ func accessAuthMiddleware(manager *sdkaccess.Manager, realtimeError bool) gin.Ha
 		}
 		c.AbortWithStatusJSON(statusCode, gin.H{"error": err.Message})
 	}
+}
+
+// admitRequestBody refuses a request whose body names a model its key cannot
+// use. It sits here and not in the handlers, so that no route is left out. The
+// body is only read for keys with a model list.
+func admitRequestBody(c *gin.Context) bool {
+	key := c.GetString("userApiKey")
+	policy := clientkeys.Default()
+	if c.Request.Body == nil || c.Request.Body == http.NoBody || !policy.HasModelList(key) {
+		return true
+	}
+	body, err := handlers.ReadRequestBody(c)
+	if err != nil {
+		closeUnconsumedRequestOnAbort(c)
+		c.AbortWithStatusJSON(clienterror.HTTPStatusFromErrorOr(err, http.StatusBadRequest), gin.H{"error": "the request body cannot be read"})
+		return false
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+	c.Request.ContentLength = int64(len(body))
+	if refused := policy.AdmitBody(key, body, c.GetHeader("Content-Type")); refused != nil {
+		coreusage.PublishRefused(c.Request.Context(), "", false)
+		refused.Write(c.Writer, c.Request.URL.Path)
+		c.Abort()
+		return false
+	}
+	return true
 }
 
 func realtimeAuthMiddleware(manager *sdkaccess.Manager, handler *codexlive.Handler) gin.HandlerFunc {
@@ -612,7 +640,7 @@ func realtimeAuthMiddleware(manager *sdkaccess.Manager, handler *codexlive.Handl
 		c.Set(codexlive.ClientSecretSessionContextKey, authorization.Session)
 		c.Set(codexlive.ClientSecretPrincipalContextKey, authorization.Principal)
 		middleware.CaptureAuthenticatedRequestBody(c)
-		if c.IsAborted() {
+		if c.IsAborted() || !admitRequestBody(c) {
 			return
 		}
 		c.Next()
