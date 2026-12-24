@@ -1,0 +1,250 @@
+# People, roles and passkeys
+
+The [back office](admin-page.md) opens with the management key. It can also know people: each signs in
+with a passkey (Touch ID, Face ID, a security key), has a role, and shows up by name in the history. With
+people set up it can open on a phone and other devices too.
+
+Nothing changes on a gateway that has no people and no `management.people.address`. The management key
+keeps all rights, for the page as for `ay`, `curl` and MCP clients.
+
+There is no screen for this yet. This page describes the API under `/admin/api` that one will use.
+
+## Setting it up
+
+1. On the machine the gateway runs on, open `http://localhost:8317/admin`. Not `127.0.0.1`: browsers tie a
+   passkey to a name, and an IP address is none. From another computer a tunnel does it:
+   `ssh -L 8317:localhost:8317 gateway.acme.test`.
+2. Sign in with the management key and make the first person. They are an owner, with a passkey for
+   `localhost`.
+3. For other devices, give the gateway its https name:
+
+   ```yaml
+   server:
+     trusted-proxies: [127.0.0.1]   # only with a proxy, needs a restart
+   management:
+     admin-page: remote
+     people:
+       address: "https://gateway.acme.test"
+   ```
+
+4. Make a link for another device and open it on the phone. That adds a passkey for the https name.
+
+| Setting | |
+|---|---|
+| `management.people.address` | the https address other devices use, with a port if it isn't 443. No path, no IP address |
+| `management.people.local-address` | the address on this machine if it isn't `localhost` with `server.port`, like `http://localhost:9000` for a tunnel. The name has to be `localhost` |
+
+The name a passkey is for and the address it is accepted from come from these two settings, never from a
+request. When the https name changes, passkeys for the old one stop working. Those for `localhost` stay.
+
+## When it opens on other devices
+
+All of this has to be true. Otherwise every request from elsewhere gets 403 with one of these codes:
+
+| | |
+|---|---|
+| `not_allowed` | `management.admin-page` isn't `remote` |
+| `no_address` | `management.people.address` is missing or isn't an https name |
+| `no_https` | the request didn't come over the gateway's own TLS, and no proxy in `server.trusted-proxies` says `X-Forwarded-Proto: https`. What anyone else writes there doesn't count |
+| `people_damaged` | the file with the people can't be read |
+| `no_owner` | no owner has a passkey |
+
+`other_devices.missing` in `GET /people` lists what is still to do.
+
+`management.allow-remote` isn't needed. It is about the management key: while it is off, that key is
+refused from elsewhere, on the page too. As soon as a gateway has people or an address for them, `allow-remote` and
+`admin-page: remote` no longer open the page over plain http.
+
+## Sessions
+
+- `POST /session` (management key) and the passkey routes answer with a `token` and a cookie. Every
+  request needs both: the cookie, and the token in `X-Ay-Admin-Token`. A request from another website is
+  refused before that.
+- A person's session ends after 7 days without use and after 30 days in any case. It outlives a restart of
+  the gateway. One with the management key ends after 30 minutes, 12 hours, or at a restart, as before.
+- The file has only the SHA-256 of cookie and token. It keeps at most 20 sessions a person; the one unused for
+  longest goes first.
+- Switching a person off, removing them or removing the passkey a session began with ends it at once. A
+  changed role counts from the next request on.
+
+## Asking again
+
+| | A person | The management key |
+|---|---|---|
+| ordinary changes | a passkey check within the last 10 minutes. Signing in counts as one | the key, each time |
+| revoking, removing, showing a new key, anything about people, roles or one's own passkeys | a check for exactly this action, used up by it | the key, each time |
+
+A route that wants a check answers 403:
+
+```json
+{"error": "confirm_needed", "message": "Confirm this with your passkey.",
+ "action": "POST /consumers/bot/revoke", "each_time": true}
+```
+
+Send `action` to `/confirm/options`, let the browser ask, send its answer to `/confirm`, then repeat the
+request within 2 minutes. With `each_time: false` the action can be left out.
+
+People never send `admin_key`. With the management key every route in the lists below that asks takes
+`"admin_key"` in its body.
+
+## Passkey questions
+
+Four things ask for a passkey: signing in, confirming, joining and adding a passkey. They all work the same
+way. The first request says where the page is open and gets a question:
+
+```http
+POST /admin/api/sign-in/options
+Content-Type: application/json
+
+{"origin": "https://gateway.acme.test"}
+```
+
+```json
+{"options": {"publicKey": {"challenge": "...", "rpId": "gateway.acme.test", "userVerification": "required"}},
+ "state": "eyJraW5k..."}
+```
+
+`origin` is `location.origin`. If it isn't one of the two configured addresses the answer is 409 `wrong_place`, and
+the message says where to go. It is only a choice between those two; the browser signs the real address.
+
+```js
+const options = PublicKeyCredential.parseRequestOptionsFromJSON(q.options.publicKey)
+const credential = await navigator.credentials.get({publicKey: options})
+await post('/sign-in', {state: q.state, credential: credential.toJSON()})
+```
+
+For a new passkey it is `parseCreationOptionsFromJSON` and `navigator.credentials.create`. A question is good
+for 5 minutes and one answer.
+
+```json
+{"token": "...", "version": "0.6.0", "idle_minutes": 10080,
+ "person": {"id": "5f0c...", "name": "Ada", "role": "owner", "role_name": "Owner", "owner": true,
+            "rights": {"usage": ["see"], "keys": ["see", "change", "remove"]},
+            "accounts": null, "session": "91ab...", "confirmed_until": "2026-01-02T03:14:05Z"}}
+```
+
+`GET /session` returns the same `person`, so a page can hide what this person can't do. That is for looks:
+the gateway checks each request.
+
+## Routes
+
+Everything is below `/admin/api`. Errors are `{"error": "<code>", "message": "<text to show>"}`.
+
+Without a session:
+
+| Route | |
+|---|---|
+| `GET /entry` | `people`, `damaged`, `places`, and `admin_key`: whether the key is taken from here |
+| `POST /sign-in/options`, `POST /sign-in` | sign in with a passkey |
+| `POST /join` | `{"link"}`: what a link is for, `name`, `role_name`, `another_device`, `expires` |
+| `POST /join/options`, `POST /join/finish` | `{"link", "origin"}`, then `{"link", "state", "credential", "name"}`. Answers like a sign-in |
+
+For everyone about themselves. With the management key these answer 409 `no_person`:
+
+| Route | |
+|---|---|
+| `POST /confirm/options`, `POST /confirm` | `{"origin", "action"}`, then `{"state", "credential"}` |
+| `GET /me` | own passkeys and sessions |
+| `POST /me/passkeys/options`, `POST /me/passkeys` | add a passkey on this device. The first one asks |
+| `PATCH /me/passkeys/<id>` | `{"name"}` |
+| `POST /me/passkeys/<id>/remove` | asks. Not the last one |
+| `POST /me/link` | `{"origin"}`: a link for another device, good for 15 minutes. Asks |
+| `POST /me/sessions/<id>/end`, `POST /me/sessions/end` | sign out one device, or all others. Never asks |
+
+For people with the rights for `people`, and the management key. All but the lists ask each time:
+
+| Route | |
+|---|---|
+| `GET /people` | people, open links, `other_devices` |
+| `POST /people/first/options`, `POST /people/first` | the first owner, management key only: `{"name", "origin", "admin_key"}`, then `{"state", "credential", "name"}` |
+| `POST /invites` | `{"name", "role", "accounts", "hours", "origin"}` |
+| `POST /invites/<id>/cancel` | take a link back |
+| `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts` |
+| `POST /people/<id>/remove` | `{"confirm_name"}` |
+| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for another passkey |
+| `POST /people/<id>/sessions/end`, `.../sessions/<id>/end` | sign them out |
+| `POST /people/<id>/passkeys/<id>/remove` | |
+| `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}` |
+| `POST /people/start-over` | put a damaged file aside, see below |
+
+An invite:
+
+```json
+{"name": "Bob", "role": "key-manager", "accounts": ["bob.json"], "hours": 24}
+```
+
+```json
+{"status": "ok", "id": "77d1...", "link": "https://gateway.acme.test/admin#join=...", "expires": "2026-01-03T03:04:05Z"}
+```
+
+`accounts` has to be there: a list, or `null` for all of them. The link is shown this once and works once, for
+24 hours unless `hours` says otherwise (up to 168). Its secret stands behind the `#`, which a browser doesn't
+send, so no proxy logs it. Send it in the body of `/join`. A link ends early when it is taken back, or when who made it
+is gone, switched off or could no longer give that role.
+
+## Roles
+
+A role has rights per area: `see`, `change` and `remove`. Changing and removing need seeing.
+
+| Area | | Owner | Admin | Key manager | Viewer |
+|---|---|---|---|---|---|
+| `usage` | overview, tokens, limits | see | see | | see |
+| `keys` | client keys | all | all | all, own accounts | |
+| `accounts` | signed-in accounts | all | all | | |
+| `providers` | provider keys | all | all | | |
+| `routing` | routing, retries, cooldowns | see, change | see, change | | |
+| `logs` | warnings, errors, failed requests | see | see | | see |
+| `texts` | the prompts and answers in them | see | see | | |
+| `history` | the audit trail | see | see | | |
+| `people` | people and roles | all | | | |
+| `settings` | everything else, and plugins | see, change | | | |
+
+These four are fixed. Others are made with `POST /roles`:
+
+```json
+{"name": "On call", "rights": {"usage": ["see"], "logs": ["see"], "accounts": ["see", "change"]}}
+```
+
+- Every route has a rule in `internal/adminpage/access.go`. One without a rule is refused for everyone but
+  owners, and a test fails until it has one.
+- Nobody can give a role, change a role, make a link for or otherwise act on a person, when that takes a right they
+  don't have (`beyond_rights`). An owner can only be changed by an owner or the management key.
+- The last owner can't be removed, switched off or given another role, and neither can the last one with a
+  passkey (`last_owner`).
+- A role with nothing but `keys` can be limited to accounts, and `key-manager` has to be. Such a person sees and
+  changes only keys whose accounts are all among theirs, listed one by one. A key with a pattern like
+  `claude-*` could reach more later, so it isn't theirs.
+- Client keys belong to the gateway. Those a person made keep working when the person is gone.
+- Without `texts` the logs come without error texts, and log lines are cut where a quote begins.
+- `settings` with `change` includes plugins, `account-scope` among them, which decides what keys reach. Give it
+  only to someone who may have everything. `providers` with `change` can send requests to any address.
+
+## Failed sign-ins
+
+- Wrong management keys work as described in [Sessions](admin-page.md#sessions), and never affect passkeys.
+- After 10 answers or links from an address (for IPv6 a /64) that prove nothing, it gets 429 `slow_down` for the rest
+  of 10 minutes. A passkey that belongs to someone here and a link that works are looked at all the same, so nobody can
+  lock out someone else.
+- A passkey whose counter went back may have been copied and is refused with `passkey_copied`. Many synced passkeys
+  don't count, so for them there is nothing to notice.
+
+## History
+
+The [audit trail](management-api-v8.md#audit-trail) names the person in `person` and `person_id` for every
+change made in the back office, and has lines for sign-ins, links, new passkeys, and changes of people and roles.
+Failed sign-ins are in it too, at most 20 in 10 minutes, with the number of those left out: the file has a size
+limit, and a stranger could push the rest out.
+
+## The file
+
+`admin-people.db`, next to `kv.db`, readable by the gateway's user only. It has public keys and hashes, nothing one
+could sign in with. Every change is on the disk before it counts.
+
+- **Missing**: a gateway without people. The management key works as before. Whoever deletes the file
+  removes all people, and no session of theirs works.
+- **Damaged, or from a newer version**: no person can sign in, no session works, and other devices are refused. The gateway
+  says so in its log and leaves the file alone. The management key works on this machine. Put a backup
+  back and restart, or call `POST /people/start-over`, which renames the file and begins without people.
+
+**Lost the only passkey?** Sign in with the management key on the machine the gateway runs on and make a link with
+`POST /people/<id>/link`. The same key can remove the lost passkey and end all sessions.

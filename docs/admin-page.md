@@ -2,6 +2,7 @@
 
 `http://127.0.0.1:<port>/admin` is a small page for the daily work on a gateway. It is part of the
 binary and loads nothing from anywhere else. Sign in with the management key (`management.secret-key`).
+The API behind it also knows [people with roles and passkeys](admin-people.md).
 
 - **Consumers**: every client key with its accounts, tokens and last use. Make one, change its
   accounts, replace its key, revoke it. See [Keys made elsewhere](#keys-made-elsewhere) for the rest.
@@ -22,6 +23,7 @@ binary and loads nothing from anywhere else. Sign in with the management key (`m
 |---|---|
 | `local` (default) | this machine only, also when `allow-remote` is on |
 | `remote` | wherever `management.allow-remote` lets management calls in. Put TLS in front |
+| `remote`, with people | on other devices for people with a passkey, see [When it opens on other devices](admin-people.md#when-it-opens-on-other-devices) |
 | `off`, or anything else | nowhere, `/admin` answers 404 |
 
 The setting applies without a restart. Without a management key there is no page, and
@@ -48,8 +50,8 @@ management:
   admin-page: remote
 ```
 
-The gateway then takes the client's address from the proxy. Without it every client has the proxy's
-address, so five wrong keys from one of them lock the page for all. The proxy also has to send
+The gateway then takes the client's address from the proxy. Without it all clients of the
+proxy count as one, so five wrong keys from one of them lock the page for all of them. The proxy also has to send
 `X-Forwarded-Proto: https`, or the session cookie goes without `Secure`. With several values the first
 one counts.
 
@@ -71,7 +73,8 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
 
 - The sign-in runs the same check as the management API, with the same limit: 5 wrong keys stop
   admin access from that address for 30 minutes, on the page and on the API. Requests without a key
-  are refused but not counted.
+  are refused but not counted. Wrong keys that a proxy on this machine passes on without being in
+  `server.trusted-proxies` count together, apart from those typed on this machine.
 - A session ends after 30 minutes without use, after 12 hours, at sign-out, when the management key
   changes and when the gateway restarts. The gateway holds the key in memory for that time; the
   browser never stores it.

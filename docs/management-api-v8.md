@@ -641,6 +641,10 @@ changes, newest first:
 `enabled` for an account that was asked to be switched off or on, and `unnamed:<fingerprint>` for the
 key a new consumer took over.
 
+`person` and `person_id` say who made a change in the back office, when they signed in as a
+[person](admin-people.md). Without them it was the management key. The lines about people, roles and sign-ins have a
+`route` below `/admin/api`.
+
 `front` is `mcp` for the gateway's own MCP tools. Other callers can name themselves `web`, `cli` or
 `ay-bar` in an `X-Ay-Front` header, and are `api` otherwise. Since they share one management key,
 that name is a claim. Reads aren't recorded, except credential downloads and the ones that start a

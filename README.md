@@ -189,6 +189,7 @@ ay-gateway and the tools around it, each in its own repository:
 - [docs/mcp-server.md](docs/mcp-server.md): let an agent manage the gateway over MCP
 - [docs/management-api-v8.md](docs/management-api-v8.md): the management API
 - [docs/admin-page.md](docs/admin-page.md): the back office at `/admin`
+- [docs/admin-people.md](docs/admin-people.md): people, roles and passkeys for the back office
 - [docs/development.md](docs/development.md): build, test, versioning
 - [docs/sdk-usage.md](docs/sdk-usage.md), [docs/sdk-advanced.md](docs/sdk-advanced.md), [docs/sdk-access.md](docs/sdk-access.md), [docs/sdk-watcher.md](docs/sdk-watcher.md): use it as a Go library
 - [docs/lan-discovery.md](docs/lan-discovery.md), [docs/websocket-tunnel.md](docs/websocket-tunnel.md), [docs/codex-refresh-recovery.md](docs/codex-refresh-recovery.md): network discovery, the WebSocket tunnel, Codex token recovery
