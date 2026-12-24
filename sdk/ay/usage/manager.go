@@ -645,6 +645,7 @@ type Manager struct {
 	cond   *sync.Cond
 	queue  []queueItem
 	closed bool
+	busy   bool // a record is with the plugins, see Drain
 
 	pluginsMu sync.RWMutex
 	plugins   []Plugin
@@ -784,6 +785,7 @@ func (m *Manager) Publish(ctx context.Context, record Record) {
 func (m *Manager) run(ctx context.Context) {
 	for {
 		m.mu.Lock()
+		m.busy = false
 		for !m.closed && len(m.queue) == 0 {
 			m.cond.Wait()
 		}
@@ -794,6 +796,7 @@ func (m *Manager) run(ctx context.Context) {
 		item := m.queue[0]
 		m.queue[0] = queueItem{}
 		m.queue = m.queue[1:]
+		m.busy = true
 		m.mu.Unlock()
 		m.dispatch(item)
 	}
