@@ -353,7 +353,8 @@ and `null` takes the rule away:
 - Tokens of live voice sessions can't be counted, so a consumer with a token limit can't open one. The
   searches of `/muse-code` and `/alpha/search` report no tokens either; they count as requests only.
 - A pause, an expiry and the end of a key close its open websockets, tunnels and voice sessions. Plain
-  requests that are under way finish.
+  requests that are under way finish, and their tokens count for the consumer when the key is replaced
+  meanwhile. A key with rules that is gone gets 401 `client_key_revoked` for a day, and `Invalid API key` after that.
 - The gateway's first client key can't have rules or an overlap (`first_key`): `ay` and other local
   tools use it as the gateway's own.
 - A rule change that is saved but not confirmed by the running gateway gives 502 `not_confirmed` and is

@@ -4,7 +4,6 @@
 package clientkeys
 
 import (
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -59,7 +58,7 @@ func (p *Policy) checkWatchers() {
 				}
 			}
 		} else if w.managed && !p.isPlain(w.key) {
-			refused = &Refusal{Status: http.StatusUnauthorized, Code: CodeRevoked, Message: "this client key was revoked"}
+			refused = Revoked()
 		}
 		if refused != nil {
 			delete(p.watchers, w)

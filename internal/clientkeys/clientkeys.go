@@ -76,6 +76,17 @@ type keyRef struct {
 	endsAt *time.Time
 }
 
+// keepDropped is longer than any request runs.
+const keepDropped = 24 * time.Hour
+
+// droppedKey is a key with rules that is gone. Its running requests still count
+// for the consumer, and it stays refused: what lets keys in learns of the
+// change a moment later than the rules do.
+type droppedKey struct {
+	*rules
+	until time.Time
+}
+
 // Policy holds the rules of the running config.
 type Policy struct {
 	now    func() time.Time
@@ -89,6 +100,8 @@ type Policy struct {
 	plain  map[string]struct{}
 	// pins maps key hashes to consumer names, nil while they are not known
 	pins map[string]string
+	// dropped are the keys with rules that left the config, by hash
+	dropped map[string]droppedKey
 	// counters outlive a reload; the key is the entry id
 	counters map[string]*counter
 
@@ -120,7 +133,8 @@ func Default() *Policy { return defaultPolicy }
 // lists to consumer names; nil keeps what is known. It must run before the
 // keys are accepted, so no key works for a moment without its rules.
 func (p *Policy) Set(cfg *config.SDKConfig, pins map[string]string) {
-	if cfg == nil {
+	forget := cfg == nil
+	if forget {
 		cfg = &config.SDKConfig{}
 	}
 	byKey, byName, plain := map[string]keyRef{}, map[string]*rules{}, map[string]struct{}{}
@@ -142,12 +156,46 @@ func (p *Policy) Set(cfg *config.SDKConfig, pins map[string]string) {
 			byKey[strings.TrimSpace(k.Key)] = keyRef{r, k.EndsAt}
 		}
 	}
+	p.keepDroppedLocked(byKey, plain, forget)
 	p.byKey, p.byName, p.plain = byKey, byName, plain
 	if pins != nil {
 		p.pins = pins
 	}
 	p.mu.Unlock()
 	p.checkWatchers()
+}
+
+func (p *Policy) keepDroppedLocked(byKey map[string]keyRef, plain map[string]struct{}, forget bool) {
+	if forget {
+		p.dropped = nil
+		return
+	}
+	now, next := p.now(), map[string]droppedKey{}
+	for sum, d := range p.dropped {
+		if now.Before(d.until) {
+			next[sum] = d
+		}
+	}
+	for key, ref := range p.byKey {
+		next[consumers.Sum(key)] = droppedKey{ref.rules, now.Add(keepDropped)}
+	}
+	for key := range byKey {
+		delete(next, consumers.Sum(key))
+	}
+	for key := range plain {
+		delete(next, consumers.Sum(key))
+	}
+	p.dropped = next
+}
+
+// Listed reports whether the running config has a key, with rules or without.
+func (p *Policy) Listed(key string) bool {
+	key = strings.TrimSpace(key)
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	_, managed := p.byKey[key]
+	_, plain := p.plain[key]
+	return managed || plain
 }
 
 // Runs reports whether the running rules of a consumer are those of want, nil
@@ -167,7 +215,15 @@ func (p *Policy) find(key string) (*rules, *time.Time, *Refusal) {
 	key = strings.TrimSpace(key)
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	if key == "" || len(p.byKey) == 0 {
+	if key == "" {
+		return nil, nil, nil
+	}
+	if len(p.dropped) > 0 {
+		if d, ok := p.dropped[consumers.Sum(key)]; ok {
+			return d.rules, nil, Revoked()
+		}
+	}
+	if len(p.byKey) == 0 {
 		return nil, nil, nil
 	}
 	ref, ok := p.byKey[key]
@@ -249,6 +305,11 @@ func (p *Policy) AdmitLive(key, model string) *Refusal {
 		return modelRefusal()
 	}
 	return p.limits(r, true)
+}
+
+// Revoked is the refusal of a key that is gone.
+func Revoked() *Refusal {
+	return &Refusal{Status: http.StatusUnauthorized, Code: CodeRevoked, Message: "this client key was revoked"}
 }
 
 func modelRefusal() *Refusal {

@@ -306,3 +306,48 @@ func TestRefusalsAreInTheFormOfTheClientsAPI(t *testing.T) {
 		t.Errorf("Retry-After = %q", got)
 	}
 }
+
+func TestADroppedKeyStaysRefusedAndItsRunningRequestsCount(t *testing.T) {
+	useStore(t)
+	entry := func(key string) *config.SDKConfig {
+		return &config.SDKConfig{APIKeys: []string{"plain"}, ManagedKeys: config.ManagedKeys{{ID: "id-1", Name: "acme", Paused: true, Keys: []config.ManagedKeyValue{{Key: key}}}}}
+	}
+	for name, drop := range map[string]func(p *Policy){
+		"replaced":                 func(p *Policy) { p.Set(entry("next"), map[string]string{consumers.Sum("next"): "acme"}) },
+		"revoked, pins still old":  func(p *Policy) { p.Set(&config.SDKConfig{APIKeys: []string{"plain"}}, nil) },
+		"the last key of them all": func(p *Policy) { p.Set(&config.SDKConfig{}, map[string]string{}) },
+		"set again by the provider": func(p *Policy) {
+			p.Set(entry("next"), map[string]string{consumers.Sum("next"): "acme"})
+			p.Set(entry("next"), nil)
+		},
+	} {
+		p, c := policyOf(config.ManagedKey{Paused: true})
+		drop(p)
+		// what lets keys in still knows it for a moment
+		if r := p.Check(testKey); r == nil || r.Code != CodeRevoked {
+			t.Errorf("%s: %v", name, r)
+		}
+		if r := p.Check("plain"); r != nil {
+			t.Errorf("%s: a plain key: %v", name, r)
+		}
+		p.HandleUsage(context.Background(), used(c.now(), testKey, 40, 2, 0, 0))
+		if use, _ := p.UseOf("id-1"); use.Day.Tokens != 42 {
+			t.Errorf("%s: %d tokens counted, want 42", name, use.Day.Tokens)
+		}
+		// back in the config, with rules or without, it works again
+		p.Set(&config.SDKConfig{APIKeys: []string{testKey}}, map[string]string{})
+		if r := p.Check(testKey); r != nil {
+			t.Errorf("%s: back as a plain key: %v", name, r)
+		}
+		if err := kvstore.ConfigureLocal(true, filepath.Join(t.TempDir(), "kv.db")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, c := policyOf(config.ManagedKey{})
+	p.Set(&config.SDKConfig{}, nil)
+	c.add(keepDropped + time.Second)
+	p.Set(&config.SDKConfig{}, nil)
+	if len(p.dropped) != 0 {
+		t.Error("dropped keys are kept for good")
+	}
+}
