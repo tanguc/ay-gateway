@@ -237,7 +237,7 @@ func (p *Policy) AdmitAnyModel(key string, count bool) *Refusal {
 
 // AdmitLive is Admit for a live voice session. Its tokens cannot be counted,
 // so a key with a token limit cannot open one.
-func (p *Policy) AdmitLive(key string, models ...string) *Refusal {
+func (p *Policy) AdmitLive(key, model string) *Refusal {
 	r, refused := p.usable(key)
 	if r == nil || refused != nil {
 		return refused
@@ -245,12 +245,10 @@ func (p *Policy) AdmitLive(key string, models ...string) *Refusal {
 	if r.Limits.TokensPerDay > 0 || r.Limits.TokensPerMonth > 0 {
 		return &Refusal{Status: http.StatusForbidden, Code: CodeLive, Message: "this client key has a token limit, and tokens of live sessions cannot be counted, so it cannot open one"}
 	}
-	for _, model := range models {
-		if r.allows(model) {
-			return p.limits(r, true)
-		}
+	if !r.allows(model) {
+		return modelRefusal()
 	}
-	return modelRefusal()
+	return p.limits(r, true)
 }
 
 func modelRefusal() *Refusal {

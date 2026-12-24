@@ -485,7 +485,7 @@ func TestHandlerRelaysWebRTCMediaSDP(t *testing.T) {
 	handler := NewHandler(manager, runtimeConfig)
 	handler.mediaRelay = mediaRelay
 	router := gin.New()
-	router.POST("/v1/live", handler.Handle)
+	router.POST("/v1/live", func(c *gin.Context) { c.Set("userApiKey", "caller") }, handler.Handle)
 
 	const boundary = "media-relay-boundary"
 	body := multipartBody(boundary, "v=0\r\no=desktop-offer\r\n", `{"model":"gpt-live-1-codex"}`)
@@ -502,6 +502,9 @@ func TestHandlerRelaysWebRTCMediaSDP(t *testing.T) {
 	}
 	if mediaRelay.route.proxyURL != "socks5://credential-proxy.example:1080" {
 		t.Fatalf("media proxy URL = %q, want credential override", mediaRelay.route.proxyURL)
+	}
+	if mediaRelay.route.clientKey != "caller" {
+		t.Errorf("the relay checks messages for the key %q", mediaRelay.route.clientKey)
 	}
 	if mediaRelay.route.credential != "Voice credential" || mediaRelay.route.authIndex == "" {
 		t.Fatalf("media credential route = %#v", mediaRelay.route)

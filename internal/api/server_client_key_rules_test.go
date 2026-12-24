@@ -738,3 +738,15 @@ func (e *consumersEnv) live(t *testing.T) *config.Config {
 	}
 	return cfg
 }
+
+func TestAClientSecretCanUseTheModelItWasMadeFor(t *testing.T) {
+	s := ruledServer(t, func(m *config.ManagedKey) { m.Models = []string{"gpt-realtime"} })
+	rec := send(s, http.MethodPost, "/v1/realtime/client_secrets", acmeKey, `{"session":{"type":"realtime","model":"gpt-realtime"}}`)
+	var secret struct{ Value string }
+	if json.Unmarshal(rec.Body.Bytes(), &secret) != nil || secret.Value == "" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if got := send(s, http.MethodPost, "/v1/realtime/calls", secret.Value, `{"sdp":"v=0"}`).Body.String(); strings.Contains(got, "this client key") {
+		t.Errorf("the secret is refused its own model: %s", got)
+	}
+}

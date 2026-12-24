@@ -517,7 +517,7 @@ func (h *Handler) HandleSideband(c *gin.Context) {
 	}
 	consumeSession = true
 
-	if errRelay := relayWebsockets(downstream, upstream); errRelay != nil && !isNormalWebsocketClose(errRelay) {
+	if errRelay := relayWebsockets(downstream, upstream, c.GetString("userApiKey")); errRelay != nil && !isNormalWebsocketClose(errRelay) {
 		helps.RecordAPIWebsocketError(ctx, runtimeConfig, "relay", errRelay)
 		log.WithError(errRelay).Debug("codex live sideband relay closed")
 	}
@@ -640,9 +640,20 @@ func websocketCloseFunc(name string, conn *websocket.Conn) func() error {
 	}
 }
 
-func relayWebsockets(downstream, upstream *websocket.Conn) error {
+// maxCheckedMessage bounds a message that has to be read as a whole.
+const maxCheckedMessage = 32 << 20
+
+// relayWebsockets passes messages both ways. For a key with a model list each
+// client message is looked at first: a session.update can switch the model.
+func relayWebsockets(downstream, upstream *websocket.Conn, clientKey string) error {
 	results := make(chan error, 2)
-	go func() { results <- copyWebsocket(upstream, downstream) }()
+	go func() {
+		if clientkeys.Default().HasModelList(clientKey) {
+			results <- copyCheckedWebsocket(upstream, downstream, clientKey)
+			return
+		}
+		results <- copyWebsocket(upstream, downstream)
+	}()
 	go func() { results <- copyWebsocket(downstream, upstream) }()
 
 	firstErr := <-results
@@ -654,6 +665,22 @@ func relayWebsockets(downstream, upstream *websocket.Conn) error {
 	_ = upstream.Close()
 	<-results
 	return firstErr
+}
+
+func copyCheckedWebsocket(destination, source *websocket.Conn, clientKey string) error {
+	source.SetReadLimit(maxCheckedMessage)
+	for {
+		messageType, message, err := source.ReadMessage()
+		if err != nil {
+			return err
+		}
+		if refused := clientkeys.Default().AdmitBody(clientKey, message, ""); refused != nil {
+			return &websocket.CloseError{Code: websocket.ClosePolicyViolation, Text: refused.Code}
+		}
+		if err = destination.WriteMessage(messageType, message); err != nil {
+			return err
+		}
+	}
 }
 
 func copyWebsocket(destination, source *websocket.Conn) error {

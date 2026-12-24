@@ -67,6 +67,8 @@ type mediaSessionRoute struct {
 	proxyURL   string
 	credential string
 	authIndex  string
+	// clientKey is the key the session was opened with
+	clientKey string
 }
 
 type mediaSessionLimiter struct {
@@ -229,7 +231,11 @@ func (h *Handler) Handle(c *gin.Context) {
 	if errPayload == nil {
 		upstreamBody, upstreamContentType, model, errPayload = applyClientSecretCallSession(upstreamBody, upstreamContentType, model, clientSecretSession(c))
 	}
-	c.Set(requestedModelContextKey, model)
+	asked := model
+	if named := c.GetString(ClientSecretModelContextKey); named != "" {
+		asked = named
+	}
+	c.Set(requestedModelContextKey, asked)
 	if errPayload == nil {
 		upstreamBody, model, errPayload = rewriteCallRequestModel(upstreamBody, upstreamContentType, model)
 	}
@@ -308,6 +314,7 @@ func (h *Handler) Handle(c *gin.Context) {
 			proxyURL:   proxyURLForAuth(runtimeConfig, selected),
 			credential: mediaCredentialName(selected, selectedIndex),
 			authIndex:  selectedIndex,
+			clientKey:  c.GetString("userApiKey"),
 		})
 		if errSDP != nil {
 			writeLiveError(c, clienterror.HTTPStatusFromErrorOr(errSDP, http.StatusBadGateway), errSDP.Error())
@@ -522,7 +529,7 @@ func (h *Handler) selectOAuth(ctx context.Context, model string, opts coreexecut
 		// joining a session or hanging up names no model and is not a new one
 		if asked, opens := c.Get(requestedModelContextKey); opens {
 			name, _ := asked.(string)
-			if refused := clientkeys.Default().AdmitLive(c.GetString("userApiKey"), model, name); refused != nil {
+			if refused := clientkeys.Default().AdmitLive(c.GetString("userApiKey"), name); refused != nil {
 				return nil, nil, refused
 			}
 		}

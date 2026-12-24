@@ -223,7 +223,7 @@ func TestLiveSessionsNeedAKeyWithoutATokenLimit(t *testing.T) {
 	p, _ := policyOf(config.ManagedKey{Limits: config.ManagedKeyLimits{TokensPerMonth: 100}})
 	wantCode(t, p.AdmitLive(testKey, "m"), CodeLive, http.StatusForbidden, 0)
 	set(p, config.ManagedKey{Models: []string{"voice"}})
-	wantCode(t, p.AdmitLive(testKey, "upstream-name", "voice"), "", 0, 0)
+	wantCode(t, p.AdmitLive(testKey, "voice"), "", 0, 0)
 	wantCode(t, p.AdmitLive(testKey, "upstream-name"), CodeModel, http.StatusForbidden, 0)
 }
 

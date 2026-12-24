@@ -42,7 +42,14 @@ func (h *Handler) HandleDirectWebsocket(c *gin.Context) {
 		return
 	}
 
+	if len(c.Request.URL.Query()["model"]) > 1 {
+		writeRealtimeError(c, http.StatusBadRequest, "The model can only be given once", "invalid_request_error", "invalid_request")
+		return
+	}
 	requestedModel := strings.TrimSpace(c.Query("model"))
+	if requestedModel == "" {
+		requestedModel = c.GetString(ClientSecretModelContextKey)
+	}
 	if requestedModel == "" {
 		requestedModel = defaultStandardRealtimeModel
 	}
@@ -243,7 +250,7 @@ func (h *Handler) HandleDirectWebsocket(c *gin.Context) {
 	})
 	defer stopWatching()
 
-	if errRelay := relayWebsockets(downstream, upstream); errRelay != nil && !isNormalWebsocketClose(errRelay) {
+	if errRelay := relayWebsockets(downstream, upstream, c.GetString("userApiKey")); errRelay != nil && !isNormalWebsocketClose(errRelay) {
 		helps.RecordAPIWebsocketError(ctx, h.currentConfig(), "relay", errRelay)
 		log.WithError(errRelay).Debug("codex realtime direct websocket relay closed")
 	}

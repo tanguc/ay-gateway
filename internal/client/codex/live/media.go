@@ -16,6 +16,7 @@ import (
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 	"golang.org/x/net/proxy"
@@ -88,6 +89,8 @@ type dataChannelPipe struct {
 }
 
 type dataChannelBridge struct {
+	// clientKey is set before the first channel is attached
+	clientKey    string
 	done         <-chan struct{}
 	downToUp     *dataChannelPipe
 	upToDown     *dataChannelPipe
@@ -289,6 +292,7 @@ func (r *pionMediaRelay) NewSession(ctx context.Context, clientOffer string, rou
 	session.bridge = newDataChannelBridge(session.done, func(err error) {
 		session.fail("data_channel_failed", err)
 	})
+	session.bridge.clientKey = route.clientKey
 	session.installStateHandlers()
 	log.WithFields(session.logFields("session")).Info("codex live WebRTC media session created")
 
@@ -739,18 +743,27 @@ func (b *dataChannelBridge) attachUpstream(channel *webrtc.DataChannel) {
 	b.bindSource(channel, b.upToDown)
 }
 
-func (b *dataChannelBridge) bindSource(channel *webrtc.DataChannel, destination *dataChannelPipe) {
-	channel.OnMessage(func(message webrtc.DataChannelMessage) {
-		if len(message.Data) > mediaDataMessageMaxSize {
-			destination.reportError(fmt.Errorf("%s DataChannel message exceeds %d bytes", destination.name, mediaDataMessageMaxSize))
+func (b *dataChannelBridge) pass(destination *dataChannelPipe, message webrtc.DataChannelMessage) {
+	if len(message.Data) > mediaDataMessageMaxSize {
+		destination.reportError(fmt.Errorf("%s DataChannel message exceeds %d bytes", destination.name, mediaDataMessageMaxSize))
+		return
+	}
+	payload := append([]byte(nil), message.Data...)
+	if destination == b.downToUp {
+		// a session.update can switch the model
+		if refused := clientkeys.Default().AdmitBody(b.clientKey, payload, ""); refused != nil {
+			destination.reportError(refused)
 			return
 		}
-		payload := append([]byte(nil), message.Data...)
-		select {
-		case destination.queue <- dataChannelMessage{data: payload, isString: message.IsString}:
-		case <-b.done:
-		}
-	})
+	}
+	select {
+	case destination.queue <- dataChannelMessage{data: payload, isString: message.IsString}:
+	case <-b.done:
+	}
+}
+
+func (b *dataChannelBridge) bindSource(channel *webrtc.DataChannel, destination *dataChannelPipe) {
+	channel.OnMessage(func(message webrtc.DataChannelMessage) { b.pass(destination, message) })
 	channel.OnError(func(err error) {
 		destination.reportError(fmt.Errorf("%s DataChannel error: %w", destination.name, err))
 	})

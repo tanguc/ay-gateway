@@ -201,9 +201,13 @@ func TestPionMediaRelayBridgesAudioAndDataChannel(t *testing.T) {
 	session, relayOffer, errSession := relay.NewSession(context.Background(), clientOffer, mediaSessionRoute{
 		credential: "Voice credential",
 		authIndex:  "auth-index",
+		clientKey:  "caller",
 	})
 	if errSession != nil {
 		t.Fatalf("create media relay session: %v", errSession)
+	}
+	if got := session.(*pionMediaSession).bridge.clientKey; got != "caller" {
+		t.Errorf("the data channel is checked for the key %q", got)
 	}
 	session.SetCallID("call-log-test")
 	defer func() {

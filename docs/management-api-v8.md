@@ -334,6 +334,10 @@ and `null` takes the rule away:
   for fields with `model` in the name, conversations and tool schemas left out. 400 `model_unclear` means that a
   top-level field is there twice, that such a field has no name in it, that the body isn't valid JSON,
   or that a search names no model. Each message on an open websocket is checked the same way.
+- Voice sessions go by the name the client asks for, `gpt-realtime` when it gives none on a websocket and
+  `gpt-live-1-codex` on a call. A client secret keeps the name it was made with. A message that would
+  switch the session to another model ends it. Without `live-media-relay` the data channel of a WebRTC call doesn't pass
+  through the gateway, so only the start of the call is checked.
 - Tokens are input, output and cache writes. Cache reads don't count and are shown as
   `cache_read_tokens`. Days and months are calendar ones in the gateway's time zone (`time_zone` in
   `GET /consumers`), and a request counts for the day it began.
