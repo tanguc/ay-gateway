@@ -228,6 +228,7 @@ func (h *Handler) StartSIWCBind(c *gin.Context) {
 		return
 	}
 	req.Name = strings.TrimSpace(req.Name)
+	setAuditTarget(c, req.Name)
 	if req.Name == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name is required"})
 		return

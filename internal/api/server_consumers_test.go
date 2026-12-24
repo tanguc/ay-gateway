@@ -744,6 +744,99 @@ func TestCreateLeavesAPluginOffThatStillHasPins(t *testing.T) {
 	same(t, e.file(t), e.start)
 }
 
+func (e *consumersEnv) trail(t *testing.T) []string {
+	t.Helper()
+	raw, _ := json.Marshal(e.must(t, http.StatusOK, "GET", "/v8/management/observability/audit", "")["entries"])
+	var entries []adminaudit.Entry
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, a := range entries {
+		out = append(out, fmt.Sprint(a.Method, " ", strings.TrimPrefix(strings.TrimPrefix(a.Route, "/v8/management"), "/v0/management"), " [", a.Target, "] ", a.Status))
+	}
+	slices.Reverse(out)
+	return out
+}
+
+func TestAuditTargetIsWhatTheHandlerActedOn(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	form := []string{"Content-Type", "application/x-www-form-urlencoded"}
+	e.do(t, "PATCH", "/v8/management/credentials/status", `{"Name":"two.json","disabled":true}`)
+	e.do(t, "PATCH", "/v8/management/credentials/status", `{"name":"one.json","name":"two.json","disabled":false}`)
+	e.do(t, "POST", v8c, `{"name":"bot","accounts":["one.json"]}`, form...)
+	e.do(t, "PATCH", "/v0/management/auth-files/fields", `{"name":"two.json","prefix":"p"}`, form...)
+	e.do(t, "DELETE", "/v8/management/credentials?name=gone-1.json&name=gone-2.json", "")
+	e.do(t, "DELETE", "/v0/management/auth-files", `{"names":["gone-1.json","gone-2.json"]}`, form...)
+	e.do(t, "POST", v8c, `{"name":"ghp_abc123def456","accounts":["one.json"]}`)
+	body := "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"new.txt\"\r\n\r\n{}\r\n--x--\r\n"
+	e.do(t, "POST", "/v8/management/credentials", body, "Content-Type", "multipart/form-data; boundary=x")
+	want := []string{
+		"PATCH /credentials/status [two.json] 200",
+		"PATCH /credentials/status [two.json] 200",
+		"POST /consumers [bot] 201",
+		"PATCH /auth-files/fields [two.json] 200",
+		"DELETE /credentials [gone-1.json, gone-2.json] 207",
+		"DELETE /auth-files [gone-1.json, gone-2.json] 207",
+		"POST /consumers [[redacted]] 400",
+		"POST /credentials [new.txt] 400",
+	}
+	if got := e.trail(t); !slices.Equal(got, want) {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if raw, _ := os.ReadFile(e.audit); strings.Contains(string(raw)+e.logs.String(), "ghp_") {
+		t.Error("a refused name was recorded")
+	}
+}
+
+func TestCredentialDownloadsAreAudited(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(e.path), "one.json"), []byte(`{"token":"planted"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/v8/management/credentials/download", "/v0/management/auth-files/download"} {
+		if status, _, raw := e.do(t, "GET", path+"?name=one.json", ""); status != 200 || raw != `{"token":"planted"}` {
+			t.Fatalf("%s = %d %s", path, status, raw)
+		}
+	}
+	want := []string{"GET /credentials/download [one.json] 200", "GET /auth-files/download [one.json] 200"}
+	if got := e.trail(t); !slices.Equal(got, want) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestAFailedAuditLineIsReported(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes read-only files")
+	}
+	e := newConsumersEnv(t, consumersDoc)
+	debug := "/v8/management/config/observability/logs/debug"
+	if status, out, _ := e.do(t, "PATCH", debug, `true`); status != 200 || out["audit_warning"] != nil {
+		t.Fatalf("got %d %v", status, out)
+	}
+	if err := os.Chmod(e.audit, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	status, out, raw := e.do(t, "POST", v8c, `{"name":"bot","accounts":["one.json"]}`)
+	if status != http.StatusCreated || out["key"] == nil || out["audit_warning"] == nil {
+		t.Fatalf("got %d %v", status, out["audit_warning"])
+	}
+	if !strings.Contains(e.file(t), "bot:") {
+		t.Fatal("the change was not kept")
+	}
+	if strings.Contains(raw, e.audit) {
+		t.Error("the warning shows a path")
+	}
+	got := e.must(t, http.StatusOK, "GET", "/v8/management/observability/audit", "")
+	if got["missed"] != 1.0 || got["warning"] == nil || len(got["entries"].([]any)) != 1 {
+		t.Fatalf("audit = %v", got)
+	}
+	// an unknown route keeps the router's own 404
+	if status, _, _ = e.do(t, "POST", "/v8/management/nothing-here", ""); status != 404 {
+		t.Errorf("unknown route = %d", status)
+	}
+}
+
 func TestEveryConsumerRouteHasATool(t *testing.T) {
 	e := newConsumersEnv(t, consumersDoc)
 	registered := map[string]bool{}

@@ -208,7 +208,9 @@ retain the corresponding business operation's fields.
 
 A consumer is a client key with a name and a list of accounts it can reach. It is stored as a key in
 `access.api-keys` and a pin of the `account-scope` plugin, both saved in one write. Every change is
-refused with `account_scope_inactive` while the plugin isn't running on the current config.
+refused with `account_scope_inactive` while the plugin isn't running on the current config. One case
+is allowed: when the plugin is installed and only off because no pin and no scope is left,
+`POST /consumers` turns it on again together with the new pin.
 
 `POST /consumers` takes a name and accounts from the `accounts` list of `GET /consumers`, by id,
 file name or auth index:
@@ -245,7 +247,10 @@ SHA-256.
 - `DELETE /consumers/<name>` removes the key and the pin. The gateway's only client key can't be
   removed: without any key it would accept every request. Removing the last pin while no other scope
   is left also turns `account-scope` off, because the plugin refuses a config with nothing to
-  enforce (`account_scope_disabled` is true in the answer).
+  enforce (`account_scope_disabled` is true in the answer). A 502 with `revoke_not_confirmed` means
+  the config is saved but the running gateway didn't confirm it: the key may still work until a
+  restart.
+- A name that looks like a token is refused with `invalid_name`.
 - Pins this API didn't make, and the one of the first client key, are `protected`: `ay` profiles run
   on such pins and the gateway can't tell which. Changing one needs `force`, as `?force=true` or in
   the body.
@@ -262,11 +267,17 @@ consumer and `rows` per day, consumer and model. Days are in the gateway's time 
 count; without `from` and `to` it is the last 7 days. `input_tokens` leaves out cached tokens, so
 `input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens` and `other_tokens` (tokens
 a provider didn't split) add up to the total. `requests` counts upstream attempts, so a retry counts
-twice. Unnamed keys show as `unnamed:<fingerprint>` and keys of a scope as `scope:<name>`.
+twice. The image tool's tokens have a row of their own model without a request. Unnamed keys show as
+`unnamed:<fingerprint>`, keys of a scope as `scope:<name>`, requests without a key as `other:no-key`
+and those of another sign-in method as `other:login`.
+
+Usage is recorded only while the `account-scope` plugin is active, and `recording` says whether it
+is. The `usage-statistics-enabled` setting has no effect on it.
 
 Totals are kept 400 days in the local store (`server.kv-store`), written about 10 seconds after a
 request and at shutdown. `persistent` is false when there is no store, and the totals then end with
-the process.
+the process. A stored day holds some 3000 rows; beyond that, new models and consumers are added up
+under `(other)`. A stored day that can't be read is left out and listed in `unreadable_days`.
 
 ## Audit trail
 
@@ -274,7 +285,7 @@ the process.
 changes, newest first:
 
 ```json
-{"enabled": true, "entries": [
+{"enabled": true, "missed": 0, "entries": [
   {"time": "2026-01-02T03:04:05Z", "front": "mcp", "method": "DELETE",
    "route": "/v8/management/consumers/:name", "target": "bot", "status": 200, "result": "ok"}
 ]}
@@ -282,9 +293,13 @@ changes, newest first:
 
 `front` is `mcp` for the gateway's own MCP tools. Other callers can name themselves `web`, `cli` or
 `ay-bar` in an `X-Ay-Front` header, and are `api` otherwise. Since they share one management key,
-that name is a claim. Reads aren't recorded, except the ones that start a sign-in. Bodies, keys and
-tokens never are. The file is `admin-audit.jsonl` next to `kv.db`; at 5 MiB it moves to
-`admin-audit.jsonl.1` and replaces the older one.
+that name is a claim. Reads aren't recorded, except credential downloads and the ones that start a
+sign-in. Bodies, keys and tokens never are. When a line can't be written the change stays, its answer
+has an `X-Ay-Audit-Warning` header and, if it is a JSON object, an `audit_warning` field. The list
+then shows a `warning` and in `missed` the number of lines lost since the gateway started.
+
+The file is `admin-audit.jsonl` next to `kv.db`; at 5 MiB it moves to `admin-audit.jsonl.1` and
+replaces the older one.
 
 ## OAuth
 

@@ -4,10 +4,13 @@
 package management
 
 import (
+	"bufio"
 	"bytes"
 	"context"
-	"io"
+	"fmt"
+	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +20,7 @@ import (
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
+	"github.com/tanguc/ay-gateway/internal/consumers"
 )
 
 // FrontHeader lets a front name itself in the audit trail. With one shared
@@ -28,17 +32,19 @@ const (
 	// frontUnknown is any caller that does not say what it is
 	frontUnknown = "api"
 
-	auditTargetKey    = "management.audit-target"
+	auditTargetKey     = "management.audit-target"
+	auditWarningHeader = "X-Ay-Audit-Warning"
+	auditWarning       = "this action is not in the audit trail: the trail cannot be written, see the gateway log"
+
 	maxAuditTarget    = 200
-	maxAuditBody      = 1 << 20
 	redactedTarget    = "[redacted]"
 	defaultAuditLimit = 100
 	maxAuditLimit     = 1000
 )
 
-// keyShape finds a provider key, or the 40 or more hex digits of a key the
-// gateway made and no longer lists.
-var keyShape = regexp.MustCompile(`(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}|[0-9a-fA-F]{40,}`)
+// keyShape finds the 40 or more hex digits of a key the gateway made and no
+// longer lists. Provider tokens are found by consumers.LooksLikeToken.
+var keyShape = regexp.MustCompile(`[0-9a-fA-F]{40,}`)
 
 var namedFronts = map[string]bool{"web": true, "cli": true, "ay-bar": true}
 
@@ -66,8 +72,9 @@ func auditedAction(method, path string) bool {
 	path = strings.TrimRight(path, "/")
 	switch method {
 	case http.MethodGet:
-		// starts a sign-in
-		return strings.HasSuffix(path, "-auth-url") || strings.HasSuffix(path, "/oauth/auth-url")
+		// hands out a stored login, or starts a sign-in
+		return strings.HasSuffix(path, "/credentials/download") || strings.HasSuffix(path, "/auth-files/download") ||
+			strings.HasSuffix(path, "-auth-url") || strings.HasSuffix(path, "/oauth/auth-url")
 	case http.MethodPost:
 		// asks a provider for the quota
 		return !strings.HasSuffix(path, "/quota/fetch") && !(strings.HasSuffix(path, "/quota") && strings.Contains(path, "/plugins/"))
@@ -77,24 +84,12 @@ func auditedAction(method, path string) bool {
 	return false
 }
 
-// auditBodyTargets are the routes that name their target in the JSON body.
-// Only the fields in auditTargetFields are read from it.
-var auditBodyTargets = map[string]bool{
-	"/v8/management/credentials":         true,
-	"/v8/management/credentials/status":  true,
-	"/v8/management/credentials/fields":  true,
-	"/v8/management/credentials/refresh": true,
-	"/v8/management/credentials/verify":  true,
-	"/v8/management/oauth/siwc/bind":     true,
-	"/v8/management/oauth/auth-url":      true,
-	"/v8/management/consumers":           true,
-	"/v0/management/auth-files":          true,
-	"/v0/management/auth-files/status":   true,
-	"/v0/management/auth-files/fields":   true,
-	"/v0/management/auth-files/refresh":  true,
+// setAuditTarget names what a request acts on, for a route that takes it from
+// the body. The handler calls it with the values it works with: a second
+// parser here could read a body in another way than the handler does.
+func setAuditTarget(c *gin.Context, names ...string) {
+	c.Set(auditTargetKey, strings.Join(slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == "" }), ", "))
 }
-
-var auditTargetFields = []string{"name", "auth_index", "provider"}
 
 // auditNext runs the rest of the chain and records the request when it
 // changes something. It is the one hook for REST and MCP: every management
@@ -112,15 +107,18 @@ func (h *Handler) auditNext(c *gin.Context) {
 }
 
 // AuditUnrouted starts the record of one authenticated request and returns
-// the function that writes it once the request is done.
+// the function that writes it once the request is done. The answer is held
+// back until then, so that it can say when the record failed.
 func (h *Handler) AuditUnrouted(c *gin.Context) func() {
 	if !auditedAction(c.Request.Method, c.Request.URL.Path) || !adminaudit.Default().Enabled() {
 		return func() {}
 	}
 	target := auditTarget(c)
 	secrets := append(h.clientKeys(), managementKeyFrom(c.Request))
+	held := &heldAnswer{ResponseWriter: c.Writer, status: c.Writer.Status()}
+	c.Writer = held
 	return func() {
-		status, panicked := c.Writer.Status(), recover()
+		status, panicked := held.Status(), recover()
 		if panicked != nil {
 			status = http.StatusInternalServerError
 		}
@@ -137,20 +135,135 @@ func (h *Handler) AuditUnrouted(c *gin.Context) func() {
 		if status >= http.StatusBadRequest {
 			result = "failed"
 		}
-		if err := adminaudit.Default().Append(adminaudit.Entry{
+		err := adminaudit.Default().Append(adminaudit.Entry{
 			Time: time.Now().UTC(), Front: auditFront(c.Request), Method: c.Request.Method,
 			Route: cleanTarget(route, known), Target: cleanTarget(target, known), Status: status, Result: result,
-		}); err != nil {
+		})
+		if err != nil {
 			log.WithError(err).Error("admin audit: a change was not recorded")
 		}
+		c.Writer = held.ResponseWriter
 		if panicked != nil {
 			panic(panicked)
 		}
+		if err != nil {
+			held.warn()
+		}
+		held.send()
 	}
 }
 
-// auditTarget names what a request acts on, from the route, the query and,
-// where the route has it there, the body.
+// heldAnswer keeps an answer in memory until the audit line is written. A
+// handler that flushes or takes over the connection gets it sent at once.
+type heldAnswer struct {
+	gin.ResponseWriter
+	status int
+	body   []byte
+	wrote  bool
+	direct bool
+}
+
+func (w *heldAnswer) WriteHeader(code int) {
+	if w.direct {
+		w.ResponseWriter.WriteHeader(code)
+	} else if code > 0 && !w.wrote {
+		w.status = code
+	}
+}
+
+func (w *heldAnswer) WriteHeaderNow() {
+	if w.direct {
+		w.ResponseWriter.WriteHeaderNow()
+	}
+	w.wrote = true
+}
+
+func (w *heldAnswer) Write(p []byte) (int, error) {
+	if w.direct {
+		return w.ResponseWriter.Write(p)
+	}
+	w.wrote = true
+	w.body = append(w.body, p...)
+	return len(p), nil
+}
+
+func (w *heldAnswer) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
+
+func (w *heldAnswer) Status() int {
+	if w.direct {
+		return w.ResponseWriter.Status()
+	}
+	return w.status
+}
+
+func (w *heldAnswer) Written() bool { return w.wrote || w.direct && w.ResponseWriter.Written() }
+
+func (w *heldAnswer) Size() int {
+	if w.direct {
+		return w.ResponseWriter.Size()
+	}
+	if !w.wrote {
+		return -1
+	}
+	return len(w.body)
+}
+
+func (w *heldAnswer) Flush() {
+	w.wrote = true
+	w.send()
+	w.ResponseWriter.Flush()
+}
+
+func (w *heldAnswer) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	w.direct = true
+	return w.ResponseWriter.Hijack()
+}
+
+// send passes the answer on. Without a written answer only the status goes, so
+// the router can still add its own, like the 404 of an unknown route.
+func (w *heldAnswer) send() {
+	if w.direct {
+		return
+	}
+	w.direct = true
+	w.ResponseWriter.WriteHeader(w.status)
+	if !w.wrote {
+		return
+	}
+	if len(w.body) == 0 {
+		w.ResponseWriter.WriteHeaderNow()
+		return
+	}
+	_, _ = w.ResponseWriter.Write(w.body)
+}
+
+// warn adds the failed record to the answer: a header, and a field when the
+// answer is a JSON object. The rest of the body keeps its bytes.
+func (w *heldAnswer) warn() {
+	if w.direct {
+		return
+	}
+	w.Header().Set(auditWarningHeader, auditWarning)
+	body := bytes.TrimSpace(w.body)
+	if !strings.Contains(w.Header().Get("Content-Type"), "json") || len(body) < 2 || body[0] != '{' || !json.Valid(body) {
+		return
+	}
+	text, err := json.Marshal(auditWarning)
+	if err != nil {
+		return
+	}
+	out := bytes.TrimSpace(body[:len(body)-1])
+	out = append(make([]byte, 0, len(body)+len(text)+20), out...)
+	if len(out) > 1 {
+		out = append(out, ',')
+	}
+	out = append(out, `"audit_warning":`...)
+	w.body = append(append(out, text...), '}')
+	w.Header().Del("Content-Length")
+}
+
+// auditTarget names what a request acts on from the route and the query. A
+// route that takes it from the body calls setAuditTarget.
 func auditTarget(c *gin.Context) string {
 	for _, param := range []string{"name", "id", "channel"} {
 		if v := c.Param(param); v != "" {
@@ -161,40 +274,12 @@ func auditTarget(c *gin.Context) string {
 		return v
 	}
 	q := c.Request.URL.Query()
-	for _, field := range auditTargetFields {
+	for _, field := range []string{"name", "auth_index", "provider"} {
 		if v := q.Get(field); v != "" {
 			return v
 		}
 	}
-	upload := c.Request.Method == http.MethodPost && (strings.HasSuffix(c.FullPath(), "/credentials") || strings.HasSuffix(c.FullPath(), "/auth-files"))
-	if upload || !auditBodyTargets[c.FullPath()] || c.Request.Body == nil || !strings.Contains(c.ContentType(), "json") {
-		return ""
-	}
-	raw, err := io.ReadAll(io.LimitReader(c.Request.Body, maxAuditBody))
-	c.Request.Body = struct {
-		io.Reader
-		io.Closer
-	}{io.MultiReader(bytes.NewReader(raw), c.Request.Body), c.Request.Body}
-	if err != nil {
-		return ""
-	}
-	var body map[string]any
-	if json.Unmarshal(raw, &body) != nil {
-		return ""
-	}
-	for _, field := range auditTargetFields {
-		if v, _ := body[field].(string); v != "" {
-			return v
-		}
-	}
-	list, _ := body["names"].([]any)
-	var names []string
-	for _, item := range list {
-		if v, _ := item.(string); v != "" {
-			names = append(names, v)
-		}
-	}
-	return strings.Join(names, ", ")
+	return ""
 }
 
 // cleanTarget drops a target that holds a key, which happens when a key is
@@ -206,7 +291,7 @@ func cleanTarget(s string, secrets []string) string {
 			return redactedTarget
 		}
 	}
-	if keyShape.MatchString(s) {
+	if keyShape.MatchString(s) || consumers.LooksLikeToken(s) {
 		return redactedTarget
 	}
 	if len(s) > maxAuditTarget {
@@ -269,5 +354,10 @@ func (h *Handler) GetAdminAudit(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, gin.H{"enabled": trail.Enabled(), "entries": entries})
+	missed, at := trail.Missed()
+	out := gin.H{"enabled": trail.Enabled(), "entries": entries, "missed": missed}
+	if missed > 0 {
+		out["warning"] = fmt.Sprintf("%d actions since the gateway started are not in the trail because it could not be written, the last at %s; see the gateway log", missed, at.Format(time.RFC3339))
+	}
+	c.JSON(http.StatusOK, out)
 }

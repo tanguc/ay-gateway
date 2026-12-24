@@ -115,7 +115,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "consumer_revoke", title: "Revoke consumer", effect: destructive,
-		description: "Remove a consumer: its key stops working at once and its limit is removed. Usage totals stay.",
+		description: "Remove a consumer: its key stops working at once and its limit is removed. Usage totals stay. An error revoke_not_confirmed means the key may still work.",
 		routes:      []string{"DELETE /v8/management/consumers/:name"},
 		props:       props("name", pStr("Name of the consumer."), "force", pBool(forceText)),
 		req:         []string{"name"},
@@ -125,7 +125,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "consumer_usage", title: "Usage per consumer", effect: read,
-		description: "Request and token totals per consumer, model and day: input, output, cache read and cache write tokens. The last 7 days unless from and to are set.",
+		description: "Request and token totals per consumer, model and day: input, output, cache read and cache write tokens. Recorded while the account-scope plugin is active. The last 7 days unless from and to are set.",
 		routes:      []string{"GET /v8/management/observability/usage/consumers"},
 		props: props(
 			"from", pStr("First day, like 2006-01-02."),
@@ -138,7 +138,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "admin_audit", title: "Admin audit trail", effect: read,
-		description: "List management changes, newest first: time, front (mcp, web, cli, ay-bar or api), route, target and result. Reads are not recorded.",
+		description: "List management changes, newest first: time, front (mcp, web, cli, ay-bar or api), route, target and result. Reads are not recorded, except credential downloads and sign-in starts. A warning says when changes could not be recorded.",
 		routes:      []string{"GET /v8/management/observability/audit"},
 		props: props(
 			"limit", pInt("Number of entries, 1 to 1000. Default 100."),

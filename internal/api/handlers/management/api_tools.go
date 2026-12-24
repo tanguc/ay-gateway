@@ -130,6 +130,7 @@ func (h *Handler) APICall(c *gin.Context) {
 	}
 
 	authIndex := firstNonEmptyString(body.AuthIndexSnake, body.AuthIndexCamel, body.AuthIndexPascal)
+	setAuditTarget(c, authIndex)
 	auth := h.authByIndex(authIndex)
 
 	reqHeaders := body.Header

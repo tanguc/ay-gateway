@@ -81,3 +81,20 @@ func TestNoPathWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMissedCountsFailedLines(t *testing.T) {
+	dir := t.TempDir()
+	l := New(dir, 0) // a directory cannot be opened as the file
+	for i := range 2 {
+		if l.Append(entry(i)) == nil {
+			t.Fatal("no error")
+		}
+	}
+	if n, at := l.Missed(); n != 2 || !at.Equal(entry(1).Time) {
+		t.Fatalf("missed = %d at %v", n, at)
+	}
+	l.SetPath(filepath.Join(dir, FileName))
+	if n, _ := l.Missed(); n != 0 {
+		t.Fatalf("missed = %d for a new file", n)
+	}
+}

@@ -45,6 +45,7 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 
 	name := strings.TrimSpace(req.Name)
 	authIndex := strings.TrimSpace(req.AuthIndex)
+	setAuditTarget(c, firstNonEmpty(name, authIndex))
 	if name == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name is required"})
 		return
@@ -290,6 +291,7 @@ func (h *Handler) PatchAuthFileFields(c *gin.Context) {
 		return
 	}
 	name := strings.TrimSpace(nameValue)
+	setAuditTarget(c, name)
 	if name == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name is required"})
 		return

@@ -42,6 +42,7 @@ func (h *Handler) RefreshAuthFiles(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	if req.All {
+		setAuditTarget(c, "all")
 		results := h.authManager.ForceRefreshAll(ctx)
 		c.JSON(http.StatusOK, gin.H{
 			"ok":      true,
@@ -51,6 +52,7 @@ func (h *Handler) RefreshAuthFiles(c *gin.Context) {
 	}
 
 	name := strings.TrimSpace(req.Name)
+	setAuditTarget(c, firstNonEmpty(name, strings.TrimSpace(req.AuthIndex)))
 	if name == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name or all=true is required"})
 		return

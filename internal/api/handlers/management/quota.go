@@ -40,6 +40,7 @@ func (h *Handler) ResetQuota(c *gin.Context) {
 	}
 
 	authIndex := strings.TrimSpace(req.AuthIndex)
+	setAuditTarget(c, authIndex)
 	if authIndex == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "auth_index is required"})
 		return

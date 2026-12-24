@@ -145,6 +145,7 @@ func (h *Handler) StartOAuthV8(c *gin.Context) {
 	targetAuthIndex := strings.TrimSpace(c.Query("auth_index"))
 	verifyAfterLogin := strings.EqualFold(strings.TrimSpace(c.Query("verify")), "true") || strings.TrimSpace(c.Query("verify")) == "1"
 	verifyModel := strings.TrimSpace(c.Query("verify_model"))
+	defer func() { setAuditTarget(c, firstNonEmpty(targetName, targetAuthIndex, provider)) }()
 	if c.Request != nil && c.Request.Body != nil {
 		rawBody, errRead := io.ReadAll(c.Request.Body)
 		if errRead != nil {
@@ -551,6 +552,7 @@ func (h *Handler) VerifyAuthFileV8(c *gin.Context) {
 	targetName := firstNonEmpty(strings.TrimSpace(c.Query("name")), strings.TrimSpace(c.Query("target_auth_id")), strings.TrimSpace(c.Query("auth_id")))
 	targetAuthIndex := strings.TrimSpace(c.Query("auth_index"))
 	model := strings.TrimSpace(c.Query("model"))
+	defer func() { setAuditTarget(c, firstNonEmpty(targetName, targetAuthIndex)) }()
 
 	if c.Request != nil && c.Request.Body != nil {
 		rawBody, errRead := io.ReadAll(c.Request.Body)

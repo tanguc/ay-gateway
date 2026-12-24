@@ -66,6 +66,15 @@ func (h *Handler) UploadAuthFile(c *gin.Context) {
 		c.JSON(clienterror.HTTPStatusFromErrorOr(errMultipart, http.StatusBadRequest), gin.H{"error": fmt.Sprintf("invalid multipart form: %v", errMultipart)})
 		return
 	}
+	if len(fileHeaders) > 0 {
+		names := make([]string, 0, len(fileHeaders))
+		for _, file := range fileHeaders {
+			if file != nil {
+				names = append(names, filepath.Base(file.Filename))
+			}
+		}
+		setAuditTarget(c, names...)
+	}
 	if len(fileHeaders) == 1 {
 		if _, errUpload := h.storeUploadedAuthFile(ctx, fileHeaders[0]); errUpload != nil {
 			if errors.Is(errUpload, errAuthFileMustBeJSON) {
@@ -150,6 +159,7 @@ func (h *Handler) DeleteAuthFile(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	if all := c.Query("all"); all == "true" || all == "1" || all == "*" {
+		setAuditTarget(c, "all")
 		authDir := h.currentHandlerAuthDir()
 		entries, err := os.ReadDir(authDir)
 		if err != nil {
@@ -207,6 +217,7 @@ func (h *Handler) DeleteAuthFile(c *gin.Context) {
 		c.JSON(clienterror.HTTPStatusFromErrorOr(errNames, http.StatusBadRequest), gin.H{"error": errNames.Error()})
 		return
 	}
+	setAuditTarget(c, names...)
 	if len(names) == 0 {
 		c.JSON(400, gin.H{"error": "invalid name"})
 		return

@@ -42,6 +42,9 @@ type Log struct {
 	mu   sync.Mutex
 	path string
 	max  int64
+	// missed counts the entries that could not be written since the start
+	missed   int
+	missedAt time.Time
 }
 
 // New returns a log. path is the file, "" for none yet. max is the size limit
@@ -62,6 +65,9 @@ func Default() *Log { return defaultLog }
 // SetPath sets or moves the file.
 func (l *Log) SetPath(path string) {
 	l.mu.Lock()
+	if path != l.path {
+		l.missed, l.missedAt = 0, time.Time{}
+	}
 	l.path = path
 	l.mu.Unlock()
 }
@@ -73,19 +79,36 @@ func (l *Log) Enabled() bool {
 	return l.path != ""
 }
 
+// Missed returns how many entries could not be written since the start, and
+// when the last one failed.
+func (l *Log) Missed() (int, time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.missed, l.missedAt
+}
+
 // Append adds one entry, and does nothing without a file.
-func (l *Log) Append(e Entry) (err error) {
+func (l *Log) Append(e Entry) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.path == "" {
+		return nil
+	}
+	err := l.appendLocked(e)
+	if err != nil {
+		l.missed++
+		l.missedAt = e.Time
+	}
+	return err
+}
+
+func (l *Log) appendLocked(e Entry) (err error) {
 	line, err := json.Marshal(e)
 	if err != nil {
 		return errors.New("encode the audit entry")
 	}
 	line = append(line, '\n')
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	path := l.path
-	if path == "" {
-		return nil
-	}
 	if errDir := os.MkdirAll(filepath.Dir(path), 0o700); errDir != nil {
 		return errDir
 	}

@@ -277,6 +277,7 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 		refuseConsumer(c, err)
 		return
 	}
+	setAuditTarget(c, req.Name)
 	key, err := consumers.NewKey()
 	if err != nil {
 		refuseConsumer(c, err)
