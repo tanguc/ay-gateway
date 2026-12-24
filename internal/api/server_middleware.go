@@ -624,7 +624,11 @@ func realtimeAuthMiddleware(manager *sdkaccess.Manager, handler *codexlive.Handl
 		if provider == "" {
 			provider = "realtime-client-secret"
 		}
-		if refused := clientkeys.Default().Check(principal); refused != nil {
+		refused := clientkeys.Default().Check(principal)
+		if refused == nil && provider == sdkaccess.DefaultAccessProviderName && !clientkeys.Default().Listed(principal) {
+			refused = clientkeys.Revoked()
+		}
+		if refused != nil {
 			// a client secret lives as long as the key it was made with
 			closeUnconsumedRequestOnAbort(c)
 			refused.Write(c.Writer, c.Request.URL.Path)

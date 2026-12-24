@@ -355,6 +355,7 @@ and `null` takes the rule away:
 - A pause, an expiry and the end of a key close its open websockets, tunnels and voice sessions. Plain
   requests that are under way finish, and their tokens count for the consumer when the key is replaced
   meanwhile. A key with rules that is gone gets 401 `client_key_revoked` for a day, and `Invalid API key` after that.
+- A realtime client secret stops working with the key it was made with, whether that key has rules or not.
 - The gateway's first client key can't have rules or an overlap (`first_key`): `ay` and other local
   tools use it as the gateway's own.
 - A rule change that is saved but not confirmed by the running gateway gives 502 `not_confirmed` and is

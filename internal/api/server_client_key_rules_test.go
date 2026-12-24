@@ -750,3 +750,38 @@ func TestAClientSecretCanUseTheModelItWasMadeFor(t *testing.T) {
 		t.Errorf("the secret is refused its own model: %s", got)
 	}
 }
+
+func TestAClientSecretGoesWithItsKey(t *testing.T) {
+	s := ruledServer(t, func(*config.ManagedKey) {})
+	with := s.cfg.CloneForRuntime()
+	secretOf := func(key string) string {
+		rec := send(s, http.MethodPost, "/v1/realtime/client_secrets", key, `{"session":{"type":"realtime","model":"gpt-realtime"}}`)
+		var secret struct{ Value string }
+		if json.Unmarshal(rec.Body.Bytes(), &secret) != nil || secret.Value == "" {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		return secret.Value
+	}
+	revoked, replaced, plain, stays := *with, *with, *with, *with
+	revoked.ManagedKeys = nil
+	replaced.ManagedKeys = slices.Clone(with.ManagedKeys)
+	replaced.ManagedKeys[0].Keys = []config.ManagedKeyValue{{Key: "acme-key-next"}}
+	plain.APIKeys = slices.DeleteFunc(slices.Clone(with.APIKeys), func(k string) bool { return k == looseKey })
+	for name, c := range map[string]struct {
+		key     string
+		next    *config.Config
+		refused bool
+	}{
+		"revoked":                {acmeKey, &revoked, true},
+		"replaced":               {acmeKey, &replaced, true},
+		"a plain key is revoked": {looseKey, &plain, true},
+		"still there":            {looseKey, &stays, false},
+	} {
+		secret := secretOf(c.key)
+		s.applyAccessConfig(with, c.next)
+		if rec := send(s, http.MethodPost, "/v1/realtime/calls", secret, `{"sdp":"v=0"}`); strings.Contains(rec.Body.String(), "this client key was revoked") != c.refused {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+		s.applyAccessConfig(c.next, with)
+	}
+}
