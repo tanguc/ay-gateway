@@ -43,7 +43,13 @@ var (
 	// they name a model without saying so
 	otherModelKeys = wordSet("fallback fallbacks preset agent")
 	modelNameKeys  = wordSet("id name slug")
+	// below these a JSON schema names the fields of its own data
+	schemaKeys = wordSet("properties patternproperties additionalproperties $defs definitions items allof anyof oneof not")
 )
+
+// maxToolEntry bounds an entry of a tool set that is read a second time, so
+// that nesting can't make the check slow.
+const maxToolEntry = 512
 
 func wordSet(words string) map[string]bool {
 	out := map[string]bool{}
@@ -83,11 +89,18 @@ func (f *found) add(more found) {
 }
 
 type modelScan struct {
-	dec *json.Decoder
+	body []byte
+	dec  *json.Decoder
 	found
-	// what stood in the parameters of the last object under function, whose
-	// type is a level above it
-	params found
+	aside
+}
+
+// aside is what an object found that only counts for some types of the tool
+// around it, which is a level above and can come last.
+type aside struct {
+	params found // in the parameters of an object under function
+	schema found // where parameters that are a JSON schema name fields
+	named  found // tools under configs whose own name sounds like a model
 }
 
 // ModelsInJSON returns every model a JSON request names, at any depth, each
@@ -95,7 +108,7 @@ type modelScan struct {
 // twice, since readers differ in which one they take, and on a model field of
 // an unknown form.
 func ModelsInJSON(body []byte) ([]string, error) {
-	s := &modelScan{dec: json.NewDecoder(bytes.NewReader(body))}
+	s := &modelScan{body: body, dec: json.NewDecoder(bytes.NewReader(body))}
 	tok, err := s.dec.Token()
 	if err != nil {
 		return nil, errUnclear
@@ -145,8 +158,10 @@ func (s *modelScan) object(parent string, in part, depth int) error {
 	seen := map[string]bool{}
 	// parameters are a schema in a function declaration and settings in any
 	// other tool. Only the end of the object tells, the type can come last
-	var own, inner found
-	typed, function := false, true
+	var own, inner, schema, named, fields found
+	typed, function, toolset := false, true, true
+	parameters := in == tools && parent == "parameters"
+	isObject, hasProperties, odd := false, false, false
 	for s.dec.More() {
 		tok, err := s.dec.Token()
 		if err != nil {
@@ -169,11 +184,19 @@ func (s *modelScan) object(parent string, in part, depth int) error {
 			return errUnclear
 		}
 		if in == tools && key == "type" {
-			typed, function = true, function && tok == json.Token("function")
+			typed, function, toolset = true, function && tok == json.Token("function"), toolset && tok == json.Token("mcp_toolset")
+		}
+		if parameters && key == "type" {
+			text, _ := tok.(string)
+			isObject, odd = true, odd || !strings.EqualFold(text, "object")
+		}
+		if parameters && key == "properties" {
+			hasProperties, odd = true, odd || tok != json.Token(json.Delim('{'))
 		}
 		next := in
 		switch {
-		case in == data || dataKeys[key] || in == talk && talkData[key]:
+		case in == data || dataKeys[key] || in == talk && talkData[key],
+			parent == "functiondeclarations" && key == "response":
 			next = data
 		case toolKeys[key]:
 			next = tools
@@ -181,19 +204,37 @@ func (s *modelScan) object(parent string, in part, depth int) error {
 			next = talk
 		}
 		switch {
+		case in == tools && parent == "configs" && namesModel(key):
+			start, before := s.dec.InputOffset()-1, s.found
+			s.found = found{}
+			err = s.model(tok, depth+1)
+			if tok == json.Token(json.Delim('{')) && err == nil && namesNoModel(s.body[start:s.dec.InputOffset()]) {
+				s.named.add(s.found)
+			} else {
+				before.add(s.found)
+			}
+			s.found = before
 		case (next == settings || next == tools) && namesModel(key):
 			err = s.model(tok, depth+1)
-		case in == tools && (key == "parameters" || key == "function"):
-			before, params := s.found, s.params
-			s.found, s.params = found{}, found{}
+		case parameters && schemaKeys[key]:
+			before := s.found
+			s.found = found{}
+			err = s.value(tok, key, next, depth+1)
+			fields.add(s.found)
+			s.found = before
+		case in == tools && (key == "parameters" || key == "function" || key == "configs"):
+			before, around := s.found, s.aside
+			s.found, s.aside = found{}, aside{}
 			err = s.value(tok, key, next, depth+1)
 			if key == "parameters" {
 				own.add(s.found)
 			} else {
 				before.add(s.found)
-				inner.add(s.params)
 			}
-			s.found, s.params = before, params
+			inner.add(s.params)
+			schema.add(s.schema)
+			named.add(s.named)
+			s.found, s.aside = before, around
 		default:
 			err = s.value(tok, key, next, depth+1)
 		}
@@ -201,17 +242,47 @@ func (s *modelScan) object(parent string, in part, depth int) error {
 			return errUnclear
 		}
 	}
+	if parameters && isObject && hasProperties && !odd {
+		s.schema.add(fields)
+	} else {
+		s.add(fields)
+	}
+	if !toolKeys[parent] || !typed || !toolset {
+		s.add(named)
+	}
 	switch {
 	case typed && !function:
 		s.add(own)
+		s.add(schema)
 		s.add(inner)
 	case typed || parent == "functions" || parent == "functiondeclarations":
 	case parent == "function":
 		s.params.add(own)
+		s.params.add(schema)
 	default:
 		s.add(own)
+		if !toolKeys[parent] {
+			s.add(schema)
+		}
 	}
 	return s.end()
+}
+
+// namesNoModel reports whether nothing in the settings of a tool sounds like a
+// model.
+func namesNoModel(raw []byte) bool {
+	if len(raw) > maxToolEntry {
+		return false
+	}
+	for dec := json.NewDecoder(bytes.NewReader(raw)); ; {
+		tok, err := dec.Token()
+		if err != nil {
+			return errors.Is(err, io.EOF)
+		}
+		if text, ok := tok.(string); ok && namesModel(foldKey(text)) {
+			return false
+		}
+	}
 }
 
 // model reads the value of a field that names a model: a name, an object with
