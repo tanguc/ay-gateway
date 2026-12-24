@@ -91,6 +91,34 @@ func NewKey() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
+var (
+	tokenPrefix = regexp.MustCompile(`(^|[^A-Za-z0-9])(` +
+		`(?i:sk-)[A-Za-z0-9_-]{8,}|(?i:gh[opusr]_|github_pat_|glpat-|xox[a-z]-|xapp-|ya29\.)[A-Za-z0-9_-]{6,}|` +
+		`(?i:akia)[A-Za-z0-9]{12,}|ASIA[A-Z0-9]{16}|(?i:aiza)[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{6,}|(?i:eyj)[A-Za-z0-9_-]{16,})`)
+	alnumRun  = regexp.MustCompile(`[A-Za-z0-9]{20,}`)
+	uuidShape = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+)
+
+// LooksLikeToken reports whether s holds something shaped like a credential:
+// a known token prefix, or a long run of letters and digits in no order.
+func LooksLikeToken(s string) bool {
+	if tokenPrefix.MatchString(s) {
+		return true
+	}
+	return slices.ContainsFunc(alnumRun.FindAllString(s, -1), func(run string) bool {
+		if len(run) >= 32 {
+			return true
+		}
+		changes, digit := 0, run[0] <= '9'
+		for i := range len(run) {
+			if d := run[i] <= '9'; d != digit {
+				changes, digit = changes+1, d
+			}
+		}
+		return changes >= 4
+	})
+}
+
 // ValidName reports whether name can be a pin name.
 func ValidName(name string) bool { return nameRe.MatchString(name) }
 

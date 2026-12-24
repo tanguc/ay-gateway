@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,9 +19,9 @@ import (
 )
 
 // retiredCallers holds the caller scopes (hashes, never keys) of client keys
-// that were revoked or replaced while this process runs. A request that was
-// let in before the revoke can still pick a credential after it, on a retry
-// for example. By then the key has no pin, which for account-scope means every
+// that left the config while this process runs, however they left. A request
+// that was let in before that can still pick a credential, on a retry for
+// example. By then the key has no pin, which for account-scope means every
 // default-scope account, so such a pick is refused here instead.
 type retiredCallers struct {
 	any    atomic.Bool
@@ -30,21 +31,34 @@ type retiredCallers struct {
 
 const retiredCallerCode = "client_key_revoked"
 
-// RetireCaller marks a client key as gone. It takes effect once the running
-// config no longer lists the key, so it can be called before the config is
-// written and needs no undo when the write fails.
-func (h *Host) RetireCaller(key string) {
-	scope := session.CallerScope(key)
-	if h == nil || scope == "" {
-		return
+// setRuntimeConfig stores the config the host works on and retires the client
+// keys it no longer lists. ApplyConfig calls it before the plugins see the
+// config: a pick made without a pin always finds the key retired.
+func (h *Host) setRuntimeConfig(cfg *config.Config) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if old := h.runtimeConfig; old != nil {
+		listed := map[string]struct{}{}
+		if cfg != nil {
+			for _, key := range cfg.APIKeys {
+				listed[session.CallerScope(key)] = struct{}{}
+			}
+		}
+		for _, key := range old.APIKeys {
+			scope := session.CallerScope(key)
+			if _, still := listed[scope]; still || scope == "" {
+				continue
+			}
+			h.retiredCallers.mu.Lock()
+			if h.retiredCallers.scopes == nil {
+				h.retiredCallers.scopes = map[string]struct{}{}
+			}
+			h.retiredCallers.scopes[scope] = struct{}{}
+			h.retiredCallers.mu.Unlock()
+			h.retiredCallers.any.Store(true)
+		}
 	}
-	h.retiredCallers.mu.Lock()
-	if h.retiredCallers.scopes == nil {
-		h.retiredCallers.scopes = map[string]struct{}{}
-	}
-	h.retiredCallers.scopes[scope] = struct{}{}
-	h.retiredCallers.mu.Unlock()
-	h.retiredCallers.any.Store(true)
+	h.runtimeConfig = cfg
 }
 
 func (h *Host) callerRetired(req pluginapi.SchedulerPickRequest) bool {
@@ -76,6 +90,26 @@ func (h *Host) callerRetired(req pluginapi.SchedulerPickRequest) bool {
 
 func retiredCallerResponse() pluginapi.SchedulerPickResponse {
 	return pluginapi.SchedulerPickResponse{Handled: true, Reject: true, RejectCode: retiredCallerCode, RejectReason: "the client key was revoked"}
+}
+
+// PluginInstalled reports whether the plugin directory has a file for id that
+// the running config would load.
+func (h *Host) PluginInstalled(id string) bool {
+	if h == nil {
+		return false
+	}
+	h.mu.Lock()
+	cfg := h.runtimeConfig
+	h.mu.Unlock()
+	rc, err := runtimeConfigFromConfig(cfg)
+	if err != nil || !rc.Enabled {
+		return false
+	}
+	files, err := selectPluginFiles(rc.Dir, desiredPluginVersions(rc.Items))
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(files, func(f pluginFile) bool { return f.ID == id })
 }
 
 // ErrPluginConfigRefused means a plugin kept running on an older config.

@@ -22,33 +22,72 @@ func pickFor(key string) pluginapi.SchedulerPickRequest {
 	return req
 }
 
-func TestRetiredCallerIsRefusedOnceItsKeyIsGone(t *testing.T) {
-	h := newHostWithRecords()
-	h.runtimeConfig = &config.Config{}
-	h.runtimeConfig.APIKeys = []string{"old-key", "other-key"}
-	rejected := func(key string) bool {
-		resp, handled, err := h.PickAuth(context.Background(), pickFor(key))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return handled && resp.Reject
+func withKeys(keys ...string) *config.Config {
+	c := &config.Config{}
+	c.APIKeys = keys
+	return c
+}
+
+func rejects(t *testing.T, h *Host, key string) bool {
+	t.Helper()
+	resp, handled, err := h.PickAuth(context.Background(), pickFor(key))
+	if err != nil {
+		t.Fatal(err)
 	}
+	return handled && resp.Reject
+}
+
+// The keys leave through ApplyConfig alone, so it does not matter who took
+// them out of the config.
+func TestAKeyThatLeftTheConfigGetsNoPick(t *testing.T) {
+	h := NewForTest(&sequencePluginLoader{})
+	ctx := context.Background()
+	h.ApplyConfig(ctx, withKeys("old-key", " other-key "))
 	if h.HasScheduler() {
 		t.Fatal("a host without plugins has a scheduler")
 	}
-	h.RetireCaller("old-key")
-	if rejected("old-key") {
+	if rejects(t, h, "old-key") {
 		t.Fatal("refused while the config still lists the key")
 	}
-	h.mu.Lock()
-	h.runtimeConfig = &config.Config{}
-	h.runtimeConfig.APIKeys = []string{"other-key"}
-	h.mu.Unlock()
-	if !h.HasScheduler() || !rejected("old-key") {
-		t.Fatal("a request of a revoked key can still pick a credential")
+	h.ApplyConfig(ctx, withKeys("other-key"))
+	if !h.HasScheduler() || !rejects(t, h, "old-key") {
+		t.Fatal("a request of a removed key can still pick a credential")
 	}
-	if rejected("other-key") || rejected("") {
+	if rejects(t, h, "other-key") || rejects(t, h, "") {
 		t.Fatal("another caller is refused")
+	}
+	h.ApplyConfig(ctx, withKeys("other-key", "old-key"))
+	if rejects(t, h, "old-key") {
+		t.Fatal("refused after the key came back")
+	}
+}
+
+// The plugin answers from the new config, which has no pin for the key, while
+// the pick began on the old one.
+func TestAKeyThatLeavesDuringAPickGetsNoCredential(t *testing.T) {
+	for name, answer := range map[string]pluginapi.SchedulerPickResponse{
+		"a credential": {Handled: true, AuthID: "a"},
+		"a delegate":   {Handled: true, DelegateBuiltin: pluginapi.SchedulerBuiltinRoundRobin},
+		"no opinion":   {},
+		"an exclusion": {ExcludeCandidates: []string{"b"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var h *Host
+			h = newHostWithRecords(capabilityRecord{id: "scope", plugin: pluginapi.Plugin{Capabilities: pluginapi.Capabilities{
+				Scheduler: schedulerFunc(func(context.Context, pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, error) {
+					h.setRuntimeConfig(withKeys("other-key"))
+					return answer, nil
+				}),
+			}}})
+			h.setRuntimeConfig(withKeys("old-key", "other-key"))
+			if !rejects(t, h, "old-key") {
+				t.Fatal("the pick went through")
+			}
+			h.setRuntimeConfig(withKeys("old-key", "other-key"))
+			if rejects(t, h, "other-key") {
+				t.Fatal("another caller is refused")
+			}
+		})
 	}
 }
 
@@ -98,5 +137,19 @@ func TestWaitPluginConfigTellsARefusalFromSuccess(t *testing.T) {
 	defer stop()
 	if err := h.WaitPluginConfig(short, "alpha", is("never")); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want a timeout", err)
+	}
+}
+
+func TestPluginInstalledNeedsItsFile(t *testing.T) {
+	h := NewForTest(&sequencePluginLoader{})
+	dir, _ := makeVersionedPluginDir(t, "alpha", "1.0.0")
+	c := versionedPluginHostConfig(t, dir, "1.0.0")
+	h.setRuntimeConfig(c)
+	if !h.PluginInstalled("alpha") || h.PluginInstalled("beta") {
+		t.Fatal("wrong answer for a plugin directory with alpha only")
+	}
+	c.Plugins.Enabled = false
+	if h.PluginInstalled("alpha") {
+		t.Fatal("a plugin counts while plugins are off")
 	}
 }

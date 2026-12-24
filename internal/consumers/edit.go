@@ -23,6 +23,8 @@ type Change struct {
 	// Disable turns account-scope off: no pin and no scope is left, and the
 	// plugin refuses such a config
 	Disable bool
+	// Enable turns account-scope back on, see CanTurnOn
+	Enable bool
 	// Require adds account-scope to plugins.require
 	Require bool
 }
@@ -31,6 +33,9 @@ type Change struct {
 func (s *State) PlanCreate(name string, ids []string, key string) (*Change, error) {
 	if !ValidName(name) {
 		return nil, refuse("invalid_name", "name: use lower-case letters, digits, dashes and underscores, 63 at most, starting with a letter or digit")
+	}
+	if LooksLikeToken(name) || uuidShape.MatchString(name) {
+		return nil, refuse("invalid_name", "the name looks like a token; choose a word that says who uses the key")
 	}
 	if slices.ContainsFunc(s.Keys, func(k string) bool { return strings.TrimSpace(k) == name }) {
 		return nil, refuse("invalid_name", "the name is a client key")
@@ -46,7 +51,22 @@ func (s *State) PlanCreate(name string, ids []string, key string) (*Change, erro
 		return nil, err
 	}
 	pin.KeySums = []string{Sum(key)}
-	return &Change{Name: name, Pin: &pin, AddKey: key, Require: !slices.Contains(s.Require, PluginID)}, nil
+	return &Change{Name: name, Pin: &pin, AddKey: key, Enable: !s.Enabled, Require: !slices.Contains(s.Require, PluginID)}, nil
+}
+
+// CanTurnOn reports whether the plugin is only off because nothing was left
+// to enforce, the state PlanRevoke leaves. With pins or other scopes left,
+// someone turned it off on purpose, and turning it on would limit their keys.
+func (s *State) CanTurnOn() bool {
+	if s.Enabled || !s.PluginsEnabled || len(s.Pins) > 0 || !ValidName(s.DefaultScope) {
+		return false
+	}
+	for name := range s.Scopes {
+		if name != s.DefaultScope {
+			return false
+		}
+	}
+	return true
 }
 
 // PlanAccounts plans a new set of accounts for a consumer. Its keys stay.
@@ -159,6 +179,9 @@ func (c *Change) Apply(root *yaml.Node) error {
 		}
 		set(pin, "client_keys_sha256", list(c.Pin.KeySums))
 	}
+	if c.Enable {
+		set(block, "enabled", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+	}
 	if c.Require {
 		require := ensure(plugins, "require", yaml.SequenceNode)
 		if require == nil {
@@ -251,6 +274,9 @@ func (c *Change) Applied(s *State) bool {
 		return false
 	}
 	if slices.ContainsFunc(s.Keys, func(k string) bool { return slices.Contains(c.DropSums, Sum(k)) }) {
+		return false
+	}
+	if c.Enable && !s.Enabled {
 		return false
 	}
 	got, ok := s.Pins[c.Name]

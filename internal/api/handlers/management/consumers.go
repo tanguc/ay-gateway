@@ -36,6 +36,7 @@ const (
 	managedOther = "other"
 
 	unnamedKeyWarning = "no pin and no scope lists this key, so it reaches every account of the default scope"
+	emptyWarning      = "account-scope is off because no consumer is left; making one turns it on again"
 	inactiveWarning   = "account-scope is not active on the current config, so nothing enforces the pins; changes are refused until it is"
 )
 
@@ -45,8 +46,8 @@ type AccountScopeHost interface {
 	PluginCurrent(id string) bool
 	// WaitPluginConfig waits until the plugin runs on a config match accepts
 	WaitPluginConfig(ctx context.Context, id string, match func(*config.Config) bool) error
-	// RetireCaller refuses a key's requests once the config no longer lists it
-	RetireCaller(key string)
+	// PluginInstalled reports whether the plugin could be turned on
+	PluginInstalled(id string) bool
 }
 
 // consumerAdmin is the Handler's state for the consumers API.
@@ -184,7 +185,9 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 		choices = append(choices, choosableAccount{a, scope})
 	}
 	warnings := []string{}
-	if !active {
+	if !active && state.CanTurnOn() && host != nil && host.PluginInstalled(consumers.PluginID) {
+		warnings = append(warnings, emptyWarning)
+	} else if !active {
 		warnings = append(warnings, inactiveWarning)
 	} else if !slices.Contains(state.Require, consumers.PluginID) {
 		warnings = append(warnings, "account-scope is not in plugins.require: if it stops, every key reaches every account")
@@ -235,6 +238,9 @@ type consumerRequest struct {
 	Name     string   `json:"name"`
 	Accounts []string `json:"accounts"`
 	Force    bool     `json:"force"`
+
+	// create is set for a new consumer, which may turn the plugin on again
+	create bool
 }
 
 // readConsumerRequest reads the body; an empty one is allowed where every
@@ -276,7 +282,7 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 		refuseConsumer(c, err)
 		return
 	}
-	req.Force = true // there is nothing to protect yet
+	req.create = true
 	h.changeConsumer(c, http.StatusCreated, req, func(s *consumers.State) (*consumers.Change, error) {
 		ids, err := h.accountIDsLocked(req.Accounts)
 		if err != nil {
@@ -348,11 +354,14 @@ func namedConsumerRequest(c *gin.Context) (consumerRequest, error) {
 func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest, plan func(*consumers.State) (*consumers.Change, error)) {
 	h.consumers.mu.Lock()
 	defer h.consumers.mu.Unlock()
+	inactive := &updateError{http.StatusConflict, "account_scope_inactive", inactiveWarning}
 	host := h.accountScopeHost()
-	if host == nil || !host.PluginCurrent(consumers.PluginID) {
-		refuseConsumer(c, &updateError{http.StatusConflict, "account_scope_inactive", inactiveWarning})
+	if host == nil {
+		refuseConsumer(c, inactive)
 		return
 	}
+	current := host.PluginCurrent(consumers.PluginID)
+	canStart := req.create && !current && host.PluginInstalled(consumers.PluginID)
 	var (
 		before *consumers.State
 		change *consumers.Change
@@ -362,23 +371,23 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		if before, err = consumers.FromRoot(root); err != nil {
 			return err
 		}
-		if !before.PluginsEnabled || !before.Enabled {
-			return &updateError{http.StatusConflict, "account_scope_inactive", inactiveWarning}
-		}
-		if err = before.Validate(); err != nil {
-			return err
+		switch {
+		case canStart && before.CanTurnOn():
+			// off with nothing to enforce, which Validate would refuse; Check
+			// validates the result
+		case !current || !before.PluginsEnabled || !before.Enabled:
+			return inactive
+		default:
+			if err = before.Validate(); err != nil {
+				return err
+			}
 		}
 		if change, err = plan(before); err != nil {
 			return err
 		}
-		if !req.Force {
+		if !req.Force && !req.create { // a new one has nothing to protect
 			if err = h.protected(before, req.Name); err != nil {
 				return err
-			}
-		}
-		for _, key := range before.Keys {
-			if slices.Contains(change.DropSums, consumers.Sum(key)) {
-				host.RetireCaller(key)
 			}
 		}
 		return change.Apply(root)
@@ -416,6 +425,13 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		return
 	}
 	h.recordOrigin(change)
+	if applied != nil {
+		// the file is right, and undoing would bring a revoked key back
+		log.WithError(applied).WithField("consumer", change.Name).Error("consumers: the revoke is saved but not confirmed by the running gateway")
+		useConfigServerID(c, up.serverID)
+		refuseConsumer(c, &updateError{http.StatusBadGateway, "revoke_not_confirmed", "the revoke is saved, but the running gateway did not confirm it: the key may still work. Restart the gateway to be sure"})
+		return
+	}
 
 	useConfigServerID(c, up.serverID)
 	c.Header("Cache-Control", "no-store")
@@ -423,12 +439,6 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	if change.Pin == nil {
 		out["revoked"] = true
 		out["account_scope_disabled"] = change.Disable
-		if applied != nil {
-			// the file is right and the old key is refused at the next reload at
-			// the latest; undoing would bring a revoked key back
-			log.WithError(applied).WithField("consumer", change.Name).Error("consumers: the revoke is saved but not confirmed by the running gateway")
-			out["warning"] = "the revoke is saved, but the running gateway did not confirm it; restart it if the key still works"
-		}
 	} else {
 		after := consumerStateAfter(before, change)
 		present := map[string]bool{}
@@ -474,9 +484,13 @@ func (h *Handler) applyConsumerChange(ctx context.Context, host AccountScopeHost
 	err := host.WaitPluginConfig(ctx, consumers.PluginID, func(cfg *config.Config) bool {
 		return change.Applied(consumers.FromConfig(cfg))
 	})
+	// the plugin can be ahead of the rest of the reload, which ends the key itself
 	select {
 	case <-done:
 	case <-ctx.Done():
+		if err == nil {
+			err = ctx.Err()
+		}
 	}
 	return err
 }

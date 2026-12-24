@@ -255,9 +255,7 @@ func (h *Host) ApplyConfig(ctx context.Context, cfg *config.Config) {
 		log.WithError(errRuntimeConfig).Error("failed to apply plugin runtime config")
 		return
 	}
-	h.mu.Lock()
-	h.runtimeConfig = cfg
-	h.mu.Unlock()
+	h.setRuntimeConfig(cfg)
 
 	if !rc.Enabled {
 		h.detachUnselectedPlugins(ctx, nil)

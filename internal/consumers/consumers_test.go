@@ -295,3 +295,39 @@ func TestNamesCoverEveryKey(t *testing.T) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
+
+func TestNamesThatLookLikeTokensAreRefused(t *testing.T) {
+	s := &State{Keys: []string{"k"}, PluginsEnabled: true, Enabled: true, DefaultScope: "main"}
+	refused := func(name string) bool {
+		_, err := s.PlanCreate(name, []string{"a.json"}, "new-key")
+		var e *Error
+		return errors.As(err, &e) && e.Code == "invalid_name" && !strings.Contains(e.Message, name)
+	}
+	for _, name := range []string{
+		"ghp_abc123def456", "github_pat_11abc_def", "xoxb-1234-abcd", "akiaiosfodnn7example", "eyjhbgcioijiuzi1nij9abc",
+		"sk-acme-12345678", "a8f3k2m9x7q1z5w4r6t0", "0123456789abcdef0123456789abcdef", "bot-0123456789abcdef0123456789abcdef",
+		"3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+	} {
+		if !refused(name) {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	for _, name := range []string{
+		"bot", "acme-website-2026", "asia-pacific-gateway", "xai-agent-runner", "risk-management-bot", "internationalizationbot",
+		"team-7-staging-eu-west-1", "client2026december24", "ghost_writer_bot",
+	} {
+		if refused(name) {
+			t.Errorf("%s refused", name)
+		}
+	}
+	for _, target := range []string{"eyJhbGciOiJI", "AKIAIOSFODNN7EXAMPLE", "a ghp_abcdef123 b"} {
+		if !LooksLikeToken(target) {
+			t.Errorf("%s not recognised", target)
+		}
+	}
+	for _, target := range []string{"xai-someone@example.com.json", "claude-acme.json", "openai-compatibility:main-b:0a1b2c3d4e5f", "observability/logs/debug"} {
+		if LooksLikeToken(target) {
+			t.Errorf("%s taken for a token", target)
+		}
+	}
+}

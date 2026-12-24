@@ -127,7 +127,8 @@ func (e *consumerE2E) log() string {
 	return string(raw)
 }
 
-func (e *consumerE2E) start() {
+// launch starts the gateway without waiting for it.
+func (e *consumerE2E) launch() {
 	e.t.Helper()
 	logFile, err := os.OpenFile(filepath.Join(e.scratch, "gateway.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -144,6 +145,11 @@ func (e *consumerE2E) start() {
 	exited := make(chan struct{})
 	e.cmd, e.exited = cmd, exited
 	go func() { _ = cmd.Wait(); _ = logFile.Close(); close(exited) }()
+}
+
+func (e *consumerE2E) start() {
+	e.t.Helper()
+	e.launch()
 	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		status, body := e.do("GET", "/v1/models", e2eOwnKey, "")
 		if status == 200 && strings.Contains(body, `"shared"`) {
@@ -152,7 +158,7 @@ func (e *consumerE2E) start() {
 			}
 		}
 		select {
-		case <-exited:
+		case <-e.exited:
 			e.t.Fatalf("the gateway exited\n%s", e.log())
 		default:
 		}
@@ -393,5 +399,56 @@ api-keys:
 		if strings.Contains(e.log(), secret) || strings.Contains(string(trail), secret) {
 			t.Error("a key is in the gateway log or the audit trail")
 		}
+	}
+
+	// a revoke in the first moments of the process, before the config file is
+	// watched, must hold or say that it did not
+	write := func(doc string) {
+		t.Helper()
+		if errWrite := os.WriteFile(filepath.Join(scratch, "config.yaml"), []byte(doc), 0o600); errWrite != nil {
+			t.Fatal(errWrite)
+		}
+	}
+	for i := range 6 {
+		e.stop()
+		write(cfg)
+		e.launch()
+		status, raw := 0, ""
+		for deadline := time.Now().Add(60 * time.Second); status == 0 && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+			status, raw = e.do("DELETE", "/v8/management/consumers/by-hand?force=true", e2eAdminKey, "")
+		}
+		if status != 200 {
+			t.Fatalf("early revoke %d = %d %s\n%s", i, status, raw, e.log())
+		}
+		if codes, hits := e.chat(e2ePinnedK, 3); codes[401] != 3 || len(hits) != 0 {
+			t.Fatalf("early revoke %d: %v %v", i, codes, hits)
+		}
+	}
+
+	// without a scope the last revoke turns the plugin off, and the next
+	// consumer turns it on again
+	e.stop()
+	write(strings.Replace(cfg, "      scopes:\n        client: {credentials: [\"openai-compatibility:client-*\"]}\n", "", 1))
+	e.start()
+	if out := e.admin(200, "DELETE", "/consumers/by-hand?force=true", ""); out["account_scope_disabled"] != true {
+		t.Fatalf("last revoke: %v", out)
+	}
+	if out := e.admin(200, "GET", "/consumers", ""); out["active"] != false {
+		t.Fatal("account-scope still runs")
+	}
+	if out := e.admin(200, "GET", "/observability/usage/consumers", ""); out["recording"] != false {
+		t.Error("usage is recorded without account-scope")
+	}
+	again := e.admin(201, "POST", "/consumers", fmt.Sprintf(`{"name":"again","accounts":%s}`, ids("client-a")))["key"].(string)
+	if codes, hits := e.chat(again, 8); codes[200] != 8 || !only(hits, "client-a", 8) {
+		t.Fatalf("consumer after the plugin was off: %v %v", codes, hits)
+	}
+	e.stop()
+	e.start()
+	if codes, hits := e.chat(again, 8); codes[200] != 8 || !only(hits, "client-a", 8) {
+		t.Fatalf("the same after a restart: %v %v", codes, hits)
+	}
+	if strings.Contains(e.log(), again) {
+		t.Error("a key is in the gateway log")
 	}
 }

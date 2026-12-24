@@ -14,6 +14,15 @@ func (h *Host) PickAuth(ctx context.Context, req pluginapi.SchedulerPickRequest)
 	if h.callerRetired(req) {
 		return retiredCallerResponse(), true, nil
 	}
+	resp, handled, errPick := h.pickAuth(ctx, req)
+	// the key can leave the config while the plugins decide
+	if errPick == nil && !(handled && resp.Reject) && h.callerRetired(req) {
+		return retiredCallerResponse(), true, nil
+	}
+	return resp, handled, errPick
+}
+
+func (h *Host) pickAuth(ctx context.Context, req pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, bool, error) {
 	records := h.schedulerRecords()
 	if len(records) == 0 {
 		return pluginapi.SchedulerPickResponse{}, false, nil

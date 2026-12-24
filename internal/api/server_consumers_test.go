@@ -87,7 +87,8 @@ type fakeScopeHost struct {
 	refuse   bool
 	running  *config.Config
 	applied  int
-	retired  []string
+	// follow makes the plugin run whenever the config turns it on
+	follow, installed bool
 }
 
 func (f *fakeScopeHost) apply(cfg *config.Config) {
@@ -95,6 +96,10 @@ func (f *fakeScopeHost) apply(cfg *config.Config) {
 	defer f.mu.Unlock()
 	f.running = cfg
 	f.applied++
+	if f.follow {
+		item := cfg.Plugins.Configs[consumers.PluginID]
+		f.inactive = item.Enabled == nil || !*item.Enabled
+	}
 }
 
 func (f *fakeScopeHost) PluginCurrent(string) bool {
@@ -103,10 +108,10 @@ func (f *fakeScopeHost) PluginCurrent(string) bool {
 	return !f.inactive
 }
 
-func (f *fakeScopeHost) RetireCaller(key string) {
+func (f *fakeScopeHost) PluginInstalled(string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.retired = append(f.retired, key)
+	return f.installed
 }
 
 func (f *fakeScopeHost) WaitPluginConfig(ctx context.Context, _ string, match func(*config.Config) bool) error {
@@ -253,15 +258,9 @@ func TestConsumerLifecycleWritesTheExactConfig(t *testing.T) {
 		t.Fatal("no new key")
 	}
 	same(t, e.file(t), withBot(next, second))
-	if !slices.Equal(e.host.retired, []string{key}) {
-		t.Fatal("the replaced key was not retired")
-	}
 
 	e.must(t, http.StatusOK, "DELETE", v8c+"/bot", "")
 	same(t, e.file(t), e.start)
-	if !slices.Equal(e.host.retired, []string{key, next}) {
-		t.Fatal("the revoked key was not retired")
-	}
 }
 
 func TestConsumersListShowsEveryKey(t *testing.T) {
@@ -655,6 +654,94 @@ func TestConsumerUsageRoute(t *testing.T) {
 			t.Errorf("%s = %d", q, status)
 		}
 	}
+}
+
+func TestUnconfirmedRevokeIsNotASuccess(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	e.host.refuse = true
+	status, out, raw := e.do(t, "DELETE", v8c+"/acme?force=true", "")
+	if status != http.StatusBadGateway || out["error"] != "revoke_not_confirmed" || !strings.Contains(raw, "may still work") {
+		t.Fatalf("got %d %s", status, raw)
+	}
+	if strings.Contains(e.file(t), acmeKey) {
+		t.Fatal("the revoked key is back in the file")
+	}
+	e.noKeys(t, raw)
+}
+
+const lastPinDoc = `config-version: 8
+server:
+  port: 8317
+  server-id: "00000000-0000-4000-8000-000000000001"
+access:
+  api-keys:
+    - "first-planted-key-444555666777"
+    - "acme-planted-key-000111222333"
+management:
+  secret-key: "SECRET"
+plugins:
+  enabled: true
+  require:
+    - account-scope
+  configs:
+    account-scope:
+      enabled: true
+      default_scope: main
+      pins:
+        acme:
+          credentials:
+            - "one.json"
+          client_keys_sha256:
+            - "ACMESUM"
+`
+
+func TestCreateAfterTheLastRevokeTurnsThePluginOn(t *testing.T) {
+	e := newConsumersEnv(t, lastPinDoc)
+	e.host.follow, e.host.installed = true, true
+	out := e.must(t, http.StatusOK, "DELETE", v8c+"/acme?force=true", "")
+	if out["account_scope_disabled"] != true || !e.host.inactive {
+		t.Fatalf("out = %v", out)
+	}
+	off := e.file(t)
+	if s := stateOfFile(t, off); s.Enabled || !s.CanTurnOn() {
+		t.Fatalf("state = %+v", s)
+	}
+	if list := e.must(t, http.StatusOK, "GET", v8c, ""); !strings.Contains(fmt.Sprint(list["warnings"]), "making one turns it on") {
+		t.Errorf("warnings = %v", list["warnings"])
+	}
+
+	create := `{"name":"bot","accounts":["two.json"]}`
+	e.host.installed = false
+	if status, out, raw := e.do(t, "POST", v8c, create); status != 409 || out["error"] != "account_scope_inactive" {
+		t.Fatalf("without the plugin file: %d %s", status, raw)
+	}
+	same(t, e.file(t), off)
+
+	// the plugin does not come up: no key, and the config is off again
+	e.host.installed, e.host.refuse = true, true
+	if status, out, raw := e.do(t, "POST", v8c, create); status != 502 || out["key"] != nil {
+		t.Fatalf("plugin refuses: %d %s", status, raw)
+	}
+	same(t, e.file(t), off)
+
+	e.host.refuse = false
+	key, _ := e.must(t, http.StatusCreated, "POST", v8c, create)["key"].(string)
+	s := stateOfFile(t, e.file(t))
+	if _, name := s.Owner(consumers.Sum(key)); name != "bot" || !s.Enabled || !slices.Contains(s.Require, consumers.PluginID) || s.Validate() != nil {
+		t.Fatalf("state = %+v", s)
+	}
+	if e.host.inactive {
+		t.Fatal("the plugin is still off")
+	}
+}
+
+func TestCreateLeavesAPluginOffThatStillHasPins(t *testing.T) {
+	e := newConsumersEnv(t, strings.Replace(lastPinDoc, "      enabled: true", "      enabled: false", 1))
+	e.host.inactive, e.host.installed = true, true
+	if status, out, raw := e.do(t, "POST", v8c, `{"name":"bot","accounts":["two.json"]}`); status != 409 || out["error"] != "account_scope_inactive" {
+		t.Fatalf("got %d %s", status, raw)
+	}
+	same(t, e.file(t), e.start)
 }
 
 func TestEveryConsumerRouteHasATool(t *testing.T) {
