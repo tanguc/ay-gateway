@@ -242,8 +242,9 @@ func TestAdminPageSessionRules(t *testing.T) {
 	}
 	wantCode(t, again.do(t, "GET", "/api/session", ""), http.StatusUnauthorized, "signed_out")
 
+	proxied := newAdminBrowser(newConsumersEnv(t, strings.Replace(consumersDoc, `secret-key: "SECRET"`, "secret-key: \"SECRET\"\n  admin-page: remote\n  allow-remote: true", 1)))
 	for proto, secure := range map[string]bool{"https": true, "https, http": true, "https,https": true, "http, https": false, "http": false} {
-		rec = b.do(t, "POST", "/api/session", `{"key":"`+mcpTestKey+`"}`, "X-Forwarded-Proto", proto)
+		rec = proxied.do(t, "POST", "/api/session", `{"key":"`+mcpTestKey+`"}`, "X-Forwarded-Proto", proto)
 		if got := rec.Result().Cookies(); len(got) != 1 || got[0].Secure != secure {
 			t.Errorf("over %q the cookie is %v", proto, got)
 		}
@@ -365,6 +366,9 @@ func TestAdminPageOpensOnlyWhereItMay(t *testing.T) {
 		{"a proxy for this machine", "", "127.0.0.1:1", false, []string{"X-Forwarded-For", "127.0.0.1"}, 200},
 		{"a proxy that names its host", "", "127.0.0.1:1", false, []string{"X-Forwarded-Host", "gateway.acme.test"}, 403},
 		{"a proxy that names itself", "", "127.0.0.1:1", false, []string{"Via", "1.1 acme"}, 403},
+		{"a proxy that names the scheme", "", "127.0.0.1:1", false, []string{"X-Forwarded-Proto", "https"}, 403},
+		{"a proxy that names its port", "", "127.0.0.1:1", false, []string{"X-Forwarded-Port", "443"}, 403},
+		{"a tunnel that names the client", "", "127.0.0.1:1", false, []string{"Cf-Connecting-Ip", "192.0.2.7"}, 403},
 		{"a proxy with a made-up client", "", "127.0.0.1:1", false, []string{"X-Forwarded-For", "127.0.0.1", "Via", "1.1 acme"}, 403},
 		{"a proxy, remote", "remote", "127.0.0.1:1", true, []string{"X-Forwarded-Host", "gateway.acme.test"}, 200},
 		{"off", "off", "127.0.0.1:1", true, nil, 404},

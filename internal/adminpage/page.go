@@ -175,7 +175,7 @@ func localClient(c *gin.Context) bool {
 			}
 		}
 	}
-	for _, name := range []string{"Forwarded", "Via", "X-Forwarded-Host"} {
+	for _, name := range []string{"Forwarded", "Via", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port", "Cf-Connecting-Ip"} {
 		if len(c.Request.Header.Values(name)) > 0 {
 			return false
 		}

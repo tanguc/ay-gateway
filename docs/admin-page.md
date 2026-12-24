@@ -31,10 +31,12 @@ The setting applies without a restart. Without a management key there is no page
 shows in it. It is refused in `local` mode when it has
 
 - an address other than `127.0.0.1` or `::1` in `X-Forwarded-For` or `X-Real-Ip`, or
-- a `Forwarded`, `Via` or `X-Forwarded-Host` header, whatever is in it.
+- a `Forwarded`, `Via`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port` or `Cf-Connecting-Ip`
+  header, whatever is in it.
 
-A proxy on this machine that adds none of these can't be told from a local browser. Make it send
-`X-Forwarded-For` with the client's address, or set `admin-page: off`.
+The proxy has to send the client's address in `X-Forwarded-For`. One on this machine that adds no header
+at all can't be told from a local browser: everyone who reaches it counts as this machine. Set
+`admin-page: off` behind such a proxy.
 
 In `remote` mode, list the proxy in `server.trusted-proxies` (addresses or ranges, needs a restart):
 
