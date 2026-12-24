@@ -64,8 +64,14 @@ refused from elsewhere, on the page too. As soon as a gateway has people or an a
   the gateway. One with the management key ends after 30 minutes, 12 hours, or at a restart, as before.
 - The file has only the SHA-256 of cookie and token. It keeps at most 20 sessions a person; the one unused for
   longest goes first.
-- Switching a person off, removing them or removing the passkey a session began with ends it at once. A
-  changed role counts from the next request on.
+- Switching a person off, removing them or removing the passkey a session began with ends it at once.
+- Requests that are already open are included. The gateway reads the whole request before it looks at rights, and
+  looks the person up again right before it writes. Someone who lost a right by then gets 403 `no_right`, someone
+  who was signed out 401 `signed_out`, and nothing changes.
+- A request has to arrive within 15 seconds. After that it gets 408 `body_missing`, and a confirmation made for it
+  can still be used.
+- Removing a passkey or ending sessions also takes back the person's open links for another device. One may
+  have been made on the phone that is lost.
 
 ## Asking again
 
@@ -156,12 +162,13 @@ For people with the rights for `people`, and the management key. All but the lis
 | Route | |
 |---|---|
 | `GET /people` | people, open links, `other_devices` |
+| `GET /people/<id>` | one person, with `client_keys` |
 | `POST /people/first/options`, `POST /people/first` | the first owner, management key only: `{"name", "origin", "admin_key"}`, then `{"state", "credential", "name"}` |
 | `POST /invites` | `{"name", "role", "accounts", "hours", "origin"}` |
 | `POST /invites/<id>/cancel` | take a link back |
 | `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts` |
-| `POST /people/<id>/remove` | `{"confirm_name"}` |
-| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for another passkey |
+| `POST /people/<id>/remove` | `{"confirm_name"}`. Answers with `client_keys` |
+| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for another passkey. For oneself it is good for 15 minutes at most |
 | `POST /people/<id>/sessions/end`, `.../sessions/<id>/end` | sign them out |
 | `POST /people/<id>/passkeys/<id>/remove` | |
 | `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}` |
@@ -180,7 +187,17 @@ An invite:
 `accounts` has to be there: a list, or `null` for all of them. The link is shown this once and works once, for
 24 hours unless `hours` says otherwise (up to 168). Its secret stands behind the `#`, which a browser doesn't
 send, so no proxy logs it. Send it in the body of `/join`. A link ends early when it is taken back, or when who made it
-is gone, switched off or could no longer give that role.
+is gone, switched off, may no longer invite or could no longer give that role.
+
+`client_keys` are the keys this person was shown, when they made or renewed them, and that still work:
+
+```json
+{"client_keys": [{"consumer": "bot", "fingerprint": "1a2b3c4d"}]}
+```
+
+They keep working when the person is removed. Revoke or renew those they should not have any more. The field is left
+out for someone who may not see client keys, and `null` when the record can't be read. Keys made before a gateway had
+people, with the management key or with `ay` are not in it.
 
 ## Roles
 
@@ -214,7 +231,9 @@ These four are fixed. Others are made with `POST /roles`:
 - A role with nothing but `keys` can be limited to accounts, and `key-manager` has to be. Such a person sees and
   changes only keys whose accounts are all among theirs, listed one by one. A key with a pattern like
   `claude-*` could reach more later, so it isn't theirs.
-- Client keys belong to the gateway. Those a person made keep working when the person is gone.
+- Refusals tell such a person nothing about the rest: any account that isn't theirs is `outside_accounts`, whether it
+  exists or not, and a taken name is `name_in_use` without what has it.
+- Client keys belong to the gateway. Those a person made keep working when the person is gone, see `client_keys`.
 - Without `texts` the logs come without error texts, and log lines are cut where a quote begins.
 - `settings` with `change` includes plugins, `account-scope` among them, which decides what keys reach. Give it
   only to someone who may have everything. `providers` with `change` can send requests to any address.
@@ -232,8 +251,18 @@ These four are fixed. Others are made with `POST /roles`:
 
 The [audit trail](management-api-v8.md#audit-trail) names the person in `person` and `person_id` for every
 change made in the back office, and has lines for sign-ins, links, new passkeys, and changes of people and roles.
-Failed sign-ins are in it too, at most 20 in 10 minutes, with the number of those left out: the file has a size
-limit, and a stranger could push the rest out.
+Failed sign-ins are in it too.
+
+The file has a size limit, so lines that take no right to cause are limited to 20 in 10 minutes. Each of these has 20
+of its own, and a line at the end of the 10 minutes says how many were left out:
+
+- what strangers try
+- wrong management keys typed on this machine
+- passkeys that may have been copied
+- per person: signing in and out, new names for passkeys, refused confirmations
+- per person: their own new and removed passkeys and links
+
+A request that changes nothing leaves no line.
 
 ## The file
 
@@ -246,5 +275,6 @@ could sign in with. Every change is on the disk before it counts.
   says so in its log and leaves the file alone. The management key works on this machine. Put a backup
   back and restart, or call `POST /people/start-over`, which renames the file and begins without people.
 
-**Lost the only passkey?** Sign in with the management key on the machine the gateway runs on and make a link with
-`POST /people/<id>/link`. The same key can remove the lost passkey and end all sessions.
+**Lost the only passkey?** Sign in with the management key on the machine the gateway runs on, make a link with
+`POST /people/<id>/link` and open it on the new device. Then remove the lost passkey and end the other sessions. **Lost
+one of several?** Remove it first and make links after that, because removing it takes open links back.
