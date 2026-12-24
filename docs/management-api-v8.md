@@ -178,6 +178,12 @@ retain the corresponding business operation's fields.
 | `/observability/logs/requests/<id>` | GET | Get a request log. |
 | `/observability/usage/api-keys` | GET | Get API-key usage. |
 | `/observability/usage/queue` | GET | Get queued usage events. |
+| `/observability/usage/consumers` | GET | Get daily totals per consumer and model, see [Consumers](#consumers). |
+| `/observability/audit` | GET | List management changes, see [Audit trail](#audit-trail). |
+| `/consumers` | GET, POST | List client keys, or make one limited to chosen accounts. |
+| `/consumers/<name>` | DELETE | Revoke a consumer. |
+| `/consumers/<name>/accounts` | PUT | Replace the accounts a consumer reaches. |
+| `/consumers/<name>/key` | POST | Replace a consumer's key. |
 | `/credentials` | GET, POST, DELETE | List, upload, or delete credential files. |
 | `/credentials/models` | GET | Get credential models. |
 | `/credentials/download` | GET | Download a credential file. |
@@ -197,6 +203,88 @@ retain the corresponding business operation's fields.
 | `/plugins/store` | GET | List the plugin store (supports optional `?refresh=true` to bypass cached release checks). |
 | `/plugins/store/<id>/install` | POST | Install or update a plugin. |
 | `/plugins/<id>/quota` | GET, POST, DELETE | Read, fetch, or reset plugin quota. |
+
+## Consumers
+
+A consumer is a client key with a name and a list of accounts it can reach. It is stored as a key in
+`access.api-keys` and a pin of the `account-scope` plugin, both saved in one write. Every change is
+refused with `account_scope_inactive` while the plugin isn't running on the current config.
+
+`POST /consumers` takes a name and accounts from the `accounts` list of `GET /consumers`, by id,
+file name or auth index:
+
+```json
+{"name": "bot", "accounts": ["claude-acme.json"]}
+```
+
+```json
+{
+  "status": "ok",
+  "name": "bot",
+  "key": "<48 hex characters>",
+  "note": "the key is shown this once, store it now",
+  "consumer": {
+    "name": "bot", "managed_by": "gateway", "protected": false, "scope": "main",
+    "accounts": [{"id": "claude-acme.json", "provider": "claude", "disabled": false}],
+    "credential_globs": ["claude-acme.json"], "shared_globs": [],
+    "key_list": [{"fingerprint": "7dd259c8", "present": true}],
+    "created_at": "2026-01-02T03:04:05Z"
+  }
+}
+```
+
+The answer comes after the plugin took the change. If the plugin refuses it, the config goes back to
+what it was and the answer is `not_applied` without a key. `fingerprint` is the start of the key's
+SHA-256.
+
+- One consumer can reach accounts of one scope, plus accounts of the default scope. Other mixes are
+  refused with `mixed_scopes`.
+- `PUT /consumers/<name>/accounts` takes `{"accounts": [...]}`, the whole new list.
+- `POST /consumers/<name>/key` returns a new `key`. The old one stops working at once, also for a
+  request that is under way and tries another account.
+- `DELETE /consumers/<name>` removes the key and the pin. The gateway's only client key can't be
+  removed: without any key it would accept every request. Removing the last pin while no other scope
+  is left also turns `account-scope` off, because the plugin refuses a config with nothing to
+  enforce (`account_scope_disabled` is true in the answer).
+- Pins this API didn't make, and the one of the first client key, are `protected`: `ay` profiles run
+  on such pins and the gateway can't tell which. Changing one needs `force`, as `?force=true` or in
+  the body.
+
+`GET /consumers` also lists `scope_list`, the keys a scope lists, and `unnamed_list`, the keys that
+nothing limits and that reach every account of the default scope.
+
+Errors are `{"error": "<code>", "message": "..."}` and never repeat what was sent.
+
+### Usage per consumer
+
+`GET /observability/usage/consumers?from=2026-01-01&to=2026-01-07&consumer=bot` returns `totals` per
+consumer and `rows` per day, consumer and model. Days are in the gateway's time zone and both ends
+count; without `from` and `to` it is the last 7 days. `input_tokens` leaves out cached tokens, so
+`input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens` and `other_tokens` (tokens
+a provider didn't split) add up to the total. `requests` counts upstream attempts, so a retry counts
+twice. Unnamed keys show as `unnamed:<fingerprint>` and keys of a scope as `scope:<name>`.
+
+Totals are kept 400 days in the local store (`server.kv-store`), written about 10 seconds after a
+request and at shutdown. `persistent` is false when there is no store, and the totals then end with
+the process.
+
+## Audit trail
+
+`GET /observability/audit?limit=100&front=mcp&target=bot&since=2026-01-01T00:00:00Z` lists management
+changes, newest first:
+
+```json
+{"enabled": true, "entries": [
+  {"time": "2026-01-02T03:04:05Z", "front": "mcp", "method": "DELETE",
+   "route": "/v8/management/consumers/:name", "target": "bot", "status": 200, "result": "ok"}
+]}
+```
+
+`front` is `mcp` for the gateway's own MCP tools. Other callers can name themselves `web`, `cli` or
+`ay-bar` in an `X-Ay-Front` header, and are `api` otherwise. Since they share one management key,
+that name is a claim. Reads aren't recorded, except the ones that start a sign-in. Bodies, keys and
+tokens never are. The file is `admin-audit.jsonl` next to `kv.db`; at 5 MiB it moves to
+`admin-audit.jsonl.1` and replaces the older one.
 
 ## OAuth
 

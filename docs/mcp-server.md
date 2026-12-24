@@ -70,7 +70,9 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 - The management key is an admin key: whoever holds it controls the gateway through `/mcp`
   exactly as through `/v0` and `/v8/management`. Five wrong keys ban the client IP for 30
   minutes.
-- Tool output never carries secrets in clear. API keys, client keys, tokens, cookies, the
+- Tool output carries no secrets in clear, with one exception: `consumer_create` and
+  `consumer_replace_key` return the new client key once, since it can't be read later. It ends up
+  in the conversation of the agent that asked. API keys, client keys, tokens, cookies, the
   secret-key hash, header values, proxy passwords and secret-looking plugin fields are masked
   (`sk-...abcd`), and every secret in the config file is scrubbed from log text too. Emails in
   credential listings are shown.
@@ -78,7 +80,8 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
   over a real key.
 - Credential download and the upstream `api-call` route are not exposed: one returns raw
   tokens, the other sends a stored credential to any URL.
-- `/mcp` requests are never written to the request log.
+- `/mcp` requests are never written to the request log. The changes tools make are in the audit
+  trail as front `mcp`, see `admin_audit`.
 
 ## How it works
 
@@ -149,6 +152,13 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 | `logs_clear` | write, destructive | `DELETE /v8/management/observability/logs` |
 | `request_error_logs` | read | `GET /v8/management/observability/logs/errors`, `GET /v8/management/observability/logs/errors/:name` |
 | `request_log_get` | read | `GET /v8/management/observability/logs/requests/:id` |
+| `consumers_list` | read | `GET /v8/management/consumers` |
+| `consumer_create` | write | `POST /v8/management/consumers` |
+| `consumer_set_accounts` | write, destructive | `PUT /v8/management/consumers/:name/accounts` |
+| `consumer_replace_key` | write, destructive | `POST /v8/management/consumers/:name/key` |
+| `consumer_revoke` | write, destructive | `DELETE /v8/management/consumers/:name` |
+| `consumer_usage` | read | `GET /v8/management/observability/usage/consumers` |
+| `admin_audit` | read | `GET /v8/management/observability/audit` |
 | `management_request` | write, destructive | `any /v0/management/* or /v8/management/* route except the blocked ones` |
 
 Every tool carries MCP annotations: `readOnlyHint` on reads, `destructiveHint`

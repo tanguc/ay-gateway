@@ -176,7 +176,7 @@ var tools = []toolSpec{
 	},
 	{
 		name: "api_key_add", title: "Add client API key", effect: write, idempotent: true,
-		description: "Add a client key; adding one that exists changes nothing. With replace_index, overwrite the key at that index instead.",
+		description: "Add a client key that nothing limits: it reaches every account of the default scope. Use consumer_create for a key limited to chosen accounts. Adding one that exists changes nothing. With replace_index, overwrite the key at that index instead.",
 		routes:      []string{"PATCH /v0/management/api-keys"},
 		props: props(
 			"key", pStr("The new client key."),
@@ -737,6 +737,9 @@ var tools = []toolSpec{
 			path, err := managementPath(a.str("path"))
 			if err != nil {
 				return errResult(err)
+			}
+			if method == http.MethodPost && makesConsumerKey(path) {
+				return errResult(errUseConsumerTools)
 			}
 			q := url.Values{}
 			if m, ok := a.raw("query").(map[string]any); ok {

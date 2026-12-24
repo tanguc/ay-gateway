@@ -44,6 +44,15 @@ func (s *Server) registerManagementV8Routes() {
 	v8.GET("/observability/usage/queue", s.mgmt.GetUsageQueue)
 	v8.GET("/observability/requests/in-flight", s.mgmt.GetInFlightRequests)
 
+	v8.GET("/observability/usage/consumers", s.mgmt.GetConsumerUsage)
+	v8.GET("/observability/audit", s.mgmt.GetAdminAudit)
+
+	v8.GET("/consumers", s.mgmt.ListConsumers)
+	v8.POST("/consumers", s.mgmt.CreateConsumer)
+	v8.PUT("/consumers/:name/accounts", s.mgmt.PutConsumerAccounts)
+	v8.POST("/consumers/:name/key", s.mgmt.ReplaceConsumerKey)
+	v8.DELETE("/consumers/:name", s.mgmt.DeleteConsumer)
+
 	v8.GET("/credentials", s.mgmt.ListAuthFiles)
 	v8.POST("/credentials", s.mgmt.UploadAuthFileV8)
 	v8.DELETE("/credentials", s.mgmt.DeleteAuthFileV8)

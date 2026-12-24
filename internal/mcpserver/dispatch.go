@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"gopkg.in/yaml.v3"
 )
 
@@ -72,7 +73,7 @@ func (c *caller) do(ctx context.Context, method, path string, query url.Values, 
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, reader)
+	req, err := http.NewRequestWithContext(management.WithMCPFront(ctx), method, target, reader)
 	if err != nil {
 		return response{}, fmt.Errorf("build management request: %w", err)
 	}

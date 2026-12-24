@@ -287,6 +287,7 @@ func (s *Server) pluginManagementNoRoute(c *gin.Context) {
 	if c.IsAborted() {
 		return
 	}
+	defer s.mgmt.AuditUnrouted(c)()
 	if s.mgmt.ServePluginAuthURL(c) {
 		c.Abort()
 		return

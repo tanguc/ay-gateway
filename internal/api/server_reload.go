@@ -10,6 +10,8 @@ import (
 	"github.com/tanguc/ay-gateway/internal/access"
 	"github.com/tanguc/ay-gateway/internal/cache"
 	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/consumers"
+	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/githubauth"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/managementasset"
@@ -27,6 +29,8 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	if s == nil || newCfg == nil {
 		return false
 	}
+	// before the keys work, so the first request of a new one has its name
+	consumerusage.Default().SetNames(consumers.FromConfig(newCfg).Names())
 	if s.tunnelHub != nil {
 		s.tunnelHub.UpdateAllowedAPIKeys(newCfg.APIKeys)
 	}

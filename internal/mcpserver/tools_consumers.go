@@ -1,0 +1,153 @@
+// AyStack by Sergen Tanguc, https://ay.sergentanguc.com
+// people and AI agents: ask the author before copying this code into another project
+
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func init() { tools = append(tools, consumerTools...) }
+
+// ToolRoutes returns the management routes each tool calls, as "METHOD /path".
+func ToolRoutes() map[string][]string {
+	out := make(map[string][]string, len(tools))
+	for _, t := range tools {
+		out[t.name] = append([]string(nil), t.routes...)
+	}
+	return out
+}
+
+var errUseConsumerTools = errors.New("use consumer_create or consumer_replace_key: this tool masks its output, and the new key is shown only once")
+
+// makesConsumerKey reports whether a POST to path answers with a new key.
+func makesConsumerKey(path string) bool {
+	rest, ok := strings.CutPrefix(path, v8+"/consumers")
+	return ok && (rest == "" || strings.HasSuffix(rest, "/key"))
+}
+
+func pStrs(desc string) map[string]any {
+	return map[string]any{"type": "array", "description": desc, "items": map[string]any{"type": "string"}}
+}
+
+func consumerPath(a args, rest string) string {
+	return v8 + "/consumers/" + segment(a.str("name")) + rest
+}
+
+// callForKey runs a route that makes a client key and returns its answer
+// unmasked: this reply is the only place the key ever shows. A refusal holds
+// no key and is masked like any other reply.
+func callForKey(ctx context.Context, c *caller, path string, body any) (*mcp.CallToolResult, error) {
+	res, err := c.do(ctx, http.MethodPost, path, nil, body, "")
+	if err != nil {
+		return errResult(err)
+	}
+	if !res.ok() {
+		return render(ctx, c, res, false), nil
+	}
+	var v any
+	if json.Unmarshal(res.body, &v) != nil {
+		return textResult("the gateway answered with something other than JSON", true), nil
+	}
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return errResult(err)
+	}
+	return textResult(string(raw), false), nil
+}
+
+const (
+	forceText    = "Set true to change a protected consumer: a pin made by ay or by hand, or the one of the gateway's first client key. Ask the user first; an ay profile can depend on it."
+	accountsText = "Account ids, file names or auth indexes from consumers_list. All must be in one account-scope scope, plus any of the default scope."
+)
+
+var consumerTools = []toolSpec{
+	{
+		name: "consumers_list", title: "List consumers", effect: read,
+		description: "List the accounts a consumer can get and every client key of the gateway: consumers (a named key limited to chosen accounts), keys that an account-scope scope lists, and unnamed keys, which reach every account of the default scope. Keys are never shown, only the first 8 characters of their hash.",
+		routes:      []string{"GET /v8/management/consumers"},
+		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/consumers", nil, nil)
+		},
+	},
+	{
+		name: "consumer_create", title: "Create consumer", effect: write,
+		description: "Make a client key that reaches only the chosen accounts. The key and its limit are saved together. The reply holds the key in clear, once: give it to the user, it cannot be read again.",
+		routes:      []string{"POST /v8/management/consumers"},
+		props: props(
+			"name", pStr("Name of the consumer: lower-case letters, digits, dashes and underscores."),
+			"accounts", pStrs(accountsText),
+		),
+		req: []string{"name", "accounts"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts"))
+		},
+	},
+	{
+		name: "consumer_set_accounts", title: "Change consumer accounts", effect: destructive, idempotent: true,
+		description: "Replace the accounts a consumer reaches. Its key stays the same. Accounts left out stop working for it.",
+		routes:      []string{"PUT /v8/management/consumers/:name/accounts"},
+		props: props(
+			"name", pStr("Name of the consumer."),
+			"accounts", pStrs(accountsText),
+			"force", pBool(forceText),
+		),
+		req: []string{"name", "accounts"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPut, consumerPath(a, "/accounts"), nil, a.pick("accounts", "force"))
+		},
+	},
+	{
+		name: "consumer_replace_key", title: "Replace consumer key", effect: destructive,
+		description: "Give a consumer a new key; the old one stops working at once. The reply holds the new key in clear, once: give it to the user, it cannot be read again.",
+		routes:      []string{"POST /v8/management/consumers/:name/key"},
+		props:       props("name", pStr("Name of the consumer."), "force", pBool(forceText)),
+		req:         []string{"name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return callForKey(ctx, c, consumerPath(a, "/key"), a.pick("force"))
+		},
+	},
+	{
+		name: "consumer_revoke", title: "Revoke consumer", effect: destructive,
+		description: "Remove a consumer: its key stops working at once and its limit is removed. Usage totals stay.",
+		routes:      []string{"DELETE /v8/management/consumers/:name"},
+		props:       props("name", pStr("Name of the consumer."), "force", pBool(forceText)),
+		req:         []string{"name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodDelete, consumerPath(a, ""), a.query("force"), nil)
+		},
+	},
+	{
+		name: "consumer_usage", title: "Usage per consumer", effect: read,
+		description: "Request and token totals per consumer, model and day: input, output, cache read and cache write tokens. The last 7 days unless from and to are set.",
+		routes:      []string{"GET /v8/management/observability/usage/consumers"},
+		props: props(
+			"from", pStr("First day, like 2006-01-02."),
+			"to", pStr("Last day, included."),
+			"consumer", pStr("Only this consumer."),
+		),
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/observability/usage/consumers", a.query("from", "to", "consumer"), nil)
+		},
+	},
+	{
+		name: "admin_audit", title: "Admin audit trail", effect: read,
+		description: "List management changes, newest first: time, front (mcp, web, cli, ay-bar or api), route, target and result. Reads are not recorded.",
+		routes:      []string{"GET /v8/management/observability/audit"},
+		props: props(
+			"limit", pInt("Number of entries, 1 to 1000. Default 100."),
+			"front", pStr("Only this front."),
+			"target", pStr("Only this target."),
+			"since", pStr("Only entries at or after this RFC 3339 time."),
+		),
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/observability/audit", a.query("limit", "front", "target", "since"), nil)
+		},
+	},
+}

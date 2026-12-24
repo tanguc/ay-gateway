@@ -65,6 +65,7 @@ type Handler struct {
 	siwcCommitMu            sync.Mutex
 	v8AuthUploadMu          sync.Mutex
 	pluginLoginSaveMu       sync.Mutex
+	consumers               consumerAdmin
 }
 
 type configReloadSnapshot struct {
@@ -383,7 +384,7 @@ func (h *Handler) Middleware() gin.HandlerFunc {
 			setHeader(snapshot.serverID)
 			c.Set(managementIdentityKey, managementIdentity{id: snapshot.serverID, setHeader: setHeader})
 		}
-		c.Next()
+		h.auditNext(c)
 	}
 }
 

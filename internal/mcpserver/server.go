@@ -6,7 +6,8 @@
 // Every tool runs the matching management route in-process through the
 // gateway's own router, with the caller's key and client address, so access
 // control, validation, persistence and hot reload stay those of the management
-// API. Tool output is redacted before it leaves the server.
+// API. Tool output is redacted before it leaves the server, except the new key
+// that consumer_create and consumer_replace_key return once.
 package mcpserver
 
 import (
@@ -26,7 +27,8 @@ const serverName = "ay-gateway"
 const instructions = `Controls an AyStack gateway (ay-gateway) through its management API.
 Read tools are safe. Write tools persist to the gateway config and hot reload it.
 Secrets are always masked in output (like sk-...abcd); never send a masked value back
-in a write, it is refused. Use config_get or the ay-gateway://config resource to see
+in a write, it is refused. The one exception: consumer_create and consumer_replace_key
+return the new client key once, in clear. Use config_get or the ay-gateway://config resource to see
 the current config, and management_request for any management route without a
 dedicated tool.`
 
