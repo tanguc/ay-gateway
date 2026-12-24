@@ -257,7 +257,8 @@ func (h *Handler) noteConfigChange(c *gin.Context) func() {
 			target = auditTarget(c)
 		}
 		known := append(h.clientKeys(), managementKeyFrom(c.Request))
-		if err := store.Caused(after, confighistory.Change{Front: auditFront(c.Request), Method: c.Request.Method,
+		person, _ := personFrom(c.Request.Context())
+		if err := store.Caused(after, confighistory.Change{Front: auditFront(c.Request), Person: cleanTarget(person.Name, known), PersonID: person.ID, Method: c.Request.Method,
 			Route: cleanTarget(c.FullPath(), known), Target: cleanTarget(target, known)}); err != nil {
 			log.Warnf("config versions: the change is not noted: %s", fileReason(err))
 		}
@@ -664,6 +665,9 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 	var stay, wider []string
 	changed := 0
 	up, err := h.updateConfigV8(func(root *yaml.Node) error {
+		if err := personStill(c.Request.Context()); err != nil {
+			return err
+		}
 		if !ifMatchSatisfied(c.Request.Header.Values("If-Match"), h.configFileHash()) {
 			return &updateError{http.StatusPreconditionFailed, "precondition_failed", "the config changed since it was read"}
 		}

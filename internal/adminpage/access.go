@@ -44,6 +44,8 @@ type rule struct {
 	own bool
 	// any of these rights is enough
 	any []need
+	// all of these are needed besides
+	all []need
 	ask ask
 	// counts is for changes the page itself writes to the history, see access
 	counts bool
@@ -82,13 +84,20 @@ var rules = map[string]rule{
 	"GET /limits/copilot": right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /audit":          right(adminpeople.History, adminpeople.See, askNever),
 
-	"GET /consumers":                 right(adminpeople.Keys, adminpeople.See, askNever),
-	"POST /consumers":                right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key
-	"PUT /consumers/:name/accounts":  right(adminpeople.Keys, adminpeople.Change, askFresh),
-	"POST /consumers/:name/key":      right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
-	"POST /consumers/:name/revoke":   right(adminpeople.Keys, adminpeople.Remove, askEach),
-	"POST /keys/:fingerprint/name":   right(adminpeople.Keys, adminpeople.Change, askFresh),
-	"POST /keys/:fingerprint/revoke": right(adminpeople.Keys, adminpeople.Remove, askEach),
+	"GET /consumers":                        right(adminpeople.Keys, adminpeople.See, askNever),
+	"POST /consumers":                       right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key
+	"PUT /consumers/:name/accounts":         right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"POST /consumers/:name/key":             right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
+	"POST /consumers/:name/revoke":          right(adminpeople.Keys, adminpeople.Remove, askEach),
+	"GET /consumers/:name/answers":          right(adminpeople.Keys, adminpeople.See, askNever),
+	"PUT /consumers/:name/template":         right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"POST /consumers/:name/template/remove": right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"GET /key-templates":                    right(adminpeople.Keys, adminpeople.See, askNever),
+	"POST /key-templates":                   right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"PATCH /key-templates/:name":            right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"POST /key-templates/:name/remove":      right(adminpeople.Keys, adminpeople.Remove, askEach),
+	"POST /keys/:fingerprint/name":          right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"POST /keys/:fingerprint/revoke":        right(adminpeople.Keys, adminpeople.Remove, askEach),
 
 	"GET /accounts":                  right(adminpeople.Accounts, adminpeople.See, askNever),
 	"GET /accounts/models":           right(adminpeople.Accounts, adminpeople.See, askNever),
@@ -115,6 +124,12 @@ var rules = map[string]rule{
 	"POST /settings": {any: []need{{adminpeople.Routing, adminpeople.Change}, {adminpeople.Settings, adminpeople.Change}}, ask: askFresh},
 	"POST /plugins":  right(adminpeople.Settings, adminpeople.Change, askFresh),
 
+	"GET /config-versions":     right(adminpeople.Settings, adminpeople.See, askNever),
+	"GET /config-versions/:id": right(adminpeople.Settings, adminpeople.See, askNever),
+	// an earlier config has the provider keys and the routing of then
+	"POST /config-versions/:id/restore": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Providers, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
+
+	"GET /tries":       right(adminpeople.Logs, adminpeople.See, askNever),
 	"GET /logs":        right(adminpeople.Logs, adminpeople.See, askNever),
 	"GET /logs/failed": right(adminpeople.Texts, adminpeople.See, askNever),
 
@@ -173,7 +188,8 @@ func takeBody(c *gin.Context) bool {
 
 // allows says whether someone may use a route. Without a rule only owners may.
 func (r rule) allows(who adminpeople.Access) bool {
-	return r.own || who.Owner || slices.ContainsFunc(r.any, func(n need) bool { return who.May(n.area, n.act) })
+	return r.own || who.Owner || slices.ContainsFunc(r.any, func(n need) bool { return who.May(n.area, n.act) }) &&
+		!slices.ContainsFunc(r.all, func(n need) bool { return !who.May(n.area, n.act) })
 }
 
 // access runs before every route of the API: it reads the request, finds the

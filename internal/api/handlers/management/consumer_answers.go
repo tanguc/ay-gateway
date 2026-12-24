@@ -75,7 +75,12 @@ func (h *Handler) PreviewConsumerAnswer(c *gin.Context) {
 	}
 	name, model := c.Param("name"), strings.TrimSpace(c.Query("model"))
 	key, ok := keyOf(state, name)
-	switch _, pinned := state.Pins[name]; {
+	pin, pinned := state.Pins[name]
+	person, _ := personFrom(c.Request.Context())
+	switch {
+	case person.Limited && (!pinned || !person.within(pin)):
+		refuseConsumer(c, &updateError{http.StatusNotFound, "not_found", "no consumer has this name"})
+		return
 	case !ok && pinned:
 		refuseConsumer(c, &updateError{http.StatusConflict, "no_key", "the gateway has no key for this consumer, so nobody can use it"})
 		return
@@ -88,11 +93,15 @@ func (h *Handler) PreviewConsumerAnswer(c *gin.Context) {
 	}
 	only := ""
 	if ref := c.Query("account"); ref != "" {
+		if person.Limited && !slices.Contains(person.Accounts, ref) {
+			refuseConsumer(c, errOutside)
+			return
+		}
 		h.mu.Lock()
 		ids, errAccount := h.accountIDsLocked([]string{ref})
 		h.mu.Unlock()
 		if errAccount != nil {
-			refuseConsumer(c, errAccount)
+			refuseConsumer(c, person.plain(errAccount))
 			return
 		}
 		only = ids[0]
@@ -108,6 +117,9 @@ func (h *Handler) PreviewConsumerAnswer(c *gin.Context) {
 	}
 	list, answers := []answerAccount{}, []string{}
 	for _, account := range h.consumerAccounts() {
+		if person.Limited && !slices.Contains(person.Accounts, account.ID) {
+			continue
+		}
 		a := answerAccount{consumerAccount: account, Reachable: true, Reasons: []outReason{}}
 		if p.Pick.Closed {
 			a.Reachable = false

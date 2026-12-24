@@ -4,6 +4,7 @@
 package management
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -35,12 +36,22 @@ type templateView struct {
 	UsedBy            []string          `json:"used_by"`
 	// Differ are those of UsedBy whose values were edited by hand since
 	Differ []string `json:"differ"`
+	// Shared is set for a person limited to accounts when consumers they cannot
+	// see use it too. They cannot change it then
+	Shared bool `json:"shared,omitempty"`
 }
 
-func (h *Handler) templateViewOf(state *consumers.State, t *config.KeyTemplate) templateView {
+func (h *Handler) templateViewOf(state *consumers.State, t *config.KeyTemplate, person Person) templateView {
 	rules := rulesOf(&config.ManagedKey{Models: t.Models, Limits: t.Limits})
 	v := templateView{Name: t.Name, Accounts: []templateAccount{}, Models: t.Models, TokensPerDay: rules.TokensPerDay,
 		TokensPerMonth: rules.TokensPerMonth, RequestsPerMinute: rules.RequestsPerMinute, UsedBy: state.UsersOf(t.Name), Differ: []string{}}
+	if person.others(state, t.Name) {
+		v.Shared = true
+		v.UsedBy = slices.DeleteFunc(v.UsedBy, func(user string) bool {
+			pin, ok := state.Pins[user]
+			return !ok || !person.within(pin)
+		})
+	}
 	live := h.consumerAccounts()
 	for _, id := range t.Accounts {
 		v.Accounts = append(v.Accounts, templateAccount{id, slices.ContainsFunc(live, func(a consumerAccount) bool { return a.ID == id })})
@@ -60,9 +71,12 @@ func (h *Handler) ListKeyTemplates(c *gin.Context) {
 		refuseConsumer(c, err)
 		return
 	}
+	person, _ := personFrom(c.Request.Context())
 	list := []templateView{}
 	for i := range state.Templates {
-		list = append(list, h.templateViewOf(state, &state.Templates[i]))
+		if t := &state.Templates[i]; person.sees(t) {
+			list = append(list, h.templateViewOf(state, t, person))
+		}
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"templates": list})
@@ -146,7 +160,8 @@ func (h *Handler) saveTemplate(c *gin.Context, name string, create bool, body te
 	if body.Accounts != nil {
 		said = strings.TrimSpace(fmt.Sprintf("accounts=%d %s", len(body.Accounts), said))
 	}
-	h.changeTemplate(c, map[bool]int{true: http.StatusCreated, false: http.StatusOK}[create], said, func(s *consumers.State) (*consumers.TemplateChange, error) {
+	may := func(p Person, s *consumers.State) error { return p.mayTemplate(s, name, create, body.Accounts) }
+	h.changeTemplate(c, map[bool]int{true: http.StatusCreated, false: http.StatusOK}[create], said, may, func(s *consumers.State) (*consumers.TemplateChange, error) {
 		var ids []string
 		if create || body.Accounts != nil {
 			var err error
@@ -184,26 +199,42 @@ func (h *Handler) saveTemplate(c *gin.Context, name string, create bool, body te
 // its consumers their values.
 func (h *Handler) DeleteKeyTemplate(c *gin.Context) {
 	name, detach := c.Param("name"), c.Query("detach") == "true"
-	h.changeTemplate(c, http.StatusOK, "", func(s *consumers.State) (*consumers.TemplateChange, error) {
+	may := func(p Person, s *consumers.State) error { return p.mayTemplate(s, name, false, nil) }
+	h.changeTemplate(c, http.StatusOK, "", may, func(s *consumers.State) (*consumers.TemplateChange, error) {
 		return s.PlanDropTemplate(name, detach, time.Now())
 	})
 }
 
 // changeTemplate saves a template with the consumers that follow it in one
-// write, and answers once the gateway runs on it.
-func (h *Handler) changeTemplate(c *gin.Context, status int, said string, plan func(*consumers.State) (*consumers.TemplateChange, error)) {
+// write, and answers once the gateway runs on it. may runs before plan, which can
+// name consumers in its refusals.
+func (h *Handler) changeTemplate(c *gin.Context, status int, said string, may func(Person, *consumers.State) error, plan func(*consumers.State) (*consumers.TemplateChange, error)) {
 	h.consumers.mu.Lock()
 	defer h.consumers.mu.Unlock()
 	host := h.accountScopeHost()
+	person, _ := personFrom(c.Request.Context())
 	var tc *consumers.TemplateChange
 	var want *consumers.State
 	up, err := h.updateConfigV8(func(root *yaml.Node) error {
+		var err error
+		// again: this request may have waited for others
+		if person, err = person.now(); err != nil {
+			return err
+		}
 		before, err := consumers.FromRoot(root)
 		if err != nil {
 			return err
 		}
-		if tc, err = plan(before); err != nil {
+		if err = may(person, before); err != nil {
 			return err
+		}
+		if tc, err = plan(before); err != nil {
+			return person.plain(err)
+		}
+		for _, change := range tc.Changes {
+			if err = person.mayMake(change); err != nil {
+				return err
+			}
 		}
 		if !tc.RulesOnly() {
 			if host == nil || !host.PluginCurrent(consumers.PluginID) || !before.PluginsEnabled || !before.Enabled {
@@ -232,6 +263,9 @@ func (h *Handler) changeTemplate(c *gin.Context, status int, said string, plan f
 		refuseConsumer(c, err)
 		return
 	}
+	if bytes.Equal(up.before.Bytes(), up.saved.Bytes()) {
+		setAuditSame(c)
+	}
 	if len(tc.Changes) > 0 {
 		said = strings.TrimSpace(fmt.Sprintf("%s consumers=%d", said, len(tc.Changes)))
 	}
@@ -254,7 +288,7 @@ func (h *Handler) changeTemplate(c *gin.Context, status int, said string, plan f
 	}
 	out := gin.H{"status": "ok", "name": tc.Name, "consumers_changed": changed}
 	if tc.Template != nil {
-		out["template"] = h.templateViewOf(want, tc.Template)
+		out["template"] = h.templateViewOf(want, tc.Template, person)
 	}
 	c.JSON(status, out)
 }
@@ -270,7 +304,7 @@ func (h *Handler) AttachKeyTemplate(c *gin.Context) {
 		refuseConsumer(c, err)
 		return
 	}
-	req := consumerRequest{Name: c.Param("name"), Force: body.Force || c.Query("force") == "true"}
+	req := consumerRequest{Name: c.Param("name"), Template: body.Template, Force: body.Force || c.Query("force") == "true"}
 	h.changeConsumer(c, http.StatusOK, req, func(s *consumers.State) (*consumers.Change, error) {
 		had := limitsBefore(s, req.Name)
 		change, err := s.PlanAttach(req.Name, body.Template, time.Now())

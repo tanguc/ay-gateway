@@ -34,10 +34,13 @@ const (
 
 // Change is the management request that wrote a version.
 type Change struct {
-	Front  string `json:"front"`
-	Method string `json:"method"`
-	Route  string `json:"route"`
-	Target string `json:"target,omitempty"`
+	Front string `json:"front"`
+	// Person is who made it with their own passkey, as in the audit trail
+	Person   string `json:"person,omitempty"`
+	PersonID string `json:"person_id,omitempty"`
+	Method   string `json:"method"`
+	Route    string `json:"route"`
+	Target   string `json:"target,omitempty"`
 }
 
 // Version is one kept config.

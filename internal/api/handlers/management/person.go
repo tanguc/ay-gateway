@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 )
 
@@ -75,7 +76,9 @@ func personFrom(ctx context.Context) (Person, bool) {
 // person is refused on every other.
 var limitedRoutes = []string{
 	"GET /v8/management/consumers", "POST /v8/management/consumers", "PUT /v8/management/consumers/:name/accounts",
-	"POST /v8/management/consumers/:name/key", "DELETE /v8/management/consumers/:name",
+	"POST /v8/management/consumers/:name/key", "DELETE /v8/management/consumers/:name", "GET /v8/management/consumers/:name/answers",
+	"PUT /v8/management/consumers/:name/template", "DELETE /v8/management/consumers/:name/template",
+	"GET /v8/management/key-templates", "POST /v8/management/key-templates", "PATCH /v8/management/key-templates/:name", "DELETE /v8/management/key-templates/:name",
 }
 
 func (p Person) mayCall(method, route string) bool {
@@ -103,6 +106,44 @@ func (p Person) mayTouch(before *consumers.State, req consumerRequest) error {
 	// before anything is looked up, so the answer is the same whether the
 	// gateway has such an account or not
 	if slices.ContainsFunc(req.Accounts, func(id string) bool { return !slices.Contains(p.Accounts, id) }) {
+		return errOutside
+	}
+	if req.Template != "" && !p.sees(before.Template(req.Template)) {
+		return consumers.NoTemplate()
+	}
+	return nil
+}
+
+// sees says whether a key template is within the person's accounts.
+func (p Person) sees(t *config.KeyTemplate) bool {
+	return !p.Limited || t != nil && !slices.ContainsFunc(t.Accounts, func(id string) bool { return !slices.Contains(p.Accounts, id) })
+}
+
+// others says whether a consumer outside the person's accounts uses a template.
+func (p Person) others(state *consumers.State, name string) bool {
+	return p.Limited && slices.ContainsFunc(state.UsersOf(name), func(user string) bool {
+		pin, ok := state.Pins[user]
+		return !ok || !p.within(pin)
+	})
+}
+
+// mayTemplate is mayTouch for a key template. An edit reaches every consumer
+// that uses it, so all of them have to be within the person's accounts.
+func (p Person) mayTemplate(before *consumers.State, name string, create bool, accounts []string) error {
+	if !p.Limited {
+		return nil
+	}
+	if !create && (before.Template(name) == nil || !p.sees(before.Template(name))) {
+		return &updateError{http.StatusNotFound, "not_found", "no key template has this name"}
+	}
+	if create && before.Template(name) == nil && p.others(before, name) {
+		// their entries still name a template that is gone, and would follow this one
+		return &updateError{http.StatusConflict, "name_in_use", "this name is taken"}
+	}
+	if !create && p.others(before, name) {
+		return &updateError{http.StatusConflict, "template_shared", "keys that are not yours use this template too, so it can't be changed or removed here"}
+	}
+	if slices.ContainsFunc(accounts, func(id string) bool { return !slices.Contains(p.Accounts, id) }) {
 		return errOutside
 	}
 	return nil

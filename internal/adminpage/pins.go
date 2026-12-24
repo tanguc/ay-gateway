@@ -117,6 +117,7 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 	return p.signedIn(func(c *gin.Context, s session) {
 		var req struct {
 			Accounts    []string `json:"accounts"`
+			Template    string   `json:"template"`
 			ConfirmName string   `json:"confirm_name"`
 			AdminKey    string   `json:"admin_key"`
 		}
@@ -124,7 +125,7 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 			return
 		}
 		name := c.Param("name")
-		if req.Accounts != nil && method != http.MethodPut {
+		if attach := method == http.MethodPut && suffix == "/template"; attach != (req.Template != "") || req.Accounts != nil && (attach || method != http.MethodPut) {
 			refuse(c, http.StatusBadRequest, "invalid_body", "The gateway could not read this request.")
 			return
 		}
@@ -148,6 +149,9 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 		var body any
 		if method == http.MethodPut {
 			body = gin.H{"accounts": req.Accounts}
+			if req.Template != "" {
+				body = gin.H{"template": req.Template}
+			}
 		}
 		p.pass(c, s, method, v8+"/consumers/"+url.PathEscape(name)+suffix, query, body)
 	})

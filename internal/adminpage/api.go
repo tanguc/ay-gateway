@@ -39,6 +39,9 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	}
 	api.GET("/consumers", p.signedIn(p.listConsumers))
 	read("/usage", v8+"/observability/usage/consumers", "from", "to")
+	// neither has a text of a request or an error
+	read("/tries", v8+"/observability/requests/tries", "consumer", "account", "result", "request_id", "limit")
+	read("/config-versions", v8+"/config-versions")
 	read("/audit", v8+"/observability/audit", "limit")
 	// ask the provider for what is left, a minute from the cache
 	read("/limits/claude", v0+"/account-usage")
@@ -51,10 +54,11 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 		var req struct {
 			Name     string   `json:"name"`
 			Accounts []string `json:"accounts"`
+			Template string   `json:"template"`
 			AdminKey string   `json:"admin_key"`
 		}
 		if readBody(c, &req) && p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
-			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, gin.H{"name": req.Name, "accounts": req.Accounts})
+			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, gin.H{"name": req.Name, "accounts": req.Accounts, "template": req.Template})
 		}
 	}))
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
@@ -62,6 +66,8 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	api.POST("/consumers/:name/revoke", p.changeConsumer(http.MethodDelete, ""))
 	api.POST("/keys/:fingerprint/name", p.changeUnnamed(http.MethodPost, "/consumer"))
 	api.POST("/keys/:fingerprint/revoke", p.changeUnnamed(http.MethodDelete, ""))
+	p.registerTemplates(api)
+	p.registerVersions(api)
 	p.registerAccounts(api)
 	p.registerProviders(api)
 	p.registerSettings(api)

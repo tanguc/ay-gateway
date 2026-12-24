@@ -138,7 +138,7 @@ func (s *State) EditsLost(next *config.KeyTemplate) []Edits {
 func (s *State) PlanCreateFrom(name, template, key string) (*Change, error) {
 	t := s.Template(template)
 	if t == nil {
-		return nil, noTemplate()
+		return nil, NoTemplate()
 	}
 	c, err := s.PlanCreate(name, t.Accounts, key)
 	if err != nil {
@@ -149,14 +149,15 @@ func (s *State) PlanCreateFrom(name, template, key string) (*Change, error) {
 	return c, nil
 }
 
-func noTemplate() error { return refuse("no_template", "no key template has this name") }
+// NoTemplate is the refusal of a template that is not there.
+func NoTemplate() error { return refuse("no_template", "no key template has this name") }
 
 // PlanAttach gives a consumer the accounts, models and limits of a template.
 // Its keys, pause and expiry stay.
 func (s *State) PlanAttach(name, template string, now time.Time) (*Change, error) {
 	t := s.Template(template)
 	if t == nil {
-		return nil, noTemplate()
+		return nil, NoTemplate()
 	}
 	if s.FirstKey(name) {
 		return nil, firstKeyRefusal()
