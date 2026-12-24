@@ -686,6 +686,13 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		return
 	}
 	follow(at(f.root, "plugins", "configs", consumers.PluginID), consumers.Glob(before), consumers.Glob(after), inUse)
+	for _, template := range items(at(f.root, "access", "key-templates")) {
+		for _, id := range items(at(template, "accounts")) {
+			if id.Value == before {
+				id.Value = after
+			}
+		}
+	}
 	if consumers.BlockTooLarge(f.root) {
 		refuse(c, http.StatusConflict, "limits_too_large", "The account-scope settings would be larger than the plugin accepts. Nothing was saved.")
 		return

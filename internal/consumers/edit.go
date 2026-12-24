@@ -157,8 +157,12 @@ func (s *State) PlanAccounts(name string, ids []string) (*Change, error) {
 	if err != nil {
 		return nil, err
 	}
+	entry := s.Entry(name)
+	if entry != nil && entry.Template != "" {
+		return nil, templateRefusal()
+	}
 	pin.KeySums = old.KeySums
-	return &Change{Name: name, Pin: &pin, Entry: s.Entry(name)}, nil
+	return &Change{Name: name, Pin: &pin, Entry: entry}, nil
 }
 
 // PlanKey plans a new key for a consumer. The old ones end with it, or at
@@ -222,7 +226,11 @@ func (s *State) PlanRules(name string, now time.Time, edit func(*config.ManagedK
 	if len(entry.Keys) == 0 {
 		return nil, refuse("no_key", "the gateway has no key for this consumer, so there is nothing to set rules for")
 	}
+	had := entry
 	edit(&entry)
+	if had.Template != "" && (!slices.Equal(had.Models, entry.Models) || had.Limits != entry.Limits) {
+		return nil, templateRefusal()
+	}
 	if entry.HasRules() && s.FirstKey(name) {
 		return nil, firstKeyRefusal()
 	}

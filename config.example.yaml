@@ -165,6 +165,15 @@ access:
   #       tokens-per-month: 20000000
   #       requests-per-minute: 60
 
+  # Sets of accounts, models and limits that managed keys can take over. The management API writes
+  # the values into every key that uses one, so a change by hand here reaches no key.
+  # key-templates:
+  #   - name: "basic"
+  #     accounts: ["claude-acme.json"]
+  #     models: ["claude-*"]
+  #     limits:
+  #       tokens-per-day: 2000000
+
 # Optional credential concurrency and observation contracts.
 
 # credentials:

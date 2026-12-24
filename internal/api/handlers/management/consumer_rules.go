@@ -57,6 +57,8 @@ func badRule(what string) error {
 	return &updateError{http.StatusBadRequest, "invalid_rule", what}
 }
 
+var errNoRule = badRule("name at least one rule: paused, expires_at, models, tokens_per_day, tokens_per_month or requests_per_minute")
+
 // rulesPatch holds the fields of a request as sent: one that is missing leaves
 // its rule as it is, and null takes the rule away.
 type rulesPatch struct {
@@ -145,7 +147,7 @@ func (p *rulesPatch) edits(now time.Time) ([]func(*config.ManagedKey), string, e
 		add(func(m *config.ManagedKey) { *l.at(m) = n }, what)
 	}
 	if len(out) == 0 {
-		return nil, "", badRule("name at least one rule: paused, expires_at, models, tokens_per_day, tokens_per_month or requests_per_minute")
+		return nil, "", errNoRule
 	}
 	return out, strings.Join(said, " "), nil
 }
@@ -177,17 +179,26 @@ func (h *Handler) PatchConsumerRules(c *gin.Context) {
 		if err != nil {
 			return nil, err
 		}
-		if old := s.Entry(name); change.Entry != nil && !clientkeys.Default().StoreReady() {
-			var had config.ManagedKeyLimits
-			if old != nil {
-				had = old.Limits
-			}
-			if l := change.Entry.Limits; l.TokensPerDay != had.TokensPerDay && l.TokensPerDay > 0 || l.TokensPerMonth != had.TokensPerMonth && l.TokensPerMonth > 0 {
-				return nil, &updateError{http.StatusConflict, "no_local_store", "a token limit needs the gateway's local store, which is off or cannot be opened; without it every request of this key would be refused"}
-			}
+		if change.Entry == nil {
+			return change, nil
 		}
-		return change, nil
+		return change, needsStore(limitsBefore(s, name), change.Entry.Limits)
 	})
+}
+
+func limitsBefore(s *consumers.State, name string) config.ManagedKeyLimits {
+	if old := s.Entry(name); old != nil {
+		return old.Limits
+	}
+	return config.ManagedKeyLimits{}
+}
+
+// needsStore refuses a new token limit while there is no store to count in.
+func needsStore(had, l config.ManagedKeyLimits) error {
+	if clientkeys.Default().StoreReady() || (l.TokensPerDay == had.TokensPerDay || l.TokensPerDay == 0) && (l.TokensPerMonth == had.TokensPerMonth || l.TokensPerMonth == 0) {
+		return nil
+	}
+	return &updateError{http.StatusConflict, "no_local_store", "a token limit needs the gateway's local store, which is off or cannot be opened; without it every request of this key would be refused"}
 }
 
 // ReplaceConsumerKey gives a consumer a new key. The old one ends in the same

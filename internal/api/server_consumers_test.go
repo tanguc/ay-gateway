@@ -1022,20 +1022,20 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 	for tool, routes := range mcpserver.ToolRoutes() {
 		for _, route := range routes {
 			covered[route] = true
-			if (strings.HasPrefix(tool, "consumer") || strings.HasPrefix(tool, "unnamed") || strings.HasPrefix(tool, "usage_") || tool == "admin_audit") && !registered[route] {
+			if (strings.HasPrefix(tool, "consumer") || strings.HasPrefix(tool, "key_template") || strings.HasPrefix(tool, "unnamed") || strings.HasPrefix(tool, "usage_") || tool == "admin_audit") && !registered[route] {
 				t.Errorf("%s names a route the gateway does not have: %s", tool, route)
 			}
 		}
 	}
 	n := 0
 	for route := range registered {
-		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/observability/audit") {
+		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.Contains(route, "/key-templates") || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/observability/audit") {
 			if n++; !covered[route] {
 				t.Errorf("no tool for %s", route)
 			}
 		}
 	}
-	if n != 14 {
-		t.Errorf("%d consumer routes, want 14", n)
+	if n != 20 {
+		t.Errorf("%d consumer routes, want 20", n)
 	}
 }

@@ -68,6 +68,31 @@ const (
 	accountsText = "Account ids, file names or auth indexes from consumers_list. All must be in one account-scope scope, plus any of the default scope."
 )
 
+// rulesBody is the body of a change of rules: a rule named in clear is sent as
+// null.
+func rulesBody(a args, rules []string, more ...string) (map[string]any, string) {
+	body := a.pick(append(slices.Clone(rules), more...)...)
+	clear, ok := a.raw("clear").([]any)
+	if a.has("clear") && !ok {
+		return nil, "clear must be a list of rule names"
+	}
+	for _, item := range clear {
+		field, _ := item.(string)
+		if !slices.Contains(rules, field) {
+			return nil, "clear takes the names of rules only"
+		}
+		if _, both := body[field]; both {
+			return nil, "a rule can't be set and cleared in one call"
+		}
+		body[field] = nil
+	}
+	return body, ""
+}
+
+func templatePath(a args) string { return v8 + "/key-templates/" + segment(a.str("name")) }
+
+var templateLimits = []string{"models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}
+
 var consumerTools = []toolSpec{
 	{
 		name: "consumers_list", title: "List consumers", effect: read,
@@ -84,10 +109,11 @@ var consumerTools = []toolSpec{
 		props: props(
 			"name", pStr("Name of the consumer: lower-case letters, digits, dashes and underscores."),
 			"accounts", pStrs(accountsText),
+			"template", pStr("Instead of accounts: a key template from key_templates_list. The consumer gets its accounts, models and limits, and every later change of it."),
 		),
-		req: []string{"name", "accounts"},
+		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts"))
+			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "template"))
 		},
 	},
 	{
@@ -143,22 +169,78 @@ var consumerTools = []toolSpec{
 		),
 		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			body := a.pick("paused", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute", "force")
-			clear, ok := a.raw("clear").([]any)
-			if a.has("clear") && !ok {
-				return textResult("clear must be a list of rule names", true), nil
-			}
-			for _, item := range clear {
-				field, _ := item.(string)
-				if !slices.Contains([]string{"paused", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}, field) {
-					return textResult("clear takes the names of rules only", true), nil
-				}
-				if _, both := body[field]; both {
-					return textResult("a rule can't be set and cleared in one call", true), nil
-				}
-				body[field] = nil
+			body, problem := rulesBody(a, []string{"paused", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}, "force")
+			if problem != "" {
+				return textResult(problem, true), nil
 			}
 			return call(ctx, c, http.MethodPatch, consumerPath(a, "/rules"), nil, body)
+		},
+	},
+	{
+		name: "consumer_use_template", title: "Use key template", effect: destructive, idempotent: true,
+		description: "Give a consumer the accounts, models and limits of a key template, now and with every later change of the template. Its key, pause and expiry stay. The values it had are gone.",
+		routes:      []string{"PUT /v8/management/consumers/:name/template"},
+		props:       props("name", pStr("Name of the consumer."), "template", pStr("Name of the template."), "force", pBool(forceText)),
+		req:         []string{"name", "template"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPut, consumerPath(a, "/template"), nil, a.pick("template", "force"))
+		},
+	},
+	{
+		name: "consumer_detach_template", title: "Detach key template", effect: write,
+		description: "End the tie of a consumer to its key template. It keeps the values it has, and later changes of the template no longer reach it.",
+		routes:      []string{"DELETE /v8/management/consumers/:name/template"},
+		props:       props("name", pStr("Name of the consumer."), "force", pBool(forceText)),
+		req:         []string{"name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodDelete, consumerPath(a, "/template"), a.query("force"), nil)
+		},
+	},
+	{
+		name: "key_templates_list", title: "List key templates", effect: read,
+		description: "List the key templates: named sets of accounts, models and limits, with the consumers that use each.",
+		routes:      []string{"GET /v8/management/key-templates"},
+		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/key-templates", nil, nil)
+		},
+	},
+	{
+		name: "key_template_create", title: "Create key template", effect: write,
+		description: "Make a named set of accounts, models and limits that consumers can use. Each consumer gets the limits for itself, they are not shared.",
+		routes:      []string{"POST /v8/management/key-templates"},
+		props: props("name", pStr("Name of the template: lower-case letters, digits, dashes and underscores."), "accounts", pStrs(accountsText),
+			"models", pStrs("The only models, by the names clients send. * stands for any text."), "tokens_per_day", pInt("Tokens per calendar day."),
+			"tokens_per_month", pInt("Tokens per calendar month."), "requests_per_minute", pInt("Requests in any 60 seconds.")),
+		req: []string{"name", "accounts"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPost, v8+"/key-templates", nil, a.pick(append([]string{"name", "accounts"}, templateLimits...)...))
+		},
+	},
+	{
+		name: "key_template_change", title: "Change key template", effect: destructive, idempotent: true,
+		description: "Change a key template and, in the same write, every consumer that uses it. Only the fields given change, and a limit named in clear is taken away. key_templates_list shows who uses it.",
+		routes:      []string{"PATCH /v8/management/key-templates/:name"},
+		props: props("name", pStr("Name of the template."), "accounts", pStrs(accountsText+" The whole new list."),
+			"models", pStrs("The only models, by the names clients send. * stands for any text."), "tokens_per_day", pInt("Tokens per calendar day."),
+			"tokens_per_month", pInt("Tokens per calendar month."), "requests_per_minute", pInt("Requests in any 60 seconds."),
+			"clear", pStrs("Names of limits to take away, for example [\"models\"].")),
+		req: []string{"name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			body, problem := rulesBody(a, templateLimits, "accounts")
+			if problem != "" {
+				return textResult(problem, true), nil
+			}
+			return call(ctx, c, http.MethodPatch, templatePath(a), nil, body)
+		},
+	},
+	{
+		name: "key_template_delete", title: "Delete key template", effect: destructive,
+		description: "Remove a key template. One that consumers use is refused unless detach is true, which leaves them the values they have.",
+		routes:      []string{"DELETE /v8/management/key-templates/:name"},
+		props:       props("name", pStr("Name of the template."), "detach", pBool("Set true to remove it although consumers use it.")),
+		req:         []string{"name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodDelete, templatePath(a), a.query("detach"), nil)
 		},
 	},
 	{

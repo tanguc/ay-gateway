@@ -137,6 +137,8 @@ type consumerView struct {
 	LastUsedAt  *time.Time        `json:"last_used_at,omitempty"`
 	// State is active, paused, expired or no_key
 	State string `json:"state"`
+	// Template is the key template its accounts, models and limits come from
+	Template string `json:"template,omitempty"`
 	// Rules is null for a consumer without any
 	Rules *consumerRules `json:"rules"`
 	// Use counts from the first rule on
@@ -297,7 +299,7 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 		for _, key := range entry.Keys {
 			ends[consumers.Sum(key.Key)] = key.EndsAt
 		}
-		v.Rules = rulesOf(entry)
+		v.Rules, v.Template = rulesOf(entry), entry.Template
 		if use, ok := clientkeys.Default().UseOf(entry.ID); ok {
 			v.Use = &use
 		}
@@ -326,6 +328,8 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 	switch {
 	case !live:
 		v.Warning = "the gateway has no key for this pin, so nobody can use it"
+	case v.Template != "" && !state.FollowsTemplate(name):
+		v.Warning = "its values differ from its template, or the template is gone; the values shown here are the ones that apply"
 	case len(v.Accounts) == 0:
 		v.Warning = "no account of the gateway matches, so its requests fail"
 	}
@@ -335,7 +339,9 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 type consumerRequest struct {
 	Name     string   `json:"name"`
 	Accounts []string `json:"accounts"`
-	Force    bool     `json:"force"`
+	// Template takes the place of Accounts for a new consumer
+	Template string `json:"template"`
+	Force    bool   `json:"force"`
 
 	// create is set for a new consumer, which may turn the plugin on again
 	create bool
@@ -391,8 +397,19 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 		refuseConsumer(c, err)
 		return
 	}
+	if req.Template != "" && req.Accounts != nil {
+		refuseConsumer(c, &updateError{http.StatusBadRequest, "invalid_body", "give accounts or a template, not both"})
+		return
+	}
 	req.create = true
 	h.changeConsumer(c, http.StatusCreated, req, func(s *consumers.State) (*consumers.Change, error) {
+		if req.Template != "" {
+			change, err := s.PlanCreateFrom(req.Name, req.Template, key)
+			if err != nil {
+				return nil, err
+			}
+			return change, needsStore(config.ManagedKeyLimits{}, change.Entry.Limits)
+		}
 		ids, err := h.accountIDsLocked(req.Accounts)
 		if err != nil {
 			return nil, err
@@ -494,6 +511,9 @@ func namedConsumerRequest(c *gin.Context) (consumerRequest, error) {
 	if err == nil && req.Name != "" {
 		err = &updateError{http.StatusBadRequest, "invalid_body", "the name belongs in the path"}
 	}
+	if err == nil && req.Template != "" {
+		err = &updateError{http.StatusBadRequest, "invalid_body", "this route takes no template"}
+	}
 	req.Name = c.Param("name")
 	return req, err
 }
@@ -563,17 +583,7 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		return
 	}
 	if applied != nil && change.Pin != nil {
-		log.WithError(applied).WithField("consumer", change.Name).Error("consumers: account-scope did not take the change, going back")
-		msg := "account-scope did not take the change, so it was undone; see the gateway log"
-		if reload, errUndo := h.undoConfigV8(up); errUndo != nil {
-			log.WithError(errUndo).WithField("consumer", change.Name).Error("consumers: the change could not be undone")
-			msg = "account-scope did not take the change and it could not be undone; look at the consumer before you use it"
-		} else {
-			undo, cancelUndo := context.WithTimeout(context.WithoutCancel(ctx), h.consumerWait())
-			defer cancelUndo()
-			h.reloadConfigAfterManagementSave(undo, reload)
-		}
-		refuseConsumer(c, &updateError{http.StatusBadGateway, "not_applied", msg})
+		refuseConsumer(c, h.goBack(ctx, up, change.Name, applied))
 		return
 	}
 	h.recordOrigin(change)
@@ -614,6 +624,21 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	c.JSON(status, out)
 }
 
+// goBack undoes a saved change that account-scope did not take.
+func (h *Handler) goBack(ctx context.Context, up *configUpdate, name string, cause error) error {
+	log.WithError(cause).WithField("consumer", name).Error("consumers: account-scope did not take the change, going back")
+	msg := "account-scope did not take the change, so it was undone; see the gateway log"
+	if reload, err := h.undoConfigV8(up); err != nil {
+		log.WithError(err).WithField("consumer", name).Error("consumers: the change could not be undone")
+		msg = "account-scope did not take the change and it could not be undone; look at the consumer before you use it"
+	} else {
+		undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.consumerWait())
+		defer cancel()
+		h.reloadConfigAfterManagementSave(undo, reload)
+	}
+	return &updateError{http.StatusBadGateway, "not_applied", msg}
+}
+
 func checkConsumerChange(change *consumers.Change, before *consumers.State, root *yaml.Node) error {
 	after, err := consumers.FromRoot(root)
 	if err != nil {
@@ -632,7 +657,7 @@ func (h *Handler) consumerWait() time.Duration {
 	return consumerApplyWait
 }
 
-func (h *Handler) applyConsumerChange(ctx context.Context, host AccountScopeHost, reload configReloadSnapshot, change *consumers.Change) error {
+func (h *Handler) applyConsumerChange(ctx context.Context, host AccountScopeHost, reload configReloadSnapshot, changes ...*consumers.Change) error {
 	// the reload can be skipped when the file watcher was faster, which is why
 	// the plugin is asked and not the reload
 	done := make(chan struct{})
@@ -646,12 +671,16 @@ func (h *Handler) applyConsumerChange(ctx context.Context, host AccountScopeHost
 		h.reloadConfigAfterManagementSave(context.WithoutCancel(ctx), reload)
 	}()
 	var err error
-	if change.RulesOnly {
-		err = waitForRules(ctx, change)
-	} else {
+	if slices.ContainsFunc(changes, func(change *consumers.Change) bool { return !change.RulesOnly }) {
 		err = host.WaitPluginConfig(ctx, consumers.PluginID, func(cfg *config.Config) bool {
-			return change.Applied(consumers.FromConfig(cfg))
+			state := consumers.FromConfig(cfg)
+			return !slices.ContainsFunc(changes, func(change *consumers.Change) bool { return !change.Applied(state) })
 		})
+	}
+	for _, change := range changes {
+		if err == nil && change.RulesOnly {
+			err = waitForRules(ctx, change)
+		}
 	}
 	// the plugin can be ahead of the rest of the reload, which ends the key itself
 	select {

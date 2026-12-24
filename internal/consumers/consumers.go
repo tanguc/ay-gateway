@@ -72,7 +72,8 @@ type State struct {
 	// Plain are the keys of access.api-keys, without the guard entry
 	Plain []string
 	// Managed are the keys with rules
-	Managed config.ManagedKeys
+	Managed   config.ManagedKeys
+	Templates config.KeyTemplates
 	// Guard is set when api-keys holds the guard entry
 	Guard          bool
 	PluginsEnabled bool
@@ -142,6 +143,11 @@ func FromRoot(root *yaml.Node) (*State, error) {
 			return nil, refuse("unsupported_config", "access.managed-keys is not in the form the gateway takes")
 		}
 	}
+	if templates := child(root, "access", "key-templates"); !absent(templates) {
+		if err = templates.Decode(&sdk.KeyTemplates); err != nil {
+			return nil, refuse("unsupported_config", "access.key-templates is not in the form the gateway takes")
+		}
+	}
 	s.readKeys(&sdk)
 	if s.Require, err = stringList(child(root, "plugins", "require")); err != nil {
 		return nil, refuse("unsupported_config", "plugins.require is not a list of plugin ids")
@@ -176,7 +182,7 @@ func FromConfig(cfg *config.Config) *State {
 }
 
 func (s *State) readKeys(cfg *config.SDKConfig) {
-	s.Keys, s.Managed = cfg.ClientKeys(), cfg.ManagedKeys
+	s.Keys, s.Managed, s.Templates = cfg.ClientKeys(), cfg.ManagedKeys, cfg.KeyTemplates
 	for _, key := range cfg.APIKeys {
 		if config.IsKeyGuard(key) {
 			s.Guard = true

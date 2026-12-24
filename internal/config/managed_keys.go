@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -37,7 +36,10 @@ type ManagedKey struct {
 	// ID names the saved counters of this entry
 	ID string `yaml:"id" json:"id"`
 	// Name is the consumer, the name of its account-scope pin
-	Name      string            `yaml:"name" json:"name"`
+	Name string `yaml:"name" json:"name"`
+	// Template is the key template the models, the limits and the accounts came
+	// from. It is only a label: what counts is in this entry and in the pin
+	Template  string            `yaml:"template,omitempty" json:"template,omitempty"`
 	Keys      []ManagedKeyValue `yaml:"keys" json:"keys"`
 	Paused    bool              `yaml:"paused,omitempty" json:"paused,omitempty"`
 	ExpiresAt *time.Time        `yaml:"expires-at,omitempty" json:"expires-at,omitempty"`
@@ -66,7 +68,7 @@ const MaxRequestsPerMinute = 100000
 
 // HasRules reports whether the entry says anything an api-keys entry can't.
 func (m ManagedKey) HasRules() bool {
-	return m.Paused || m.ExpiresAt != nil || len(m.Models) > 0 || m.Limits != (ManagedKeyLimits{}) ||
+	return m.Template != "" || m.Paused || m.ExpiresAt != nil || len(m.Models) > 0 || m.Limits != (ManagedKeyLimits{}) ||
 		slices.ContainsFunc(m.Keys, func(k ManagedKeyValue) bool { return k.EndsAt != nil })
 }
 
@@ -74,34 +76,57 @@ func (m ManagedKey) HasRules() bool {
 // otherwise be a rule that does not apply. The errors never quote the config,
 // which holds keys here.
 func (m *ManagedKeys) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!null" {
-		*m = nil
-		return nil
-	}
-	if node.Kind != yaml.SequenceNode {
-		return errors.New("managed-keys must be a list")
-	}
-	raw, err := yaml.Marshal(node)
-	if err != nil {
-		return errors.New("managed-keys cannot be read")
-	}
 	var list []ManagedKey
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
-	if dec.Decode(&list) != nil {
-		return errors.New("managed-keys has an unknown field or a value of the wrong type")
+	err := strictList(node, "managed-keys", &list, func(i int) int { return len(list[i].Models) })
+	if err == nil {
+		err = validateManagedKeys(list)
 	}
-	for i, item := range node.Content {
-		// an empty list would read as "all models"
-		if models := yamlPath(item, "models"); models != nil && len(list[i].Models) == 0 {
-			return fmt.Errorf("managed-keys[%d]: models is empty, leave it out to allow all", i)
-		}
-	}
-	if err = validateManagedKeys(list); err != nil {
+	if err != nil {
 		return err
 	}
 	*m = list
 	return nil
+}
+
+// strictList reads a list of entries with a models field. models tells how many
+// the entry at i got.
+func strictList(node *yaml.Node, name string, out any, models func(i int) int) error {
+	if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!null" {
+		return nil
+	}
+	if node.Kind != yaml.SequenceNode {
+		return fmt.Errorf("%s must be a list", name)
+	}
+	raw, err := yaml.Marshal(node)
+	if err != nil {
+		return fmt.Errorf("%s cannot be read", name)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if dec.Decode(out) != nil {
+		return fmt.Errorf("%s has an unknown field or a value of the wrong type", name)
+	}
+	for i, item := range node.Content {
+		// an empty list would read as "all models"
+		if yamlPath(item, "models") != nil && models(i) == 0 {
+			return fmt.Errorf("%s[%d]: models is empty, leave it out to allow all", name, i)
+		}
+	}
+	return nil
+}
+
+func (l ManagedKeyLimits) problem() string {
+	switch {
+	case l.TokensPerDay < 0 || l.TokensPerMonth < 0 || l.RequestsPerMinute < 0:
+		return "a limit is below zero"
+	case l.RequestsPerMinute > MaxRequestsPerMinute:
+		return fmt.Sprintf("requests-per-minute is above %d", MaxRequestsPerMinute)
+	}
+	return ""
+}
+
+func blankName(names []string) bool {
+	return slices.ContainsFunc(names, func(s string) bool { return s == "" || strings.TrimSpace(s) != s })
 }
 
 func validateManagedKeys(list []ManagedKey) error {
@@ -119,11 +144,11 @@ func validateManagedKeys(list []ManagedKey) error {
 			return bad("another entry has the same name")
 		case len(m.Keys) == 0:
 			return bad("it has no keys")
-		case m.Limits.TokensPerDay < 0 || m.Limits.TokensPerMonth < 0 || m.Limits.RequestsPerMinute < 0:
-			return bad("a limit is below zero")
-		case m.Limits.RequestsPerMinute > MaxRequestsPerMinute:
-			return bad(fmt.Sprintf("requests-per-minute is above %d", MaxRequestsPerMinute))
-		case slices.ContainsFunc(m.Models, func(s string) bool { return s == "" || strings.TrimSpace(s) != s }):
+		case strings.TrimSpace(m.Template) != m.Template:
+			return bad("template has spaces around it")
+		case m.Limits.problem() != "":
+			return bad(m.Limits.problem())
+		case blankName(m.Models):
 			return bad("models has an empty name")
 		}
 		ids[m.ID], names[m.Name] = true, true

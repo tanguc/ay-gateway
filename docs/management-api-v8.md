@@ -195,6 +195,9 @@ retain the corresponding business operation's fields.
 | `/consumers/<name>/overlap` | DELETE | End the replaced key now. |
 | `/consumers/<name>/rules` | PATCH | Pause, expiry, allowed models and limits, see [Rules](#rules). |
 | `/consumers/<name>/counts` | DELETE | Set what counts towards the limits to zero. |
+| `/consumers/<name>/template` | PUT, DELETE | Use a key template, or keep its values without it. |
+| `/key-templates` | GET, POST | List or make key templates, see [Key templates](#key-templates). |
+| `/key-templates/<name>` | PATCH, DELETE | Change or remove a key template. |
 | `/unnamed-keys/<fingerprint>/consumer` | POST | Make an unnamed key a consumer. |
 | `/unnamed-keys/<fingerprint>?index=<n>` | DELETE | Revoke an unnamed key. |
 | `/credentials` | GET, POST, DELETE | List, upload, or delete credential files. |
@@ -394,6 +397,32 @@ are keys with rules. When such an older version saves the config, it turns the b
 the end of the file. The keys then stay refused in newer versions too, until the block is put back
 under `access`. `name` ties an entry to its pin; an entry without a pin is refused and listed in
 `rules_without_pin`.
+
+### Key templates
+
+A key template is a named set of accounts, models and limits that consumers can use:
+
+```json
+{"name": "basic", "accounts": ["claude-acme.json"], "models": ["claude-*"], "tokens_per_day": 2000000}
+```
+
+- `POST /key-templates` makes one. `PATCH /key-templates/<name>` changes the fields it names (`null`
+  takes a limit away) and, in the same write, every consumer that uses the template. The answer lists
+  them in `consumers_changed`.
+- A new consumer uses one with `{"name": "bot", "template": "basic"}` instead of accounts. An existing
+  one gets it with `PUT /consumers/<name>/template` and `{"template": "basic"}`. The accounts, models and
+  limits it had are gone then. Its key, pause and expiry are its own and stay.
+- Each consumer has the limits for itself. They are not shared.
+- While a consumer uses a template, its accounts, models and limits can only be changed there
+  (`uses_template`). `DELETE /consumers/<name>/template` detaches it, and it keeps the values.
+- A template in use can't be removed (`template_in_use`). `?detach=true` removes it and detaches its
+  consumers.
+- A change of accounts needs `account-scope` to run, and is undone when the plugin refuses it. Models
+  and limits don't need the plugin.
+
+Templates are stored in `access.key-templates`. Every consumer holds a copy of the values in its pin and
+its entry of `access.managed-keys`, and only that copy is enforced. `differ` in `GET /key-templates`
+lists consumers whose copy was edited by hand.
 
 ### Usage per consumer
 

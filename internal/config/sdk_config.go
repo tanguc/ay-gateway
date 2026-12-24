@@ -102,6 +102,9 @@ type SDKConfig struct {
 	// ManagedKeys are the client keys with rules, see ManagedKey.
 	ManagedKeys ManagedKeys `yaml:"managed-keys,omitempty" json:"managed-keys,omitempty"`
 
+	// KeyTemplates are the sets of accounts, models and limits managed keys share.
+	KeyTemplates KeyTemplates `yaml:"key-templates,omitempty" json:"key-templates,omitempty"`
+
 	// PassthroughHeaders controls whether upstream response headers are forwarded to downstream clients.
 	// Default is false (disabled).
 	PassthroughHeaders bool `yaml:"passthrough-headers" json:"passthrough-headers"`
