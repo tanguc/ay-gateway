@@ -10,6 +10,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
@@ -18,7 +19,8 @@ import (
 	"github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
-// setAuditPath puts the admin audit trail next to the local store.
+// setAuditPath puts the admin audit trail and the people of the back office
+// next to the local store.
 func setAuditPath(cfg *config.Config) {
 	if cfg == nil || cfg.Home.Enabled {
 		return
@@ -29,6 +31,7 @@ func setAuditPath(cfg *config.Config) {
 		return
 	}
 	adminaudit.Default().SetPath(filepath.Join(filepath.Dir(path), adminaudit.FileName))
+	adminpeople.Default().SetPath(filepath.Join(filepath.Dir(path), adminpeople.FileName))
 }
 
 // drainConsumerUsage waits until the usage records so far are counted.

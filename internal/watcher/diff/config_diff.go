@@ -538,6 +538,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	if oldCfg.RemoteManagement.AdminPage != newCfg.RemoteManagement.AdminPage {
 		changes = append(changes, fmt.Sprintf("remote-management.admin-page: %q -> %q", oldCfg.RemoteManagement.AdminPage, newCfg.RemoteManagement.AdminPage))
 	}
+	if oldCfg.RemoteManagement.People != newCfg.RemoteManagement.People {
+		changes = append(changes, "remote-management.people: changed")
+	}
 	oldPanelRepo := strings.TrimSpace(oldCfg.RemoteManagement.PanelGitHubRepository)
 	newPanelRepo := strings.TrimSpace(newCfg.RemoteManagement.PanelGitHubRepository)
 	if oldPanelRepo != newPanelRepo {

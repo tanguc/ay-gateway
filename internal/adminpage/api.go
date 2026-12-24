@@ -52,7 +52,7 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 			Accounts []string `json:"accounts"`
 			AdminKey string   `json:"admin_key"`
 		}
-		if readBody(c, &req) && p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+		if readBody(c, &req) && p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, gin.H{"name": req.Name, "accounts": req.Accounts})
 		}
 	}))
@@ -68,6 +68,17 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 }
 
 const auditWarning = "X-Ay-Audit-Warning"
+
+// inside is the session for what the page only reads to work something out.
+// What comes back must not go to the person as it is.
+func (s session) inside() session {
+	if s.who != nil && s.who.Access.Limited {
+		who := *s.who
+		who.Access.Limited = false
+		s.who = &who
+	}
+	return s
+}
 
 // call runs one management route as this session. ok is false when it answered:
 // for a refused session and a refused client.
@@ -93,7 +104,11 @@ func (p *Page) send(c *gin.Context, s session, method, path string, query url.Va
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(c.Request.Context(), method, path, bytes.NewReader(raw))
+	ctx := c.Request.Context()
+	if s.who != nil {
+		ctx = management.WithPerson(ctx, management.Person{ID: s.who.Person.ID, Name: s.who.Person.Name, Limited: s.who.Access.Limited, Accounts: s.who.Access.Accounts})
+	}
+	req, err := http.NewRequestWithContext(ctx, method, path, bytes.NewReader(raw))
 	if err != nil {
 		rec.WriteHeader(http.StatusBadRequest)
 		return rec
@@ -101,10 +116,12 @@ func (p *Page) send(c *gin.Context, s session, method, path string, query url.Va
 	req.RemoteAddr, req.Host = c.Request.RemoteAddr, c.Request.Host
 	req.Header = header
 	// the management check sees the same client as this page did
-	for _, name := range []string{"X-Forwarded-For", "X-Real-Ip", "X-Forwarded-Proto"} {
+	for _, name := range management.ProxyHeaders() {
 		req.Header[name] = c.Request.Header.Values(name)
 	}
-	req.Header.Set("Authorization", "Bearer "+s.key)
+	if s.who == nil {
+		req.Header.Set("Authorization", "Bearer "+s.key)
+	}
 	req.Header.Set(management.FrontHeader, "web")
 	p.opts.Router.ServeHTTP(rec, req)
 	// the change is made but the history has no line of it

@@ -112,6 +112,9 @@ type Server struct {
 	// managementRoutesEnabled controls whether management endpoints serve real handlers.
 	managementRoutesEnabled atomic.Bool
 
+	// trustedProxies are the ones the engine was started with
+	trustedProxies []string
+
 	// envManagementSecret indicates whether MANAGEMENT_PASSWORD is configured.
 	envManagementSecret bool
 
@@ -183,6 +186,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		configFilePath:               configFilePath,
 		currentPath:                  wd,
 		envManagementSecret:          envManagementSecret,
+		trustedProxies:               cfg.TrustedProxies,
 		wsRoutes:                     make(map[string]struct{}),
 		pluginHost:                   optionState.pluginHost,
 		exampleAPIKeySafeModeEnabled: optionState.exampleAPIKeySafeMode,

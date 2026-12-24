@@ -65,7 +65,7 @@ func (p *Page) switchAccount(c *gin.Context, s session) {
 		badBody(c)
 		return
 	}
-	if *req.Disabled && !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if *req.Disabled && !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	if a, ok := p.listedAccount(c, s, req.Name); ok {
@@ -82,7 +82,7 @@ func (p *Page) removeAccount(c *gin.Context, s session) {
 		ConfirmName string `json:"confirm_name"`
 		AdminKey    string `json:"admin_key"`
 	}
-	if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	a, ok := p.listedAccount(c, s, req.Name)
@@ -274,7 +274,7 @@ func (p *Page) changeAccount(c *gin.Context, s session) {
 		Excluded *[]string       `json:"excluded_models"`
 		AdminKey string          `json:"admin_key"`
 	}
-	if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	a, ok := p.listedAccount(c, s, req.Name)

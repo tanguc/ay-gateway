@@ -16,6 +16,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
+	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
@@ -613,7 +614,7 @@ func (p *Page) checkProviderKey(c *gin.Context, s session) {
 
 func (p *Page) addProviderKey(c *gin.Context, s session) {
 	var req newKey
-	if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	f, ok := p.openKeys(c, s)
@@ -649,7 +650,7 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		keyRequest
 		Key2 string `json:"new_key"`
 	}
-	if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	value, ok := keyText(c, req.Key2)
@@ -710,6 +711,11 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		gone, made = nil, nil // a provider that is off makes no account
 	}
 	p.commit(c, s, f, req.Provider+" / "+scalar(group, "name")+", key replaced", gone, made)
+	if !c.IsAborted() {
+		if err = p.opts.People.ReplaceAccount(before, after); err != nil {
+			log.WithError(err).Error("admin page: people limited to the account of a replaced key do not have the new one yet")
+		}
+	}
 }
 
 // replacedMark stands behind an id in a group whose key was replaced here. Ids
@@ -806,7 +812,7 @@ func (p *Page) switchProviderKey(c *gin.Context, s session) {
 		badBody(c)
 		return
 	}
-	if !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	f, ok := p.openKeys(c, s)
@@ -878,7 +884,7 @@ func (p *Page) removeProviderKey(c *gin.Context, s session) {
 		keyRequest
 		ConfirmName string `json:"confirm_name"`
 	}
-	if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	f, ok := p.openKeys(c, s)

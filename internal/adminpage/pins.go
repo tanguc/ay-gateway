@@ -4,8 +4,10 @@
 package adminpage
 
 import (
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -42,7 +44,7 @@ func (p *Page) read(c *gin.Context, s session, path string, query url.Values, in
 // gatewayKey is the shown part of the first client key, which local tools use
 // as the gateway's own. The consumers API does not say which pin holds it.
 func (p *Page) gatewayKey(c *gin.Context, s session) (string, bool) {
-	status, raw, ok := p.call(c, s, http.MethodGet, v8+"/config/access/api-keys", nil, nil)
+	status, raw, ok := p.call(c, s.inside(), http.MethodGet, v8+"/config/access/api-keys", nil, nil)
 	if !ok {
 		return "", false
 	}
@@ -70,10 +72,17 @@ func (p *Page) listConsumers(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
+	if s.who != nil && s.who.Access.Limited && !strings.Contains(string(out["consumers"]), `"`+first+`"`) {
+		first = ""
+	}
 	// a fingerprint is hex, so this is valid JSON
 	out["gateway_key"] = json.RawMessage(`"` + first + `"`)
-	f := openConfig(p.send(c, s, http.MethodGet, v8+"/config.yaml", nil, http.Header{}, nil))
-	names, err := json.Marshal(keyNames(f))
+	f := openConfig(p.send(c, s.inside(), http.MethodGet, v8+"/config.yaml", nil, http.Header{}, nil))
+	known := keyNames(f)
+	if s.who != nil && s.who.Access.Limited {
+		maps.DeleteFunc(known, func(id, _ string) bool { return !slices.Contains(s.who.Access.Accounts, id) })
+	}
+	names, err := json.Marshal(known)
 	if err == nil {
 		out["key_names"] = names
 	}
@@ -123,7 +132,7 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 			refuse(c, http.StatusBadRequest, "name_mismatch", "The name you typed is not the name of this key.")
 			return
 		}
-		if !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+		if !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 			return
 		}
 		var query url.Values
@@ -190,7 +199,7 @@ func (p *Page) changeUnnamed(method, suffix string) gin.HandlerFunc {
 			ConfirmName string   `json:"confirm_name"`
 			AdminKey    string   `json:"admin_key"`
 		}
-		if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+		if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 			return
 		}
 		fingerprint := c.Param("fingerprint")

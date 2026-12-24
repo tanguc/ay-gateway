@@ -14,6 +14,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/util"
@@ -157,10 +158,28 @@ func (p *Page) showLogs(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
+	if !s.may(adminpeople.Texts, adminpeople.See) {
+		withoutTexts(entries, failed)
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"to_file": cfg.LoggingToFile, "keeps_failed": cfg.ErrorRequestLogs, "keeps_all": cfg.RequestLog, "keeps": cfg.ErrorLogsMaxFiles,
 		"entries": entries, "failed": failed,
 	})
+}
+
+// withoutTexts takes out what can quote a prompt or an answer: the error of a
+// provider, and in a log line everything from the first quote or bracket on.
+func withoutTexts(entries []logEntry, failed []failedRequest) {
+	for i := range entries {
+		text := entries[i].Text
+		if at := strings.IndexAny(text, "\"'`{[<\n"); at >= 0 {
+			text = strings.TrimSpace(text[:at]) + " ..."
+		}
+		entries[i].Text = short(text, maxErrorText)
+	}
+	for i := range failed {
+		failed[i].Error = ""
+	}
 }
 
 // a line is [time] [request id] [level] [file:line] text

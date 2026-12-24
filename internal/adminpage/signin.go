@@ -69,7 +69,7 @@ func (p *Page) startSignIn(c *gin.Context, s session) {
 		AuthIndex string `json:"auth_index"`
 		AdminKey  string `json:"admin_key"`
 	}
-	if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	list, ok := p.accounts(c, s)

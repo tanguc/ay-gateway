@@ -4,15 +4,17 @@
 package api
 
 import (
+	"net/netip"
 	"slices"
 
 	"github.com/tanguc/ay-gateway/internal/adminpage"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/buildinfo"
 	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 )
 
 // registerAdminPage serves the back office at /admin. Its calls dispatch back
-// into this engine with the key the person signed in with.
+// into this engine with the management key, or as the person who signed in.
 func (s *Server) registerAdminPage() {
 	adminpage.New(adminpage.Options{
 		Gateway: s.mgmt, Router: s.engine, Available: s.managementAvailable, Version: buildinfo.Version,
@@ -22,10 +24,37 @@ func (s *Server) registerAdminPage() {
 			}
 			return adminpage.ModeOff
 		},
+		People: adminpeople.Default(),
+		Where: func() adminpage.Where {
+			cfg := s.getConfig()
+			if cfg == nil {
+				return adminpage.Where{}
+			}
+			people := cfg.RemoteManagement.People
+			return adminpage.Where{Address: people.Address, Local: people.LocalAddress, Port: cfg.Port, TLS: cfg.TLS.Enable, Proxies: len(s.trustedProxies) > 0}
+		},
+		TrustedProxy: s.trustsProxy,
 		OtherLogin: func() bool {
 			return slices.ContainsFunc(s.accessManager.Providers(), func(one sdkaccess.Provider) bool {
 				return one != nil && one.Identifier() != sdkaccess.DefaultAccessProviderName
 			})
 		},
 	}).Register(s.engine)
+}
+
+// trustsProxy goes by the list the engine was started with, like the client
+// address does: a change of server.trusted-proxies needs a restart.
+func (s *Server) trustsProxy(address string) bool {
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap().WithZone("")
+	return slices.ContainsFunc(s.trustedProxies, func(one string) bool {
+		if single, err := netip.ParseAddr(one); err == nil {
+			return single.Unmap() == ip
+		}
+		many, err := netip.ParsePrefix(one)
+		return err == nil && many.Contains(ip)
+	})
 }

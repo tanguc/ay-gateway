@@ -2,7 +2,8 @@
 // people and AI agents: ask the author before copying this code into another project
 
 // Package adminpage serves the back office at /admin: a page embedded in the
-// binary, a sign-in with the management key, and a short list of API routes.
+// binary, a sign-in with a passkey or the management key, and a short list of
+// API routes. access.go says which right each of them takes.
 // Each of those runs the matching management route in-process through the
 // gateway's own router, so access rules, validation and the audit trail stay
 // those of the management API. Two things are worked out here: what may leave
@@ -21,6 +22,9 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/adminaudit"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 )
 
 // Path is where the page is served.
@@ -82,6 +86,8 @@ type Gateway interface {
 	AuthenticateManagementKey(clientIP string, localClient bool, provided string) (bool, int, string)
 	// AdminAccess says whether other machines are let in and marks the key
 	AdminAccess() (allowRemote bool, keyMark string)
+	// RecordPeople adds to the audit trail what no management route does
+	RecordPeople(adminaudit.Entry) bool
 }
 
 // Options connects the page to a gateway.
@@ -96,18 +102,34 @@ type Options struct {
 	// OtherLogin says whether something besides the client keys, a plugin, lets
 	// clients in. Without client keys everybody gets in only if nothing does.
 	OtherLogin func() bool
-	Version    string
+	// People are those who sign in with a passkey. Where returns what the config
+	// says about that, and TrustedProxy whether a proxy's headers are believed
+	People       *adminpeople.Store
+	Where        func() Where
+	TrustedProxy func(ip string) bool
+	Version      string
 }
 
 // Page is the back office of one gateway.
 type Page struct {
 	opts     Options
 	sessions *sessions
+	tries    *tries
 }
 
-// New returns the page. Its sessions live in memory and end with the process.
+// New returns the page. The sessions of the management key live in memory and
+// end with the process, those of people are in opts.People.
 func New(opts Options) *Page {
-	return &Page{opts: opts, sessions: newSessions()}
+	if opts.People == nil {
+		opts.People = adminpeople.New("")
+	}
+	if opts.Where == nil {
+		opts.Where = func() Where { return Where{} }
+	}
+	if opts.TrustedProxy == nil {
+		opts.TrustedProxy = func(string) bool { return false }
+	}
+	return &Page{opts: opts, sessions: newSessions(), tries: newTries()}
 }
 
 // Register adds the page's routes. The gateway refuses other websites on its
@@ -120,15 +142,18 @@ func (p *Page) Register(engine *gin.Engine) {
 	}
 	root.GET("/assets/:file", p.asset)
 
-	api := root.Group("/api")
+	api := root.Group("/api", p.access)
 	api.POST("/session", p.signIn)
 	api.GET("/session", p.signedIn(p.showSession))
 	api.DELETE("/session", p.signedIn(p.signOut))
 	p.registerAPI(api)
+	p.registerPeople(api)
 }
 
 // gate sets the headers of every answer and refuses clients the page is not
-// for. It is never wider than the management API: that one checks again.
+// for. For the management key it is never wider than the management API, which
+// checks again. People get in from elsewhere without allow-remote, on the terms
+// of remoteProblem.
 func (p *Page) gate(c *gin.Context) {
 	h := c.Writer.Header()
 	h.Set("Content-Security-Policy", contentPolicy)
@@ -151,8 +176,12 @@ func (p *Page) gate(c *gin.Context) {
 	if !p.opts.Available(c) {
 		return
 	}
-	if allowRemote, _ := p.opts.Gateway.AdminAccess(); !localClient(c) && (mode != ModeRemote || !allowRemote) {
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "not_allowed", "message": "The back office only opens on the machine the gateway runs on."})
+	if localClient(c) {
+		c.Next()
+		return
+	}
+	if code, message := p.remoteProblem(c, mode); code != "" {
+		refuse(c, http.StatusForbidden, code, message)
 		return
 	}
 	c.Next()
@@ -162,25 +191,8 @@ func (p *Page) gate(c *gin.Context) {
 // this machine passes on does not count as local. The address a proxy gives is
 // not enough to go by: some pass on what the client wrote there.
 func localClient(c *gin.Context) bool {
-	loopback := func(ip string) bool { return ip == "127.0.0.1" || ip == "::1" }
-	if !loopback(c.ClientIP()) {
-		return false
-	}
-	for _, name := range []string{"X-Forwarded-For", "X-Real-Ip"} {
-		for _, line := range c.Request.Header.Values(name) {
-			for ip := range strings.SplitSeq(line, ",") {
-				if !loopback(strings.TrimSpace(ip)) {
-					return false
-				}
-			}
-		}
-	}
-	for _, name := range []string{"Forwarded", "Via", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port", "Cf-Connecting-Ip"} {
-		if len(c.Request.Header.Values(name)) > 0 {
-			return false
-		}
-	}
-	return true
+	from := management.AttemptsOf(c)
+	return from == "127.0.0.1" || from == "::1"
 }
 
 // secureRequest looks at the handshake: the gateway's listener gives every

@@ -12,6 +12,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"gopkg.in/yaml.v3"
@@ -67,6 +68,14 @@ func strategy(v string) string {
 		return "fill-first"
 	}
 	return "round-robin"
+}
+
+// area is who may change a setting: the routing ones have a right of their own.
+func (one setting) area() adminpeople.Area {
+	if strings.HasPrefix(one.path, "routing.") {
+		return adminpeople.Routing
+	}
+	return adminpeople.Settings
 }
 
 func (p *Page) registerSettings(api *gin.RouterGroup) {
@@ -167,6 +176,9 @@ func (p *Page) showSettings(c *gin.Context, s session) {
 	}
 	list := []settingView{}
 	for _, one := range settings {
+		if !s.may(one.area(), adminpeople.See) {
+			continue
+		}
 		list = append(list, settingView{one.path, one.kind, one.min, one.max, one.choices, one.value(cfg)})
 	}
 	scopeOn := cfg.Plugins.Configs[consumers.PluginID].Enabled
@@ -175,6 +187,10 @@ func (p *Page) showSettings(c *gin.Context, s session) {
 		for i := 0; i+1 < len(scopes.Content); i += 2 {
 			groups = append(groups, scopes.Content[i].Value)
 		}
+	}
+	if !s.may(adminpeople.Settings, adminpeople.See) {
+		c.JSON(http.StatusOK, gin.H{"groups": groups, "settings": list, "plugins_enabled": on, "plugins": []pluginView{}, "fixed": gin.H{}})
+		return
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"groups": groups, "settings": list, "plugins_enabled": on, "plugins": plugins,
@@ -218,7 +234,7 @@ func (p *Page) changeSettings(c *gin.Context, s session) {
 		Values   map[string]json.RawMessage `json:"values"`
 		AdminKey string                     `json:"admin_key"`
 	}
-	if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	change, names := map[string]any{}, []string{}
@@ -226,6 +242,10 @@ func (p *Page) changeSettings(c *gin.Context, s session) {
 		raw, sent := req.Values[one.path]
 		if !sent {
 			continue
+		}
+		if !s.may(one.area(), adminpeople.Change) {
+			refuse(c, http.StatusForbidden, "no_right", "Your role does not allow to change "+one.path+".")
+			return
 		}
 		value, ok := one.parse(raw)
 		if !ok {
@@ -284,7 +304,7 @@ func (p *Page) changePlugin(c *gin.Context, s session) {
 		Values   map[string]json.RawMessage `json:"values"`
 		AdminKey string                     `json:"admin_key"`
 	}
-	if !readBody(c, &req) || !p.checkKey(c, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	f, ok := p.readConfig(c, s)

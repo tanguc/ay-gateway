@@ -560,11 +560,24 @@ type RemoteManagement struct {
 	// AdminPage is where the built-in back office at /admin opens: "local" (the default, this machine
 	// only), "remote" (also where allow-remote lets management calls in) or "off". Any other value is off.
 	AdminPage string `yaml:"admin-page,omitempty"`
+	// People says at which addresses people sign in to the back office with a passkey.
+	People AdminPeople `yaml:"people,omitempty"`
 	// PanelGitHubRepository overrides the GitHub repository used to fetch the management panel asset.
 	// Accepts either a repository URL (https://github.com/org/repo) or an API releases endpoint.
 	PanelGitHubRepository string `yaml:"panel-github-repository"`
 	// BaseURL specifies the base URL of the remote management API for TUI client mode (e.g. "https://proxy.example.com").
 	BaseURL string `yaml:"base-url,omitempty" json:"base-url,omitempty"`
+}
+
+// AdminPeople holds the addresses of the back office. Passkeys are tied to the name in the address,
+// so these come from here and never from a request.
+type AdminPeople struct {
+	// Address is the https name other devices use, like "https://gateway.acme.test". It takes effect
+	// with admin-page: remote.
+	Address string `yaml:"address,omitempty"`
+	// LocalAddress is the address on this machine when it is not localhost with the gateway's port,
+	// like "http://localhost:9000" for a tunnel. The name has to be localhost.
+	LocalAddress string `yaml:"local-address,omitempty"`
 }
 
 // QuotaExceeded defines the behavior when API quota limits are exceeded.

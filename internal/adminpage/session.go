@@ -18,6 +18,8 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 )
 
 const (
@@ -35,7 +37,10 @@ const (
 	tokenHeader = "X-Ay-Admin-Token"
 )
 
+// session is who a request comes from: the holder of the management key, or a
+// person when who is set.
 type session struct {
+	who *adminpeople.Current
 	// key is needed to pass the management API's own check on each call. It is
 	// held here, in memory, and never sent to the browser.
 	key   string
@@ -140,21 +145,35 @@ func refuse(c *gin.Context, status int, code, message string) {
 	c.AbortWithStatusJSON(status, gin.H{"error": code, "message": message})
 }
 
-// guard refuses changes another site or another local port asks for.
 type signedInHandler func(c *gin.Context, s session)
 
+const sessionKey = "admin.session"
+
+// signedIn hands the session that access found to a handler.
 func (p *Page) signedIn(next signedInHandler) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		cookie := cookieOf(c)
-		_, mark := p.opts.Gateway.AdminAccess()
-		s, ok := p.sessions.use(cookie, c.GetHeader(tokenHeader), mark)
+		s, ok := c.Value(sessionKey).(session)
 		if !ok {
 			signedOut(c)
 			return
 		}
-		setCookie(c, cookie, int(IdleTime/time.Second))
 		next(c, s)
 	}
+}
+
+// find looks for the live session of a request and makes its cookie last.
+func (p *Page) find(c *gin.Context) (session, bool) {
+	cookie, token := cookieOf(c), c.GetHeader(tokenHeader)
+	_, mark := p.opts.Gateway.AdminAccess()
+	if s, ok := p.sessions.use(cookie, token, mark); ok {
+		setCookie(c, cookie, int(IdleTime/time.Second))
+		return s, true
+	}
+	if who, ok := p.opts.People.Use(cookie, token, c.ClientIP()); ok {
+		setCookie(c, cookie, int(adminpeople.IdleTime/time.Second))
+		return session{who: &who}, true
+	}
+	return session{}, false
 }
 
 func signedOut(c *gin.Context) {
@@ -167,10 +186,11 @@ func (p *Page) checkKey(c *gin.Context, key string) bool {
 		refuse(c, http.StatusBadRequest, "key_missing", "Enter the admin key.")
 		return false
 	}
-	ok, status, message := p.opts.Gateway.AuthenticateManagementKey(c.ClientIP(), localClient(c), key)
+	ok, status, message := p.opts.Gateway.AuthenticateManagementKey(management.AttemptsOf(c), localClient(c), key)
 	if ok {
 		return true
 	}
+	p.failed(c, "", "admin key refused", "")
 	log.WithField("client_ip", c.ClientIP()).Warn("admin page: an admin key was refused")
 	if status == http.StatusUnauthorized {
 		// not 401: a wrong key typed to confirm a change leaves the session alone
@@ -226,17 +246,31 @@ func (p *Page) signIn(c *gin.Context) {
 		refuse(c, http.StatusInternalServerError, "internal_error", "The gateway could not start a session.")
 		return
 	}
-	p.sessions.drop(cookieOf(c))
+	p.end(cookieOf(c))
 	setCookie(c, cookie, int(IdleTime/time.Second))
 	c.JSON(http.StatusOK, gin.H{"token": token, "version": p.opts.Version, "idle_minutes": int(IdleTime / time.Minute)})
 }
 
-func (p *Page) showSession(c *gin.Context, _ session) {
-	c.JSON(http.StatusOK, gin.H{"version": p.opts.Version, "idle_minutes": int(IdleTime / time.Minute)})
+func (p *Page) showSession(c *gin.Context, s session) {
+	out := gin.H{"version": p.opts.Version, "idle_minutes": int(IdleTime / time.Minute)}
+	if s.who != nil {
+		out["idle_minutes"] = int(adminpeople.IdleTime / time.Minute)
+		out["person"] = whoIs(*s.who)
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// end drops the session of a cookie, whichever kind it is.
+func (p *Page) end(cookie string) bool {
+	p.sessions.drop(cookie)
+	return p.opts.People.SignOut(cookie) == nil
 }
 
 func (p *Page) signOut(c *gin.Context, _ session) {
-	p.sessions.drop(cookieOf(c))
+	if !p.end(cookieOf(c)) {
+		refuse(c, http.StatusInternalServerError, "not_saved", "The gateway could not save this. You are still signed in.")
+		return
+	}
 	c.Writer.Header().Del("Set-Cookie")
 	setCookie(c, "", -1)
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
