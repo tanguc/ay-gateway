@@ -13,9 +13,15 @@ OAuth callbacks validate a pending login state and do not require a management-k
 header. Home mode disables local management endpoints for both versions.
 
 Authenticated management responses include `X-CPA-SERVER-ID` when an identity
-is available, including on v0 routes that use the management key. Cross-origin
-clients can read the header. Authentication failures, CORS preflights, OAuth
-callbacks without key authentication, and non-management routes do not expose it.
+is available, including on v0 routes that use the management key. Authentication
+failures, OAuth callbacks without key authentication, and non-management routes do
+not expose it.
+
+A browser can call these routes only from a page the gateway serves itself. Another
+origin, another port of the same host included, gets `403` with `other_site` before
+the key is looked at, and there are no CORS headers. This holds for `/v0/management`,
+`/v8/management`, `/mcp`, `/admin/api` and `/keep-alive`. A redirect from a provider
+to the OAuth callbacks still works, and so does every client that is not a browser.
 
 `GET /v8/management/server/server-id` returns the active server identity:
 

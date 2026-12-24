@@ -100,15 +100,15 @@ type Options struct {
 type Page struct {
 	opts     Options
 	sessions *sessions
-	origin   *http.CrossOriginProtection
 }
 
 // New returns the page. Its sessions live in memory and end with the process.
 func New(opts Options) *Page {
-	return &Page{opts: opts, sessions: newSessions(), origin: http.NewCrossOriginProtection()}
+	return &Page{opts: opts, sessions: newSessions()}
 }
 
-// Register adds the page's routes.
+// Register adds the page's routes. The gateway refuses other websites on its
+// API before these run.
 func (p *Page) Register(engine *gin.Engine) {
 	root := engine.Group(Path, p.gate)
 	for _, route := range []string{"", "/"} {
@@ -117,7 +117,7 @@ func (p *Page) Register(engine *gin.Engine) {
 	}
 	root.GET("/assets/:file", p.asset)
 
-	api := root.Group("/api", p.guard)
+	api := root.Group("/api")
 	api.POST("/session", p.signIn)
 	api.GET("/session", p.signedIn(p.showSession))
 	api.DELETE("/session", p.signedIn(p.signOut))
@@ -128,12 +128,6 @@ func (p *Page) Register(engine *gin.Engine) {
 // for. It is never wider than the management API: that one checks again.
 func (p *Page) gate(c *gin.Context) {
 	h := c.Writer.Header()
-	// the gateway opens its API to every origin, this page is for its own only
-	for name := range h {
-		if strings.HasPrefix(name, "Access-Control-") {
-			h.Del(name)
-		}
-	}
 	h.Set("Content-Security-Policy", contentPolicy)
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("X-Content-Type-Options", "nosniff")

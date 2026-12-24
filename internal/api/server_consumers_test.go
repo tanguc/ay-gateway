@@ -175,6 +175,7 @@ func newConsumersEnv(t *testing.T, doc string) *consumersEnv {
 	h.SetAccountScopeHost(host)
 	h.SetConfigReloadHook(func(_ context.Context, c *config.Config) { host.apply(c) })
 	s := &Server{cfg: cfg, engine: gin.New(), mgmt: h}
+	s.engine.Use(originMiddleware())
 	s.managementRoutesEnabled.Store(true)
 	s.registerManagementRoutes()
 

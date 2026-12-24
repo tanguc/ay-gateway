@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"golang.org/x/crypto/bcrypt"
@@ -307,12 +306,6 @@ func TestAdminPageRefusesOtherSites(t *testing.T) {
 
 func TestAdminPageHeaders(t *testing.T) {
 	e := newConsumersEnv(t, consumersDoc)
-	// the real engine opens every answer to every origin before the routes run
-	engine := gin.New()
-	engine.Use(corsMiddleware())
-	e.server.engine = engine
-	e.server.managementRoutesRegistered.Store(false)
-	e.server.registerManagementRoutes()
 	b := newAdminBrowser(e)
 	b.signIn(t)
 	for path, kind := range map[string]string{

@@ -428,7 +428,8 @@ func isExampleAPIKeySafeModeProxyPath(path string) bool {
 }
 
 // corsMiddleware returns a Gin middleware handler that adds CORS headers
-// to every response, allowing cross-origin requests.
+// to a response, allowing cross-origin requests. originMiddleware keeps it off
+// the admin routes.
 //
 // Returns:
 //   - gin.HandlerFunc: The CORS middleware handler

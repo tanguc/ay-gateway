@@ -141,14 +141,6 @@ func refuse(c *gin.Context, status int, code, message string) {
 }
 
 // guard refuses changes another site or another local port asks for.
-func (p *Page) guard(c *gin.Context) {
-	if err := p.origin.Check(c.Request); err != nil {
-		refuse(c, http.StatusForbidden, "other_site", "This request did not come from the back office.")
-		return
-	}
-	c.Next()
-}
-
 type signedInHandler func(c *gin.Context, s session)
 
 func (p *Page) signedIn(next signedInHandler) gin.HandlerFunc {

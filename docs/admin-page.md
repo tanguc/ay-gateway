@@ -50,6 +50,20 @@ The gateway then takes the client's address from the proxy. Without it every cli
 address, so five wrong keys from one of them lock the page for all. The proxy also has to send
 `X-Forwarded-Proto: https`, or the session cookie goes without `Secure`.
 
+## Other websites
+
+Every route that takes the management key answers only pages the gateway serves itself:
+`/v0/management`, `/v8/management`, `/mcp`, `/admin/api` and `/keep-alive`. A request from another
+origin, another port of this machine included, is refused with `other_site` before its key is looked
+at. So a website you visit can't try keys on your gateway, and can't lock you out with wrong ones.
+
+- A web panel served from another origin stops working, and no setting brings it back. Serve it from
+  the gateway or use this page. `/management.html` is served by the gateway and still works.
+- Clients that are not browsers (`ay`, `curl`, MCP clients) work as before, and so do the model
+  routes for every website.
+- Browsers tell where a request comes from only over https and on `localhost`. Elsewhere the gateway
+  compares `Origin` with `Host`, so a proxy in front over plain http has to pass `Host` on.
+
 ## Sessions
 
 - The sign-in runs the same check as the management API, with the same limit: 5 wrong keys stop
