@@ -60,6 +60,9 @@ type AccountScopeHost interface {
 	WaitPluginConfig(ctx context.Context, id string, match func(*config.Config) bool) error
 	// PluginInstalled reports whether the plugin could be turned on
 	PluginInstalled(id string) bool
+	// PluginDecidesAccess reports whether it can decide on access, true when
+	// that is not known
+	PluginDecidesAccess(id string) bool
 }
 
 // consumerAdmin is the Handler's state for the consumers API.
@@ -780,9 +783,21 @@ func unknownAccount(i int, what string) error {
 	return &updateError{http.StatusBadRequest, "unknown_account", "accounts[" + strconv.Itoa(i) + "] " + what}
 }
 
+// detailedError is an updateError with more fields in the answer.
+type detailedError struct {
+	*updateError
+	details gin.H
+}
+
+func (e *detailedError) Unwrap() error { return e.updateError }
+
 func refuseConsumer(c *gin.Context, err error) {
 	e := asUpdateError(err)
-	c.JSON(e.status, gin.H{"error": e.code, "message": e.message})
+	out := gin.H{"error": e.code, "message": e.message}
+	if detailed := (*detailedError)(nil); errors.As(err, &detailed) {
+		maps.Copy(out, detailed.details)
+	}
+	c.JSON(e.status, out)
 }
 
 func (h *Handler) consumerOrigins() map[string]consumerOrigin {

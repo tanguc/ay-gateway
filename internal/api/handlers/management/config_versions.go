@@ -31,15 +31,22 @@ const (
 )
 
 // staysAsNow lists what going back leaves alone. The first ones decide who gets
-// in and what they reach: a key that was revoked, paused, limited or renewed
-// since then must not come back. The others say where that is stored, or belong
-// to somebody else.
+// in, over which address, and what they reach: a key that was revoked, paused,
+// limited or renewed since then must not come back. The others say where that
+// is stored, or belong to somebody else.
 var staysAsNow = []string{
 	"access",
+	"management",
+	"server.host",
+	"server.port",
+	"server.tls",
+	"server.trusted-proxies",
 	"plugins.enabled",
+	"plugins.dir",
+	"plugins.require",
 	"plugins.configs." + consumers.PluginID,
-	"management.secret-key",
 	"oauth.providers.aistudio.ws-auth",
+	"observability.pprof",
 	"oauth.auth-dir",
 	"server.kv-store",
 	"server.server-id",
@@ -50,7 +57,33 @@ var staysAsNow = []string{
 
 // neverStored is the part of staysAsNow that holds secrets. A copy of a revoked
 // key would be one more place it can leak from.
-var neverStored = []string{"access", "management.secret-key"}
+var neverStored = []string{"access", "management"}
+
+// staying adds the plugins that can decide on access to staysAsNow.
+func staying(host AccountScopeHost, now, old *yaml.Node) []string {
+	out := slices.Clone(staysAsNow)
+	for _, root := range []*yaml.Node{now, old} {
+		configs := resolved(configV8Node(root, []string{"plugins", "configs"}))
+		if configs == nil || configs.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 0; i+1 < len(configs.Content); i += 2 {
+			path := "plugins.configs." + configs.Content[i].Value
+			if !slices.Contains(out, path) && (host == nil || host.PluginDecidesAccess(configs.Content[i].Value)) {
+				out = append(out, path)
+			}
+		}
+	}
+	return out
+}
+
+// pathParts splits a path of staying. A plugin id can hold dots.
+func pathParts(path string) []string {
+	if id, ok := strings.CutPrefix(path, "plugins.configs."); ok {
+		return []string{"plugins", "configs", id}
+	}
+	return strings.Split(path, ".")
+}
 
 // configVersions is the Handler's state for going back to an earlier config.
 type configVersions struct {
@@ -176,15 +209,10 @@ func (h *Handler) keepVersion(sourceHash string) error {
 	if store == nil || onDisk.SourceHash() != sourceHash {
 		return nil // a newer one is on its way
 	}
-	root := doc.Content[0]
-	keys := []string{}
-	if state, errState := consumers.FromRoot(root); errState == nil {
-		keys = state.Keys
-	}
 	for _, path := range neverStored {
-		deleteConfigV8Path(root, strings.Split(path, "."))
+		deleteConfigV8Path(doc.Content[0], strings.Split(path, "."))
 	}
-	dropKeyComments(doc, keys)
+	dropComments(doc)
 	content, err := yaml.Marshal(doc)
 	if err != nil {
 		return errConfigInvalid
@@ -192,16 +220,12 @@ func (h *Handler) keepVersion(sourceHash string) error {
 	return store.Add(sourceHash, content, time.Now())
 }
 
-// dropKeyComments removes comments that can hold a client key. An older gateway
-// version turns blocks it does not know into comments, keys with rules included.
-func dropKeyComments(n *yaml.Node, keys []string) {
-	for _, comment := range []*string{&n.HeadComment, &n.LineComment, &n.FootComment} {
-		if strings.Contains(*comment, "managed-keys") || cleanTarget(*comment, keys) == redactedTarget {
-			*comment = ""
-		}
-	}
+// dropComments removes all comments. Any of them can hold a key: an older
+// gateway version turns blocks it does not know into comments.
+func dropComments(n *yaml.Node) {
+	n.HeadComment, n.LineComment, n.FootComment = "", "", ""
 	for _, child := range n.Content {
-		dropKeyComments(child, keys)
+		dropComments(child)
 	}
 }
 
@@ -300,6 +324,9 @@ func (h *Handler) readVersion(id string) (*yaml.Node, error) {
 	if errors.Is(err, confighistory.ErrNotFound) {
 		return nil, &updateError{http.StatusNotFound, "not_found", "there is no such version"}
 	}
+	if errors.Is(err, confighistory.ErrDamaged) {
+		return nil, &updateError{http.StatusConflict, "version_damaged", "the stored copy of this version is not what the gateway saved, so it cannot be used"}
+	}
 	bad := &updateError{http.StatusInternalServerError, "read_failed", "this version cannot be read"}
 	if err != nil {
 		return nil, bad
@@ -311,32 +338,43 @@ func (h *Handler) readVersion(id string) (*yaml.Node, error) {
 	return doc.Content[0], nil
 }
 
-// goingBack is the config that results from going back to old.
-func goingBack(now, old *yaml.Node) *yaml.Node {
+// goingBack is the config that results from going back to old, with the paths
+// of stay as they are now.
+func goingBack(now, old *yaml.Node, stay []string) *yaml.Node {
 	next := cloneConfigV8Node(old)
-	for _, path := range staysAsNow {
-		parts := strings.Split(path, ".")
+	for _, path := range stay {
+		parts := pathParts(path)
 		deleteConfigV8Path(next, parts)
 		if value := configV8Node(now, parts); value != nil {
 			setConfigV8Path(next, parts, cloneConfigV8Node(value))
 		}
 	}
-	// account-scope is required, or not, as now. Other plugins are ordinary settings
-	require := configV8Node(next, []string{"plugins", "require"})
-	if require != nil && require.Kind == yaml.SequenceNode {
-		require.Content = slices.DeleteFunc(require.Content, func(n *yaml.Node) bool { return strings.TrimSpace(n.Value) == consumers.PluginID })
-	}
-	if list := configV8Node(now, []string{"plugins", "require"}); list != nil && slices.ContainsFunc(list.Content, func(n *yaml.Node) bool { return strings.TrimSpace(n.Value) == consumers.PluginID }) {
-		if require == nil || require.Kind != yaml.SequenceNode {
-			require = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-			setConfigV8Path(next, []string{"plugins", "require"}, require)
-		}
-		require.Content = append(require.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: consumers.PluginID})
-	}
-	if require != nil && len(require.Content) == 0 {
-		deleteConfigV8Path(next, []string{"plugins", "require"})
-	}
+	copyComments(now, next)
 	return next
+}
+
+// copyComments gives what is in both configs the comments it has now. The
+// stored copies have none.
+func copyComments(from, to *yaml.Node) {
+	to.HeadComment, to.LineComment, to.FootComment = from.HeadComment, from.LineComment, from.FootComment
+	switch {
+	case from.Kind == yaml.MappingNode && to.Kind == yaml.MappingNode:
+		for i := 0; i+1 < len(to.Content); i += 2 {
+			for j := 0; j+1 < len(from.Content); j += 2 {
+				if from.Content[j].Value == to.Content[i].Value {
+					copyComments(from.Content[j], to.Content[i])
+					copyComments(from.Content[j+1], to.Content[i+1])
+					break
+				}
+			}
+		}
+	case from.Kind == yaml.SequenceNode && to.Kind == yaml.SequenceNode:
+		for _, n := range to.Content {
+			if j := slices.IndexFunc(from.Content, func(o *yaml.Node) bool { return sameNode(o, n) }); j >= 0 {
+				copyComments(from.Content[j], n)
+			}
+		}
+	}
 }
 
 func setConfigV8Path(root *yaml.Node, parts []string, value *yaml.Node) {
@@ -356,8 +394,9 @@ func setConfigV8Path(root *yaml.Node, parts []string, value *yaml.Node) {
 	}
 }
 
-// configAccounts returns the ids of the provider accounts a config defines.
-func configAccounts(root *yaml.Node) (map[string]bool, error) {
+// configAccounts returns the provider accounts a config defines, by id, with
+// what their models come from.
+func configAccounts(root *yaml.Node) (map[string][2]string, error) {
 	raw, err := yaml.Marshal(root)
 	if err != nil {
 		return nil, errConfigRejected
@@ -370,15 +409,15 @@ func configAccounts(root *yaml.Node) (map[string]bool, error) {
 	if err != nil {
 		return nil, errConfigRejected
 	}
-	ids := map[string]bool{}
+	ids := map[string][2]string{}
 	for _, a := range auths {
-		ids[a.ID] = true
+		ids[a.ID] = [2]string{a.Attributes["models_hash"], a.Attributes["excluded_models_hash"]}
 	}
 	return ids, nil
 }
 
 // checkGoingBack refuses a result that would let a client key do more than now.
-func checkGoingBack(now, old, next *yaml.Node) error {
+func checkGoingBack(now, old, next *yaml.Node, stay []string) error {
 	before, err := consumers.FromRoot(now)
 	if err != nil {
 		return err
@@ -392,8 +431,8 @@ func checkGoingBack(now, old, next *yaml.Node) error {
 	if !after.Same(before) {
 		return unsafe
 	}
-	for _, path := range staysAsNow {
-		if parts := strings.Split(path, "."); path != "access" && path != "server.server-id" && !sameNode(configV8Node(now, parts), configV8Node(next, parts)) {
+	for _, path := range stay {
+		if parts := pathParts(path); path != "access" && path != "server.server-id" && !sameNode(configV8Node(now, parts), configV8Node(next, parts)) {
 			return unsafe
 		}
 	}
@@ -415,7 +454,8 @@ func checkGoingBack(now, old, next *yaml.Node) error {
 		return err
 	}
 	for id := range will {
-		if scope, ok := after.ScopeOf(id); have[id] || ok && scope != after.DefaultScope || !ok {
+		_, had := have[id]
+		if scope, ok := after.ScopeOf(id); had || ok && scope != after.DefaultScope || !ok {
 			continue
 		}
 		if scope, ok := was.ScopeOf(id); !ok || scope != was.DefaultScope {
@@ -423,6 +463,59 @@ func checkGoingBack(now, old, next *yaml.Node) error {
 		}
 	}
 	return nil
+}
+
+// widens says in words what the client keys could do after going back that they
+// can't do now. Who gets in is not among it, see staysAsNow.
+func widens(now, next *yaml.Node) ([]string, error) {
+	out := []string{}
+	have, err := configAccounts(now)
+	if err != nil {
+		return nil, err
+	}
+	will, err := configAccounts(next)
+	if err != nil {
+		return nil, err
+	}
+	state, err := consumers.FromRoot(next)
+	if err != nil {
+		return nil, err
+	}
+	back, open, names, excluded := 0, 0, false, false
+	for id, models := range will {
+		was, had := have[id]
+		if !had {
+			back++
+			if scope, ok := state.ScopeOf(id); !state.Enabled || !state.PluginsEnabled || ok && scope == state.DefaultScope {
+				open++
+			}
+			continue
+		}
+		names, excluded = names || was[0] != models[0], excluded || was[1] != models[1]
+	}
+	if back > 0 {
+		out = append(out, fmt.Sprintf("%d provider accounts come back. Every client key without accounts of its own can use %d of them", back, open))
+	}
+	differ := func(path string) bool {
+		parts := strings.Split(path, ".")
+		return !sameNode(configV8Node(now, parts), configV8Node(next, parts))
+	}
+	if names || differ("oauth.model-alias") || differ("oauth.settings") {
+		out = append(out, "the models of some accounts or their names change, so a client key with a list of models may reach others under the names in it")
+	}
+	if excluded || differ("oauth.excluded-models") {
+		out = append(out, "the models that are left out change, so some may become usable again")
+	}
+	if differ("routing.force-model-prefix") {
+		out = append(out, "whether accounts with a prefix also answer requests without it changes")
+	}
+	if differ("requests.payload") {
+		out = append(out, "the rules that rewrite requests change")
+	}
+	if n := configV8Node(next, []string{"server", "discovery", "enabled"}); differ("server.discovery") && n != nil && n.Value == "true" {
+		out = append(out, "the gateway announces itself on the local network")
+	}
+	return out, nil
 }
 
 type versionChange struct {
@@ -534,13 +627,19 @@ func (h *Handler) GetConfigVersion(c *gin.Context) {
 		return
 	}
 	now := doc.Content[0]
-	next := goingBack(now, old)
+	stay := staying(h.accountScopeHost(), now, old)
+	next := goingBack(now, old, stay)
+	wider, err := widens(now, next)
+	if err != nil {
+		refuseConsumer(c, err)
+		return
+	}
 	changes := differences("", now, next, []versionChange{})
-	out := gin.H{"id": c.Param("id"), "changes": changes, "stays_as_now": staysAsNow, "refused": nil}
+	out := gin.H{"id": c.Param("id"), "changes": changes, "widens": wider, "stays_as_now": stay, "refused": nil}
 	if len(changes) > maxShownChanges {
 		out["changes"], out["not_shown"] = changes[:maxShownChanges], len(changes)-maxShownChanges
 	}
-	if errCheck := checkGoingBack(now, old, next); errCheck != nil {
+	if errCheck := checkGoingBack(now, old, next, stay); errCheck != nil {
 		refused := asUpdateError(errCheck)
 		out["refused"] = gin.H{"code": refused.code, "message": refused.message}
 	}
@@ -560,27 +659,33 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 	}
 	h.consumers.mu.Lock()
 	defer h.consumers.mu.Unlock()
+	host := h.accountScopeHost()
 	var now *yaml.Node
+	var stay, wider []string
 	changed := 0
 	up, err := h.updateConfigV8(func(root *yaml.Node) error {
 		if !ifMatchSatisfied(c.Request.Header.Values("If-Match"), h.configFileHash()) {
 			return &updateError{http.StatusPreconditionFailed, "precondition_failed", "the config changed since it was read"}
 		}
 		now = cloneConfigV8Node(root)
-		next := goingBack(now, old)
+		stay = staying(host, now, old)
+		next := goingBack(now, old, stay)
 		if changed = len(differences("", now, next, nil)); changed == 0 {
 			return &updateError{http.StatusConflict, "nothing_to_change", "the config already has the settings of this version"}
 		}
+		if wider, err = widens(now, next); err != nil {
+			return err
+		}
 		*root = *next
 		return nil
-	}, func(root *yaml.Node) error { return checkGoingBack(now, old, root) })
+	}, func(root *yaml.Node) error { return checkGoingBack(now, old, root, stay) })
 	if err != nil {
 		refuseConsumer(c, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), h.consumerWait())
 	defer cancel()
-	err = h.applyConsumerChange(ctx, h.accountScopeHost(), up.reload)
+	err = h.applyConsumerChange(ctx, host, up.reload)
 	if err == nil {
 		err = h.runsOn(ctx, up.reload.cfg, func() bool { return false })
 	}
@@ -597,5 +702,5 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 	}
 	c.Set(auditDetailKey, fmt.Sprintf("changes=%d", changed))
 	useConfigServerID(c, up.serverID)
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "id": id, "changes": changed})
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "id": id, "changes": changed, "widens": wider})
 }

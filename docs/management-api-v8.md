@@ -235,21 +235,33 @@ is replaced before that is not kept.
   version and `replaced_by` the one that made the next. Both are `null` for an edit outside the API, and
   when several requests changed something at the same time.
 - `GET /config-versions/<id>` shows what going back would change as setting names with `added`, `removed`
-  or `changed`, never a value. `refused` says why it can't be restored now.
+  or `changed`, never a value. `widens` says in words what client keys could do afterwards that they can't
+  do now, for example because provider accounts come back. `refused` says why it can't be restored now.
 - `POST /config-versions/<id>/restore` goes back in one write. `If-Match` works as for `/config`. When a
   plugin does not take the result, the config is put back and the answer is `not_applied`.
 
-Going back never changes who gets in. These settings stay as they are now and are listed in
-`stays_as_now`: all of `access` (client keys, their rules and the templates), the `account-scope` settings
-and whether it is on and required, the management key, the websocket sign-in, `oauth.auth-dir`,
-`server.kv-store`, the server id and the revisions Home owns. So a key that was revoked, paused, limited or
-renewed since then stays that way. An account that comes back and has lost its group since is refused with
-`account_lost_its_group`, because every key of the default group would reach it. Provider keys and all other
-settings do go back.
+Going back does not change who gets in, or over which address. These settings stay as they are now and are
+listed in `stays_as_now`:
+
+- all of `access`: client keys, their rules and the templates. A key that was revoked, paused, limited or
+  renewed since then stays that way
+- all of `management`, and `server.host`, `server.port`, `server.tls` and `server.trusted-proxies`
+- which plugins load and are required, the settings of `account-scope`, and those of every plugin that can
+  decide who gets in, which account answers or what a request asks for. A plugin that does not run now
+  counts as one of them
+- the websocket sign-in, `observability.pprof`, `oauth.auth-dir`, `server.kv-store`, the server id and the
+  revisions Home owns
+
+Provider accounts and all other settings do go back, and that can widen what a client key reaches: see
+`widens`. An account that comes back and has lost its group since is refused with `account_lost_its_group`,
+because every key of the default group would reach it.
 
 The versions are in the folder `<config file>.history` with mode 0700, its files with 0600. They hold
-provider keys like the config does, but no client key and no management key. When the folder can't be
-written, the gateway runs on without a history and logs a warning. With Home there is no history.
+provider keys like the config does, but no client keys, no management key and no comments. After going
+back, what is in the config now as well keeps its comments. Each copy is checked against the SHA-256 it was stored with, and one
+that differs is refused with `version_damaged`. A damaged list is renamed to `index.broken` and the history
+starts again. When the folder can't be written, the gateway runs on without a history. Each of these logs a
+warning. With Home there is no history.
 
 ## Consumers
 
@@ -439,7 +451,9 @@ A key template is a named set of accounts, models and limits that consumers can 
 
 - `POST /key-templates` makes one. `PATCH /key-templates/<name>` changes the fields it names (`null`
   takes a limit away) and, in the same write, every consumer that uses the template. The answer lists
-  them in `consumers_changed`.
+  them in `consumers_changed`. When a consumer has values that were set by hand in the config file and
+  would be replaced, nothing is changed and the 409 `edits_would_be_lost` lists them in `consumers`. Send
+  `"replace_edits": true` to go on.
 - A new consumer uses one with `{"name": "bot", "template": "basic"}` instead of accounts. An existing
   one gets it with `PUT /consumers/<name>/template` and `{"template": "basic"}`. The accounts, models and
   limits it had are gone then. Its key, pause and expiry are its own and stay.
@@ -507,6 +521,10 @@ most) narrow it down.
   take it, `unknown_model`. Refusals with the same consumer, error and model are one entry with `count`,
   `first_time` and the last one in `time`. After 20 models for one consumer and error, the others share an
   entry with an empty `model`.
+- `model` is also empty when the name sent holds a client key, is the management key, or does not look
+  like a model name: over 100 characters, spaces, or characters other than letters, digits and
+  `. _ : / @ + ( ) [ ] ~ -`.
+- A stream that the gateway starts again before its first byte (`bootstrap-retries`) is one entry.
 - 20 tries per request are kept, `tries_left_out` counts the others. Of 500 entries, a full list drops the
   oldest one of the consumer with the most. They are saved every five seconds in the local store
   (`server.kv-store`) for 30 days.

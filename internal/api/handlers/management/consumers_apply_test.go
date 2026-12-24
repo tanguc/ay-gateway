@@ -15,9 +15,10 @@ import (
 
 type readyScopeHost struct{}
 
-func (readyScopeHost) PluginCurrent(string) bool   { return true }
-func (readyScopeHost) PluginActive(string) bool    { return true }
-func (readyScopeHost) PluginInstalled(string) bool { return true }
+func (readyScopeHost) PluginCurrent(string) bool       { return true }
+func (readyScopeHost) PluginActive(string) bool        { return true }
+func (readyScopeHost) PluginInstalled(string) bool     { return true }
+func (readyScopeHost) PluginDecidesAccess(string) bool { return true }
 func (readyScopeHost) WaitPluginConfig(context.Context, string, func(*config.Config) bool) error {
 	return nil
 }

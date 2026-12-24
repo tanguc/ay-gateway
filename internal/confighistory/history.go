@@ -6,8 +6,9 @@
 package confighistory
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/regexp"
+	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -27,6 +29,7 @@ const (
 	// a login folder that holds the config would take it for a login
 	folderSuffix = ".history"
 	indexName    = "index"
+	brokenName   = "index.broken"
 )
 
 // Change is the management request that wrote a version.
@@ -43,6 +46,8 @@ type Version struct {
 	Time time.Time `json:"time"`
 	// SourceHash is the hash of the config file it was made from
 	SourceHash string `json:"source_hash"`
+	// Sum is the SHA-256 of the stored copy
+	Sum string `json:"sha256"`
 	// By is nil for a change outside the management API
 	By *Change `json:"by,omitempty"`
 }
@@ -63,8 +68,19 @@ func New(configPath string) *Store {
 
 var idShape = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}\.[0-9]{3}-[0-9a-f]{8}$`)
 
-// ErrNotFound is returned for a version that is not kept.
-var ErrNotFound = errors.New("no such config version")
+var (
+	// ErrNotFound is returned for a version that is not kept.
+	ErrNotFound = errors.New("no such config version")
+	// ErrDamaged is returned for a copy that is not what was stored.
+	ErrDamaged = errors.New("the stored copy of this config version is damaged")
+
+	errIndex = errors.New("the list of config versions is damaged")
+)
+
+func sumOf(content []byte) string {
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
+}
 
 // Add keeps a version. content is what is stored of the file with sourceHash.
 // The version that is already the last one is not added again.
@@ -72,11 +88,21 @@ func (s *Store) Add(sourceHash string, content []byte, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list, err := s.read()
+	if errors.Is(err, errIndex) {
+		// the copies cannot be checked without it. New ones matter more
+		log.Warnf("config versions: the list %s is damaged. It is now called %s, and the history starts again", filepath.Join(s.dir, indexName), brokenName)
+		list, err = nil, os.Rename(filepath.Join(s.dir, indexName), filepath.Join(s.dir, brokenName))
+	}
 	if err != nil {
 		return err
 	}
 	if n := len(list); n > 0 && list[n-1].SourceHash == sourceHash {
-		return nil
+		last := &list[n-1]
+		if _, err = s.content(*last); err == nil {
+			return nil
+		}
+		last.Sum = sumOf(content)
+		return errors.Join(s.write(last.ID, content), s.writeIndex(list))
 	}
 	if len(sourceHash) < 8 {
 		return errors.New("no hash of the config")
@@ -85,7 +111,7 @@ func (s *Store) Add(sourceHash string, content []byte, now time.Time) error {
 	if n := len(list); n > 0 && !now.After(list[n-1].Time) {
 		now = list[n-1].Time.Add(time.Millisecond) // a clock that went back
 	}
-	v := Version{ID: now.Format("20060102T150405.000") + "-" + sourceHash[:8], Time: now, SourceHash: sourceHash}
+	v := Version{ID: now.Format("20060102T150405.000") + "-" + sourceHash[:8], Time: now, SourceHash: sourceHash, Sum: sumOf(content)}
 	if by, ok := s.causes[sourceHash]; ok {
 		v.By = &by
 	}
@@ -148,10 +174,23 @@ func (s *Store) Read(id string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !slices.ContainsFunc(list, func(v Version) bool { return v.ID == id }) {
+	i := slices.IndexFunc(list, func(v Version) bool { return v.ID == id })
+	if i < 0 {
 		return nil, ErrNotFound
 	}
-	return os.ReadFile(filepath.Join(s.dir, id))
+	return s.content(list[i])
+}
+
+// content reads a copy and checks it: a cut one can still be valid YAML.
+func (s *Store) content(v Version) ([]byte, error) {
+	raw, err := os.ReadFile(filepath.Join(s.dir, v.ID))
+	if err == nil && sumOf(raw) != v.Sum {
+		err = ErrDamaged
+	}
+	if err != nil {
+		return nil, err
+	}
+	return raw, nil
 }
 
 func (s *Store) read() ([]Version, error) {
@@ -164,7 +203,7 @@ func (s *Store) read() ([]Version, error) {
 	}
 	var list []Version
 	if json.Unmarshal(raw, &list) != nil {
-		return nil, fmt.Errorf("%s is not a list of versions", filepath.Join(s.dir, indexName))
+		return nil, errIndex
 	}
 	return slices.DeleteFunc(list, func(v Version) bool {
 		if !idShape.MatchString(v.ID) {

@@ -127,6 +127,9 @@ func (f *fakeScopeHost) PluginActive(string) bool {
 	return !f.inactive || f.degraded
 }
 
+// PluginDecidesAccess knows one plugin that can't.
+func (f *fakeScopeHost) PluginDecidesAccess(id string) bool { return id != "other" }
+
 func (f *fakeScopeHost) PluginInstalled(string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

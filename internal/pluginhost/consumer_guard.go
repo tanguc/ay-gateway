@@ -174,3 +174,21 @@ func (h *Host) WaitPluginConfig(ctx context.Context, id string, match func(*conf
 		}
 	}
 }
+
+// PluginDecidesAccess reports whether a plugin can decide who gets in, which
+// account answers or what a request asks for. One that does not run now may.
+func (h *Host) PluginDecidesAccess(id string) bool {
+	if h == nil {
+		return true
+	}
+	for _, record := range h.activeRecords() {
+		if record.id != id {
+			continue
+		}
+		c := record.plugin.Capabilities
+		return c.FrontendAuthProvider != nil || c.Scheduler != nil || c.SchedulerContinuity != nil || c.ModelRouter != nil ||
+			c.RequestInterceptor != nil || c.RequestBodyPatcherBefore != nil || c.RequestBodyPatcherAfter != nil ||
+			c.RequestNormalizer != nil || c.RequestTranslator != nil || c.ManagementAPI != nil
+	}
+	return true
+}

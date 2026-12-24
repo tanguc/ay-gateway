@@ -4,12 +4,16 @@
 package confighistory
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	log "github.com/sirupsen/logrus"
 )
 
 func hash(i int) string { return fmt.Sprintf("%064x", i+1) }
@@ -98,5 +102,64 @@ func TestOnlyListedVersionsAreRead(t *testing.T) {
 	}
 	if _, err := s.List(); err == nil {
 		t.Error("a broken list looks empty")
+	}
+}
+
+func TestACutCopyIsNotRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	s := New(path)
+	for i := range 2 {
+		if err := s.Add(hash(i), []byte("plugins: {}\napi-keys: {}\n"), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, _ := s.List()
+	cut := func(v Version) {
+		if err := os.WriteFile(filepath.Join(path+folderSuffix, v.ID), []byte("plugins: {}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cut(list[0])
+	cut(list[1])
+	if _, err := s.Read(list[0].ID); !errors.Is(err, ErrDamaged) {
+		t.Errorf("a cut copy: %v", err)
+	}
+	// the config runs, so its copy can be made again
+	if err := s.Add(hash(1), []byte("whole"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := s.Read(list[1].ID); err != nil || string(raw) != "whole" {
+		t.Errorf("the last one = %q %v", raw, err)
+	}
+	if now, _ := s.List(); len(now) != 2 {
+		t.Errorf("%d versions", len(now))
+	}
+}
+
+func TestABrokenListDoesNotStopTheHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	s := New(path)
+	if err := s.Add(hash(1), []byte("x"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(path+folderSuffix, indexName)
+	if err := os.WriteFile(index, []byte(`[{"id":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logs := &bytes.Buffer{}
+	out := log.StandardLogger().Out
+	log.SetOutput(logs)
+	defer log.SetOutput(out)
+	if err := s.Add(hash(2), []byte("y"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.List(); err != nil || len(list) != 1 || list[0].SourceHash != hash(2) {
+		t.Errorf("%+v %v", list, err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(path+folderSuffix, brokenName)); err != nil || string(raw) != `[{"id":` {
+		t.Errorf("the broken list = %q %v", raw, err)
+	}
+	if !strings.Contains(logs.String(), "is damaged") {
+		t.Error("no warning")
 	}
 }

@@ -153,3 +153,24 @@ func TestPluginInstalledNeedsItsFile(t *testing.T) {
 		t.Fatal("a plugin counts while plugins are off")
 	}
 }
+
+func TestWhichPluginsDecideOnAccess(t *testing.T) {
+	record := func(id string, c pluginapi.Capabilities) capabilityRecord {
+		return capabilityRecord{id: id, plugin: pluginapi.Plugin{Capabilities: c}}
+	}
+	h := newHostWithRecords(
+		record("quota", pluginapi.Capabilities{}),
+		record("front", pluginapi.Capabilities{FrontendAuthProvider: struct{ pluginapi.FrontendAuthProvider }{}}),
+		record("picks", pluginapi.Capabilities{Scheduler: struct{ pluginapi.Scheduler }{}}),
+		record("routes", pluginapi.Capabilities{ModelRouter: struct{ pluginapi.ModelRouter }{}}),
+		record("rewrites", pluginapi.Capabilities{RequestInterceptor: struct{ pluginapi.RequestInterceptor }{}}),
+	)
+	for id, want := range map[string]bool{"quota": false, "front": true, "picks": true, "routes": true, "rewrites": true, "unknown": true} {
+		if got := h.PluginDecidesAccess(id); got != want {
+			t.Errorf("%s: %v", id, got)
+		}
+	}
+	if !(*Host)(nil).PluginDecidesAccess("quota") {
+		t.Error("without a host nothing is known")
+	}
+}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
+	"gopkg.in/yaml.v3"
 )
 
 const versionsPath = "/v8/management/config-versions"
@@ -97,7 +98,7 @@ func TestGoingBackNeverBringsAKeyBack(t *testing.T) {
 	next := e.must(t, 200, "POST", v8c+"/renewed/key", "")["key"].(string)
 	e.must(t, 200, "DELETE", v8c+"/revoked", "")
 	e.must(t, 200, "PUT", v8c+"/moved/accounts", `{"accounts":["two.json"]}`)
-	e.edit(t, "port: 8317", "port: 9000")
+	e.edit(t, "  port: 8317\n", "  port: 8317\n  shutdown-timeout: 9\n")
 	e.waitVersions(t, 3)
 	before, err := config.LoadConfig(e.path)
 	if err != nil {
@@ -109,8 +110,13 @@ func TestGoingBackNeverBringsAKeyBack(t *testing.T) {
 		t.Errorf("%v", out)
 	}
 	doc := e.file(t)
-	if !strings.Contains(doc, "port: 8317") {
+	if strings.Contains(doc, "shutdown-timeout") {
 		t.Error("the setting did not go back")
+	}
+	for _, comment := range []string{"# kept comment", "# the gateway's own key", "# ay profile acme"} {
+		if !strings.Contains(doc, comment) {
+			t.Errorf("%q is gone", comment)
+		}
 	}
 	for name, key := range map[string]string{"renewed": renewed, "revoked": revoked} {
 		if strings.Contains(doc, key) {
@@ -151,6 +157,14 @@ func TestGoingBackLeavesWhoGetsInAlone(t *testing.T) {
 		"the required plugin":   {"  require:\n    - account-scope\n", ""},
 		"the count store":       {"  port: 8317\n", "  port: 8317\n  kv-store:\n    path: \"/tmp/acme.db\"\n"},
 		"the websocket sign-in": {"management:\n", "oauth:\n  providers:\n    aistudio:\n      ws-auth: true\nmanagement:\n"},
+		"the management key":    {"management:\n", "management:\n  allow-remote: false\n  admin-page: \"off\"\n"},
+		"the address":           {"  port: 8317\n", "  port: 8317\n  host: \"127.0.0.1\"\n"},
+		"the port":              {"port: 8317", "port: 9000"},
+		"the certificate":       {"  port: 8317\n", "  port: 8317\n  tls: {enable: true, cert: \"a\", key: \"b\"}\n"},
+		"the proxies":           {"  port: 8317\n", "  port: 8317\n  trusted-proxies: [\"127.0.0.1\"]\n"},
+		"the profiler":          {"management:\n", "observability:\n  pprof: {enable: true}\nmanagement:\n"},
+		"a plugin for sign-in":  {"configs:\n", "configs:\n    sign-in:\n      enabled: true\n"},
+		"the plugin folder":     {"plugins:\n", "plugins:\n  dir: \"elsewhere\"\n"},
 		"the login folder":      {"management:\n", "oauth:\n  auth-dir: \"/tmp/acme\"\nmanagement:\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -177,14 +191,11 @@ func TestGoingBackLeavesWhoGetsInAlone(t *testing.T) {
 // withoutComments makes documents comparable that differ in style only.
 func withoutComments(t *testing.T, doc string) string {
 	t.Helper()
-	cfg, err := config.ParseConfigBytes([]byte(doc))
-	if err != nil {
+	var v map[string]any
+	if err := yaml.Unmarshal([]byte(doc), &v); err != nil {
 		t.Fatal(err)
 	}
-	pins, scope := cfg.Plugins.Configs["account-scope"], any(nil)
-	_ = pins.Raw.Decode(&scope)
-	return fmt.Sprint(cfg.Port, cfg.APIKeys, cfg.ManagedKeys, cfg.Plugins.Enabled, slices.Sorted(slices.Values(cfg.Plugins.Require)), *pins.Enabled, scope,
-		cfg.RemoteManagement.SecretKey, cfg.EffectiveKVStorePath(), cfg.WebsocketAuth, cfg.AuthDir)
+	return fmt.Sprint(v)
 }
 
 func TestARefusedConfigIsNotKept(t *testing.T) {
@@ -192,7 +203,7 @@ func TestARefusedConfigIsNotKept(t *testing.T) {
 	e.host.mu.Lock()
 	e.host.degraded = true
 	e.host.mu.Unlock()
-	e.edit(t, "port: 8317", "port: 9000")
+	e.edit(t, "  port: 8317\n", "  port: 8317\n  shutdown-timeout: 9\n")
 	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(e.logs.String(), "not kept as a good one"); time.Sleep(2 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the refusal is not noticed")
@@ -206,7 +217,7 @@ func TestARefusedConfigIsNotKept(t *testing.T) {
 func TestAVersionThePluginRefusesIsUndone(t *testing.T) {
 	e := newVersionsEnv(t, consumersDoc)
 	id := versionID(e.versions(t)[0])
-	e.edit(t, "port: 8317", "port: 9000")
+	e.edit(t, "  port: 8317\n", "  port: 8317\n  shutdown-timeout: 9\n")
 	e.waitVersions(t, 2)
 	now := e.file(t)
 	e.host.mu.Lock()
@@ -221,10 +232,10 @@ func TestAVersionThePluginRefusesIsUndone(t *testing.T) {
 func TestVersionsSayWhatChangedThem(t *testing.T) {
 	e := newVersionsEnv(t, consumersDoc)
 	first := versionID(e.versions(t)[0])
-	e.must(t, 200, "PUT", "/v8/management/config/server/port", `9000`)
+	e.must(t, 200, "PUT", "/v8/management/config/server/shutdown-timeout", `9`)
 	e.load(t)
 	e.waitVersions(t, 2)
-	e.edit(t, "port: 9000", "port: 9001")
+	e.edit(t, "shutdown-timeout: 9", "shutdown-timeout: 10")
 	e.waitVersions(t, 3)
 	if _, _, raw := e.do(t, "POST", versionsPath+"/"+first+"/restore", "", "If-Match", `"other"`); !strings.Contains(raw, "precondition_failed") {
 		t.Error(raw)
@@ -285,7 +296,7 @@ func TestAVersionOfOverlappingRequestsHasNoKnownChange(t *testing.T) {
 }
 
 func TestVersionsShowNamesAndHoldNoClientKey(t *testing.T) {
-	doc := strings.Replace(consumersDoc, "plugins:\n  enabled: true\n", "# access.managed-keys: commented-planted-key-1\nplugins:\n  enabled: true # was "+looseKey+"\n", 1)
+	doc := strings.Replace(consumersDoc, "plugins:\n  enabled: true\n", "# old: commented-planted-key-1\nplugins:\n  enabled: true # was x\n", 1)
 	e := newVersionsEnv(t, doc)
 	first := versionID(e.versions(t)[0])
 	e.must(t, 200, "PUT", "/v8/management/config/server/github-token", `"github-planted-token-1"`)
@@ -308,11 +319,14 @@ func TestVersionsShowNamesAndHoldNoClientKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
+		if entry.Name() == ".gitignore" {
+			continue
+		}
 		raw, errRead := os.ReadFile(filepath.Join(e.path+".history", entry.Name()))
 		if errRead != nil {
 			t.Fatal(errRead)
 		}
-		for _, secret := range []string{acmeKey, firstKey, looseKey, "commented-planted-key", "$2a$"} {
+		for _, secret := range []string{acmeKey, firstKey, looseKey, "#", "$2a$"} {
 			if strings.Contains(string(raw), secret) {
 				t.Errorf("%s holds %q", entry.Name(), secret)
 			}
@@ -391,7 +405,7 @@ func TestAFolderThatCannotBeWrittenOnlyCostsTheHistory(t *testing.T) {
 func TestMCPConfigVersionTools(t *testing.T) {
 	e := newVersionsEnv(t, consumersDoc)
 	first := versionID(e.versions(t)[0])
-	e.edit(t, "port: 8317", "port: 9000")
+	e.edit(t, "  port: 8317\n", "  port: 8317\n  shutdown-timeout: 9\n")
 	e.waitVersions(t, 2)
 	session := e.client(t)
 	for _, c := range []struct {
@@ -400,7 +414,7 @@ func TestMCPConfigVersionTools(t *testing.T) {
 		want string
 	}{
 		{"config_versions_list", nil, first},
-		{"config_version_diff", map[string]any{"id": first}, `"path":"server.port"`},
+		{"config_version_diff", map[string]any{"id": first}, `"path":"server.shutdown-timeout"`},
 		{"config_version_restore", map[string]any{"id": first}, `"changes":1`},
 	} {
 		if out, isErr := callTool(t, session, c.tool, c.args); isErr || !strings.Contains(strings.ReplaceAll(out, " ", ""), c.want) {
@@ -410,5 +424,55 @@ func TestMCPConfigVersionTools(t *testing.T) {
 	e.load(t)
 	if by := e.waitVersions(t, 3)[0]["changed_by"]; !strings.Contains(fmt.Sprint(by), "front:mcp") {
 		t.Errorf("changed by %v", by)
+	}
+}
+
+func TestACutVersionIsNotRestored(t *testing.T) {
+	account := "api-keys:\n  gemini:\n    - name: acme\n      keys:\n        - api-key: \"provider-planted-key-1212\"\n"
+	e := newVersionsEnv(t, consumersDoc+account)
+	id := versionID(e.versions(t)[0])
+	e.edit(t, "  port: 8317\n", "  port: 8317\n  shutdown-timeout: 9\n")
+	e.waitVersions(t, 2)
+	copyOf := e.path + ".history/" + id
+	raw, err := os.ReadFile(copyOf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(copyOf, raw[:strings.Index(string(raw), "api-keys:")], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := e.file(t)
+	for _, call := range [][2]string{{"GET", ""}, {"POST", "/restore"}} {
+		if status, out, raw := e.do(t, call[0], versionsPath+"/"+id+call[1], ""); status != 409 || out["error"] != "version_damaged" {
+			t.Errorf("%s: %d %s", call[0], status, raw)
+		}
+	}
+	same(t, e.file(t), now)
+}
+
+func TestThePreviewSaysWhatWidensAccess(t *testing.T) {
+	const account = "api-keys:\n  gemini:\n    - name: acme\n      models: [{name: a, alias: b}]\n      excluded-models: [c]\n      keys:\n        - api-key: \"provider-planted-key-1212\"\n"
+	doc := strings.Replace(consumersDoc, "management:\n", account+"oauth:\n  excluded-models: {claude: [x]}\nrouting:\n  force-model-prefix: true\nmanagement:\n", 1)
+	for name, c := range map[string]struct{ old, now, want string }{
+		"an account":       {account, "", "provider accounts come back"},
+		"names":            {"alias: b", "alias: d", "names change"},
+		"left out":         {"excluded-models: [c]", "excluded-models: [c, d]", "left out"},
+		"left out, logins": {"{claude: [x]}", "{claude: [x, y]}", "left out"},
+		"prefixes":         {"force-model-prefix: true", "force-model-prefix: false", "prefix"},
+		"nothing":          {"  port: 8317\n", "  port: 8317\n  shutdown-timeout: 9\n", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newVersionsEnv(t, doc)
+			id := versionID(e.versions(t)[0])
+			e.edit(t, c.old, c.now)
+			e.waitVersions(t, 2)
+			shown := e.must(t, 200, "GET", versionsPath+"/"+id, "")["widens"].([]any)
+			if c.want == "" && len(shown) != 0 || c.want != "" && (len(shown) != 1 || !strings.Contains(shown[0].(string), c.want)) {
+				t.Errorf("%q, want %q", shown, c.want)
+			}
+			if done := e.must(t, 200, "POST", versionsPath+"/"+id+"/restore", "")["widens"]; fmt.Sprint(done) != fmt.Sprint(shown) {
+				t.Errorf("the answer says %v", done)
+			}
+		})
 	}
 }
