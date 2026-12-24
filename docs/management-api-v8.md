@@ -297,6 +297,9 @@ changes, newest first:
 ]}
 ```
 
+`detail` says what a route alone does not: `disabled` or `enabled` for an account that was asked to be
+switched off or on.
+
 `front` is `mcp` for the gateway's own MCP tools. Other callers can name themselves `web`, `cli` or
 `ay-bar` in an `X-Ay-Front` header, and are `api` otherwise. Since they share one management key,
 that name is a claim. Reads aren't recorded, except credential downloads and the ones that start a

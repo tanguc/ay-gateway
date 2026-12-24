@@ -54,6 +54,7 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "disabled is required"})
 		return
 	}
+	setAuditSwitch(c, *req.Disabled)
 
 	h.authStatusMu.Lock()
 	locked := true
@@ -302,6 +303,10 @@ func (h *Handler) PatchAuthFileFields(c *gin.Context) {
 	if errNormalize != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": errNormalize.Error()})
 		return
+	}
+	var disabled *bool
+	if json.Unmarshal(req["disabled"], &disabled) == nil && disabled != nil {
+		setAuditSwitch(c, *disabled)
 	}
 	requestRetryPatch, errRequestRetry := decodeAuthFileRequestRetryPatch(req)
 	if errRequestRetry != nil {

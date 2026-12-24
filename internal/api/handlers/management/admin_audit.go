@@ -33,6 +33,7 @@ const (
 	frontUnknown = "api"
 
 	auditTargetKey     = "management.audit-target"
+	auditDetailKey     = "management.audit-detail"
 	auditWarningHeader = "X-Ay-Audit-Warning"
 	auditWarning       = "this action is not in the audit trail: the trail cannot be written, see the gateway log"
 
@@ -91,6 +92,11 @@ func setAuditTarget(c *gin.Context, names ...string) {
 	c.Set(auditTargetKey, strings.Join(slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == "" }), ", "))
 }
 
+// setAuditSwitch records which way an account was switched.
+func setAuditSwitch(c *gin.Context, disabled bool) {
+	c.Set(auditDetailKey, map[bool]string{true: "disabled", false: "enabled"}[disabled])
+}
+
 // auditNext runs the rest of the chain and records the request when it
 // changes something. It is the one hook for REST and MCP: every management
 // request passes the key check that calls it, and MCP tools come back through
@@ -137,7 +143,7 @@ func (h *Handler) AuditUnrouted(c *gin.Context) func() {
 		}
 		err := adminaudit.Default().Append(adminaudit.Entry{
 			Time: time.Now().UTC(), Front: auditFront(c.Request), Method: c.Request.Method,
-			Route: cleanTarget(route, known), Target: cleanTarget(target, known), Status: status, Result: result,
+			Route: cleanTarget(route, known), Target: cleanTarget(target, known), Detail: cleanTarget(c.GetString(auditDetailKey), known), Status: status, Result: result,
 		})
 		if err != nil {
 			log.WithError(err).Error("admin audit: a change was not recorded")

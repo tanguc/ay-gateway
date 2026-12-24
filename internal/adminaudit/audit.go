@@ -33,8 +33,11 @@ type Entry struct {
 	Method string    `json:"method"`
 	Route  string    `json:"route"`
 	Target string    `json:"target,omitempty"`
-	Status int       `json:"status"`
-	Result string    `json:"result"`
+	// Detail says what was asked for where the route alone does not, like
+	// "disabled" for an account that is switched off
+	Detail string `json:"detail,omitempty"`
+	Status int    `json:"status"`
+	Result string `json:"result"`
 }
 
 // Log appends to and reads one trail.

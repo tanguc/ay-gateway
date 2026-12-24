@@ -810,7 +810,7 @@ func TestAuditTargetIsWhatTheHandlerActedOn(t *testing.T) {
 	e.do(t, "PATCH", "/v8/management/credentials/status", `{"Name":"two.json","disabled":true}`)
 	e.do(t, "PATCH", "/v8/management/credentials/status", `{"name":"one.json","name":"two.json","disabled":false}`)
 	e.do(t, "POST", v8c, `{"name":"bot","accounts":["one.json"]}`, form...)
-	e.do(t, "PATCH", "/v0/management/auth-files/fields", `{"name":"two.json","prefix":"p"}`, form...)
+	e.do(t, "PATCH", "/v0/management/auth-files/fields", `{"name":"two.json","prefix":"p","disabled":true}`, form...)
 	e.do(t, "DELETE", "/v8/management/credentials?name=gone-1.json&name=gone-2.json", "")
 	e.do(t, "DELETE", "/v0/management/auth-files", `{"names":["gone-1.json","gone-2.json"]}`, form...)
 	e.do(t, "POST", v8c, `{"name":"ghp_abc123def456","accounts":["one.json"]}`)
@@ -828,6 +828,14 @@ func TestAuditTargetIsWhatTheHandlerActedOn(t *testing.T) {
 	}
 	if got := e.trail(t); !slices.Equal(got, want) {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	entries := e.must(t, http.StatusOK, "GET", "/v8/management/observability/audit", "")["entries"].([]any)
+	details := []any{}
+	for _, entry := range slices.Backward(entries) {
+		details = append(details, entry.(map[string]any)["detail"])
+	}
+	if got := fmt.Sprint(details[:4]); got != "[disabled enabled <nil> disabled]" {
+		t.Errorf("details = %s", got)
 	}
 	if raw, _ := os.ReadFile(e.audit); strings.Contains(string(raw)+e.logs.String(), "ghp_") {
 		t.Error("a refused name was recorded")
