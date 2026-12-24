@@ -236,23 +236,19 @@ func tokensOf(ascii, other int64) int64 { return (ascii+3)/4 + (other+2)/3 }
 func estimateInput(body []byte) int64 {
 	var ascii, other, files int64
 	for i := 0; i < len(body); {
-		if n := fileLen(body[i:]); n > 0 {
+		// a run is taken as a whole, so that no byte is looked at twice
+		switch n := runLen(body[i:]); {
+		case n >= minFileLen:
 			files += fileTokens(n)
 			i += n
-			continue
-		}
-		if !wordByte(body[i]) {
-			if body[i] < 0x80 {
-				ascii++
-			} else {
-				other++
-			}
-			i++
-			continue
-		}
-		// the whole word, so that fileLen doesn't look at its rest again
-		for i < len(body) && wordByte(body[i]) {
+		case n > 0:
+			ascii += int64(n)
+			i += n
+		case body[i] < 0x80:
 			ascii++
+			i++
+		default:
+			other++
 			i++
 		}
 	}
@@ -265,16 +261,24 @@ func wordByte(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '+' || b == '/' || b == '=' || b == '_' || b == '-'
 }
 
-// fileLen returns the length of the base64 data s starts with, 0 for none.
-func fileLen(s []byte) int {
+// minFileLen is where a run of base64 letters counts as a file and not as text.
+const minFileLen = 1024
+
+// runLen returns the length of the base64 letters s starts with.
+func runLen(s []byte) int {
 	n := 0
 	for n < len(s) && (wordByte(s[n]) || s[n] == '\\' && n+1 < len(s) && s[n+1] == '/') {
 		n++
 	}
-	if n < 1024 {
-		return 0
-	}
 	return n
+}
+
+// fileLen returns the length of the base64 data s starts with, 0 for none.
+func fileLen(s []byte) int {
+	if n := runLen(s); n >= minFileLen {
+		return n
+	}
+	return 0
 }
 
 // textKeys hold what a model wrote, in the answers of all providers.

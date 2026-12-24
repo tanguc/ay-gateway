@@ -197,3 +197,12 @@ func FuzzMeter(f *testing.F) {
 		}
 	})
 }
+
+func TestAnEstimateTakesTimeByTheSizeOnly(t *testing.T) {
+	runs := []byte(strings.Repeat(strings.Repeat(`\/`, 511)+" ", 5<<20/1023))
+	start := time.Now()
+	estimateInput(runs)
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("%s for %d bytes", took, len(runs))
+	}
+}
