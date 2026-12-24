@@ -23,7 +23,29 @@ func (h *Host) PickAuth(ctx context.Context, req pluginapi.SchedulerPickRequest)
 }
 
 func (h *Host) pickAuth(ctx context.Context, req pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, bool, error) {
-	records := h.schedulerRecords()
+	return h.pickAuthFrom(ctx, h.schedulerRecords(), req)
+}
+
+// PreviewAuth asks one scheduler plugin, and no other, what it would say to a
+// pick. others names the schedulers it left out: a plugin may count its picks,
+// so asking is only safe for one that is known not to.
+func (h *Host) PreviewAuth(ctx context.Context, id string, req pluginapi.SchedulerPickRequest) (resp pluginapi.SchedulerPickResponse, handled bool, others []string, err error) {
+	if h.callerRetired(req) {
+		return retiredCallerResponse(), true, nil, nil
+	}
+	var asked []capabilityRecord
+	for _, record := range h.schedulerRecords() {
+		if record.id == id {
+			asked = append(asked, record)
+		} else {
+			others = append(others, record.id)
+		}
+	}
+	resp, handled, err = h.pickAuthFrom(ctx, asked, req)
+	return resp, handled, others, err
+}
+
+func (h *Host) pickAuthFrom(ctx context.Context, records []capabilityRecord, req pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, bool, error) {
 	if len(records) == 0 {
 		return pluginapi.SchedulerPickResponse{}, false, nil
 	}

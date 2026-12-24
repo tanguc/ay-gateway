@@ -304,7 +304,7 @@ func (p *Policy) AdmitNoModel(key string, count bool) *Refusal {
 	if len(r.Models) > 0 {
 		return unclearRefusal()
 	}
-	return p.limits(r, count)
+	return p.limits(r, count, count)
 }
 
 func unclearRefusal() *Refusal {

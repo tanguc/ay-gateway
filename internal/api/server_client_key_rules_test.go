@@ -802,7 +802,7 @@ func TestTheAccessLogHasNoKeyTypedAsAName(t *testing.T) {
 	}
 	for _, key := range []string{acmeKey, "short", "never-listed-key", "with%2Fa-slash"} {
 		plain, _ := url.PathUnescape(key)
-		for _, path := range []string{v8c + "/" + key, v8c + "/" + key + "/rules", v8c + "/" + key + "/nothing", "/admin/api/consumers/" + key + "/key",
+		for _, path := range []string{v8c + "/" + key, v8c + "/" + key + "/rules", v8c + "/" + key + "/nothing", v8c + "/" + key + "/answers", "/v8/management/key-templates/" + key, "/admin/api/consumers/" + key + "/key",
 			"/v8/management/observability/usage/consumers?consumer=" + key, "/v8/management/observability/audit?limit=5&target=" + key} {
 			if got := log("PATCH", path); strings.Contains(got, plain) || strings.Contains(got, key) || !strings.Contains(got, "****") {
 				t.Errorf("%s is logged as %s", path, got)

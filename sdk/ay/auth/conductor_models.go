@@ -523,6 +523,12 @@ func (m *Manager) preparedExecutionModelsWithAliasForRequest(ctx context.Context
 }
 
 func (m *Manager) executionModelCandidatesWithAlias(auth *Auth, routeModel string) ([]string, bool, OAuthModelAliasResult, *apiKeyModelRoutingSnapshot) {
+	return m.executionModelCandidatesRotating(auth, routeModel, true)
+}
+
+// executionModelCandidatesRotating leaves the turn of a model pool alone when
+// rotate is false.
+func (m *Manager) executionModelCandidatesRotating(auth *Auth, routeModel string, rotate bool) ([]string, bool, OAuthModelAliasResult, *apiKeyModelRoutingSnapshot) {
 	routing := m.loadAPIKeyModelRouting()
 	if result, published := m.publishedModelExecutionAliasResult(auth, routeModel); published {
 		if result.UpstreamModel == "" {
@@ -545,7 +551,7 @@ func (m *Manager) executionModelCandidatesWithAlias(auth *Auth, routeModel strin
 	}
 	if len(candidates) == 0 {
 		if pool := resolveOpenAICompatUpstreamModelPool(routing.config, auth, upstreamModel); len(pool) > 0 {
-			if len(pool) == 1 {
+			if len(pool) == 1 || !rotate {
 				candidates = pool
 			} else {
 				offset := m.nextModelPoolOffset(auth, openAICompatModelPoolKey(auth, upstreamModel), len(pool))

@@ -190,6 +190,7 @@ retain the corresponding business operation's fields.
 | `/observability/audit` | GET | List management changes, see [Audit trail](#audit-trail). |
 | `/consumers` | GET, POST | List client keys, or make one limited to chosen accounts. |
 | `/consumers/<name>` | DELETE | Revoke a consumer. |
+| `/consumers/<name>/answers` | GET | Dry run: which account would answer, see [Who answers](#who-answers). |
 | `/consumers/<name>/accounts` | PUT | Replace the accounts a consumer reaches. |
 | `/consumers/<name>/key` | POST | Give a consumer a new key, with or without an overlap. |
 | `/consumers/<name>/overlap` | DELETE | End the replaced key now. |
@@ -423,6 +424,31 @@ A key template is a named set of accounts, models and limits that consumers can 
 Templates are stored in `access.key-templates`. Every consumer holds a copy of the values in its pin and
 its entry of `access.managed-keys`, and only that copy is enforced. `differ` in `GET /key-templates`
 lists consumers whose copy was edited by hand.
+
+### Who answers
+
+`GET /consumers/<name>/answers?model=<model>` says which account would answer a request of this consumer
+now. It runs the code that picks for real, up to the point where a turn would be taken: nothing is sent to a
+provider, no turn moves and no limit counts it. `account=<id>` shows only that account, and without `model`
+the answer says which accounts the key reaches.
+
+- `result` is `one`, `one_of` (any of `answers`, by `strategy`), `nobody`, `refused` (a rule of the key, with
+  `refusal` and maybe `retry_after_seconds`), `unknown_model` or `no_model`.
+- `accounts` has every account with `answers`, `reachable` (the key may use it) and `reasons`. An account can
+  have several, for example `not_in_accounts` and `limit_reached`. Without a reason and without `answers`, only
+  the refusal of the key stands in the way.
+- About the key: `not_in_accounts`, `other_group` (the account is in another scope).
+- About the account: `off`, `needs_sign_in`, `token_expired`, `resting` and `limit_reached` (with `until` when it
+  is known), `model_left_out`, `model_not_offered`, `provider_not_running`, `weight_zero`, `lower_priority`.
+- `conversations_stay` is true with session affinity: a conversation goes on with the account it has, so
+  the answer is for a new one.
+- `error_code` says why nobody can be picked. When it stops every request, such as a required plugin that
+  doesn't run, it is the reason of each account, too.
+- `notes` names plugins that take part in the choice or can send a request elsewhere. They aren't asked,
+  because asking could change their state.
+
+A request can also wait for an account that is back soon, or move on after an error. The dry run doesn't
+foresee either. The name can be a `usage_name` of `unnamed_list`, too.
 
 ### Usage per consumer
 

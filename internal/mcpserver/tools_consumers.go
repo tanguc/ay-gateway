@@ -177,6 +177,17 @@ var consumerTools = []toolSpec{
 		},
 	},
 	{
+		name: "consumer_who_answers", title: "Who answers a consumer", effect: read,
+		description: "Dry run: which account would answer a request of a consumer for a model, or one of which with round robin, and for every other account why not: off, needs_sign_in, resting, limit_reached (with until), model_left_out, model_not_offered, not_in_accounts, other_group and more. Nothing is sent and nothing changes. Leave model out to only see which accounts the consumer reaches.",
+		routes:      []string{"GET /v8/management/consumers/:name/answers"},
+		props: props("name", pStr("Name of the consumer."), "model", pStr("The model, by the name a client sends."),
+			"account", pStr("Only show this account: an id, file name or auth index from consumers_list.")),
+		req: []string{"name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, consumerPath(a, "/answers"), a.query("model", "account"), nil)
+		},
+	},
+	{
 		name: "consumer_use_template", title: "Use key template", effect: destructive, idempotent: true,
 		description: "Give a consumer the accounts, models and limits of a key template, now and with every later change of the template. Its key, pause and expiry stay. The values it had are gone.",
 		routes:      []string{"PUT /v8/management/consumers/:name/template"},

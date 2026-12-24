@@ -2976,6 +2976,13 @@ func (m *Manager) HasAlternativeTargetForModel(ctx context.Context, providers []
 }
 
 func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, string, error) {
+	return m.pickNextMixedTraced(ctx, providers, model, opts, tried, nil)
+}
+
+// pickNextMixedTraced picks the credential of a request. With a trace it stops
+// before the selector is asked, which is the first step that changes state, and
+// leaves in the trace who was still in and why the others were not.
+func (m *Manager) pickNextMixedTraced(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}, trace *pickTrace) (*Auth, ProviderExecutor, string, error) {
 	if m.HomeEnabled() {
 		clearSchedulerSelectionID(opts.Metadata)
 		return m.pickNextViaHome(ctx, model, opts, tried)
@@ -3000,6 +3007,9 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 		return nil, nil, "", &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
 	pluginScheduler, schedulerAcross := m.snapshotPluginScheduler()
+	if trace != nil {
+		pluginScheduler = trace.preview(pluginScheduler)
+	}
 
 	m.mu.RLock()
 	selector := m.selector
@@ -3026,26 +3036,11 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 		affinityCandidates = make([]*Auth, 0, len(m.auths))
 	}
 	for _, candidate := range m.auths {
-		if isAuthDisabled(candidate) {
+		if !trackPinnedAccounting && pinnedAuthID != "" && candidate != nil && candidate.ID != pinnedAuthID {
 			continue
 		}
-		if !trackPinnedAccounting && pinnedAuthID != "" && candidate.ID != pinnedAuthID {
-			continue
-		}
-		if !eligibility.allows(candidate) {
-			continue
-		}
-		providerKey := canonicalSchedulingProvider(executorKeyFromAuth(candidate))
-		if providerKey == "" {
-			continue
-		}
-		if _, ok := providerSet[providerKey]; !ok {
-			continue
-		}
-		if _, ok := m.executorLocked(providerKey); !ok {
-			continue
-		}
-		if modelKey != "" && !m.authSupportsRouteModel(registryRef, candidate, model) {
+		if skip := m.skipReasonLocked(registryRef, candidate, eligibility, providerSet, modelKey, model); skip != "" {
+			trace.out(candidate, skip, time.Time{})
 			continue
 		}
 		_, used := tried[candidate.ID]
@@ -3064,6 +3059,7 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 		}
 		candidates = append(candidates, candidate)
 	}
+	trace.blocked(ctx, m, candidates, model, opts.Headers)
 	canInspectUnavailableAffinity := hasAffinity && affinitySelector != nil && affinitySelector.rebindOnNever && pluginScheduler == nil
 	if len(candidates) == 0 && !canInspectUnavailableAffinity {
 		m.mu.RUnlock()
@@ -3079,7 +3075,9 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 		available, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now, schedulerAcross, opts.Headers)
 		if errAvailable != nil && !canInspectUnavailableAffinity {
 			m.mu.RUnlock()
-			m.warnLogAuthUnavailable(ctx, providers, model, opts, tried, errAvailable)
+			if trace == nil {
+				m.warnLogAuthUnavailable(ctx, providers, model, opts, tried, errAvailable)
+			}
 			return nil, nil, "", errAvailable
 		}
 	}
@@ -3098,7 +3096,9 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 	selected, handled, excluded, errPick := m.pickViaPluginScheduler(ctx, pluginScheduler, "mixed", providers, model, opts, tried, available)
 	effectiveTried := mergeTriedAuthIDs(tried, excluded)
 	if errPick != nil {
-		m.warnLogAuthUnavailable(ctx, providers, model, opts, effectiveTried, errPick)
+		if trace == nil {
+			m.warnLogAuthUnavailable(ctx, providers, model, opts, effectiveTried, errPick)
+		}
 		return nil, nil, "", errPick
 	}
 	if !handled {
@@ -3114,7 +3114,9 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 			_, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now, schedulerAcross, opts.Headers)
 			if errAvailable != nil {
 				m.mu.RUnlock()
-				m.warnLogAuthUnavailable(ctx, providers, model, opts, effectiveTried, errAvailable)
+				if trace == nil {
+					m.warnLogAuthUnavailable(ctx, providers, model, opts, effectiveTried, errAvailable)
+				}
 				return nil, nil, "", errAvailable
 			}
 			selectorAuths = retainOfferedAuths(selectorAuths, available)
@@ -3130,6 +3132,10 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 			}
 			affinitySnapshots = cloneAuthSlice(affinityCandidates)
 			m.mu.RUnlock()
+		}
+		if trace != nil {
+			trace.pool, trace.selector = selectorAuths, selector
+			return nil, nil, "", nil
 		}
 		transientAuthIDs := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinitySnapshots, model, opts, now)
 		selectorCtx := selectorContextForAvailableAuths(ctx, selector, model)
@@ -3171,6 +3177,10 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 			return nil, nil, "", errPick
 		}
 	}
+	if trace != nil {
+		trace.pool, trace.selector = []*Auth{selected}, &FillFirstSelector{}
+		return nil, nil, "", nil
+	}
 	if selected == nil {
 		return nil, nil, "", &Error{Code: "auth_not_found", Message: "selector returned no auth"}
 	}
@@ -3191,22 +3201,12 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 	return authCopy, executor, providerKey, nil
 }
 
-func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, string, error) {
-	if errRequired := m.requiredPluginsError(); errRequired != nil {
-		return nil, nil, "", errRequired
-	}
-	opts.EnsureMetadata()
-	clearSchedulerSelectionID(opts.Metadata)
-	if m.HomeEnabled() {
-		return m.pickNextViaHome(ctx, model, opts, tried)
-	}
-	opts.Metadata[ayexecutor.SessionAffinityProviderMetadataKey] = "mixed"
-	opts.Metadata[ayexecutor.SessionAffinityModelMetadataKey] = model
-
+// fastPathProviders returns the providers the scheduler picks from, and false
+// when a request needs the slower path that looks at every credential.
+func (m *Manager) fastPathProviders(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}) ([]string, bool) {
 	if m.hasPluginScheduler() || !m.useSchedulerFastPath() {
-		return m.pickNextMixedLegacy(ctx, providers, model, opts, tried)
+		return nil, false
 	}
-
 	eligibleProviders := make([]string, 0, len(providers))
 	seenProviders := make(map[string]struct{}, len(providers))
 	for _, provider := range providers {
@@ -3224,7 +3224,7 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
 		eligibleProviders = append(eligibleProviders, providerKey)
 	}
 	if len(eligibleProviders) == 0 {
-		return nil, nil, "", &Error{Code: "auth_not_found", Message: "no auth available"}
+		return nil, true
 	}
 	eligibility := authSelectionEligibilityForRequest(ctx, opts)
 	providerSet := make(map[string]struct{}, len(eligibleProviders))
@@ -3249,10 +3249,32 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
 			}
 			if m.routeAwareSelectionRequired(candidate, model) || requestAwareCredSelectionRequired(ctx, candidate, opts.Headers) {
 				m.mu.RUnlock()
-				return m.pickNextMixedLegacy(ctx, providers, model, opts, tried)
+				return nil, false
 			}
 		}
 		m.mu.RUnlock()
+	}
+	return eligibleProviders, true
+}
+
+func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, string, error) {
+	if errRequired := m.requiredPluginsError(); errRequired != nil {
+		return nil, nil, "", errRequired
+	}
+	opts.EnsureMetadata()
+	clearSchedulerSelectionID(opts.Metadata)
+	if m.HomeEnabled() {
+		return m.pickNextViaHome(ctx, model, opts, tried)
+	}
+	opts.Metadata[ayexecutor.SessionAffinityProviderMetadataKey] = "mixed"
+	opts.Metadata[ayexecutor.SessionAffinityModelMetadataKey] = model
+
+	eligibleProviders, fast := m.fastPathProviders(ctx, providers, model, opts, tried)
+	if !fast {
+		return m.pickNextMixedLegacy(ctx, providers, model, opts, tried)
+	}
+	if len(eligibleProviders) == 0 {
+		return nil, nil, "", &Error{Code: "auth_not_found", Message: "no auth available"}
 	}
 
 	beforeVer := m.syncedVersion.Load()

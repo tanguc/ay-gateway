@@ -16,6 +16,7 @@ import (
 
 	"github.com/MoeForge/moego/regexp"
 	"github.com/gorilla/websocket"
+	"github.com/tanguc/ay-gateway/internal/consumers"
 )
 
 func (e *consumerE2E) config() string {
@@ -69,6 +70,13 @@ func TestClientKeyRulesE2E(t *testing.T) {
 	e.admin(200, "PATCH", "/consumers/bot/rules", `{"requests_per_minute":3,"models":["shared"]}`)
 	if codes, hits := e.chat(key, 5); codes[200] != 3 || codes[429] != 2 || !only(hits, "client-a", 3) {
 		t.Fatalf("three requests per minute: %v %v", codes, hits)
+	}
+	e.admin(200, "PATCH", "/consumers/bot/rules", `{"requests_per_minute":null}`)
+	for _, k := range []struct{ name, result string }{{"bot", "one"}, {"unnamed:" + consumers.Short(consumers.Sum(e2eLooseKey)), "one_of"}} {
+		out := e.admin(200, "GET", "/consumers/"+k.name+"/answers?model=shared", "")
+		if out["result"] != k.result {
+			t.Errorf("who answers %s: %v", k.name, out)
+		}
 	}
 	if status, body := e.do("GET", "/v1/models", key, ""); status != 200 || !strings.Contains(body, `"shared"`) {
 		t.Errorf("models = %d %s", status, body)

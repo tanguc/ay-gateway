@@ -51,6 +51,7 @@ func (s *Server) registerManagementV8Routes() {
 
 	v8.GET("/consumers", s.mgmt.ListConsumers)
 	v8.POST("/consumers", s.mgmt.CreateConsumer)
+	v8.GET("/consumers/:name/answers", s.mgmt.PreviewConsumerAnswer)
 	v8.PUT("/consumers/:name/accounts", s.mgmt.PutConsumerAccounts)
 	v8.POST("/consumers/:name/key", s.mgmt.ReplaceConsumerKey)
 	v8.DELETE("/consumers/:name/overlap", s.mgmt.EndConsumerOverlap)

@@ -13,7 +13,7 @@ const hiddenName = "****"
 
 var knownConsumer atomic.Pointer[func(string) bool]
 
-// SetConsumerNames says which names are consumers. The access log shows only
+// SetConsumerNames says which names are consumers or key templates. The access log shows only
 // those: a key typed where a name belongs would be in it otherwise.
 func SetConsumerNames(known func(name string) bool) { knownConsumer.Store(&known) }
 
@@ -34,12 +34,15 @@ func hideUnknownConsumers(path, query string) (string, string) {
 		if i := strings.LastIndexByte(rest, '/'); i >= 0 {
 			name, action = rest[:i], rest[i:]
 			switch action {
-			case "/accounts", "/key", "/overlap", "/rules", "/counts", "/revoke":
+			case "/accounts", "/answers", "/template", "/key", "/overlap", "/rules", "/counts", "/revoke":
 			default: // a key can have a slash
 				name, action = rest, ""
 			}
 		}
 		path = before + "/consumers/" + consumerName(name) + action
+	}
+	if before, name, ok := strings.Cut(path, "/key-templates/"); ok {
+		path = before + "/key-templates/" + consumerName(name)
 	}
 	if query == "" {
 		return path, query

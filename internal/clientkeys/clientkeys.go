@@ -282,7 +282,20 @@ func (p *Policy) Admit(key, model string, count bool) *Refusal {
 	if !r.allows(model) {
 		return modelRefusal()
 	}
-	return p.limits(r, count)
+	return p.limits(r, count, count)
+}
+
+// Would says what Admit would answer now, and counts nothing. An empty model
+// leaves out the model rule.
+func (p *Policy) Would(key, model string) *Refusal {
+	r, refused := p.usable(key)
+	if r == nil || refused != nil {
+		return refused
+	}
+	if model != "" && !r.allows(model) {
+		return modelRefusal()
+	}
+	return p.limits(r, true, false)
 }
 
 // AdmitAnyModel is Admit for a request that names no model.
@@ -291,7 +304,7 @@ func (p *Policy) AdmitAnyModel(key string, count bool) *Refusal {
 	if r == nil || refused != nil {
 		return refused
 	}
-	return p.limits(r, count)
+	return p.limits(r, count, count)
 }
 
 // AdmitLive is Admit for a live voice session. Its tokens cannot be counted,
@@ -307,7 +320,7 @@ func (p *Policy) AdmitLive(key, model string) *Refusal {
 	if !r.allows(model) {
 		return modelRefusal()
 	}
-	return p.limits(r, true)
+	return p.limits(r, true, true)
 }
 
 // Revoked is the refusal of a key that is gone.
@@ -366,8 +379,9 @@ func wildcard(pattern, s string) bool {
 	return true
 }
 
-// limits checks the limits of a consumer and takes a place in its rate.
-func (p *Policy) limits(r *rules, count bool) *Refusal {
+// limits checks the limits of a consumer: the request rate only when rate is
+// set, taking a place in it when count is.
+func (p *Policy) limits(r *rules, rate, count bool) *Refusal {
 	l, now := r.Limits, p.now()
 	c := r.count
 	c.mu.Lock()
@@ -389,7 +403,7 @@ func (p *Policy) limits(r *rules, count bool) *Refusal {
 				Message: fmt.Sprintf("this client key has used its %d tokens for today", l.TokensPerDay)}
 		}
 	}
-	if !count {
+	if !rate {
 		return nil
 	}
 	if l.RequestsPerMinute > 0 {
@@ -400,6 +414,9 @@ func (p *Policy) limits(r *rules, count bool) *Refusal {
 			free := time.UnixMilli(c.recent[n-l.RequestsPerMinute]).Add(time.Minute)
 			return &Refusal{Status: http.StatusTooManyRequests, Code: CodeRate, RetryAfter: max(free.Sub(now), time.Millisecond),
 				Message: fmt.Sprintf("this client key can make %d requests per minute", l.RequestsPerMinute)}
+		}
+		if !count {
+			return nil
 		}
 		c.recent = append(c.recent, now.UnixMilli())
 		c.changedLocked()

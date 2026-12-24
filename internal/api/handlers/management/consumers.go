@@ -26,6 +26,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"gopkg.in/yaml.v3"
 )
@@ -68,6 +69,7 @@ type consumerAdmin struct {
 	mu   sync.Mutex
 	host AccountScopeHost
 	wait time.Duration
+	api  *handlers.BaseAPIHandler
 
 	originMu sync.Mutex
 	// origin is used while there is no local store

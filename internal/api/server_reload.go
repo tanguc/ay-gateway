@@ -40,7 +40,7 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 			return false
 		}
 		_, ok := scopes.Pins[name]
-		return ok
+		return ok || scopes.Template(name) != nil
 	})
 	clientkeys.Default().Set(&newCfg.SDKConfig, scopes.PinNames())
 	if len(newCfg.ManagedKeys) > 0 && !slices.ContainsFunc(newCfg.APIKeys, config.IsKeyGuard) {

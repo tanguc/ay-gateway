@@ -109,6 +109,12 @@ func (f *fakeScopeHost) apply(cfg *config.Config) {
 	}
 }
 
+func (f *fakeScopeHost) current() *config.Config {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.running
+}
+
 func (f *fakeScopeHost) PluginCurrent(string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1035,7 +1041,7 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 			}
 		}
 	}
-	if n != 20 {
-		t.Errorf("%d consumer routes, want 20", n)
+	if n != 21 {
+		t.Errorf("%d consumer routes, want 21", n)
 	}
 }
