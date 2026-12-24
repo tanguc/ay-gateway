@@ -436,7 +436,7 @@ func (h *OpenAIResponsesAPIHandler) authenticateResponsesWebsocketTurn(c *gin.Co
 	if result == nil {
 		return "", nil
 	}
-	if refused := clientkeys.Default().AdmitBody(result.Principal, payload, ""); refused != nil {
+	if refused := clientkeys.Default().AdmitBody(result.Principal, payload, clientkeys.BodyJSON, ""); refused != nil {
 		return "", &interfaces.ErrorMessage{StatusCode: refused.Status, Error: refused.ForPath(req.URL.Path)}
 	}
 	if c != nil && updateRequestContext {
@@ -547,7 +547,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 	var inputEpoch atomic.Uint64
 	input, inputDone := readResponsesWebsocketInput(socketCtx, cancelSocket, conn, func(payload []byte) error {
 		// it goes to the provider as it is, whatever else it holds
-		if refused := clientkeys.Default().AdmitBody(c.GetString("userApiKey"), payload, ""); refused != nil {
+		if refused := clientkeys.Default().AdmitBody(c.GetString("userApiKey"), payload, clientkeys.BodyJSON, ""); refused != nil {
 			return refused
 		}
 		return h.forwardResponsesWebsocketInterrupt(socketCtx, passthroughSessionID, payload)

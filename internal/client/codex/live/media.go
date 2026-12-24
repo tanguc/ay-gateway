@@ -751,7 +751,7 @@ func (b *dataChannelBridge) pass(destination *dataChannelPipe, message webrtc.Da
 	payload := append([]byte(nil), message.Data...)
 	if destination == b.downToUp {
 		// a session.update can switch the model
-		if refused := clientkeys.Default().AdmitBody(b.clientKey, payload, ""); refused != nil {
+		if refused := clientkeys.Default().AdmitBody(b.clientKey, payload, clientkeys.BodyJSON, ""); refused != nil {
 			destination.reportError(refused)
 			return
 		}

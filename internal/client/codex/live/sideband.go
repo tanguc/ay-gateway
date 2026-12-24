@@ -674,7 +674,7 @@ func copyCheckedWebsocket(destination, source *websocket.Conn, clientKey string)
 		if err != nil {
 			return err
 		}
-		if refused := clientkeys.Default().AdmitBody(clientKey, message, ""); refused != nil {
+		if refused := clientkeys.Default().AdmitBody(clientKey, message, clientkeys.BodyJSON, ""); refused != nil {
 			return &websocket.CloseError{Code: websocket.ClosePolicyViolation, Text: refused.Code}
 		}
 		if err = destination.WriteMessage(messageType, message); err != nil {

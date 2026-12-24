@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
@@ -233,20 +234,10 @@ func responseVideosModel(model string) string {
 }
 
 func readVideosCreateRequest(c *gin.Context) ([]byte, error) {
-	contentType := strings.ToLower(strings.TrimSpace(c.ContentType()))
-	switch contentType {
-	case "multipart/form-data", "application/x-www-form-urlencoded":
+	if clientkeys.ReadsVideo(c.GetHeader("Content-Type")) == clientkeys.BodyForm {
 		return videosCreateRequestFromForm(c)
-	default:
-		rawJSON, err := handlers.ReadRequestBody(c)
-		if err != nil {
-			return nil, err
-		}
-		if !json.Valid(rawJSON) {
-			return nil, fmt.Errorf("body must be valid JSON")
-		}
-		return rawJSON, nil
 	}
+	return readXAIVideosNativeRequest(c)
 }
 
 func readXAIVideosNativeRequest(c *gin.Context) ([]byte, error) {

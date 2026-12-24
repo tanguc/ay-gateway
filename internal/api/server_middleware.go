@@ -572,6 +572,16 @@ func accessAuthMiddleware(manager *sdkaccess.Manager, realtimeError bool) gin.Ha
 	}
 }
 
+// bodyReaders names the routes that look at the Content-Type. All others read
+// JSON, whatever it says.
+var bodyReaders = map[string]clientkeys.BodyReader{
+	"/v1/images/edits":   clientkeys.ReadsImageEdit,
+	"/openai/v1/videos":  clientkeys.ReadsVideo,
+	"/v1/live":           clientkeys.ReadsCall,
+	"/v1/realtime":       clientkeys.ReadsCall,
+	"/v1/realtime/calls": clientkeys.ReadsCall,
+}
+
 // admitRequestBody refuses a request whose body names a model its key cannot
 // use. It sits here and not in the handlers, so that no route is left out. The
 // body is only read for keys with a model list.
@@ -589,7 +599,19 @@ func admitRequestBody(c *gin.Context) bool {
 	}
 	c.Request.Body = io.NopCloser(bytes.NewReader(body))
 	c.Request.ContentLength = int64(len(body))
-	if refused := policy.AdmitBody(key, body, c.GetHeader("Content-Type")); refused != nil {
+	contentType := c.GetHeader("Content-Type")
+	reads := bodyReaders[c.FullPath()]
+	if reads == nil {
+		reads = clientkeys.ReadsJSON
+	}
+	kind := reads(contentType)
+	refused := policy.AdmitBody(key, body, kind, contentType)
+	// from here on the header says what was checked, so that nothing behind
+	// this reads the body in another way
+	if kind == clientkeys.BodyJSON && len(body) > 0 {
+		c.Request.Header.Set("Content-Type", "application/json")
+	}
+	if refused != nil {
 		coreusage.PublishRefused(c.Request.Context(), "", false)
 		refused.Write(c.Writer, c.Request.URL.Path)
 		c.Abort()

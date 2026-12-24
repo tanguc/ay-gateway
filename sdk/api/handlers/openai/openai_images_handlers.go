@@ -19,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	internalconfig "github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/registry"
@@ -887,11 +888,11 @@ func (h *OpenAIAPIHandler) ImagesEdits(c *gin.Context) {
 	}
 
 	contentType := strings.ToLower(strings.TrimSpace(c.GetHeader("Content-Type")))
-	if strings.HasPrefix(contentType, "application/json") {
+	switch clientkeys.ReadsImageEdit(contentType) {
+	case clientkeys.BodyJSON:
 		h.imagesEditsFromJSON(c)
 		return
-	}
-	if strings.HasPrefix(contentType, "multipart/form-data") || contentType == "" {
+	case clientkeys.BodyForm:
 		h.imagesEditsFromMultipart(c)
 		return
 	}

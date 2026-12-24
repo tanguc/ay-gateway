@@ -377,6 +377,8 @@ func homeSelectionAttemptContext(ctx context.Context, selection *auth.HomeDispat
 	return selection.AttemptContext(ctx)
 }
 
+const codexAlphaSearchBodyLimit = 16 << 20
+
 // codexAlphaSearch forwards the standalone search endpoint used by current
 // Codex clients. Unlike /responses, this payload is already in Codex search
 // format and must not pass through a protocol translator.
@@ -386,7 +388,11 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 16<<20))
+	// one byte more than allowed: a body cut at the limit is not the checked one
+	body, err := io.ReadAll(io.LimitReader(c.Request.Body, codexAlphaSearchBodyLimit+1))
+	if err == nil && len(body) > codexAlphaSearchBodyLimit {
+		err = &http.MaxBytesError{Limit: codexAlphaSearchBodyLimit}
+	}
 	if err != nil {
 		c.JSON(clienterror.HTTPStatusFromErrorOr(err, http.StatusBadRequest), gin.H{"error": "Failed to read search request"})
 		return

@@ -334,6 +334,9 @@ and `null` takes the rule away:
   for fields with `model` in the name, conversations and tool schemas left out. 400 `model_unclear` means that a
   top-level field is there twice, that such a field has no name in it, that the body isn't valid JSON,
   or that a search names no model. Each message on an open websocket is checked the same way.
+  `parameters` of a tool count as a schema only for `"type": "function"`, other tools can set models there.
+- A body is read the way its route reads it, not the way its `Content-Type` says. Only image edits,
+  `POST /openai/v1/videos` and the start of a call take forms, all other routes read JSON.
 - Voice sessions go by the name the client asks for, `gpt-realtime` when it gives none on a websocket and
   `gpt-live-1-codex` on a call. A client secret keeps the name it was made with. A message that would
   switch the session to another model ends it. Without `live-media-relay` the data channel of a WebRTC call doesn't pass

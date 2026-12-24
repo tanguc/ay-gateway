@@ -582,8 +582,8 @@ func readLimitedBody(body io.Reader) ([]byte, error) {
 }
 
 func prepareCallRequest(body []byte, contentType string) ([]byte, string, string, error) {
-	mediaType, params, errMediaType := mime.ParseMediaType(contentType)
-	if errMediaType == nil && strings.EqualFold(mediaType, "multipart/form-data") {
+	if clientkeys.ReadsCall(contentType) == clientkeys.BodyParts {
+		_, params, _ := mime.ParseMediaType(contentType)
 		return multipartCallRequest(body, strings.TrimSpace(params["boundary"]))
 	}
 	model := modelFromJSON(body)
