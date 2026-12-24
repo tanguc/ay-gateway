@@ -2101,5 +2101,9 @@ func PopulateAuthContext(ctx context.Context, c *gin.Context) context.Context {
 		Query:   c.Request.URL.Query(),
 		Headers: c.Request.Header,
 	}
+	// a sign-in is saved long after this request, and asks for the person then
+	if person, ok := personFrom(c.Request.Context()); ok {
+		ctx = WithPerson(ctx, person)
+	}
 	return coreauth.WithRequestInfo(ctx, info)
 }

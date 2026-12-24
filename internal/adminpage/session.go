@@ -195,11 +195,11 @@ func (p *Page) checkKey(c *gin.Context, key string) bool {
 	if ok {
 		return true
 	}
-	budget := byStranger
+	limit := byStranger
 	if localClient(c) {
-		budget = byKeyHere
+		limit = byKeyHere
 	}
-	p.failed(c, budget, adminpeople.Person{}, "admin key refused", "")
+	p.failed(c, limit, adminpeople.Person{}, "admin key refused", "")
 	log.WithField("client_ip", c.ClientIP()).Warn("admin page: an admin key was refused")
 	if status == http.StatusUnauthorized {
 		// not 401: a wrong key typed to confirm a change leaves the session alone

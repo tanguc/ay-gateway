@@ -258,6 +258,9 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "write_failed", "message": errSave.Error()})
 		return
 	}
+	if bytes.Equal(onDisk.Bytes(), saved.Bytes()) {
+		setAuditSame(c)
+	}
 	// Emit migration warnings only after the migrated document is persisted
 	// and only for sections whose archived comment block is in the written document.
 	config.WarnUnrecognizedV8Sections(config.FilterArchivedV8Sections(data, commentedSections))

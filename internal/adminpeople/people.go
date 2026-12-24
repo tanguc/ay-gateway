@@ -4,6 +4,7 @@
 package adminpeople
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -133,6 +134,7 @@ type Edit struct {
 // the links they made.
 func (s *Store) Edit(by Actor, id string, e Edit) (Person, error) {
 	return s.act(by, id, func(d *document, by Actor, p *Person) error {
+		before := *p
 		if e.Name != nil {
 			name, err := cleanName(*e.Name)
 			if err != nil {
@@ -154,6 +156,9 @@ func (s *Store) Edit(by Actor, id string, e Edit) (Person, error) {
 			if p.Off = *e.Off; p.Off {
 				d.leave(p.ID)
 			}
+		}
+		if p.Name == before.Name && p.Role == before.Role && p.Off == before.Off && p.Limited == before.Limited && slices.Equal(p.Accounts, before.Accounts) {
+			return ErrSame
 		}
 		return nil
 	})
@@ -430,7 +435,9 @@ func (s *Store) SaveRole(by Actor, id, name string, rights Rights) (out Role, er
 		if !rights.onlyKeys() && d.usesRole(id, true) {
 			return ErrLimit
 		}
-		out = Role{id, name, rights}
+		if out = (Role{id, name, rights}); reflect.DeepEqual(out, *d.Roles[at]) {
+			return ErrSame
+		}
 		d.Roles[at] = &out
 		return nil
 	})

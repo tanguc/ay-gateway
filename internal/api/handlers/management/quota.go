@@ -2,11 +2,15 @@ package management
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 // Quota exceeded toggles
@@ -52,6 +56,9 @@ func (h *Handler) ResetQuota(c *gin.Context) {
 		return
 	}
 
+	if !coolingDown(auth) {
+		setAuditSame(c)
+	}
 	updated, models, errReset := h.authManager.ResetQuota(c.Request.Context(), auth.ID)
 	if errReset != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to reset quota: %v", errReset)})
@@ -68,4 +75,16 @@ func (h *Handler) ResetQuota(c *gin.Context) {
 		"auth_index": updated.Index,
 		"models":     models,
 	})
+}
+
+// coolingDown says whether a reset has anything to clear. An account that is
+// switched off stays unavailable whatever is reset.
+func coolingDown(a *coreauth.Auth) bool {
+	waits := func(unavailable bool, retry time.Time, q coreauth.QuotaState) bool {
+		return unavailable || !retry.IsZero() || q.Exceeded || !q.NextRecoverAt.IsZero()
+	}
+	return waits(a.Unavailable && !a.Disabled, a.NextRetryAfter, a.Quota) ||
+		slices.ContainsFunc(slices.Collect(maps.Values(a.ModelStates)), func(s *coreauth.ModelState) bool {
+			return s != nil && waits(s.Unavailable, s.NextRetryAfter, s.Quota)
+		})
 }

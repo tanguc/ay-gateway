@@ -7,12 +7,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/MoeForge/moego/json"
@@ -34,6 +36,8 @@ const (
 
 	auditTargetKey     = "management.audit-target"
 	auditDetailKey     = "management.audit-detail"
+	auditSameKey       = "management.audit-same"
+	auditTakenKey      = "management.audit-taken"
 	auditWarningHeader = "X-Ay-Audit-Warning"
 	auditWarning       = "this action is not in the audit trail: the trail cannot be written, see the gateway log"
 
@@ -110,7 +114,85 @@ func (h *Handler) auditNext(c *gin.Context) {
 	}
 	defer h.noteConfigChange(c)()
 	defer h.AuditUnrouted(c)()
+	if person, _ := personFrom(c.Request.Context()); person.ID != "" && counted(c) {
+		if !h.MayChange(person.ID) {
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": TooManyChanges, "message": "this person made too many changes in a short time"})
+			return
+		}
+		c.Set(auditTakenKey, true)
+	}
 	c.Next()
+}
+
+// TooManyChanges is the error of a change by a person who made too many.
+const TooManyChanges = "too_many_changes"
+
+// personLimits keep one person from pushing the changes of others out of the
+// trail. The management key has none: programs use it.
+type personLimits struct {
+	once    sync.Once
+	changes adminaudit.Limit
+	lines   *adminaudit.Lines
+}
+
+func (h *Handler) limits() *personLimits {
+	h.people.once.Do(func() {
+		h.people.changes = adminaudit.Limit{PerWindow: adminaudit.ChangesPerWindow, PerDay: adminaudit.ChangesPerDay, Now: time.Now}
+		h.people.lines = adminaudit.NewLines(func(e adminaudit.Entry) bool {
+			e.Time = time.Now().UTC()
+			return writeAudit(e) == nil
+		})
+	})
+	return &h.people
+}
+
+// MayChange counts a change of a person. It is false when they have to wait.
+func (h *Handler) MayChange(person string) bool {
+	return !adminaudit.Default().Enabled() || h.limits().changes.Take(person)
+}
+
+// NoChange takes back a MayChange after which nothing changed.
+func (h *Handler) NoChange(person string) { h.limits().changes.Back(person) }
+
+// counted is false for the one audited request that changes nothing.
+func counted(c *gin.Context) bool {
+	path := strings.TrimRight(c.Request.URL.Path, "/")
+	return auditedAction(c.Request.Method, path) && !(c.Request.Method == http.MethodGet && strings.HasSuffix(path, "/download"))
+}
+
+// setAuditSame says that a request which worked left everything as it was.
+func setAuditSame(c *gin.Context) { c.Set(auditSameKey, true) }
+
+// auditPerson writes the line of a request by a person. Every change has one.
+// So has every failure of the gateway, which can come after a change was saved.
+// Refusals and reads have a limit, and what changed nothing leaves no line.
+func (h *Handler) auditPerson(c *gin.Context, e adminaudit.Entry) error {
+	refused := e.Status >= http.StatusBadRequest && e.Status < http.StatusInternalServerError
+	same := e.Status < http.StatusBadRequest && c.GetBool(auditSameKey)
+	if !refused && !same && counted(c) {
+		return writeAudit(e)
+	}
+	if c.GetBool(auditTakenKey) {
+		h.NoChange(e.PersonID)
+	}
+	name := "reads " + e.PersonID
+	if refused {
+		name = "refused " + e.PersonID
+	}
+	if !same && !h.limits().lines.Add(name, e) {
+		return errAuditLost
+	}
+	return nil
+}
+
+var errAuditLost = errors.New("the audit trail cannot be written")
+
+func writeAudit(e adminaudit.Entry) error {
+	err := adminaudit.Default().Append(e)
+	if err != nil {
+		log.WithError(err).Error("admin audit: a change was not recorded")
+	}
+	return err
 }
 
 // AuditUnrouted starts the record of one authenticated request and returns
@@ -143,13 +225,16 @@ func (h *Handler) AuditUnrouted(c *gin.Context) func() {
 			result = "failed"
 		}
 		person, _ := personFrom(c.Request.Context())
-		err := adminaudit.Default().Append(adminaudit.Entry{
+		e := adminaudit.Entry{
 			Person: cleanTarget(person.Name, known), PersonID: person.ID,
 			Time: time.Now().UTC(), Front: auditFront(c.Request), Method: c.Request.Method,
 			Route: cleanTarget(route, known), Target: cleanTarget(target, known), Detail: cleanTarget(c.GetString(auditDetailKey), known), Status: status, Result: result,
-		})
-		if err != nil {
-			log.WithError(err).Error("admin audit: a change was not recorded")
+		}
+		var err error
+		if person.ID != "" {
+			err = h.auditPerson(c, e)
+		} else {
+			err = writeAudit(e)
 		}
 		c.Writer = held.ResponseWriter
 		if panicked != nil {
@@ -321,11 +406,7 @@ func (h *Handler) RecordPeople(e adminaudit.Entry) bool {
 	if e.Status >= http.StatusBadRequest {
 		e.Result = "failed"
 	}
-	err := adminaudit.Default().Append(e)
-	if err != nil {
-		log.WithError(err).Error("admin audit: a change was not recorded")
-	}
-	return err == nil
+	return writeAudit(e) == nil
 }
 
 // AuditWarning is the header, and its text, of a change that is not recorded.

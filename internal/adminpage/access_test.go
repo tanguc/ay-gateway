@@ -32,6 +32,9 @@ func (g *fakeGateway) RecordPeople(e adminaudit.Entry) bool {
 	return true
 }
 
+func (*fakeGateway) MayChange(string) bool { return true }
+func (*fakeGateway) NoChange(string)       {}
+
 func (*fakeGateway) KeysOf(string) ([]management.HeldKey, error) { return nil, nil }
 
 func newTestPage(t *testing.T) (*Page, *gin.Engine) {
@@ -187,36 +190,6 @@ func TestTriesAreBounded(t *testing.T) {
 	at = at.Add(tryTime)
 	if s.tooMany("192.0.2.7") {
 		t.Error("the wait does not end")
-	}
-}
-
-func TestLinesHaveABudgetEach(t *testing.T) {
-	var lines []adminaudit.Entry
-	b := newBudgets(func(e adminaudit.Entry) bool { lines = append(lines, e); return true })
-	at := time.Unix(1_000_000, 0)
-	b.now = func() time.Time { return at }
-	for range 500 {
-		b.add(byStranger, adminaudit.Entry{Detail: "a stranger", Target: "x"})
-	}
-	if len(lines) != linesKept {
-		t.Errorf("%d of 500 lines about strangers", len(lines))
-	}
-	b.add(byCopied, adminaudit.Entry{Detail: "a copied passkey"})
-	b.add(byKeyHere, adminaudit.Entry{Detail: "a wrong key"})
-	b.add(ofSessions+"1", adminaudit.Entry{Detail: "one person"})
-	b.add(ofPasskeys+"1", adminaudit.Entry{Detail: "their passkey"})
-	if len(lines) != linesKept+4 {
-		t.Errorf("strangers used up the room of others: %d lines", len(lines))
-	}
-	// the count comes by itself, without another try
-	at = at.Add(tryTime)
-	b.flush()
-	if last := lines[len(lines)-1]; len(lines) != linesKept+5 || !strings.HasPrefix(last.Detail, "480 more") || last.Target != "" {
-		t.Errorf("%d lines, the last is %+v", len(lines), last)
-	}
-	b.flush()
-	if b.add(byStranger, adminaudit.Entry{}); len(lines) != linesKept+6 || len(b.list) != 1 {
-		t.Errorf("a new window has %d lines and %d budgets", len(lines), len(b.list))
 	}
 }
 

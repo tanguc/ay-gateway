@@ -88,6 +88,10 @@ type Gateway interface {
 	AdminAccess() (allowRemote bool, keyMark string)
 	// RecordPeople adds to the audit trail what no management route does
 	RecordPeople(adminaudit.Entry) bool
+	// MayChange counts a change of a person and is false when they made too many.
+	// NoChange takes one back that did not happen
+	MayChange(person string) bool
+	NoChange(person string)
 	// KeysOf lists the working client keys a person was shown
 	KeysOf(person string) ([]management.HeldKey, error)
 }
@@ -117,7 +121,7 @@ type Page struct {
 	opts     Options
 	sessions *sessions
 	tries    *tries
-	budgets  *budgets
+	lines    *adminaudit.Lines
 }
 
 // New returns the page. The sessions of the management key live in memory and
@@ -132,7 +136,7 @@ func New(opts Options) *Page {
 	if opts.TrustedProxy == nil {
 		opts.TrustedProxy = func(string) bool { return false }
 	}
-	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), budgets: newBudgets(opts.Gateway.RecordPeople)}
+	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
 }
 
 // Register adds the page's routes. The gateway refuses other websites on its

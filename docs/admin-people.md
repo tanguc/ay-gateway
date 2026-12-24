@@ -68,6 +68,8 @@ refused from elsewhere, on the page too. As soon as a gateway has people or an a
 - Requests that are already open are included. The gateway reads the whole request before it looks at rights, and
   looks the person up again right before it writes. Someone who lost a right by then gets 403 `no_right`, someone
   who was signed out 401 `signed_out`, and nothing changes.
+- An account sign-in that a person began is saved only if they are still signed in and may still add accounts when it
+  ends.
 - A request has to arrive within 15 seconds. After that it gets 408 `body_missing`, and a confirmation made for it
   can still be used.
 - Removing a passkey or ending sessions also takes back the person's open links for another device. One may
@@ -253,16 +255,23 @@ The [audit trail](management-api-v8.md#audit-trail) names the person in `person`
 change made in the back office, and has lines for sign-ins, links, new passkeys, and changes of people and roles.
 Failed sign-ins are in it too.
 
-The file has a size limit, so lines that take no right to cause are limited to 20 in 10 minutes. Each of these has 20
-of its own, and a line at the end of the 10 minutes says how many were left out:
+The file has a size limit, so nobody may fill it as fast as they like:
 
-- what strangers try
-- wrong management keys typed on this machine
-- passkeys that may have been copied
-- per person: signing in and out, new names for passkeys, refused confirmations
-- per person: their own new and removed passkeys and links
-
-A request that changes nothing leaves no line.
+- Every change a person makes has a line, and so has every request the gateway failed on, which can happen after the
+  change was saved. A person can make 100 changes in 10 minutes and 1000 in a day. After that they get 429
+  `too_many_changes`. Signing out is never refused.
+- A request by a person that changes nothing leaves no line and doesn't count, like the same accounts or the same name
+  again.
+- These lines are limited to 20 in 10 minutes and 100 in a day. A line every 10 minutes says how many were left out.
+  Each group has a limit of its own:
+  - what strangers try
+  - wrong management keys typed on this machine
+  - passkeys that may have been copied
+  - per person: signing in
+  - per person: signing out, new names for passkeys, refused confirmations
+  - per person: refused changes
+  - per person: opening the settings in a login file
+- The management key has none of these limits, for `ay` and other programs as for the page.
 
 ## The file
 
@@ -277,4 +286,10 @@ could sign in with. Every change is on the disk before it counts.
 
 **Lost the only passkey?** Sign in with the management key on the machine the gateway runs on, make a link with
 `POST /people/<id>/link` and open it on the new device. Then remove the lost passkey and end the other sessions. **Lost
-one of several?** Remove it first and make links after that, because removing it takes open links back.
+one of several?** Remove it first and make links after that, because removing it takes open links back. That covers
+links for the same person only. Whoever had the phone could also have let others in, so look at what the history has
+since then:
+
+- open invites and links for other people in `GET /people`. Take back those you don't know
+- new people, new passkeys and changed roles
+- new client keys, in `client_keys` of `GET /people/<id>`

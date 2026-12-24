@@ -491,6 +491,10 @@ func (flow *siwcBindSession) exchange(state, code, clientID string) {
 		flow.pkce = nil
 		return
 	}
+	if personStill(flow.ctx) != nil {
+		flow.fail(state, "SIWC binding was not saved: who began it may no longer do this")
+		return
+	}
 	updated, errBind := flow.manager.BindCodexSIWC(flow.ctx, flow.targetID, flow.epoch, flow.accountID, tokenData)
 	if errBind != nil {
 		flow.fail(state, "Failed to save SIWC binding; the target may have changed")

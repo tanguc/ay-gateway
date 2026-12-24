@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 )
 
 // need is one right a route takes.
@@ -44,6 +45,8 @@ type rule struct {
 	// any of these rights is enough
 	any []need
 	ask ask
+	// counts is for changes the page itself writes to the history, see access
+	counts bool
 }
 
 func right(area adminpeople.Area, act adminpeople.Act, when ask) rule {
@@ -69,10 +72,10 @@ var rules = map[string]rule{
 	"POST /me/sessions/end":             {own: true},
 	"POST /me/sessions/:id/end":         {own: true},
 	"POST /me/passkeys/options":         {own: true, ask: askEach},
-	"POST /me/passkeys":                 {own: true}, // only with the answer to the one above
+	"POST /me/passkeys":                 {own: true, counts: true}, // only with the answer to the one above
 	"PATCH /me/passkeys/:passkey":       {own: true},
-	"POST /me/passkeys/:passkey/remove": {own: true, ask: askEach},
-	"POST /me/link":                     {own: true, ask: askEach},
+	"POST /me/passkeys/:passkey/remove": {own: true, ask: askEach, counts: true},
+	"POST /me/link":                     {own: true, ask: askEach, counts: true},
 
 	"GET /usage":          right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /limits/claude":  right(adminpeople.Usage, adminpeople.See, askNever),
@@ -203,6 +206,18 @@ func (p *Page) access(c *gin.Context) {
 	if !known && c.Request.Method != http.MethodGet {
 		r.ask = askEach
 	}
+	// management routes count for themselves
+	if r.counts || c.Request.Method != http.MethodGet && len(r.any) > 0 && r.any[0].area == adminpeople.People {
+		if !p.opts.Gateway.MayChange(s.who.Person.ID) {
+			tooMany(c)
+			return
+		}
+		defer func() {
+			if !c.GetBool(recordedKey) {
+				p.opts.Gateway.NoChange(s.who.Person.ID)
+			}
+		}()
+	}
 	switch r.ask {
 	case askFresh:
 		if !p.opts.People.Fresh(s.who.Session.ID) {
@@ -216,6 +231,10 @@ func (p *Page) access(c *gin.Context) {
 		}
 	}
 	c.Next()
+}
+
+func tooMany(c *gin.Context) {
+	refuse(c, http.StatusTooManyRequests, management.TooManyChanges, "You made too many changes in a short time. Try again later.")
 }
 
 func noRight(c *gin.Context) {

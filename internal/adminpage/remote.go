@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -110,10 +109,6 @@ const (
 	maxTries  = 10
 	tryTime   = 10 * time.Minute
 	triesKept = 4096
-	// linesKept bounds the lines of one budget in the audit trail per tryTime.
-	// The trail has a size limit, so whoever can add lines as they like could
-	// push the real changes out of it.
-	linesKept = 20
 )
 
 // tries counts passkey answers and links that proved nothing, per address. Over
@@ -176,105 +171,45 @@ func (t *tries) add(address string) {
 	w.count++
 }
 
-// The budgets for lines nobody needs a right for. Each is one of its own, so
+// Names for the lines nobody needs a right for. Each has a limit of its own, so
 // strangers cannot use up the room for a copied passkey or for a wrong key that
-// was typed on this machine. People have two each, by their id: one for what
-// touches their passkeys and one for the rest.
+// was typed on this machine. People have two each, by their id: a sign-in must
+// show however often someone renames a passkey.
 const (
 	byStranger = "strangers"
 	byKeyHere  = "key"
 	byCopied   = "copied"
-	ofPasskeys = "passkeys "
+	ofSignIns  = "sign-ins "
 	ofSessions = "sessions "
 )
 
-// budgets decide which of those lines are written. What is left out is counted
-// in a line at the end of the window.
-type budgets struct {
-	now   func() time.Time
-	write func(adminaudit.Entry) bool
-
-	mu   sync.Mutex
-	list map[string]*budget
-}
-
-type budget struct {
-	window
-	skipped int
-	last    adminaudit.Entry
-}
-
-func newBudgets(write func(adminaudit.Entry) bool) *budgets {
-	return &budgets{now: time.Now, write: write, list: map[string]*budget{}}
-}
-
-// add writes a line, or counts it when its budget is used up. It is false when
-// the trail could not be written.
-func (b *budgets) add(name string, e adminaudit.Entry) bool {
-	b.flush()
-	b.mu.Lock()
-	one := b.list[name]
-	if one == nil {
-		one = &budget{window: window{begun: b.now()}}
-		b.list[name] = one
-	}
-	one.last = e
-	if one.count >= linesKept {
-		if one.skipped++; one.skipped == 1 {
-			// the count is due even when nobody tries again
-			time.AfterFunc(tryTime-b.now().Sub(one.begun), b.flush)
-		}
-		b.mu.Unlock()
-		return true
-	}
-	one.count++
-	b.mu.Unlock()
-	return b.write(e)
-}
-
-// flush ends the windows that are over and writes how much each left out.
-func (b *budgets) flush() {
-	var due []adminaudit.Entry
-	b.mu.Lock()
-	for name, one := range b.list {
-		if b.now().Sub(one.begun) < tryTime {
-			continue
-		}
-		if delete(b.list, name); one.skipped > 0 {
-			e := one.last
-			e.Target, e.Detail = "", strconv.Itoa(one.skipped)+" more like this within 10 minutes are not listed"
-			due = append(due, e)
-		}
-	}
-	b.mu.Unlock()
-	for _, e := range due {
-		b.write(e)
-	}
-}
-
 // failed writes a refused sign-in to the audit trail, and its cause to the log.
-func (p *Page) failed(c *gin.Context, budget string, who adminpeople.Person, what, cause string) {
+func (p *Page) failed(c *gin.Context, limit string, who adminpeople.Person, what, cause string) {
 	if cause != "" {
 		log.WithField("client_ip", c.ClientIP()).Warnf("admin page: %s: %s", what, short(cause, maxErrorText))
 	}
-	p.budgets.add(budget, adminaudit.Entry{Method: c.Request.Method, Route: c.FullPath(), Target: who.Name, Detail: what + " from " + c.ClientIP(), Status: http.StatusForbidden})
+	p.lines.Add(limit, adminaudit.Entry{Method: c.Request.Method, Route: c.FullPath(), Target: who.Name, Detail: what + " from " + c.ClientIP(), Status: http.StatusForbidden})
 }
 
 func entry(c *gin.Context, who adminpeople.Person, target, detail string) adminaudit.Entry {
 	return adminaudit.Entry{Person: who.Name, PersonID: who.ID, Method: c.Request.Method, Route: c.FullPath(), Target: target, Detail: detail, Status: http.StatusOK}
 }
 
+// recordedKey is set once a request has a line for a change, see access.
+const recordedKey = "admin-page-recorded"
+
 // record writes a change of people to the audit trail.
 func (p *Page) record(c *gin.Context, who adminpeople.Person, target, detail string) {
+	c.Set(recordedKey, true)
 	if !p.opts.Gateway.RecordPeople(entry(c, who, target, detail)) {
 		c.Header(management.AuditWarning())
 	}
 }
 
-// recordOwn is record for what people do with their own sign-in. It takes no
-// right, so it has a limit per person.
-func (p *Page) recordOwn(c *gin.Context, budget string, who adminpeople.Person, detail string) {
-	if !p.budgets.add(budget+who.ID, entry(c, who, who.Name, detail)) {
+// recordOwn is record for signing in and out and names of passkeys. It takes no
+// right and gives none, so over a limit per person only the number is written.
+func (p *Page) recordOwn(c *gin.Context, limit string, who adminpeople.Person, detail string) {
+	if !p.lines.Add(limit+who.ID, entry(c, who, who.Name, detail)) {
 		c.Header(management.AuditWarning())
 	}
 }

@@ -216,15 +216,15 @@ func (p *Page) signInPasskey(c *gin.Context) {
 	in, err := p.opts.People.SignIn(req.State, req.Credential, list, p.browser(c))
 	if err != nil {
 		p.tries.add(c.ClientIP())
-		what, budget := "passkey refused", byStranger
+		what, limit := "passkey refused", byStranger
 		if errors.Is(err, adminpeople.ErrCopied) {
-			what, budget = "passkey refused, it may have been copied,", byCopied
+			what, limit = "passkey refused, it may have been copied,", byCopied
 		}
-		p.failed(c, budget, in.Person, what, adminpeople.Cause(err))
+		p.failed(c, limit, in.Person, what, adminpeople.Cause(err))
 		refusePeople(c, err)
 		return
 	}
-	p.recordOwn(c, ofSessions, in.Person, "signed in with "+in.Passkey+", "+in.Session.Device+", "+in.Session.Address)
+	p.recordOwn(c, ofSignIns, in.Person, "signed in with "+in.Passkey+", "+in.Session.Device+", "+in.Session.Address)
 	p.welcome(c, in)
 }
 
@@ -351,11 +351,11 @@ func (p *Page) confirm(c *gin.Context, who adminpeople.Current) {
 	list, _ := p.places()
 	action, err := p.opts.People.Confirm(who.Session.ID, req.State, req.Credential, list)
 	if err != nil {
-		budget := ofSessions + who.Person.ID
+		limit := ofSessions + who.Person.ID
 		if errors.Is(err, adminpeople.ErrCopied) {
-			budget = byCopied
+			limit = byCopied
 		}
-		p.failed(c, budget, who.Person, "confirmation refused", adminpeople.Cause(err))
+		p.failed(c, limit, who.Person, "confirmation refused", adminpeople.Cause(err))
 		refusePeople(c, err)
 		return
 	}
@@ -443,7 +443,7 @@ func (p *Page) addPasskey(c *gin.Context, who adminpeople.Current) {
 		refusePeople(c, err)
 		return
 	}
-	p.recordOwn(c, ofPasskeys, who.Person, "new passkey "+key.Name)
+	p.record(c, who.Person, who.Person.Name, "new passkey "+key.Name)
 	c.JSON(http.StatusCreated, gin.H{"status": "ok", "id": key.ID, "name": key.Name})
 }
 
@@ -484,11 +484,7 @@ func (p *Page) done(c *gin.Context, s session, target, detail string, more gin.H
 	if s.who != nil {
 		who = s.who.Person
 	}
-	if s.rule.own {
-		p.recordOwn(c, ofPasskeys, who, detail)
-	} else {
-		p.record(c, who, target, detail)
-	}
+	p.record(c, who, target, detail)
 	out := gin.H{"status": "ok"}
 	for name, value := range more {
 		out[name] = value
@@ -814,6 +810,10 @@ func (p *Page) editPerson(c *gin.Context, s session) {
 		return
 	}
 	one, err := p.opts.People.Edit(s.actor(), c.Param("id"), edit)
+	if errors.Is(err, adminpeople.ErrSame) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		return
+	}
 	if err != nil {
 		refusePeople(c, err)
 		return
@@ -892,6 +892,10 @@ func (p *Page) saveRole(c *gin.Context, s session) {
 		return
 	}
 	r, err := p.opts.People.SaveRole(s.actor(), c.Param("id"), req.Name, req.Rights)
+	if errors.Is(err, adminpeople.ErrSame) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "id": c.Param("id")})
+		return
+	}
 	if err != nil {
 		refusePeople(c, err)
 		return

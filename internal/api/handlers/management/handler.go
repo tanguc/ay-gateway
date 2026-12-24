@@ -68,6 +68,7 @@ type Handler struct {
 	pluginLoginSaveMu       sync.Mutex
 	consumers               consumerAdmin
 	versions                configVersions
+	people                  personLimits
 }
 
 type configReloadSnapshot struct {

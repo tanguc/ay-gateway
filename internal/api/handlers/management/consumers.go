@@ -4,6 +4,7 @@
 package management
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -617,6 +618,9 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	if applied != nil && change.Pin != nil {
 		refuseConsumer(c, h.goBack(ctx, up, change.Name, applied))
 		return
+	}
+	if bytes.Equal(up.before.Bytes(), up.saved.Bytes()) {
+		setAuditSame(c)
 	}
 	h.recordOrigin(change)
 	h.recordHolder(change, before, person.ID)

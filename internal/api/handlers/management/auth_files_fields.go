@@ -24,6 +24,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
 	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"gopkg.in/yaml.v3"
 )
 
 // PatchAuthFileStatus toggles the disabled state of an auth file
@@ -107,6 +108,7 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 			h.mu.Unlock()
 			return
 		}
+		before, _ := yaml.Marshal(h.cfg)
 		handled, errToggle := toggleConfigAPIKeyExcludedAll(h.cfg, targetAuth, *req.Disabled)
 		if errToggle != nil {
 			h.mu.Unlock()
@@ -117,6 +119,9 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 			h.mu.Unlock()
 			c.JSON(http.StatusNotFound, gin.H{"error": "config api key entry not found"})
 			return
+		}
+		if after, _ := yaml.Marshal(h.cfg); before != nil && bytes.Equal(before, after) {
+			setAuditSame(c)
 		}
 		cfgSnapshot, okSnapshot := h.saveConfigAndSnapshotLocked(c)
 		h.mu.Unlock()
@@ -140,7 +145,11 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 		if err := personStill(ctx); err != nil {
 			return err
 		}
+		before := authText(current)
 		applyAuthDisabledState(current, *req.Disabled)
+		if before != "" && before == authText(current) {
+			setAuditSame(c)
+		}
 		return nil
 	})
 	if errModify != nil {
@@ -362,7 +371,14 @@ func (h *Handler) PatchAuthFileFields(c *gin.Context) {
 		if err := personStill(ctx); err != nil {
 			return err
 		}
-		return applyAuthFileFieldsPatch(current, req, requestRetryPatch)
+		before := authText(current)
+		if err := applyAuthFileFieldsPatch(current, req, requestRetryPatch); err != nil {
+			return err
+		}
+		if before != "" && before == authText(current) {
+			setAuditSame(c)
+		}
+		return nil
 	})
 	if errModify != nil {
 		if refusedPerson(c) {
@@ -388,6 +404,16 @@ func (h *Handler) PatchAuthFileFields(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+// authText is what a request can change about an account, to compare. It is
+// text because a copy of an account shares parts with it.
+func authText(a *coreauth.Auth) string {
+	raw, err := json.Marshal([]any{a.Disabled, a.Status, a.Prefix, a.ProxyURL, a.Label, a.Attributes, a.Metadata})
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 type authFileFieldPatchError struct {
@@ -1111,6 +1137,10 @@ func (h *Handler) saveTokenRecord(ctx context.Context, record *coreauth.Auth) (s
 		if err := h.postAuthHook(ctx, record); err != nil {
 			return "", fmt.Errorf("post-auth hook failed: %w", err)
 		}
+	}
+	// whoever began this sign-in may be gone by now
+	if err := personStill(ctx); err != nil {
+		return "", err
 	}
 	savedPath, errSave := store.Save(coreauth.WithAuthCreationIntent(ctx), record)
 	if errSave != nil {

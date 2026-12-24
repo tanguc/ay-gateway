@@ -152,6 +152,10 @@ func (p *Page) turnedAway(c *gin.Context, rec *httptest.ResponseRecorder) bool {
 		}
 		return true
 	}
+	if rec.Code == http.StatusTooManyRequests && strings.Contains(rec.Body.String(), `"`+management.TooManyChanges+`"`) {
+		tooMany(c)
+		return true
+	}
 	switch rec.Code {
 	case http.StatusUnauthorized:
 		p.sessions.drop(cookieOf(c))
