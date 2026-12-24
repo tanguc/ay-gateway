@@ -142,7 +142,9 @@ func (h *Handler) AuditUnrouted(c *gin.Context) func() {
 		if status >= http.StatusBadRequest {
 			result = "failed"
 		}
+		person, _ := personFrom(c.Request.Context())
 		err := adminaudit.Default().Append(adminaudit.Entry{
+			Person: cleanTarget(person.Name, known), PersonID: person.ID,
 			Time: time.Now().UTC(), Front: auditFront(c.Request), Method: c.Request.Method,
 			Route: cleanTarget(route, known), Target: cleanTarget(target, known), Detail: cleanTarget(c.GetString(auditDetailKey), known), Status: status, Result: result,
 		})
@@ -306,6 +308,28 @@ func cleanTarget(s string, secrets []string) string {
 	}
 	return s
 }
+
+// RecordPeople adds a line for something the back office does itself: people,
+// roles, passkeys and sign-ins have no management route. It says whether the
+// line was written.
+func (h *Handler) RecordPeople(e adminaudit.Entry) bool {
+	known := h.clientKeys()
+	for _, v := range []*string{&e.Person, &e.Target, &e.Detail} {
+		*v = cleanTarget(*v, known)
+	}
+	e.Time, e.Front, e.Result = time.Now().UTC(), "web", "ok"
+	if e.Status >= http.StatusBadRequest {
+		e.Result = "failed"
+	}
+	err := adminaudit.Default().Append(e)
+	if err != nil {
+		log.WithError(err).Error("admin audit: a change was not recorded")
+	}
+	return err == nil
+}
+
+// AuditWarning is the header, and its text, of a change that is not recorded.
+func AuditWarning() (header, text string) { return auditWarningHeader, auditWarning }
 
 func managementKeyFrom(r *http.Request) string {
 	v := strings.TrimSpace(r.Header.Get("Authorization"))

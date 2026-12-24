@@ -28,11 +28,15 @@ const (
 
 // Entry is one admin action. It has no field for a body, a key or a token.
 type Entry struct {
-	Time   time.Time `json:"time"`
-	Front  string    `json:"front"`
-	Method string    `json:"method"`
-	Route  string    `json:"route"`
-	Target string    `json:"target,omitempty"`
+	Time  time.Time `json:"time"`
+	Front string    `json:"front"`
+	// Person is who signed in with a passkey. It is empty for the management
+	// key, which says nothing about who holds it
+	Person   string `json:"person,omitempty"`
+	PersonID string `json:"person_id,omitempty"`
+	Method   string `json:"method"`
+	Route    string `json:"route"`
+	Target   string `json:"target,omitempty"`
 	// Detail says what was asked for where the route alone does not, like
 	// "disabled" for an account that is switched off
 	Detail string `json:"detail,omitempty"`

@@ -171,6 +171,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 		refuseConsumer(c, err)
 		return
 	}
+	person, _ := personFrom(c.Request.Context())
 	host := h.accountScopeHost()
 	active, refused := scopeRunning(c.Request.Context(), host)
 	origins := h.consumerOrigins()
@@ -187,6 +188,9 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 
 	list := []consumerView{}
 	for name, pin := range state.Pins {
+		if !person.within(pin) {
+			continue
+		}
 		v := consumerViewOf(state, name, pin, accounts, origins, present)
 		v.LastUsedAt = lastUse(used, name, pin.KeySums)
 		list = append(list, v)
@@ -240,10 +244,19 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	if len(state.Managed) > 0 && !state.Guard {
 		warnings = append(warnings, "access.api-keys has no guard entry, so an older gateway version could let everyone in; any change of the config adds it")
 	}
+	scopes := slices.Sorted(maps.Keys(state.Scopes))
+	if person.Limited {
+		// what is left out here would name accounts and keys of others
+		choices = slices.DeleteFunc(choices, func(a choosableAccount) bool { return !slices.Contains(person.Accounts, a.ID) })
+		scopes = slices.DeleteFunc(scopes, func(name string) bool {
+			return !slices.ContainsFunc(choices, func(a choosableAccount) bool { return a.Scope == name })
+		})
+		unnamed, scoped, orphans, warnings = []otherKeyView{}, []otherKeyView{}, []string{}, []string{}
+	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
 		"rules_without_pin": orphans, "limits_available": clientkeys.Default().StoreReady(), "time_zone": time.Now().Format("-07:00"),
-		"active": active, "refused": refused, "default_scope": state.DefaultScope, "scopes": slices.Sorted(maps.Keys(state.Scopes)),
+		"active": active, "refused": refused, "default_scope": state.DefaultScope, "scopes": scopes,
 		"accounts": choices, "consumers": list, "unnamed_list": unnamed, "scope_list": scoped, "warnings": warnings,
 	})
 }
@@ -531,6 +544,7 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	h.consumers.mu.Lock()
 	defer h.consumers.mu.Unlock()
 	inactive := &updateError{http.StatusConflict, "account_scope_inactive", inactiveWarning}
+	person, _ := personFrom(c.Request.Context())
 	host := h.accountScopeHost()
 	if host == nil && !req.rules {
 		refuseConsumer(c, inactive)
@@ -561,7 +575,13 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 				return err
 			}
 		}
+		if err = person.mayTouch(before, req); err != nil {
+			return err
+		}
 		if change, err = plan(before); err != nil {
+			return err
+		}
+		if err = person.mayMake(change); err != nil {
 			return err
 		}
 		if !req.Force && !req.create && !req.unpinned { // those two have no pin to protect

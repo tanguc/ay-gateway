@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -377,7 +378,14 @@ func (h *Handler) Middleware() gin.HandlerFunc {
 		}
 
 		snapshot := h.managementAuthSnapshot()
-		allowed, statusCode, errMsg := h.authenticateManagementKey(snapshot, clientIP, localClient, provided)
+		allowed, statusCode, errMsg := true, 0, ""
+		if person, signedIn := personFrom(c.Request.Context()); signedIn {
+			if allowed = person.mayCall(c.Request.Method, c.FullPath()); !allowed {
+				statusCode, errMsg = http.StatusForbidden, "not allowed for this person"
+			}
+		} else {
+			allowed, statusCode, errMsg = h.authenticateManagementKey(snapshot, AttemptsOf(c), localClient, provided)
+		}
 		if !allowed {
 			c.AbortWithStatusJSON(statusCode, gin.H{"error": errMsg})
 			return
@@ -389,6 +397,41 @@ func (h *Handler) Middleware() gin.HandlerFunc {
 		}
 		h.auditNext(c)
 	}
+}
+
+// A proxy shows by an address that is not this machine's in the first ones, or
+// by any of the others.
+var (
+	proxyAddresses = []string{"X-Forwarded-For", "X-Real-Ip"}
+	proxyMarks     = []string{"Forwarded", "Via", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port", "Cf-Connecting-Ip"}
+)
+
+// ProxyHeaders are the headers AttemptsOf looks at.
+func ProxyHeaders() []string { return slices.Concat(proxyAddresses, proxyMarks) }
+
+// AttemptsOf names who wrong keys are counted for: the client's address. What a
+// proxy on this machine passes on without being trusted has the address of this
+// machine and is counted apart, or a stranger could lock out who works here.
+func AttemptsOf(c *gin.Context) string {
+	ip := c.ClientIP()
+	if ip != "127.0.0.1" && ip != "::1" {
+		return ip
+	}
+	for _, name := range proxyAddresses {
+		for _, line := range c.Request.Header.Values(name) {
+			for one := range strings.SplitSeq(line, ",") {
+				if one = strings.TrimSpace(one); one != "127.0.0.1" && one != "::1" {
+					return ip + " passed on"
+				}
+			}
+		}
+	}
+	for _, name := range proxyMarks {
+		if len(c.Request.Header.Values(name)) > 0 {
+			return ip + " passed on"
+		}
+	}
+	return ip
 }
 
 type managementAuthConfig struct {
