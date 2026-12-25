@@ -430,6 +430,8 @@ func TestAskInjectionGivesACardAtMost(t *testing.T) {
 // reaches the model.
 func TestAskToolsHideSecrets(t *testing.T) {
 	const upstreamKey, token, inLog, inNote = "sk-acme-upstream-1234567890abcdef", "oauth-planted-value-0a1b2c3d4e5f", "sk-ant-in-the-log-0123456789", "sk-in-a-note-0123456789abcdef"
+	// a key of another gateway, which only the page's own shapes know
+	const foreign = "0123456789abcdef0123456789abcdef0123456789abcdef"
 	e, f := newAskEnv(t, askSetting)
 	doc := e.file(t) + "api-keys:\n  openai-compatibility:\n    - name: acme-upstream\n      base-url: https://user:pass-in-url-123@upstream.acme.test/v1\n      headers:\n        X-Api-Key: " + upstreamKey + "\n      keys:\n        - api-key: " + upstreamKey + "\n"
 	if err := os.WriteFile(e.path, []byte(doc), 0o600); err != nil {
@@ -438,7 +440,7 @@ func TestAskToolsHideSecrets(t *testing.T) {
 	e.writeLog(t, "[error] [x.go:1] refused with "+inLog+" and "+token+" from "+firstKey)
 	e.load(t)
 	e.use(e.host.current())
-	e.login(t, coreauth.Auth{ID: "login.json", Label: "note " + inNote + " " + token, StatusMessage: "refused with " + token, Metadata: map[string]any{"access_token": token, "email": "dev@example.com"}})
+	e.login(t, coreauth.Auth{ID: "login.json", Label: "note " + inNote + " " + foreign + " " + token, StatusMessage: "refused with " + token, Metadata: map[string]any{"access_token": token, "email": "dev@example.com"}})
 	secrets := e.server.allSecrets()
 	if !slices.Contains(secrets, upstreamKey) || !slices.Contains(secrets, looseKey) {
 		t.Fatal("the known secrets lack some of the config")
@@ -467,7 +469,7 @@ func TestAskToolsHideSecrets(t *testing.T) {
 		}
 	}
 	seen := f.all()
-	for name, secret := range map[string]string{"client key": acmeKey, "first key": firstKey, "loose key": looseKey, "provider key": upstreamKey, "address password": "pass-in-url-123", "note": inNote,
+	for name, secret := range map[string]string{"client key": acmeKey, "first key": firstKey, "loose key": looseKey, "provider key": upstreamKey, "address password": "pass-in-url-123", "note": inNote, "key of another gateway": foreign,
 		"log": inLog, "login": token, "admin key": mcpTestKey, "cookie": ada.cookie.Value, "page token": ada.token, "invite": invite[strings.Index(invite, "#join=")+6:]} {
 		if secret == "" || strings.Contains(seen, secret) {
 			t.Errorf("the model got the %s", name)
@@ -608,6 +610,20 @@ func TestAskStopsWhenTheBrowserLeaves(t *testing.T) {
 	has(t, rec.Body.String(), `"running":false`)
 }
 
+// untilAsk waits for the gateway to run on a changed setting.
+func (u *user) untilAsk(t *testing.T, state string) *httptest.ResponseRecorder {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		rec, _ := u.try(t, "GET", "/ask", nil)
+		if strings.Contains(rec.Body.String(), `"state":"`+state+`"`) {
+			return rec
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("it never got %s: %s", state, rec.Body)
+		}
+	}
+}
+
 func TestAskSettings(t *testing.T) {
 	e, _ := newAskEnv(t, "")
 	ada := e.owner(t)
@@ -627,12 +643,13 @@ func TestAskSettings(t *testing.T) {
 	has(t, e.file(t), "ask-ai:", `model: "acme-large-1"`)
 	rec, _ := ada.try(t, "GET", "/ask/models?consumer=acme", nil)
 	has(t, rec.Body.String(), "acme-large-1")
-	rec, _ = admin.try(t, "GET", "/ask", nil)
+	rec = admin.untilAsk(t, "ready")
 	has(t, rec.Body.String(), `"state":"ready"`, `"may_set":false`, `"left_today":1`)
 	admin.ask(t, m{"text": "hi"})
 	admin.no(t, 429, "daily_limit", "POST", "/ask", m{"text": "hi"})
 	ada.ask(t, m{"text": "hi"}) // counted for each person
 
 	ada.sure(t, "PUT", "/ask/settings", m{"consumer": "", "model": "", "per_day": 0})
+	ada.untilAsk(t, "off")
 	ada.no(t, 409, "ask_off", "POST", "/ask", m{"text": "hi"})
 }
