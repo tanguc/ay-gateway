@@ -117,6 +117,17 @@ export const shots: Shot[] = [
   { name: "overview-loading", path: "", mock: "slow", wait: 1000 },
   { name: "overview-empty", path: "", mock: "empty" },
   { name: "down", path: "", mock: "down" },
+  {
+    // the gateway stops while the page is open: the frame stays, with the time of the last answer
+    name: "overview-down",
+    path: "",
+    act: async (page) => {
+      await page.getByText("Right now").waitFor();
+      await page.context().addCookies([{ name: "mock", value: "down", domain: "127.0.0.1", path: "/admin" }]);
+      await button("Refresh")(page);
+      await page.getByRole("heading", { name: "The gateway doesn't answer" }).waitFor();
+    },
+  },
   { name: "unknown-host", path: "", mock: "host" },
   { name: "overview-viewer", path: "", mock: "viewer", sizes: ["wide", "phone"] },
   { name: "overview-adminkey", path: "", mock: "adminkey", sizes: ["wide"] },

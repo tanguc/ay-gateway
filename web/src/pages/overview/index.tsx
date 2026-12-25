@@ -1,6 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useLocation } from "wouter";
-import { type Account, leftOf, limitOf, useAccounts } from "@/api/accounts";
+import { type Account, leftOf, limitOf, runsOut, useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { pauseAllKeys, resumeAllKeys, startRules, useConfigFile, useGateway, useReadAgain, whereBroken } from "@/api/gateway";
@@ -8,7 +9,7 @@ import { type KeyList, useKeys } from "@/api/keys";
 import { useLive } from "@/api/live";
 import { useCan, useMe } from "@/api/session";
 import { useConfirmed } from "@/confirm";
-import { tokensOf, type UsageStats, useStats } from "@/api/usage";
+import { tokensOf, type UsageStats, useForecast, useStats } from "@/api/usage";
 import { BrokenFile, EveryKeyEverywhere, NobodyGetsIn } from "@/components/drawings";
 import { Down } from "@/components/down";
 import { Button, ButtonLink, TextLink } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import { Loaded, useSlow } from "@/components/ui/states";
 import { Shape, Status, type Tone } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
-import { count, longSpan, money, ms, plural, tokens, useNow, useTimes } from "@/lib/format";
+import { count, longSpan, money, ms, plural, span, tokens, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { app, keyName, provider } from "@/lib/words";
 import { PutBackDialog, useCheckAgain, useMayPutBack } from "@/shell/broken";
@@ -36,6 +37,7 @@ export default function Overview() {
   const now = useNow();
   const times = useTimes();
   const readAgain = useReadAgain();
+  const client = useQueryClient();
   const file = useConfigFile();
   const keys = useKeys(can("keys"));
   const accounts = useAccounts(can("accounts"));
@@ -49,6 +51,8 @@ export default function Overview() {
 
   const refresh = async () => {
     await readAgain();
+    // nothing came back: the page says so itself
+    if (client.getQueryCache().getAll().some((q) => isCode(q.state.error, "unreachable"))) return;
     toast(`Updated at ${times.clock(new Date())}`);
   };
 
@@ -266,7 +270,7 @@ function OpenLog({ plain }: { plain?: boolean }) {
   const can = useCan();
   if (!can("logs")) return null;
   return (
-    <ButtonLink to="/logs?tab=gateway" variant={plain ? "default" : "primary"}>
+    <ButtonLink to="/logs?tab=gateway" variant={plain ? "ghost" : "primary"}>
       Open the log
     </ButtonLink>
   );
@@ -317,7 +321,8 @@ function FileBroken() {
 function NeedsYou({ accounts, keys, usage }: { accounts?: Account[]; keys?: KeyList; usage?: UsageStats }) {
   const times = useTimes();
   const now = useNow();
-  const all = needsYou({ accounts, keys, refused: usage?.groups, times, now });
+  const forecast = useForecast(useCan()("usage") && !!accounts);
+  const all = needsYou({ accounts, keys, refused: usage?.groups, forecasts: forecast.data, times, now });
   if (!accounts && !keys) return null;
   if (!all.length) {
     return (
@@ -398,6 +403,7 @@ const lowest = (a: Account) => Math.min(leftOf(a, "5h") ?? 101, leftOf(a, "week"
 function Limits({ accounts }: { accounts: Account[] }) {
   const times = useTimes();
   const now = useNow();
+  const forecasts = useForecast(useCan()("usage")).data;
   const rows = accounts
     .filter((a) => a.enabled && a.limits.length)
     .sort((a, b) => lowest(a) - lowest(b))
@@ -430,11 +436,12 @@ function Limits({ accounts }: { accounts: Account[] }) {
       className: "sm thn",
       cell: (a) => {
         const window = (leftOf(a, "week") ?? 101) <= (leftOf(a, "5h") ?? 101) ? "week" : "5h";
-        const low = lowest(a) < 10;
+        const end = runsOut(a, forecasts, now);
+        const low = !!end || lowest(a) < 10;
         const resets = times.until(limitOf(a, window)?.resets_at, now);
         return (
           <span className={low ? "low b" : "sec"}>
-            {a.state === "limit_reached" ? "Limit reached" : low ? "Running out" : "Enough left"}
+            {a.state === "limit_reached" ? "Limit reached" : end ? `Out in ${span((end.at - now.getTime()) / 1000)}` : low ? "Running out" : "Lasts"}
             {resets && (
               <>
                 <br />

@@ -1,20 +1,20 @@
-import { type Account, leftOf, limitOf } from "@/api/accounts";
+import { type Account, leftOf, limitOf, runsOut } from "@/api/accounts";
 import { part } from "@/api/client";
 import type { KeyList } from "@/api/keys";
-import type { UsageGroup } from "@/api/usage";
+import type { Forecast, UsageGroup } from "@/api/usage";
 import type { Tone } from "@/components/ui/status";
-import { plural, type Times } from "@/lib/format";
-import { keyEnd, list, noName } from "@/lib/words";
+import { plural, span, type Times } from "@/lib/format";
+import { keyEnd, list } from "@/lib/words";
 
 export type Need = { id: string; tone: Tone; title: string; text: string; button: string; to: string; main?: boolean };
 
-type Input = { accounts?: Account[]; keys?: KeyList; refused?: UsageGroup[]; times: Times; now: Date };
+type Input = { accounts?: Account[]; keys?: KeyList; refused?: UsageGroup[]; forecasts?: Forecast[]; times: Times; now: Date };
 
 const day = 24 * 3600_000;
 export const accountPage = (id: string) => `/accounts/one?id=${part(id)}`;
 
 /** What someone should look at, the worst first */
-export function needsYou({ accounts = [], keys, refused = [], times, now }: Input): Need[] {
+export function needsYou({ accounts = [], keys, refused = [], forecasts, times, now }: Input): Need[] {
   const out: Need[] = [];
   const refusedOf = (names: string[]) => refused.filter((g) => names.includes(g.consumer ?? "") && g.refused > 0);
 
@@ -37,12 +37,14 @@ export function needsYou({ accounts = [], keys, refused = [], times, now }: Inpu
       const [left, name, window] = week !== null && (five === null || week <= five) ? [week, "week", "week" as const] : [five, "5 hours", "5h" as const];
       if (left === null || left >= 10) continue;
       const resets = times.until(limitOf(a, window)?.resets_at, now);
+      // the gateway says when, as long as it has seen enough requests
+      const end = runsOut(a, forecasts, now);
       out.push({
         id: `low:${a.id}`,
         tone: "full",
-        title: left > 0 ? `${a.name} is running out` : `${a.name} reached its limit`,
+        title: left <= 0 ? `${a.name} reached its limit` : end ? `${a.name} runs out in ${span((end.at - now.getTime()) / 1000)}` : `${a.name} is running out`,
         text: `${Math.round(left)}% of its ${name} is left${resets ? `, and it resets ${resets}` : ""}. ${uses}`.trim(),
-        button: "Look at it",
+        button: users.length ? "See its keys" : "Look at it",
         to: accountPage(a.id),
       });
     }
@@ -64,7 +66,7 @@ export function needsYou({ accounts = [], keys, refused = [], times, now }: Inpu
       id: `open:${k.fingerprint}`,
       tone: "look",
       title: `A key without a name reaches all of ${k.scope || "main"}`,
-      text: `${noName} ${keyEnd(k)} ${k.last_used_at ? `was used ${times.ago(k.last_used_at, now)}` : "was never used"}, and nobody knows whose it is.`,
+      text: `Key ${keyEnd(k)} ${k.last_used_at ? `was used ${times.ago(k.last_used_at, now)}` : "was never used"}, and nobody knows whose it is.`,
       button: "Look at it",
       to: "/keys",
     });
