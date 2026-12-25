@@ -50,6 +50,9 @@ func TestAppsPerKey(t *testing.T) {
 		first["requests"] != 1.0 || first["input_tokens"] != 1000.0 || first["cost_usd"] != "0.024" || first["first_seen"] == nil || first["last_seen"] == nil {
 		t.Errorf("%v", first)
 	}
+	if out["recorded_since"] != first["first_seen"] && !strings.HasPrefix(fmt.Sprint(first["first_seen"]), strings.TrimSuffix(fmt.Sprint(out["recorded_since"]), "Z")) {
+		t.Errorf("recorded since %v, first seen %v", out["recorded_since"], first["first_seen"])
+	}
 	if last := apps[1].(map[string]any); last["app"] != "(not recorded)" || last["app_kind"] != "(not recorded)" || last["first_seen"] != nil || last["requests"] != 1.0 {
 		t.Errorf("%v", last)
 	}
