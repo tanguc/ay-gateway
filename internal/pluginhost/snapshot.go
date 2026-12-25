@@ -57,8 +57,8 @@ func (h *Host) activeRecords() []capabilityRecord {
 	if h == nil {
 		return nil
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.mu.RLock()
+	defer h.mu.RUnlock()
 	return h.activeRecordsFromSnapshotLocked(h.Snapshot())
 }
 
@@ -66,8 +66,8 @@ func (h *Host) activeRecordsFromSnapshot(snap *Snapshot) []capabilityRecord {
 	if h == nil || snap == nil || len(snap.records) == 0 {
 		return nil
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.mu.RLock()
+	defer h.mu.RUnlock()
 	return h.activeRecordsFromSnapshotLocked(snap)
 }
 

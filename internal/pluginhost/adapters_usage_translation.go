@@ -109,9 +109,9 @@ func (h *Host) isPluginFused(id string) bool {
 	if h == nil {
 		return false
 	}
-	h.mu.Lock()
+	h.mu.RLock()
 	_, fused := h.fused[id]
-	h.mu.Unlock()
+	h.mu.RUnlock()
 	return fused
 }
 

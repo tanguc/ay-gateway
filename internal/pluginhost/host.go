@@ -74,7 +74,7 @@ type pluginLoadResult struct {
 
 type Host struct {
 	applyMu                    chan struct{}
-	mu                         sync.Mutex
+	mu                         sync.RWMutex // every chunk of every stream reads under it, so reads share it
 	loader                     pluginLoader
 	loaded                     map[string]*loadedPlugin
 	retired                    map[string][]*loadedPlugin
@@ -1062,8 +1062,8 @@ func (h *Host) pluginIdentityCurrent(id string, path string, version string) boo
 	if h == nil {
 		return false
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.mu.RLock()
+	defer h.mu.RUnlock()
 	return h.pluginIdentityCurrentLocked(id, path, version)
 }
 
