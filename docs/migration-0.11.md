@@ -41,6 +41,11 @@ first request. Redirects on the same host, port and scheme work as before. So a 
 sends everything on to `https://` has to be written with `https://`, and one that sends on to another host has to name
 that host.
 
+For a group of `api-keys.openai-compatibility` with a `proxy-url` of its own: **the proxy of the group now counts**,
+for each of its keys that has none, as it does for the other providers. Up to 0.10 it was read by nobody: the requests
+went out without it, and every change through the API or the page answered 422 `invalid_config`. Take the line out if
+these keys should go on without a proxy. The ids of the accounts stay as they are, so pins and pools still fit.
+
 For clients that read error texts: **an error no longer says where the request went**. When a provider can't be
 reached, the client gets the reason (`dial tcp: ...: connection refused`) without the method and the address in front
 of it. The whole error is in the gateway's log as `request to a provider failed`, with a login and the values of a
