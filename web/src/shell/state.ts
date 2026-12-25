@@ -19,5 +19,7 @@ export function openAsk(question?: string) {
   searchOpen.set(false);
   ask.set({ open: true, question });
 }
-export const closeAsk = () => ask.set({ open: false });
+/** true while the panel shows something only once, like a new key. It can't be closed then */
+export const askStays = store(false);
+export const closeAsk = () => void (askStays.get() || ask.set({ open: false }));
 export const flipAsk = () => (ask.get().open ? closeAsk() : openAsk());
