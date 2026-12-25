@@ -1,11 +1,13 @@
 import { type ReactNode, useState } from "react";
+import { useLocation } from "wouter";
 import { type Account, leftOf, limitOf, useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
-import { isCode } from "@/api/errors";
-import { useConfigFile, useGateway, useReadAgain, whereBroken } from "@/api/gateway";
+import { isCode, say } from "@/api/errors";
+import { pauseAllKeys, resumeAllKeys, startRules, useConfigFile, useGateway, useReadAgain, whereBroken } from "@/api/gateway";
 import { type KeyList, useKeys } from "@/api/keys";
 import { useLive } from "@/api/live";
 import { useCan, useMe } from "@/api/session";
+import { useConfirmed } from "@/confirm";
 import { tokensOf, type UsageStats, useStats } from "@/api/usage";
 import { BrokenFile, EveryKeyEverywhere, NobodyGetsIn } from "@/components/drawings";
 import { Down } from "@/components/down";
@@ -23,7 +25,7 @@ import { count, longSpan, money, ms, plural, tokens, useNow, useTimes } from "@/
 import { toast } from "@/lib/toast";
 import { app, keyName, provider } from "@/lib/words";
 import { PutBackDialog, useCheckAgain, useMayPutBack } from "@/shell/broken";
-import { Page } from "@/shell/page";
+import { Page, useLocked } from "@/shell/page";
 import { openAsk } from "@/shell/state";
 import { accountPage, needsYou } from "./attention";
 import { Today } from "./today";
@@ -125,16 +127,98 @@ export default function Overview() {
   );
 }
 
+const cannotStart: Record<string, string> = {
+  plugin_missing: "The plugin account-scope is not installed on the gateway's machine, so the rules can't start from here.",
+  config_broken: "The config file is broken. Correct it first.",
+  invalid_rules: "The rules in the config file are not valid. Correct them there, the log says what is wrong.",
+};
+
+/** Since when the rules are off, and how many requests went through meanwhile */
+function Since() {
+  const times = useTimes();
+  const rules = useGateway().data?.rules;
+  if (!rules?.since) return null;
+  const went = rules.unchecked_requests;
+  return (
+    <p className="sec">
+      {rules.since_exact === false ? "At least since" : "Since"} {times.moment(rules.since)}.{went != null && ` ${plural(went, "request")} got through without a check.`}
+    </p>
+  );
+}
+
+/** Starts the rules, pauses or resumes all keys. The gateway says which of them a person may do */
+function RuleButtons({ start, pause }: { start: string; pause?: boolean }) {
+  const can = useCan();
+  const locked = useLocked();
+  const [, go] = useLocation();
+  const readAgain = useReadAgain();
+  const gateway = useGateway();
+  const starting = useConfirmed({ title: "Start the access rules?", button: "Start them" });
+  const pausing = useConfirmed({ title: "Pause all keys? Every request is refused until you let them work again.", button: "Pause all keys" });
+  const [problem, setProblem] = useState("");
+  const rules = gateway.data?.rules;
+  const paused = gateway.data?.paused;
+  const again = () => readAgain("gateway", "keys", "accounts", "history");
+  const run = async (c: typeof starting, send: () => Promise<unknown>, done: string) => {
+    if (c.busy) return;
+    setProblem("");
+    try {
+      if (!(await c.run(send))) return;
+      toast(done);
+    } catch (e) {
+      // the listener has to start again first: Settings has the box for it
+      if (isCode(e, "restart_needed")) return go("/settings?restart");
+      if (isCode(e, "rules_running", "already_paused", "not_paused")) return;
+      setProblem(say(e, { ...cannotStart, not_applied: "The gateway could not start the rules and took the change back. The log says why." }));
+    } finally {
+      void again();
+    }
+  };
+  const mayStart = can("settings", "change") && !locked;
+  const mayPause = can("keys", "change");
+  const why = rules && rules.can_start === false ? (cannotStart[rules.cannot_start ?? ""] ?? "The rules can't start from here. The log says why.") : "";
+  return (
+    <>
+      {(why || problem) && (
+        <p className="sm bad" role={problem ? "alert" : undefined}>
+          {problem || why}
+        </p>
+      )}
+      <div className="mt-1 flex flex-wrap gap-2">
+        {mayStart && rules && !why && (
+          <Button variant="primary" busy={starting.busy} onClick={() => void run(starting, startRules, "The access rules run again")}>
+            {start}
+          </Button>
+        )}
+        {pause &&
+          mayPause &&
+          rules &&
+          (paused ? (
+            <Button busy={pausing.busy} onClick={() => void run(pausing, resumeAllKeys, "All keys work again")}>
+              Let the keys work again
+            </Button>
+          ) : (
+            <Button busy={pausing.busy} onClick={() => void run(pausing, pauseAllKeys, "All keys are paused")}>
+              Pause all keys
+            </Button>
+          ))}
+        <OpenLog plain={mayStart && !!rules && !why} />
+      </div>
+    </>
+  );
+}
+
 function RulesStopped() {
+  const paused = useGateway().data?.paused;
   return (
     <section className="card rl" role="alert">
       <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-2.5">
-        <h2 className="big warn">Every key reaches every account</h2>
-        <p className="max-w-[560px] text-[15px]/[22px]">The access rules have stopped. Requests still work, but nothing limits a key any more.</p>
-        <p className="sec">
-          Switch the plugin <span className="num">account-scope</span> on in the config file. The log says why it stopped.
+        <h2 className="big warn">{paused ? "The access rules have stopped" : "Every key reaches every account"}</h2>
+        <p className="max-w-[560px] text-[15px]/[22px]">
+          {paused ? "All keys are paused, so no request gets through right now. Without the pause, nothing would limit a key." : "The access rules have stopped. Requests still work, but nothing limits a key any more."}
         </p>
-        <OpenLog />
+        <Since />
+        <RuleButtons start="Start the rules" pause />
       </div>
       <EveryKeyEverywhere />
     </section>
@@ -151,26 +235,33 @@ function RulesOff({ refused }: { refused: boolean }) {
             ? "The access rules in the config file are not valid, so the gateway turns every request away."
             : "This gateway only answers with access rules, and they are switched off. No request reaches it."}
         </p>
-        <p className="sec">
-          {refused ? "Undo the last change under " : "Switch it on in the config file, under "}
-          <span className="num">plugins.configs.account-scope</span>.
-        </p>
-        <OpenLog />
+        <Since />
+        {refused ? (
+          <>
+            <p className="sec">
+              Undo the last change under <span className="num">plugins.configs.account-scope</span> in the config file.
+            </p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              <OpenLog />
+            </div>
+          </>
+        ) : (
+          <RuleButtons start="Switch the rules on" />
+        )}
       </div>
       <NobodyGetsIn />
     </section>
   );
 }
 
-function OpenLog() {
+/** plain: another button of the banner is the main one */
+function OpenLog({ plain }: { plain?: boolean }) {
   const can = useCan();
   if (!can("logs")) return null;
   return (
-    <div className="mt-1 flex flex-wrap gap-2">
-      <ButtonLink to="/logs?tab=gateway" variant="primary">
-        Open the log
-      </ButtonLink>
-    </div>
+    <ButtonLink to="/logs?tab=gateway" variant={plain ? "default" : "primary"}>
+      Open the log
+    </ButtonLink>
   );
 }
 
@@ -444,7 +535,7 @@ function Gateway({ keys, accounts, broken, stopped }: GatewayProps) {
             <span className="num">{ms(data.added_ms_p95)}</span>
           </Fact>
         )}
-        <Fact name="Version" note={data?.latest_version && data.latest_version !== me?.version && `${data.latest_version} is out`}>
+        <Fact name="Version">
           <span className="num">{me?.version}</span>
         </Fact>
       </Facts>

@@ -10,7 +10,58 @@ export type Shot = {
   wait?: number;
 };
 
+// the path the page is used for first: a key for one app, with one account, two models and a limit
+async function fillKey(page: Page) {
+  await page.getByLabel("Name", { exact: true }).fill("shop-prod");
+  await page.getByLabel("Which app is it for?").selectOption("My own app");
+  await page.getByLabel("What is your app called?").fill("Shop");
+  await page.getByRole("checkbox", { name: /^claude-personal/ }).click();
+  await page.getByRole("button", { name: "Pick models" }).click();
+  await page.getByRole("checkbox", { name: /^claude-sonnet-5-6/ }).click();
+  await page.getByRole("checkbox", { name: /^claude-haiku-5-5/ }).click();
+  await page.getByLabel("Tokens a day").fill("20 million");
+}
+async function makeKey(page: Page) {
+  await fillKey(page);
+  await page.getByRole("button", { name: "Make the key" }).click();
+  await page.getByLabel("Your password").fill("example-password");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await page.getByRole("dialog", { name: "Key for shop-prod" }).getByText("The gateway keeps no readable copy", { exact: false }).waitFor();
+}
+const inKey = (name: string, then?: (page: Page) => Promise<unknown>) => async (page: Page) => {
+  await page.getByRole("button", { name, exact: true }).filter({ visible: true }).click();
+  await then?.(page);
+};
+const report = "/keys/nightly-report";
+
 const button = (name: string) => (page: Page) => page.getByRole("button", { name }).click();
+// opens Ask AI, asks and waits for a text of the answer
+const askFor = (question: string, until: string, then?: (page: Page) => Promise<unknown>) => async (page: Page) => {
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.getByLabel("Your question").fill(question);
+  await page.keyboard.press("Enter");
+  await page.locator(".ai").getByText(until).first().waitFor();
+  await then?.(page);
+};
+const row = (text: string) => (page: Page) => page.locator("button.lgr", { hasText: text }).first().click();
+
+const client = "/accounts/one?id=claude-client.json";
+const bought = "/accounts/one?id=openai-compatibility%2F0";
+const signIn = (what: string) => async (page: Page) => {
+  await page.getByRole("radio", { name: new RegExp(`^${what}`) }).click();
+  await page.getByLabel("Your password").fill("example-password");
+  await button("Next")(page);
+  await page.getByRole("heading", { name: `Sign in to ${what}` }).waitFor();
+};
+const newKey = (key: string) => async (page: Page) => {
+  await page.getByRole("radio", { name: /^A key you bought/ }).click();
+  await button("Next")(page);
+  await page.getByLabel("Name", { exact: true }).fill("acme-ai-2");
+  await page.getByLabel("Address").fill("https://api.acme.test/v1");
+  await page.getByLabel("Key", { exact: true }).fill(key);
+  await button("Check it")(page);
+  await page.getByText(/It answers|does not take this key|not a list of models/).waitFor();
+};
 
 // Add the screens of a page here, one per state of the design
 export const shots: Shot[] = [
@@ -31,6 +82,38 @@ export const shots: Shot[] = [
     },
   },
   { name: "overview-off", path: "", mock: "off" },
+  { name: "overview-open-paused", path: "", mock: "open,paused", sizes: ["wide", "phone"] },
+  { name: "overview-open-stuck", path: "", mock: "open,noplugin", sizes: ["wide"] },
+  {
+    name: "overview-rules-started",
+    path: "",
+    mock: "open",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Start the rules" }).click();
+      await page.getByText("The access rules run again").waitFor();
+    },
+  },
+  {
+    name: "overview-pause-all",
+    path: "",
+    mock: "open",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Pause all keys" }).click();
+      await page.getByLabel("Your password").waitFor();
+    },
+  },
+  {
+    name: "overview-rules-restart",
+    path: "",
+    mock: "open,mustrestart",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Start the rules" }).click();
+      await page.getByRole("button", { name: "Restart now" }).waitFor();
+    },
+  },
   { name: "overview-loading", path: "", mock: "slow", wait: 1000 },
   { name: "overview-empty", path: "", mock: "empty" },
   { name: "down", path: "", mock: "down" },
@@ -39,6 +122,92 @@ export const shots: Shot[] = [
   { name: "search", path: "", act: (page) => page.keyboard.press("ControlOrMeta+k") },
   { name: "menu", path: "", sizes: ["middle", "phone"], act: (page, size) => page.getByRole("button", { name: size === "phone" ? "More" : "Menu" }).click() },
   { name: "ask", path: "", act: (page) => page.keyboard.press("ControlOrMeta+j") },
+  { name: "ask-change", path: "", act: askFor("Why was photo-tagger refused today?", "Not now") },
+  {
+    name: "ask-done",
+    path: "/logs",
+    act: askFor("Why was photo-tagger refused today?", "Not now", async (page) => {
+      await button("Do it")(page);
+      await page.getByRole("button", { name: "Undo" }).waitFor();
+      await page.getByLabel("Your question").fill("Make a key for my shop bot");
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: "Make the key" }).waitFor();
+    }),
+  },
+  {
+    name: "ask-undone",
+    path: "",
+    sizes: ["wide"],
+    act: askFor("Why was photo-tagger refused today?", "Not now", async (page) => {
+      await button("Do it")(page);
+      await button("Undo")(page);
+      await page.getByText("Undone. Everything is as before.").waitFor();
+    }),
+  },
+  { name: "ask-file", path: "", mock: "bad", act: (page) => button("Ask AI to correct it")(page).then(() => page.getByRole("button", { name: "Put them back" }).waitFor()) },
+  {
+    name: "ask-key",
+    path: "",
+    act: askFor("Make a key for my shop bot", "Make the key", async (page) => {
+      await page.getByLabel("Your password").fill("example-password");
+      await button("Make the key")(page);
+      await page.getByRole("button", { name: "Copy key" }).waitFor();
+      // the panel and the key stay
+      await page.keyboard.press("ControlOrMeta+j");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+      if (!(await page.getByRole("button", { name: "Copy key" }).isVisible())) throw new Error("the key is gone");
+    }),
+  },
+  {
+    name: "ask-wrong",
+    path: "",
+    mock: "adminkey",
+    sizes: ["wide", "phone"],
+    act: askFor("Please revoke nightly-report", "Not now", async (page) => {
+      await page.getByLabel(/^Type/).fill("nightly-report");
+      await page.locator(".ai").getByLabel("Admin key").fill("not this one");
+      await button("Revoke")(page);
+      await page.getByText("That is not the admin key.").waitFor();
+    }),
+  },
+  { name: "ask-text", path: "", act: askFor("What did we use this week?", "The rest is in") },
+  { name: "ask-odd", path: "", act: askFor("something odd", "access:") },
+  { name: "ask-off", path: "", mock: "askoff", act: (page) => page.keyboard.press("ControlOrMeta+j") },
+  { name: "ask-off-viewer", path: "", mock: "askoff,viewer", sizes: ["wide"], act: (page) => page.keyboard.press("ControlOrMeta+j") },
+  { name: "ask-limit", path: "", mock: "asklimit", sizes: ["wide", "phone"], act: (page) => page.keyboard.press("ControlOrMeta+j") },
+  { name: "ask-lost", path: "", mock: "asklost", sizes: ["wide", "phone"], act: askFor("why", "The connection was lost") },
+  { name: "ask-hang", path: "", mock: "askhang", sizes: ["wide", "phone"], act: askFor("why", "GitHub ended") },
+  { name: "ask-fails", path: "", mock: "askfails", sizes: ["wide"], act: askFor("why", "Ask again") },
+  { name: "ask-back", path: "/keys", mock: "asktalk", sizes: ["wide"], act: (page) => page.keyboard.press("ControlOrMeta+j").then(() => page.getByText("GitHub ended").waitFor()) },
+  { name: "logs", path: "/logs" },
+  { name: "logs-refused", path: "/logs?what=refused", sizes: ["wide", "phone"] },
+  { name: "logs-none", path: "/logs?key=phone", sizes: ["wide", "phone"] },
+  { name: "logs-empty", path: "/logs", mock: "nofail", sizes: ["wide", "phone"] },
+  { name: "logs-many", path: "/logs", mock: "many" },
+  { name: "logs-bad", path: "/logs", mock: "bad", sizes: ["wide"] },
+  { name: "logs-loading", path: "/logs", mock: "slow", wait: 1000, sizes: ["wide", "phone"] },
+  { name: "logs-down", path: "/logs", mock: "down", sizes: ["wide", "phone"], wait: 1800 },
+  { name: "logs-refusal", path: "/logs", mock: "manager", sizes: ["wide"] },
+  { name: "log-failed", path: "/logs", act: row("16:18:57") },
+  {
+    name: "log-text",
+    path: "/logs",
+    act: async (page) => {
+      await row("16:18:57")(page);
+      await button("Show it anyway")(page);
+      await page.getByText("blue mug").waitFor();
+      await button("For the person who builds the app")(page);
+    },
+  },
+  { name: "log-no-text", path: "/logs", mock: "notext", sizes: ["wide", "phone"], act: (page) => row("16:18:57")(page).then(() => page.getByText("It can't be opened here").waitFor()) },
+  { name: "log-refused", path: "/logs?what=refused", act: (page) => row("client-demo")(page).then(() => button("For the person who builds the app")(page)) },
+  { name: "log-signed-out", path: "/logs", sizes: ["wide"], act: row("photo-tagger") },
+  { name: "log-viewer", path: "/logs", mock: "viewer", sizes: ["wide"], act: row("16:18:57") },
+  { name: "log-gone", path: "/logs?request=nothing", sizes: ["wide"] },
+  { name: "logs-gateway", path: "/logs?tab=gateway" },
+  { name: "logs-gateway-many", path: "/logs?tab=gateway", mock: "many", sizes: ["wide", "phone"] },
+  { name: "logs-gateway-off", path: "/logs?tab=gateway", mock: "nolog", sizes: ["wide", "phone"] },
   { name: "not-allowed", path: "/settings", mock: "viewer", sizes: ["wide"] },
   { name: "not-found", path: "/nothing/here/at/all", sizes: ["wide"] },
   { name: "banner", path: "/usage", mock: "bad" },
@@ -73,4 +242,626 @@ export const shots: Shot[] = [
   { name: "join", path: "#join=example", mock: "out" },
   { name: "join-reset", path: "#join=reset", mock: "out", sizes: ["wide"] },
   { name: "join-ended", path: "#join=over", mock: "out", sizes: ["wide"] },
+  { name: "usage-days", path: "/usage" },
+  { name: "usage-apps", path: "/usage?by=app", sizes: ["wide", "phone"] },
+  { name: "usage-account", path: "/usage?by=account&days=90&show=requests", sizes: ["wide"] },
+  { name: "usage-hover", path: "/usage", sizes: ["wide"], act: (page) => page.locator(".cbb").nth(20).hover() },
+  { name: "usage-drill", path: "/usage", sizes: ["wide", "phone"], act: (page) => page.getByRole("button", { name: "laptop", exact: true }).click() },
+  { name: "usage-day", path: "/usage", act: (page) => page.getByRole("button", { name: /^22 Dec/ }).click() },
+  { name: "usage-today", path: "/usage?days=1", sizes: ["wide", "phone"] },
+  { name: "usage-hours-gone", path: "/usage?day=2026-11-02", sizes: ["wide"] },
+  { name: "usage-nothing", path: "/usage?key=nobody", sizes: ["wide", "phone"] },
+  { name: "usage-empty", path: "/usage", mock: "empty", sizes: ["wide"] },
+  { name: "usage-loading", path: "/usage", mock: "slow", wait: 1200, sizes: ["wide", "phone"] },
+  { name: "usage-away", path: "/usage", mock: "down", wait: 1500, sizes: ["wide", "phone"] },
+  { name: "usage-many", path: "/usage", mock: "many" },
+  { name: "usage-work", path: "/usage?tab=work&who=laptop" },
+  { name: "usage-work-account", path: "/usage?tab=work&by=account&days=7", sizes: ["wide"] },
+  { name: "usage-work-empty", path: "/usage?tab=work", mock: "empty", sizes: ["wide"] },
+  { name: "usage-limits", path: "/usage?tab=limits" },
+  { name: "usage-limits-5h", path: "/usage?tab=limits", sizes: ["wide"], act: button("5 hours") },
+  { name: "usage-limits-many", path: "/usage?tab=limits", mock: "many", sizes: ["middle", "phone"] },
+  { name: "usage-limits-empty", path: "/usage?tab=limits", mock: "empty", sizes: ["wide"] },
+  { name: "usage-live", path: "/usage/live" },
+  { name: "usage-live-model", path: "/usage/live", sizes: ["wide"], act: button("Model") },
+  { name: "usage-live-quiet", path: "/usage/live", mock: "quiet", sizes: ["wide", "phone"] },
+  { name: "usage-live-again", path: "/usage/live", mock: "lost", sizes: ["wide", "phone"] },
+  { name: "usage-live-stopped", path: "/usage/live", mock: "stopped", sizes: ["wide", "phone"] },
+  { name: "usage-live-full", path: "/usage/live", mock: "full", sizes: ["wide", "phone"] },
+  { name: "usage-live-many", path: "/usage/live", mock: "many", sizes: ["wide", "phone"] },
+  { name: "models-all", path: "/models" },
+  { name: "models-key", path: "/models?key=acme-ci" },
+  { name: "models-key-none", path: "/models?key=photo-tagger", sizes: ["wide"], act: (page) => page.getByRole("button", { name: "Sonnet 5.6" }).waitFor() },
+  { name: "models-empty", path: "/models", mock: "empty", sizes: ["wide", "phone"] },
+  { name: "models-loading", path: "/models", mock: "slow", wait: 1200, sizes: ["wide"] },
+  { name: "models-manager", path: "/models?model=claude-sonnet-5-6", mock: "manager", sizes: ["wide"] },
+  { name: "models-bad", path: "/models", mock: "bad", sizes: ["wide"] },
+  { name: "models-many", path: "/models", mock: "many" },
+  { name: "model-sheet", path: "/models?model=claude-sonnet-5-6" },
+  { name: "model-left-out", path: "/models?model=claude-haiku-5-5", sizes: ["wide", "phone"] },
+  { name: "model-off", path: "/models?model=acme-old", sizes: ["wide", "phone"] },
+  { name: "model-many", path: "/models?model=vendor%2Fmodel-490", mock: "many", sizes: ["wide", "phone"] },
+  {
+    name: "model-move",
+    path: "/models?model=claude-sonnet-5-6",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByLabel("New name").fill("smart");
+      await page.getByRole("button", { name: "Add" }).click();
+      await page.getByText("smart already means Opus 5.6").waitFor();
+    },
+  },
+  {
+    name: "model-wrong-name",
+    path: "/models?model=claude-sonnet-5-6",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("New name").fill("gpt-6-luna");
+      await page.getByRole("button", { name: "Add" }).click();
+    },
+  },
+  {
+    name: "model-refused",
+    path: "/models?model=gpt-6-luna-mini", mock: "always",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("New name").fill("tiny");
+      await page.getByRole("button", { name: "Add" }).click();
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Confirm" }).click();
+      // the mock takes one confirmation for one request
+      await page.getByText("codex-work").first().waitFor();
+      await page.waitForFunction(() => document.querySelector<HTMLInputElement>("input[type=password]")?.value === "");
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Confirm" }).click();
+      await page.getByRole("alert").filter({ hasText: "codex-personal" }).waitFor();
+    },
+  },
+  { name: "routing-turn", path: "/routing?model=gpt-6-luna" },
+  { name: "routing-share", path: "/routing?model=gpt-6-luna", act: (page) => page.getByRole("radio", { name: "By share" }).click() },
+  { name: "routing-refused", path: "/routing?key=photo-tagger&model=claude-sonnet-5-6", sizes: ["wide", "phone"] },
+  {
+    name: "routing-wrong",
+    path: "/routing",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByLabel("Try again, times").fill("99");
+      await page.getByRole("button", { name: "Save" }).click();
+    },
+  },
+  {
+    name: "routing-save",
+    path: "/routing", mock: "always",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("Rank of codex-work").selectOption("Low");
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Confirm" }).click();
+      await page.getByText("Saved. It works from the next request on.").waitFor();
+    },
+  },
+  { name: "routing-loading", path: "/routing", mock: "slow", wait: 1200, sizes: ["wide"] },
+  { name: "routing-empty", path: "/routing", mock: "empty", sizes: ["wide"] },
+  { name: "routing-bad", path: "/routing", mock: "bad", sizes: ["wide", "phone"] },
+  { name: "routing-manager", path: "/routing", mock: "manager", sizes: ["wide"] },
+
+  { name: "keys", path: "/keys" },
+  { name: "keys-bad", path: "/keys", mock: "bad" },
+  { name: "keys-empty", path: "/keys", mock: "empty", sizes: ["wide", "phone"] },
+  { name: "keys-loading", path: "/keys", mock: "slow", wait: 1000, sizes: ["wide"] },
+  { name: "keys-down", path: "/keys", mock: "down", sizes: ["wide", "phone"] },
+  { name: "keys-open", path: "/keys", mock: "open,paused", sizes: ["wide", "phone"] },
+  { name: "keys-many", path: "/keys", mock: "many", sizes: ["wide"] },
+  { name: "keys-odd", path: "/keys", mock: "odd" },
+  { name: "keys-manager", path: "/keys", mock: "manager", sizes: ["wide"] },
+  { name: "keys-viewer", path: "/keys", mock: "viewer", sizes: ["wide"] },
+  { name: "keys-none", path: "/keys", sizes: ["wide", "phone"], act: (page) => page.getByLabel("Search keys").fill("nobody") },
+  {
+    name: "keys-bulk",
+    path: "/keys",
+    sizes: ["wide", "middle"],
+    act: async (page) => {
+      await page.getByRole("checkbox", { name: "Select laptop" }).click();
+      await page.getByRole("checkbox", { name: "Select bot" }).click();
+    },
+  },
+  {
+    name: "keys-bulk-limits",
+    path: "/keys",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("checkbox", { name: "Select all keys shown" }).click();
+      await page.getByRole("button", { name: "Set a limit" }).click();
+    },
+  },
+  { name: "keys-new", path: "/keys?new" },
+  { name: "keys-new-filled", path: "/keys?new", act: fillKey },
+  { name: "keys-new-missing", path: "/keys?new", sizes: ["wide", "phone"], act: button("Make the key") },
+  { name: "keys-new-find", path: "/keys?new", sizes: ["wide", "phone"], act: (page) => page.getByLabel("Find an account by name").fill("work") },
+  {
+    name: "keys-new-pool",
+    path: "/keys?new",
+    act: async (page) => {
+      await page.getByRole("button", { name: "A pool" }).click();
+      await page.getByRole("radio", { name: /^work/ }).click();
+    },
+  },
+  { name: "key-secret", path: "/keys?new", mock: "always", act: makeKey },
+  {
+    name: "key-not-made",
+    path: "/keys?new",
+    mock: "lost",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await fillKey(page);
+      await page.getByRole("button", { name: "Make the key" }).click();
+      await page.getByText("No key was made").waitFor();
+    },
+  },
+  {
+    name: "key-secret-hand",
+    path: "/keys?new", mock: "always",
+    act: async (page) => {
+      await makeKey(page);
+      await page.getByRole("button", { name: "Myself" }).click();
+    },
+  },
+  {
+    name: "key-made",
+    path: "/keys?new", mock: "always",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await makeKey(page);
+      await page.getByRole("button", { name: "I saved the key" }).click();
+      await page.getByRole("link", { name: "shop-prod" }).filter({ visible: true }).click();
+      await page.getByRole("heading", { name: "shop-prod" }).waitFor();
+    },
+  },
+  { name: "key-detail", path: report },
+  { name: "key-detail-bad", path: report, mock: "bad", sizes: ["wide", "phone"] },
+  { name: "key-detail-odd", path: "/keys/protected-key", mock: "odd" },
+  { name: "key-detail-gone", path: "/keys/nobody", sizes: ["wide"] },
+  { name: "key-detail-loading", path: report, mock: "slow", wait: 1000, sizes: ["wide"] },
+  { name: "key-detail-down", path: report, mock: "down", sizes: ["wide"] },
+  { name: "key-detail-overlap", path: report, mock: "overlap", sizes: ["wide", "phone"] },
+  { name: "key-detail-unnamed", path: "/keys/unnamed%3A1f4e77d0", sizes: ["wide", "phone"] },
+  { name: "key-name", path: "/keys/unnamed%3A1f4e77d0", sizes: ["wide", "phone"], act: button("Give it a name") },
+  { name: "key-accounts", path: report, act: inKey("Change access") },
+  {
+    name: "key-accounts-undo",
+    path: report,
+    act: inKey("Change access", async (page) => {
+      await page.getByRole("button", { name: "Accounts", exact: true }).click();
+      await page.getByRole("checkbox", { name: /^codex-work/ }).click();
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByText("The accounts changed just now").waitFor();
+    }),
+  },
+  { name: "key-edit", path: "/keys/acme-ci", act: inKey("Edit") },
+  { name: "key-usage-access", path: report, act: inKey("Change what it sees", (page) => page.getByRole("radio", { name: /^All usage/ }).click()) },
+  { name: "key-renew", path: `${report}?renew` },
+  {
+    name: "key-renewed",
+    path: `${report}?renew`,
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Make the new key" }).click();
+      await page.getByRole("dialog", { name: "New key for nightly-report" }).waitFor();
+    },
+  },
+  {
+    name: "key-renew-refused",
+    path: `${report}?renew`,
+    mock: "manager,sees",
+    act: async (page) => {
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Make the new key" }).click();
+      await page.getByRole("dialog", { name: /^You can't renew/ }).waitFor();
+    },
+  },
+  { name: "key-own", path: "/keys/unnamed%3A86f4aa10?renew" },
+  { name: "key-own-named", path: "/keys/gateway?renew", mock: "named", sizes: ["wide"], act: button("Go on") },
+  { name: "key-pause", path: report, sizes: ["wide", "phone"], act: inKey("Pause") },
+  { name: "key-revoke", path: report, act: inKey("Revoke") },
+  { name: "key-revoke-admin", path: report, mock: "adminkey", sizes: ["wide"], act: inKey("Revoke") },
+  {
+    name: "key-revoke-wrong",
+    path: report,
+    act: inKey("Revoke", async (page) => {
+      await page.getByLabel("Type nightly-report to confirm").fill("nightly-report");
+      await page.getByLabel("Your password").fill("not this one");
+      await page.getByRole("button", { name: "Revoke key" }).click();
+      await page.getByRole("alert").filter({ hasText: "That is not your password" }).waitFor();
+    }),
+  },
+
+  // accounts
+  { name: "accounts", path: "/accounts" },
+  { name: "accounts-many", path: "/accounts", mock: "many", wait: 900 },
+  { name: "accounts-empty", path: "/accounts", mock: "empty" },
+  { name: "accounts-loading", path: "/accounts", mock: "slow", wait: 1000 },
+  { name: "accounts-down", path: "/accounts", mock: "down" },
+  { name: "accounts-bad", path: "/accounts", mock: "bad" },
+  { name: "accounts-manager", path: "/accounts", mock: "manager", sizes: ["wide", "phone"] },
+  { name: "accounts-viewer", path: "/accounts", mock: "viewer", sizes: ["wide"] },
+  { name: "account-detail", path: client },
+  { name: "account-detail-manager", path: client, mock: "manager", sizes: ["wide", "phone"] },
+  { name: "account-detail-bad", path: client, mock: "bad", sizes: ["wide"] },
+  { name: "account-detail-loading", path: client, mock: "slow", wait: 1000, sizes: ["wide"] },
+  { name: "account-detail-gone", path: "/accounts/one?id=nobody.json", sizes: ["wide", "phone"] },
+  { name: "account-odd", path: "/accounts/one?id=many-1.json", mock: "many" },
+  { name: "account-out", path: "/accounts/one?id=copilot-work.json&signin" },
+  { name: "account-key", path: bought },
+  { name: "account-is-off", path: "/accounts/one?id=claude%2F0", sizes: ["wide", "phone"] },
+  { name: "account-add", path: "/accounts?add" },
+  { name: "account-add-sign", path: "/accounts?add", act: signIn("Claude") },
+  { name: "account-add-code", path: "/accounts?add", act: signIn("Kimi"), sizes: ["phone"] },
+  {
+    name: "account-add-name",
+    path: "/accounts?add",
+    act: async (page) => {
+      await signIn("Claude")(page);
+      const link = await page.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href");
+      await page.getByLabel("Address of the last page").fill(`http://localhost:54545/callback?code=example&state=${new URL(link!).searchParams.get("state")}`);
+      await button("Next")(page);
+      await page.getByLabel("Name", { exact: true }).fill("claude-dana");
+      await page.getByRole("radio", { name: /^work/ }).click();
+    },
+  },
+  {
+    name: "account-add-sign-wrong",
+    path: "/accounts?add",
+    sizes: ["wide"],
+    act: async (page) => {
+      await signIn("Codex")(page);
+      await page.getByLabel("Address of the last page").fill("https://example.com/");
+      await button("Next")(page);
+      await page.getByRole("alert").waitFor();
+    },
+  },
+  { name: "account-add-key", path: "/accounts?add", act: newKey("example-key") },
+  { name: "account-add-key-many", path: "/accounts?add", act: newKey("example-key-many"), sizes: ["wide", "phone"] },
+  { name: "account-add-key-refused", path: "/accounts?add", act: newKey("example-key-refused"), sizes: ["wide"] },
+  { name: "account-add-key-nolist", path: "/accounts?add", act: newKey("example-key-nolist"), sizes: ["wide", "phone"] },
+  {
+    name: "account-signin",
+    path: "/accounts/one?id=copilot-work.json",
+    wait: 700,
+    act: async (page) => {
+      await page.getByRole("button", { name: "Sign in again" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await button("Next")(page);
+      await page.getByText("1. Copy this code").waitFor();
+    },
+  },
+  { name: "account-key-replace", path: bought, act: (page) => page.getByRole("button", { name: /^Replace/ }).first().click() },
+  { name: "account-key-more", path: bought, act: button("Add a key"), sizes: ["wide"] },
+  { name: "account-edit", path: client, act: button("Edit") },
+  {
+    name: "account-way-out",
+    path: client,
+    act: async (page) => {
+      await button("Edit")(page);
+      await page.getByLabel(/^Way out/).fill("http://other.acme.test:8080");
+    },
+  },
+  {
+    name: "account-move",
+    path: client,
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await button("Edit")(page);
+      await page.getByRole("radio", { name: /^main/ }).click();
+      await page.getByText("loses it").waitFor();
+    },
+  },
+  {
+    name: "account-key-address",
+    path: bought,
+    act: async (page) => {
+      await button("Edit")(page);
+      await page.getByLabel("Address").fill("https://new.acme.test/v1");
+    },
+  },
+  { name: "account-off", path: client, act: button("Turn off") },
+  { name: "account-remove", path: client, act: button("Remove") },
+  { name: "account-test", path: client, act: button("Test"), wait: 900 },
+  { name: "account-test-out", path: "/accounts/one?id=copilot-work.json", act: (page) => page.getByRole("button", { name: "Test" }).click(), wait: 900, sizes: ["wide"] },
+
+  // pools
+  { name: "pools", path: "/pools" },
+  { name: "pools-many", path: "/pools", mock: "many" },
+  { name: "pools-empty", path: "/pools", mock: "empty" },
+  { name: "pools-loading", path: "/pools", mock: "slow", wait: 1000, sizes: ["wide"] },
+  { name: "pools-down", path: "/pools", mock: "down", sizes: ["wide"] },
+  { name: "pools-bad", path: "/pools", mock: "bad", sizes: ["wide", "phone"] },
+  { name: "pools-lost", path: "/pools", mock: "lost", sizes: ["wide"] },
+  { name: "pools-viewer", path: "/pools", mock: "viewer", sizes: ["wide"] },
+  { name: "pool", path: "/pools/client", mock: "next" },
+  { name: "pool-share", path: "/pools/client", mock: "share", sizes: ["wide", "phone"] },
+  { name: "pool-shared", path: "/pools/client", mock: "shared", sizes: ["wide"] },
+  { name: "pool-bad", path: "/pools/client", mock: "bad", sizes: ["wide"] },
+  { name: "pool-odd", path: "/pools/team-0-with-a-name-as-long-as-the-gateway-takes-them-at-all", mock: "many", sizes: ["wide", "phone"] },
+  { name: "pool-gone", path: "/pools/nobody", sizes: ["wide"] },
+  {
+    name: "pool-new",
+    path: "/pools",
+    act: async (page) => {
+      await button("New pool")(page);
+      await page.getByLabel("Name", { exact: true }).fill("shop");
+      for (const name of ["claude-personal", "codex-work", "acme-ai"]) await page.getByRole("checkbox", { name: new RegExp(`^${name}`) }).click();
+    },
+  },
+  {
+    name: "pool-edit-share",
+    path: "/pools/client",
+    act: async (page) => {
+      await button("Edit")(page);
+      await page.getByRole("radio", { name: /^By share/ }).click();
+      await page.getByText("Together 100%").scrollIntoViewIfNeeded();
+    },
+    sizes: ["wide", "phone"],
+  },
+  { name: "pool-remove", path: "/pools/client", act: button("Remove") },
+  { name: "pool-remove-free", path: "/pools/spare", mock: "lost", act: button("Remove"), sizes: ["wide"] },
+
+  // People and roles
+  { name: "access", path: "/access" },
+  { name: "access-person", path: "/access?person=7a1b" },
+  { name: "access-me", path: "/access/me" },
+  { name: "access-password", path: "/access/me", act: button("Change") },
+  { name: "access-reset", path: "/access?person=7a1b", act: button("Send a new link") },
+  { name: "access-role-change", path: "/access?person=7a1b", act: (page) => page.getByRole("radio", { name: "Admin" }).click() },
+  { name: "access-role-accounts", path: "/access?person=9c2d", act: (page) => page.getByRole("radio", { name: "Key manager" }).click() },
+  { name: "access-invite", path: "/access?invite", act: (page) => page.getByLabel("Name").fill("Mia") },
+  {
+    name: "access-link",
+    path: "/access?invite",
+    act: async (page) => {
+      await page.getByLabel("Name").fill("Mia");
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Make the link" }).click();
+      await page.getByText("Send this link to Mia").waitFor();
+    },
+  },
+  {
+    name: "access-new-link",
+    path: "/access",
+    act: async (page) => {
+      await page.getByRole("button", { name: "New link for Lee" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Make the link" }).click();
+      await page.getByText("Send this link to Lee").waitFor();
+    },
+  },
+  {
+    name: "access-invite-wrong",
+    path: "/access?invite",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("Name").fill("sam");
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Make the link" }).click();
+      await page.getByText("Someone here has this name already").waitFor();
+    },
+  },
+  {
+    name: "access-remove",
+    path: "/access?person=3d44",
+    act: (page) => page.getByRole("button", { name: "Remove from back office" }).click(),
+  },
+  {
+    name: "access-removed",
+    path: "/access?person=3d44",
+    act: async (page) => {
+      await page.getByRole("button", { name: "Remove from back office" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await page.getByRole("checkbox", { name: "client-demo" }).click();
+    },
+  },
+  {
+    name: "access-revoked-some",
+    path: "/access?person=7a1b", mock: "elsewhere",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Remove from back office" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await page.getByRole("checkbox", { name: "family-app" }).click();
+      await page.getByRole("checkbox", { name: "photo-tagger" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Revoke 2 keys" }).click();
+      await page.getByRole("alert").waitFor();
+    },
+  },
+  { name: "access-alone", path: "/access", mock: "alone" },
+  { name: "access-roles", path: "/access?tab=roles" },
+  {
+    name: "access-roles-own",
+    path: "/access?tab=roles",
+    mock: "custom",
+    act: async (page) => {
+      await page.getByRole("button", { name: "Accountant" }).click();
+      await page.getByRole("checkbox", { name: "Change Accounts" }).click();
+    },
+  },
+  {
+    name: "access-roles-save",
+    path: "/access?tab=roles",
+    mock: "custom",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Accountant" }).click();
+      await page.getByRole("checkbox", { name: "See Keys" }).click();
+      await page.getByRole("button", { name: "Save" }).click();
+    },
+  },
+  { name: "access-roles-new", path: "/access?tab=roles", sizes: ["wide", "phone"], act: button("New role") },
+  { name: "access-why", path: "/access?tab=keys&key=nightly-report&account=claude-client.json" },
+  { name: "access-why-no", path: "/access?tab=keys&key=bot&account=claude-work.json", sizes: ["wide"] },
+  { name: "access-why-out", path: "/access?tab=keys&key=photo-tagger&account=copilot-work.json", sizes: ["wide"] },
+  {
+    name: "access-gave",
+    path: "/access?tab=keys&key=bot&account=claude-work.json",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Give access" }).click();
+      await page.getByText("bot now reaches claude-work").waitFor();
+    },
+  },
+  { name: "access-why-open", path: "/access?tab=keys", mock: "open", sizes: ["wide", "phone"] },
+  { name: "access-why-empty", path: "/access?tab=keys", mock: "empty", sizes: ["wide"] },
+  { name: "access-loading", path: "/access", mock: "slow", wait: 1000 },
+  { name: "access-down", path: "/access", mock: "down", wait: 1600 },
+  { name: "access-bad", path: "/access?tab=keys", mock: "bad", sizes: ["wide", "phone"] },
+  { name: "access-damaged", path: "/access", mock: "adminkey,damaged", sizes: ["wide", "phone"] },
+  { name: "access-nobody", path: "/access", mock: "adminkey,nobody", sizes: ["wide"] },
+  { name: "access-adminkey", path: "/access?person=5f0c", mock: "adminkey", sizes: ["wide"] },
+  { name: "access-manager", path: "/access", mock: "manager", sizes: ["wide", "phone"] },
+  { name: "access-viewer", path: "/access/me", mock: "viewer", sizes: ["wide", "phone"] },
+  { name: "access-off", path: "/access?person=9c2d", mock: "limited", sizes: ["wide"] },
+  { name: "access-many", path: "/access", mock: "many", sizes: ["wide", "phone"] },
+  { name: "access-local", path: "/access?person=7a1b", mock: "local", sizes: ["wide"], act: async (page) => {
+      await page.getByRole("button", { name: "Send a new link" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Make the link" }).click();
+      await page.getByText("Send this link to Sam").waitFor();
+    } },
+  // History
+  { name: "history", path: "/history" },
+  { name: "history-open", path: "/history", act: (page) => page.getByRole("button", { name: /limit of client-demo|rules of client-demo/ }).click() },
+  { name: "history-none", path: "/history", sizes: ["wide", "phone"], act: async (page) => {
+      await page.getByLabel("Who").selectOption("Sam");
+      await page.getByRole("button", { name: "Rules" }).click();
+    } },
+  { name: "history-empty", path: "/history", mock: "empty", sizes: ["wide"] },
+  { name: "history-off", path: "/history", mock: "nohistory", sizes: ["wide"] },
+  { name: "history-many", path: "/history", mock: "many,missed", sizes: ["wide", "phone"] },
+  { name: "history-loading", path: "/history", mock: "slow", wait: 1000, sizes: ["wide"] },
+  { name: "history-down", path: "/history", mock: "down", wait: 1600, sizes: ["wide"] },
+  { name: "history-viewer", path: "/history", mock: "viewer", sizes: ["wide"] },
+
+  // Settings
+  { name: "settings", path: "/settings" },
+  { name: "settings-restart", path: "/settings", act: button("Restart") },
+  {
+    name: "settings-restarting",
+    path: "/settings",
+    act: async (page) => {
+      await page.getByRole("button", { name: "Restart" }).click();
+      await page.getByRole("button", { name: "Restart now" }).click();
+      await page.getByText("It lets the running requests finish").waitFor();
+      await page.route("**/admin/api/**", (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
+      await page.getByText("It does not answer right now").waitFor();
+    },
+  },
+  {
+    name: "settings-restarted",
+    path: "/settings",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Restart" }).click();
+      await page.getByRole("button", { name: "Restart now" }).click();
+      await page.route("**/admin/api/**", (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
+      await page.getByText("It does not answer right now").waitFor();
+      await page.unroute("**/admin/api/**");
+      await page.getByText(/^The gateway is back/).waitFor();
+    },
+  },
+  { name: "settings-restart-hand", path: "/settings", mock: "norestart", sizes: ["wide", "phone"], act: button("Restart") },
+  {
+    name: "settings-restart-hand-back",
+    path: "/settings",
+    mock: "norestart",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Restart" }).click();
+      await page.getByText("Restart it on the gateway's machine").waitFor();
+      await page.route("**/admin/api/gateway", (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
+      await page.getByText("It does not answer right now").waitFor();
+      await page.unroute("**/admin/api/gateway");
+      await page.route("**/admin/api/gateway", (route) => route.fulfill({ json: { started_at: "2026-12-24T15:21:00Z" } }));
+      await page.getByText(/^The gateway is back/).waitFor();
+    },
+  },
+  { name: "settings-update", path: "/settings", act: button("How to update") },
+  { name: "settings-open", path: "/settings", mock: "local", act: (page) => page.getByRole("switch", { name: "Open to other devices" }).click() },
+  {
+    name: "settings-opened",
+    path: "/settings",
+    mock: "local",
+    act: async (page) => {
+      await page.getByRole("switch", { name: "Open to other devices" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Open it" }).click();
+      await page.getByText("A change waits for a restart").waitFor();
+    },
+  },
+  { name: "settings-open-missing", path: "/settings", mock: "fresh", sizes: ["wide", "phone"], act: (page) => page.getByRole("switch", { name: "Open to other devices" }).click() },
+  { name: "settings-fresh", path: "/settings", mock: "fresh,envkey", sizes: ["wide", "phone"] },
+  { name: "settings-lockout", path: "/settings", sizes: ["wide", "phone"], act: (page) => page.getByRole("switch", { name: "Open to other devices" }).click() },
+  { name: "settings-admin", path: "/settings", act: button("Replace") },
+  {
+    name: "settings-admin-new",
+    path: "/settings",
+    act: async (page) => {
+      await page.getByRole("button", { name: "Replace" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Make a new one" }).click();
+      await page.getByText("You will not see it again").waitFor();
+    },
+  },
+  { name: "settings-back", path: "/settings", act: button("Look at 2 November") },
+  {
+    name: "settings-back-changed",
+    path: "/settings",
+    mock: "stale",
+    act: async (page) => {
+      await page.getByRole("button", { name: "Look at 18 November" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Go back" }).click();
+      await page.getByText("Settings changed since you opened this").waitFor();
+    },
+  },
+  {
+    name: "settings-back-done",
+    path: "/settings",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Look at 2 November" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Go back" }).click();
+      await page.getByText("are in use").waitFor();
+    },
+  },
+  { name: "settings-back-damaged", path: "/settings", sizes: ["wide"], act: button("Look at 14 September") },
+  { name: "settings-back-refused", path: "/settings", mock: "refused", sizes: ["wide"], act: button("Look at 2 November") },
+  { name: "settings-broken", path: "/settings", mock: "bad" },
+  { name: "settings-ask-off", path: "/settings", mock: "askoff", sizes: ["wide", "phone"], act: (page) => page.getByRole("switch", { name: "Ask AI" }).click() },
+  {
+    name: "settings-ask-edit",
+    path: "/settings",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByLabel("Who pays for it").selectOption("bot");
+      await page.getByText("not on this key").waitFor({ state: "attached" });
+    },
+  },
+  {
+    name: "settings-saved",
+    path: "/settings",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("Failed requests").selectOption("10");
+      await page.getByText("Saved").waitFor();
+    },
+  },
+  { name: "settings-plugin", path: "/settings", sizes: ["wide"], act: (page) => page.getByRole("switch", { name: "archive" }).click() },
+  { name: "settings-adminkey", path: "/settings", mock: "adminkey,empty,many", sizes: ["wide", "phone"] },
+  { name: "settings-loading", path: "/settings", mock: "slow", wait: 1000, sizes: ["wide"] },
+  { name: "settings-down", path: "/settings", mock: "down", wait: 1600, sizes: ["wide"] },
 ];

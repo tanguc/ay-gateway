@@ -19,12 +19,26 @@ export type Account = {
   billing: "plan" | "pay_by_use";
   /** plan name, when the provider says it */
   plan?: string;
+  /** group of the access rules: main, or a name of the config */
+  scope?: string;
+  since?: string;
+  /** who is signed in */
+  email?: string;
+  /** what changes of a plan name it by, with its file */
+  auth_index?: string;
+  /** its name for /accounts/settings, when that is not the id */
+  file?: string;
+  can_sign_in?: boolean;
   limits: Limit[];
   priority: number;
+  /** the share, which counts while requests are split by share. Missing on a bought key whose keys differ */
+  weight?: number;
   account_ids: string[];
   /** missing without the right to see keys */
   used_by?: { consumers: string[]; pools: string[] };
   address?: string;
+  /** its way out */
+  proxy?: string;
   group?: number;
   keys?: {
     key: number;
@@ -39,12 +53,35 @@ export type Account = {
   models?: { name: string; alias?: string; on: boolean }[];
 };
 
-export function useAccounts(enabled = true) {
-  return useQuery({
-    queryKey: ["accounts"],
-    queryFn: ({ signal }) => api.get<{ accounts: Account[] }>("/accounts", { signal }).then((a) => a.accounts),
-    enabled,
+export type AccountGroup = { name: string; default: boolean; keys: number };
+
+type SignInRow = { id: string; name?: string; email?: string; auth_index?: string; can_sign_in?: boolean };
+export type AccountsAnswer = { accounts: (Account | SignInRow)[]; list?: Account[]; groups?: AccountGroup[] };
+
+/** An older gateway sends the rows of the sign-ins as accounts, and this list beside them */
+export function accountsOf({ accounts, list }: AccountsAnswer): Account[] {
+  if (!list || accounts.some((row) => "kind" in row)) return accounts as Account[];
+  const files = new Map(accounts.map((row) => [row.id, row as SignInRow]));
+  return list.map((a) => {
+    const file = files.get(a.id);
+    return file ? { ...a, email: file.email, auth_index: file.auth_index, can_sign_in: file.can_sign_in, file: file.name } : a;
   });
+}
+
+const accountsQuery = {
+  queryKey: ["accounts"],
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.get<AccountsAnswer>("/accounts", { signal }),
+};
+
+export function useAccounts(enabled = true) {
+  return useQuery({ ...accountsQuery, select: accountsOf, enabled });
+}
+
+const groupsOf = (answer: AccountsAnswer) => answer.groups ?? [];
+
+/** The groups of the access rules. An account is in one of them */
+export function useAccountGroups(enabled = true) {
+  return useQuery({ ...accountsQuery, select: groupsOf, enabled });
 }
 
 const windows = { "5h": ["5h", "five_hour"], week: ["7d", "week", "weekly", "seven_day"] };
@@ -57,4 +94,18 @@ export function limitOf(account: Account, window: keyof typeof windows) {
 export function leftOf(account: Account, window: keyof typeof windows): number | null {
   const limit = limitOf(account, window);
   return limit ? Math.max(0, 100 - limit.used_percent) : null;
+}
+
+export type Names = (id: string) => string;
+
+/** Names of accounts by the ids that requests have */
+export function namesOf(accounts: Account[] = []): Names {
+  const names = new Map<string, string>();
+  const places = ["first", "second", "third", "fourth", "fifth"];
+  for (const one of accounts) {
+    for (const id of one.account_ids) names.set(id, one.name);
+    if ((one.keys?.length ?? 0) > 1) one.keys!.forEach((key, i) => names.set(key.id, `${one.name}, ${places[i] ?? `${i + 1}th`} key`));
+    names.set(one.id, one.name);
+  }
+  return (id) => names.get(id) ?? id.replace(/\.json$/, "");
 }

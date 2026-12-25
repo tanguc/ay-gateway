@@ -1,0 +1,12 @@
+@layer components {
+  /* beside the open Ask AI panel there is no room for the model and the time it took */
+  @media (min-width: 1101px) {
+    .wai .lgr {
+      grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr) 78px 190px;
+    }
+    .wai .lgr > :nth-child(3),
+    .wai .lgr > :nth-child(6) {
+      display: none;
+    }
+  }
+}

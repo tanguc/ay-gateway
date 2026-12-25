@@ -1,1 +1,0 @@
-import{t as e}from"./not-built-Sj3UcE27.js";import{xt as t}from"./index-Dip6Ne5h.js";var n=t();function r(){return n.jsx(e,{title:`Access`,sub:`Who may open the back office, and who reaches what.`})}export{r as default};

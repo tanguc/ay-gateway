@@ -42,13 +42,27 @@ export function app(id: string) {
   return id;
 }
 
+/** How a key is told apart: its last characters, or its fingerprint when the gateway has none (a short key, a key that is gone) */
+export const keyEnd = (key?: { last4?: string; fingerprint: string }) => (key ? (key.last4 ? `…${key.last4}` : key.fingerprint) : "");
+
+/** What a key without a name is called on every page, with keyEnd behind it */
+export const noName = "No name";
+
+const ends = new Map<string, string>();
+
+/** The list of keys says how each key ends. Usage and logs only name a key by its fingerprint, so keyName looks here */
+export function rememberKeys(list: { unnamed_list?: { fingerprint: string; last4?: string }[] | null }) {
+  ends.clear();
+  for (const key of list.unnamed_list ?? []) if (key.last4) ends.set(key.fingerprint, key.last4);
+}
+
 /** Whose a row of the usage is. Some stand for requests without a named key */
 export function keyName(id: string) {
   if (id === "(other)") return "All the rest";
   if (id === "(unknown)") return "Unknown";
   if (id === "other:no-key") return "Without a key";
   if (id === "other:login") return "Another sign-in";
-  if (id.startsWith("unnamed:")) return `No name ${id.slice(8, 12)}`;
+  if (id.startsWith("unnamed:")) return `${noName} ${ends.has(id.slice(8)) ? `…${ends.get(id.slice(8))}` : id.slice(8)}`;
   if (id.startsWith("scope:")) return `Group ${id.slice(6)}`;
   const earlier = /^(.+)#(\d+)$/.exec(id);
   return earlier ? `${earlier[1]}, revoked` : id;

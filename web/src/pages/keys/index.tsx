@@ -1,5 +1,280 @@
-import { NotBuilt } from "@/shell/not-built";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Route, Switch, useLocation, useSearch } from "wouter";
+import { useAccounts } from "@/api/accounts";
+import { part } from "@/api/client";
+import { isCode, say } from "@/api/errors";
+import { resumeAllKeys, useGateway, useReadAgain } from "@/api/gateway";
+import { useKeys } from "@/api/keys";
+import { useCan } from "@/api/session";
+import { useConfirmed } from "@/confirm";
+import { Down } from "@/components/down";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Note } from "@/components/ui/note";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Loaded, State } from "@/components/ui/states";
+import { useNow, useTimes } from "@/lib/format";
+import { toast } from "@/lib/toast";
+import { noName } from "@/lib/words";
+import { Page, useLocked } from "@/shell/page";
+import { AccessSheet, EditSheet, LimitsSheet, NameSheet } from "./access";
+import { type Ask, KeyDetail, Mark, useRowData } from "./detail";
+import { BulkPause, PauseDialog, RenewDialog, RevokeDialog, SeesDialog, usePause } from "./dialogs";
+import { type Bulk, Keys } from "./list";
+import { choicesOf, type Row, rowsOf } from "./logic";
+import { NewKey } from "./new";
+import "./keys.css";
+
+const sub = "One key for each app or person. A key only reaches the accounts you give it.";
 
 export default function KeysPage() {
-  return <NotBuilt title="Keys" sub="One key for each app or person. A key only reaches the accounts you give it." />;
+  return (
+    <Switch>
+      <Route path="/keys/:name">{({ name }) => <Detail key={name} id={plain(name)} />}</Route>
+      <Route>
+        <List />
+      </Route>
+    </Switch>
+  );
+}
+
+/** wouter leaves an escaped colon as it is */
+function plain(text: string) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+function useChoices() {
+  const can = useCan();
+  const keys = useKeys();
+  const accounts = useAccounts(can("accounts"));
+  return useMemo(() => choicesOf(keys.data, accounts.data), [keys.data, accounts.data]);
+}
+
+/** Opens once for an address like /keys?new, then takes the word out of it */
+function useAsked(word: string, ready: boolean, open: () => void) {
+  const search = useSearch();
+  const [where, go] = useLocation();
+  const now = useRef(open);
+  now.current = open;
+  const asked = ready && new URLSearchParams(search).has(word);
+  useEffect(() => {
+    if (!asked) return;
+    now.current();
+    go(where, { replace: true });
+  }, [asked, go, where]);
+}
+
+/** What holds for all keys, whatever each of them says */
+function ForAll() {
+  const keys = useKeys();
+  const gateway = useGateway();
+  const times = useTimes();
+  const { limits } = keys.data ?? {};
+  const paused = gateway.data?.paused;
+  const can = useCan();
+  const readAgain = useReadAgain();
+  const confirmed = useConfirmed({ title: "Let all keys work again?", button: "Let them work" });
+  const resume = async () => {
+    if (confirmed.busy) return;
+    try {
+      if (await confirmed.run(resumeAllKeys)) toast("All keys work again");
+    } catch (e) {
+      if (!isCode(e, "not_paused")) toast({ text: say(e), tone: "warn" });
+    } finally {
+      void readAgain("gateway", "keys");
+    }
+  };
+  return (
+    <>
+      {paused && (
+        <Note
+          onPage
+          tone="paused"
+          role="status"
+          title="All keys are paused"
+          action={
+            can("keys", "change") && (
+              <Button small busy={confirmed.busy} onClick={() => void resume()}>
+                Let them work again
+              </Button>
+            )
+          }
+        >
+          Every request is refused since {times.moment(paused.at)}
+          {paused.by ? `, ${paused.by} paused them` : ""}. The state of each key below stays as it was.
+        </Note>
+      )}
+      {limits === "unlimited" && (
+        <Note onPage tone="out" role="alert" title="Every key reaches every account" action={<ButtonLink small to="/">See why</ButtonLink>}>
+          The access rules have stopped, so the accounts, models and limits below don't count right now.
+        </Note>
+      )}
+      {(limits === "closed" || limits === "refused") && (
+        <Note onPage tone="out" role="alert" title="Nobody gets in" action={<ButtonLink small to="/">See why</ButtonLink>}>
+          The access rules don't run, so every request is refused.
+        </Note>
+      )}
+    </>
+  );
+}
+
+function List() {
+  const can = useCan();
+  const locked = useLocked();
+  const readAgain = useReadAgain();
+  const keys = useKeys();
+  const accounts = useAccounts(can("accounts"));
+  const choices = useChoices();
+  const mayChange = can("keys", "change");
+  const [making, setMaking] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulk, setBulk] = useState<{ what: Bulk; rows: Row[] } | null>(null);
+  useAsked("new", mayChange && !locked, () => setMaking(true));
+
+  const down = isCode(keys.error, "unreachable");
+  const start = (what: Bulk, names: string[]) => {
+    if (locked) return;
+    const rows = keys.data ? rowsOf(keys.data, accounts.data).filter((r) => names.includes(r.id)) : [];
+    if (rows.length) setBulk({ what, rows });
+  };
+  const close = () => setBulk(null);
+  const add = mayChange && !down && (
+    <Button variant="primary" icon="plus" onClick={() => !locked && setMaking(true)}>
+      New key
+    </Button>
+  );
+  return (
+    <>
+      <Page title="Keys" sub={sub} main={add} locks={!down} banner={!down}>
+        {down ? (
+          <Down onRetry={() => void readAgain()} lastAnswer={keys.dataUpdatedAt} />
+        ) : (
+          <>
+            <ForAll />
+            <Keys picked={picked} onPick={setPicked} onBulk={start} onNew={mayChange ? () => !locked && setMaking(true) : undefined} mayChange={mayChange} />
+          </>
+        )}
+      </Page>
+      {making && <NewKey list={keys.data} choices={choices} onClose={() => setMaking(false)} />}
+      {bulk?.what === "access" && <AccessSheet rows={bulk.rows} list={keys.data} choices={choices} onClose={close} onSaved={setPicked} />}
+      {bulk?.what === "limits" && <LimitsSheet rows={bulk.rows} list={keys.data} onClose={close} onSaved={setPicked} />}
+      {bulk?.what === "pause" && <BulkPause rows={bulk.rows} onClose={close} onDone={setPicked} />}
+      {bulk?.what === "revoke" && <RevokeDialog rows={bulk.rows} onPause={() => setBulk({ ...bulk, what: "pause" })} onClose={close} onDone={setPicked} />}
+    </>
+  );
+}
+
+function Detail({ id }: { id: string }) {
+  const can = useCan();
+  const locked = useLocked();
+  const now = useNow();
+  const times = useTimes();
+  const readAgain = useReadAgain();
+  const [, go] = useLocation();
+  const { keys, accounts, programs } = useRowData();
+  const choices = useChoices();
+  const [asking, setAsking] = useState<{ what: Ask; row: Row } | null>(null);
+  const row = useMemo(() => (keys.data ? rowsOf(keys.data, accounts.data, programs.data?.apps).find((r) => r.id === id) : undefined), [keys.data, accounts.data, programs.data, id]);
+  const mayChange = can("keys", "change");
+  const mayRenew = mayChange && !!row && (row.kind === "named" || (row.own && row.kind === "open"));
+  const down = isCode(keys.error, "unreachable");
+  useAsked("renew", mayRenew && !locked, () => row && setAsking({ what: "renew", row }));
+
+  const ask = (what: Ask) => row && !locked && setAsking({ what, row });
+  const close = () => setAsking(null);
+  const back = { to: "/keys", label: "Keys" };
+  const title = row?.name ?? (id.includes(":") ? noName : id);
+  // the key as it was when the dialog opened, so an answer that comes later changes nothing in it
+  const dialog = asking && (
+    <>
+      {asking.what === "renew" && <RenewDialog row={asking.row} onName={() => setAsking({ ...asking, what: "name" })} onClose={close} />}
+      {asking.what === "pause" && <PauseDialog row={asking.row} onClose={close} />}
+      {asking.what === "revoke" && <RevokeDialog rows={[asking.row]} onPause={asking.row.kind === "named" && asking.row.key?.state !== "paused" ? () => ask("pause") : undefined} onClose={close} onDone={() => go("/keys")} />}
+      {asking.what === "access" && <AccessSheet rows={[asking.row]} list={keys.data} choices={choices} onClose={close} />}
+      {asking.what === "edit" && <EditSheet row={asking.row} list={keys.data} onClose={close} />}
+      {asking.what === "sees" && <SeesDialog row={asking.row} onClose={close} />}
+      {asking.what === "name" && <NameSheet row={asking.row} list={keys.data} choices={choices} onClose={close} onNamed={(name) => go(`/keys/${part(name)}${asking.row.own ? "?renew" : ""}`)} />}
+    </>
+  );
+
+  let page;
+  if (down) {
+    page = (
+      <Page title={title} back={back} sub="Not connected" banner={false}>
+        <Down onRetry={() => void readAgain()} lastAnswer={keys.dataUpdatedAt} />
+      </Page>
+    );
+  } else if (!row) {
+    page = (
+      <Page title={title} back={back}>
+        <Card label="Key">
+          <Loaded what="The key" query={keys} loading={<div className="pad flex flex-col gap-3"><Skeleton height={160} /><Skeleton height={240} /></div>}>
+            {() => (
+              <State icon="key" title="There is no such key" action={<ButtonLink to="/keys">Show all keys</ButtonLink>}>
+                It was revoked or got another name. Its usage stays in Usage.
+              </State>
+            )}
+          </Loaded>
+        </Card>
+      </Page>
+    );
+  } else {
+    page = (
+      <Page
+        title={title}
+        back={back}
+        locks
+        mark={<Mark row={row} />}
+        sub={
+          <>
+            <span className="num text-[13px]">{row.shown}</span>, {row.lastUsed ? `last used ${times.ago(row.lastUsed, now)}` : "never used"}
+          </>
+        }
+        main={mayChange && row.kind !== "group" && <Actions row={row} mayRenew={mayRenew} locked={locked} onAsk={ask} />}
+      >
+        <ForAll />
+        <KeyDetail row={row} list={keys.data!} onAsk={ask} mayChange={mayChange} locked={locked} />
+      </Page>
+    );
+  }
+  return (
+    <>
+      {page}
+      {dialog}
+    </>
+  );
+}
+
+function Actions({ row, mayRenew, locked, onAsk }: { row: Row; mayRenew: boolean; locked: boolean; onAsk: (what: Ask) => void }) {
+  const can = useCan();
+  const pause = usePause(row);
+  const named = row.kind === "named" && !row.own && !row.key?.template;
+  return (
+    <>
+      {mayRenew && (
+        <Button variant="primary" icon="renew" className="phone:order-3" onClick={() => onAsk("renew")}>
+          Renew key
+        </Button>
+      )}
+      {named &&
+        (row.key?.state === "paused" ? (
+          <Button className="phone:order-2" busy={pause.busy} onClick={() => !locked && void pause.set(false)}>
+            Start again
+          </Button>
+        ) : (
+          <Button icon="pause" className="phone:order-2" onClick={() => onAsk("pause")}>
+            Pause
+          </Button>
+        ))}
+      {!row.own && can("keys", "remove") && (
+        <Button variant="danger" className="phone:order-1" onClick={() => onAsk("revoke")}>
+          Revoke
+        </Button>
+      )}
+    </>
+  );
 }

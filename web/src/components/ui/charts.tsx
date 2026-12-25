@@ -64,14 +64,19 @@ type BarProps = {
   legend?: ReactNode;
 };
 
-function useHover() {
-  const [at, setAt] = useState<number | null>(null);
+function useHover(tell?: (at: number | null) => void) {
+  const [at, set] = useState<number | null>(null);
+  const setAt = (i: number | null) => {
+    set(i);
+    tell?.(i);
+  };
   return { at, over: (i: number) => ({ onMouseEnter: () => setAt(i), onFocus: () => setAt(i), onBlur: () => setAt(null) }), leave: () => setAt(null) };
 }
 
-function Heading({ children, legend }: { children: ReactNode; legend?: ReactNode }) {
+function Heading({ children, legend, lead }: { children: ReactNode; legend?: ReactNode; lead?: ReactNode }) {
   return (
-    <div className="mb-2.5 flex flex-wrap justify-between gap-3">
+    <div className={cn("mb-2.5 flex flex-wrap justify-between gap-3", lead && "items-center justify-start gap-2.5")}>
+      {lead}
       <span className="b">{children}</span>
       {legend && <span className="sm sec flex flex-wrap gap-x-3.5">{legend}</span>}
     </div>
@@ -115,14 +120,25 @@ function Bar({ value, top, color, side }: { value: number; top: number; color: s
   );
 }
 
+type StackProps = BarProps & {
+  /** a button in front of the title that stays while a bucket is pointed at */
+  lead?: ReactNode;
+  /** the end of the axis, when it is not up to the values */
+  top?: number;
+  /** which bucket is pointed at, for a legend outside */
+  onPoint?: (at: number | null) => void;
+};
+
 /** Parts of a whole on top of each other, the first at the bottom. A bucket with onOpen is a button that does something */
-export function StackedBars({ buckets, ticks, format = count, height = 200, colors = seriesColors, title, legend }: BarProps) {
-  const { at, over, leave } = useHover();
+export function StackedBars({ buckets, ticks, format = count, height = 200, colors = seriesColors, title, legend, lead, top: fixed, onPoint }: StackProps) {
+  const { at, over, leave } = useHover(onPoint);
   const sum = (b: Bucket) => b.values.reduce((a, n) => a + n, 0);
-  const top = niceTop(Math.max(...buckets.map(sum)));
+  const top = fixed ?? niceTop(Math.max(...buckets.map(sum)));
   return (
     <>
-      <Heading legend={legend}>{at === null ? title : buckets[at]?.label}</Heading>
+      <Heading legend={legend} lead={lead}>
+        {(at !== null && buckets[at]?.label) || title}
+      </Heading>
       <Frame top={top} format={format} height={height} ticks={ticks} onLeave={leave}>
         {buckets.map((b, i) => (
           <button

@@ -1,0 +1,79 @@
+@layer components {
+  .aib {
+    overflow-anchor: none;
+    overflow-wrap: anywhere;
+  }
+  .ait {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .ait strong {
+    font-weight: 650;
+  }
+  .ait a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .ait code,
+  .ait pre {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 19px;
+  }
+  .ait code {
+    background: var(--secondary);
+    border-radius: 4px;
+    padding: 1px 4px;
+  }
+  .ait pre {
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    overflow-x: auto;
+    overflow-wrap: normal;
+  }
+  .ait ul,
+  .ait ol {
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ait ul {
+    list-style: disc;
+  }
+  .ait ol {
+    list-style: decimal;
+  }
+  .ait table {
+    border-collapse: collapse;
+    font-size: 13px;
+    line-height: 18px;
+    overflow-wrap: normal;
+  }
+  .ait th,
+  .ait td {
+    border-bottom: 1px solid var(--border);
+    padding: 5px 14px 5px 0;
+    text-align: left;
+    vertical-align: top;
+  }
+  .ait th {
+    color: var(--muted-foreground);
+    font-weight: 400;
+  }
+  /* steps right after each other */
+  .ais + .ais {
+    margin-top: -7px;
+  }
+  .aic > * + * {
+    border-top: 1px solid var(--border);
+  }
+  .aii textarea {
+    field-sizing: content;
+    min-height: 40px;
+    max-height: 160px;
+  }
+}

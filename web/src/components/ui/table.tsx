@@ -29,13 +29,18 @@ type Props<T> = {
   sorted?: string;
   /** rows of 57 px, for two lines of text */
   tall?: boolean;
+  /** draws only so many, the first in the order that is picked */
+  most?: number;
   className?: string;
+  /** what all rows add up to, as the gateway says it. The cells of the columns get it */
+  foot?: { name: ReactNode; row: T };
 };
 
 /** The first column names the row */
-export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, className }: Props<T>) {
+export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, most, className, foot }: Props<T>) {
   const [by, setBy] = useState({ id: sorted ?? "", back: false });
-  const ordered = useMemo(() => sortRows(rows, columns.find((c) => c.id === by.id)?.sort, by.back), [rows, columns, by]);
+  const all = useMemo(() => sortRows(rows, columns.find((c) => c.id === by.id)?.sort, by.back), [rows, columns, by]);
+  const ordered = most ? all.slice(0, most) : all;
   return (
     <>
       <table className={cn("t", tall && "t2", phone && "hm", className)} aria-label={label}>
@@ -72,6 +77,23 @@ export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, cl
             </tr>
           ))}
         </tbody>
+        {foot && (
+          <tfoot>
+            <tr>
+              {columns.map((c, i) =>
+                i === 0 ? (
+                  <th key={c.id} scope="row" className="b">
+                    {foot.name}
+                  </th>
+                ) : (
+                  <td key={c.id} className={cn("b", c.right && "r num", c.wide && "hm", c.className)}>
+                    {c.cell(foot.row)}
+                  </td>
+                ),
+              )}
+            </tr>
+          </tfoot>
+        )}
       </table>
       {phone && (
         <ul className="mo" aria-label={label}>

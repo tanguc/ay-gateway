@@ -1,5 +1,5 @@
-import { accountList, keys } from "../data";
-import { dayOf, now, offset, refuse, rng, type Routes, startOf } from "../lib";
+import { accountList, keys, notes, unnamed } from "../data";
+import { ago, ahead, type Ctx, dayOf, now, offset, refuse, rng, type Routes, startOf } from "../lib";
 
 type Cell = Record<string, number>;
 const fields = ["requests", "failed", "refused", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "other_tokens", "cost", "unpriced_requests"];
@@ -13,8 +13,17 @@ const soFar = [1, 0.4, 3.2, 0.3, 0.2, 0.2, 0.5, 2, 6, 10, 12, 11, 5, 8, 12, 13, 
 const whole = [1.4, 0.5, 3, 0.3, 0.2, 0.2, 0.4, 1.6, 5, 8, 11, 10, 6, 8, 11, 12, 11, 9, 5, 3, 5, 6, 4, 2];
 const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
+const cells = new Map<string, Cell>();
+
 /** What a key did in an hour, the same at every question */
 function cell(key: number, at: Date): Cell {
+  const id = `${key} ${at.getTime()} ${Math.floor(now().getTime() / 3600_000)}`;
+  let known = cells.get(id);
+  if (!known) cells.set(id, (known = counted(key, at)));
+  return known;
+}
+
+function counted(key: number, at: Date): Cell {
   const k = keys[key]!;
   const today = dayOf(now());
   const day = dayOf(at);
@@ -57,7 +66,21 @@ function names(key: number) {
   return { consumer: k.name, app: k.app, app_kind: "sdk", account: account.account_ids[0]!, account_name: account.name, provider: account.provider, model: models[account.provider] ?? "acme-large-1" };
 }
 
-function stats(query: URLSearchParams) {
+// hours at work and sessions on a busy day, the same at every question
+function work(key: number, day: string) {
+  const k = keys[key]!;
+  const busy = rng(key * 131 + Math.round(startOf(day).getTime() / 86_400_000));
+  const back = Math.round((startOf(dayOf(now())).getTime() - startOf(day).getTime()) / 86_400_000);
+  if (back > k.created || !k.requests || busy() < 0.12) return [0, 0] as const;
+  const most = Math.min(9, 1 + k.requests / 90);
+  const seconds = Math.round(most * (0.4 + busy() * 0.8) * (back ? 1 : 0.5) * 3600);
+  return [seconds, 1 + Math.floor(busy() * 6)] as const;
+}
+
+/** ?mock=many: more rows than the gateway sends at once, and names nobody would pick */
+const manyNames = Array.from({ length: 199 }, (_, i) => (i % 25 === 3 ? `a-key-with-a-very-long-name-that-somebody-typed-without-a-break-${i}` : i % 25 === 7 ? `<b>${i}</b> "çalışma" 日本語 & co` : `service-${i}`));
+
+function stats(query: URLSearchParams, many = false) {
   const time = (raw: string | null, end: boolean) => {
     if (!raw) return end ? new Date(startOf(dayOf(now())).getTime() + 86_400_000) : new Date(startOf(dayOf(now())).getTime() - 6 * 86_400_000);
     if (raw.length === 10) return new Date(startOf(raw).getTime() + (end ? 86_400_000 : 0));
@@ -101,6 +124,15 @@ function stats(query: URLSearchParams) {
   const ranked = [...groups.values()].sort((a, b) => (order === "tokens" ? text(b.sum) - text(a.sum) : b.sum[order]! - a.sum[order]!));
   const top = Number(query.get("top")) || 10;
   const rest = ranked.slice(top).reduce((sum, g) => (add(sum, g.sum), sum), empty());
+  const restSeries = buckets.map((_, i) => ranked.slice(top).reduce((sum, g) => (add(sum, g.series[i]!), sum), empty()));
+  const active = query.get("activity") === "1" && bucket === "day";
+  const worked = (g: { names: ReturnType<typeof names> }) => {
+    const days = buckets.map((day) => {
+      const mine = asked.filter((one) => by.every((f) => one.names[f] === g.names[f])).map((one) => work(one.i, day));
+      return [Math.max(0, ...mine.map((m) => m[0])), mine.reduce((n, m) => n + m[1], 0)] as const;
+    });
+    return { seconds: days.map((d) => d[0]), sessions: days.map((d) => d[1]) };
+  };
   return {
     from: from.toISOString(),
     to: to.toISOString(),
@@ -114,9 +146,10 @@ function stats(query: URLSearchParams) {
     groups: ranked.slice(0, top).map((g) => ({
       ...Object.fromEntries(by.flatMap((f) => (f === "account" ? [["account", g.names.account], ["account_name", g.names.account_name], ["provider", g.names.provider], ["account_ref", Bun.hash(g.names.account).toString(16)]] : [[f, g.names[f]]]))),
       ...show(g.sum),
-      ...(bucket && { series: flip(g.series) }),
-    })),
-    ...(ranked.length > top && { rest: { groups: ranked.length - top, ...show(rest) } }),
+      ...(bucket && { series: { ...flip(g.series), ...(active && { working_seconds: worked(g).seconds, sessions: worked(g).sessions }) } }),
+      ...(active && { working_seconds: total(worked(g).seconds), sessions: total(worked(g).sessions) }),
+    })).concat(many && top > 100 && ranked[0] ? manyNames.map((name) => ({ [by[0]!]: name, account_name: name, provider: "claude", ...show(ranked[0]!.sum), ...(bucket && { series: flip(ranked[0]!.series) }) }) as never) : []),
+    ...((ranked.length > top || many) && by.length && { rest: { groups: many ? 312 : ranked.length - top, ...show(many ? all.sum : rest), ...(bucket && { series: flip(many ? all.series : restSeries) }) } }),
     hours_since: new Date(now().getTime() - 8 * 86_400_000).toISOString(),
     recording: true,
     persistent: true,
@@ -126,31 +159,133 @@ function stats(query: URLSearchParams) {
   };
 }
 
-const recent = { seconds: 300, requests: 31, failed: 1, refused: 1, input_tokens: 160_000, output_tokens: 60_000, cache_read_tokens: 1_400_000, cache_write_tokens: 120_000, other_tokens: 0, cost_usd: "0.77" };
+const nothing = { requests: 0, failed: 0, refused: 0, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, other_tokens: 0, cost_usd: "0", unpriced_requests: 0 };
+const recent = { seconds: 300, requests: 31, failed: 1, refused: 1, input_tokens: 54_000, output_tokens: 24_000, cache_read_tokens: 1_400_000, cache_write_tokens: 262_000, other_tokens: 0, cost_usd: "0.77", unpriced_requests: 4 };
+const part = (n: number) => ({ ...nothing, requests: n, input_tokens: n * 1700, output_tokens: n * 800, cache_write_tokens: n * 8500, cost_usd: (n * 0.025).toFixed(4) });
 
-function live() {
-  const stats1 = stats(new URLSearchParams({ from: dayOf(now()), to: dayOf(now()) }));
-  const today = "totals" in stats1 ? stats1.totals : {};
+/**
+ * Flags: quiet (nothing in the last minutes), stopped (the right is gone), full
+ * (too many people watch), lost (the line drops and doesn't come back), many
+ * (500 accounts and a thousand events a second)
+ */
+let lines = 0;
+function live({ flags }: Ctx) {
+  if (flags.has("full")) return refuse(429, "too_many_streams", "Too many live views are open.");
+  if (flags.has("lost") && lines++ > 0) return refuse(503, "shutting_down", "The gateway stops.");
+  const day = dayOf(now());
+  const today = (by: string) => stats(new URLSearchParams({ from: day, to: day, group_by: by, top: "200" })) as { totals: object; groups: Record<string, unknown>[] };
+  const quiet = flags.has("quiet");
+  const some = [14, 8, 4, 4, 1, 0, 0];
+  const row = (g: Record<string, unknown>, i: number) => ({ today: g, recent: part(quiet ? 0 : (some[i] ?? 0)) });
+  const all = today("account");
+  const accounts: Record<string, unknown>[] = all.groups.map((g, i) => ({ account_ref: g.account_ref, account_name: g.account_name, provider: g.provider, models: [], ...row(g, i) }));
+  if (flags.has("many")) for (let i = 0; i < 500; i++) accounts.push({ account_ref: `ref-${i}`, account_name: i % 9 ? `account-${i}@example.com` : `a-very-long-account-name-without-any-break-in-it-${i}@subsidiary.example.com`, provider: "claude", models: [], today: part(500 - i), recent: part(i % 7) });
+  const totals = { today: all.totals, recent: quiet ? { seconds: 300, ...nothing } : recent, models: today("model").groups.map((g, i) => ({ model: g.model, ...row(g, i) })) };
   const say = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   let timer: ReturnType<typeof setInterval>;
   const stream = new ReadableStream({
     start(to) {
-      const first = { at: now().toISOString(), day: dayOf(now()), timezone: offset, full: true, access: "all", totals: { today, recent, models: [] }, sets: [], accounts: [] };
-      to.enqueue(say("usage", first));
+      const same = { day, timezone: offset, access: "all" };
+      to.enqueue(say("usage", { at: now().toISOString(), ...same, full: true, totals, sets: [], accounts }));
+      if (flags.has("stopped")) return to.enqueue(say("end", { reason: "no_right" })), to.close();
+      if (flags.has("lost")) return to.close();
       let n = 0;
-      timer = setInterval(() => {
-        // a fixed time is for screenshots, so the numbers stand still too
-        if (process.env.MOCK_NOW) return to.enqueue(": alive\n\n");
+      const next = () => {
         n++;
-        to.enqueue(say("usage", { at: now().toISOString(), day: dayOf(now()), timezone: offset, access: "all", totals: { today, recent: { ...recent, requests: 31 + (n % 7) }, models: [] } }));
-      }, 3000);
+        const some = flags.has("many") ? [accounts[n % accounts.length]!] : [];
+        to.enqueue(say("usage", { at: now().toISOString(), ...same, totals: { today: all.totals, recent: { ...recent, requests: 31 + (n % 7) }, models: [] }, accounts: some.map((a) => ({ ...a, recent: part(n % 40) })) }));
+      };
+      timer = setInterval(
+        () => {
+          if (flags.has("many")) for (let i = 0; i < 50; i++) next();
+          // a fixed time is for screenshots, so the numbers stand still too
+          else if (process.env.MOCK_NOW) to.enqueue(": alive\n\n");
+          else next();
+        },
+        flags.has("many") ? 50 : 3000,
+      );
     },
     cancel: () => clearInterval(timer),
   });
   return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store" } });
 }
 
+/** 35 days of a limit: it fills up and starts again. now is what the account list says */
+function points(seed: number, every: number, busy: number, usedNow: number) {
+  const dice = rng(seed);
+  const end = now().getTime() / 1000;
+  const out: [number, number, number][] = [];
+  let reset = end - 35 * 86_400 + every * dice();
+  let used = 0;
+  for (let at = end - 35 * 86_400; at < end - 3600; at += 3 * 3600) {
+    if (at >= reset) {
+      reset += every * Math.ceil((at - reset + 1) / every);
+      used = 0;
+    }
+    const next = Math.min(100, used + dice() * busy);
+    if (next !== used) out.push([Math.round(at), Math.round((used = next) * 10) / 10, Math.round(reset)]);
+  }
+  out.push([Math.round(end - 600), usedNow, Math.round(end + every / 2)]);
+  return out;
+}
+
+function limitHistory({ flags, query }: Ctx) {
+  const only = query.get("account");
+  const lines = accountList().flatMap((a, i) =>
+    a.limits.map((one) => ({ account: a.account_ids[0]!, account_ref: `ref-${i}`, account_name: a.name, provider: a.provider, window: one.window, points: points(i * 17 + 3, one.window === "5h" ? 5 * 3600 : 7 * 86_400, one.window === "5h" ? 60 : [3, 4, 2, 0, 3.5, 5][i]!, one.used_percent) })),
+  );
+  if (flags.has("many")) for (let i = 0; i < 500; i++) lines.push({ ...lines[i % 6]!, account: `many-${i}`, account_name: `account-with-a-long-name-${i}@subsidiary.example.com`, points: points(i + 99, 7 * 86_400, 3, i % 100), window: "7d" });
+  return { from: "", to: "", timezone: "CET", utc_offset: offset, limits: flags.has("empty") ? [] : lines.filter((line) => !only || line.account === only), recording: true, unreadable: [] };
+}
+
+const none = (query: URLSearchParams) => stats(new URLSearchParams([...query.entries(), ["consumer", "nobody"]]));
+
+type Group = Record<string, unknown> & { consumer: string };
+/** what every key did between two days, the numbers of /usage/stats */
+const perKey = (from: string, to: string) => (stats(new URLSearchParams({ from, to, group_by: "consumer", top: "1000" })) as unknown as { groups: Group[] }).groups;
+// the gateway's own key, which has no name, is used a little
+const part36 = (g: Group) => Object.fromEntries(Object.entries(g).map(([field, value]) => [field, typeof value === "number" ? Math.round(value * 0.36) : value]));
+
 export const routes: Routes = {
-  "GET /usage/stats": ({ query }) => stats(query),
-  "GET /usage/live": () => live(),
+  "GET /usage/stats": ({ query, flags }) => (flags.has("empty") ? none(query) : stats(query, flags.has("many"))),
+  "GET /usage/live": live,
+  "GET /usage/limits": limitHistory,
+  "GET /usage": ({ query, flags }) => {
+    const day = dayOf(now());
+    const all = perKey(query.get("from") ?? day, query.get("to") ?? day);
+    const bot = all.find((g) => g.consumer === "bot");
+    return { totals: [...(flags.has("empty") ? [] : all), ...(bot ? [{ ...part36(bot), consumer: unnamed[0] }] : [])] };
+  },
+  "GET /usage/apps": ({ query, flags }) => {
+    const from = dayOf(new Date(now().getTime() - 29 * 86_400_000));
+    const all = flags.has("empty") ? [] : perKey(from, dayOf(now()));
+    return {
+      from: startOf(from).toISOString(),
+      // when the gateway began to note the app of a request
+      ...(!flags.has("empty") && { recorded_since: ago(40 * 24 * 60) }),
+      apps: all
+        .filter((g) => !query.has("consumer") || query.get("consumer") === g.consumer)
+        .map((g) => {
+          const k = keys.find((one) => one.name === g.consumer)!;
+          return { ...g, app: k.app, app_kind: notes[k.name]![1], app_version: notes[k.name]![2], first_seen: ago(14 * 24 * 60), last_seen: ago(k.last ?? 0) };
+        }),
+    };
+  },
+  "GET /usage/forecast": ({ flags }) => ({
+    at: ago(0),
+    forecasts: flags.has("empty")
+      ? []
+      : accountList().flatMap((a) =>
+          a.limits.map((l) => ({
+            account: a.id,
+            account_name: a.name,
+            provider: a.provider,
+            window: l.window,
+            used_percent: l.used_percent,
+            seen_at: ago(2),
+            resets_at: l.resets_at,
+            ...(a.name === "claude-client" && l.window === "7d" ? { state: "runs_out", runs_out_at: ahead(140), percent_per_hour: 2.1 } : { state: "lasts" }),
+          })),
+        ),
+  }),
 };

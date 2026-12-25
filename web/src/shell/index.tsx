@@ -106,11 +106,14 @@ export function Shell() {
 
 function Pages() {
   const open = usePlaces();
+  const [now] = useLocation();
+  // everybody has a password and devices of their own
+  const own = now === "/access/me";
   return (
     <Switch>
       {places.map((one) => (
         <Route key={one.path} path={one.path === "/" ? "/" : `${one.path}/*?`}>
-          {open.includes(one) ? (
+          {open.includes(one) || (own && one.path === "/access") ? (
             <one.page />
           ) : (
             <Page title={one.title}>

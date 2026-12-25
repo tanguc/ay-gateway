@@ -9,7 +9,7 @@ type Props = {
   children: ReactNode;
   /** 480 when missing, the design also has 520 and 600 */
   width?: number;
-  /** a click beside it does nothing: for a key that is shown once */
+  /** a click beside it and Escape do nothing: for a key that is shown once */
   stay?: boolean;
   /** below the title */
   sub?: ReactNode;
@@ -21,7 +21,7 @@ type Props = {
  */
 export function Dialog({ title, onClose, children, width = 480, stay, sub }: Props) {
   return (
-    <Base.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal={stay}>
+    <Base.Root open onOpenChange={(open, { reason }) => open || (stay && reason === "escape-key") || onClose()} disablePointerDismissal={stay}>
       <Base.Portal>
         <Base.Viewport className="scr">
           <Base.Popup className="dlg" style={{ width }}>
@@ -37,7 +37,7 @@ export function Dialog({ title, onClose, children, width = 480, stay, sub }: Pro
 /** A form with many fields, from the right. From the bottom on a phone */
 export function Sheet({ title, onClose, children, width = 560, stay, sub }: Props) {
   return (
-    <Base.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal={stay}>
+    <Base.Root open onOpenChange={(open, { reason }) => open || (stay && reason === "escape-key") || onClose()} disablePointerDismissal={stay}>
       <Base.Portal>
         <Base.Viewport className="scr right">
           <Base.Popup className="sheet" style={{ width }}>

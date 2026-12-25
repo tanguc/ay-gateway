@@ -24,15 +24,17 @@ export class Refusal {
 /** return refuse(409, "pool_in_use", "Keys use it.", { consumers: [...] }) */
 export const refuse = (status: number, error: string, message = error, more: Record<string, unknown> = {}) => new Refusal(status, { error, message, ...more });
 
-const confirming = new WeakSet<Handler>();
+const confirming = new WeakMap<Handler, (ctx: Ctx) => boolean>();
 
-/** The route wants the password, or the admin key, before each request */
-export function asks(handler: Handler): Handler {
+/** The route wants the password, or the admin key, before each request. `when` picks the requests it is asked for */
+export function asks(handler: Handler, when: (ctx: Ctx) => boolean = () => true): Handler {
   const own: Handler = (ctx) => handler(ctx);
-  confirming.add(own);
+  confirming.set(own, when);
   return own;
 }
-export const wantsConfirm = (handler: Handler) => confirming.has(handler);
+/** Asked only with `management.confirm-changes: always`, the flag `always` of the cookie. `each` names what is asked anyway */
+export const asksIfSet = (handler: Handler, each: (ctx: Ctx) => boolean = () => false) => asks(handler, (ctx) => ctx.flags.has("always") || each(ctx));
+export const wantsConfirm = (handler: Handler, ctx: Ctx) => confirming.get(handler)?.(ctx) ?? false;
 
 /** The time of the mock. MOCK_NOW fixes it, for screenshots */
 export const now = () => new Date(process.env.MOCK_NOW || Date.now());

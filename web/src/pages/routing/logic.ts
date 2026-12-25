@@ -1,0 +1,200 @@
+import type { Account } from "@/api/accounts";
+import { leftOf, namesOf } from "@/api/accounts";
+import type { KeyList } from "@/api/keys";
+import { count, percent, type Times } from "@/lib/format";
+import { keyName } from "@/lib/words";
+
+export type Setting = { path: string; kind: string; min: number; max: number; choices?: string[]; value: unknown };
+
+export const paths = {
+  strategy: "routing.strategy",
+  again: "routing.retry.request-retry",
+  accounts: "routing.retry.max-retry-credentials",
+  wait: "routing.retry.max-retry-interval",
+  stay: "routing.session-affinity",
+  long: "routing.session-affinity-ttl",
+} as const;
+
+export const strategies = [
+  { value: "round-robin", label: "In turn", note: "Each request goes to the next account" },
+  { value: "weighted-round-robin", label: "By share", note: "An account with share 2 gets twice as many as one with share 1" },
+  { value: "fill-first", label: "Fill the first", note: "One account until it is full, then the next" },
+];
+
+/** Seconds of "1h", "90m" or "1h30m0s". 0 when it is something else */
+export function seconds(span: string) {
+  if (!/^(\d+(\.\d+)?[hms])+$/.test(span)) return 0;
+  let all = 0;
+  for (const [, n, unit] of span.matchAll(/([\d.]+)([hms])/g)) all += Number(n) * { h: 3600, m: 60, s: 1 }[unit as "h" | "m" | "s"];
+  return all;
+}
+
+const lengths = [
+  { value: "10m", label: "10 minutes" },
+  { value: "1h", label: "1 hour" },
+  { value: "24h", label: "1 day" },
+];
+
+/** The three of the page, and what the config file has when it is another one */
+export function lengthOptions(now: string) {
+  const known = lengths.find((one) => seconds(one.value) === seconds(now));
+  if (known) return lengths.map((one) => (one === known ? { ...one, value: now } : one));
+  return [...lengths, { value: now, label: now.replace(/(?<=[hm])0[ms](0s)?$/, "") }];
+}
+
+/** The gateway knows any whole number, the page three words. A number between them stays what it is */
+const ranks = { "10": "High", "0": "Normal", "-10": "Low" };
+export function rankOptions(now: number) {
+  const all = ["10", "0", "-10"].map((value) => ({ value, label: ranks[value as keyof typeof ranks] }));
+  if (all.some((one) => Number(one.value) === now)) return all;
+  return [...all, { value: String(now), label: `Rank ${now}` }].sort((a, b) => Number(b.value) - Number(a.value));
+}
+export const rankName = (now: number) => rankOptions(now).find((one) => Number(one.value) === now)!.label;
+
+/** A whole number in these limits, or what is wrong with it */
+export function wrongNumber(text: string, min: number, max: number) {
+  const n = Number(text);
+  return /^\d+$/.test(text.trim()) && n >= min && n <= max ? "" : `Use a whole number from ${count(min)} to ${count(max)}`;
+}
+
+/** "64% of the week left", "Needs a sign-in" */
+export function standing(a: Account): { text: string; tone: string } {
+  if (!a.enabled) return { text: "Switched off", tone: "sec" };
+  if (a.state === "needs_sign_in") return { text: "Needs a sign-in", tone: "bad" };
+  if (a.state === "error") return { text: "Does not work", tone: "bad" };
+  const [week, five] = [leftOf(a, "week"), leftOf(a, "5h")];
+  if (week === null && five === null) return { text: a.limits.length ? "Limits not known yet" : "No limits", tone: "sec" };
+  const [left, what] = week === null || (five !== null && five < 10 && five < week) ? [five!, "5 hours"] : [week, "week"];
+  return { text: `${percent(left)} of the ${what} left`, tone: left < 10 ? "low b" : "sec" };
+}
+
+// who answers
+
+export type Reason = { reason: string; until?: string | null };
+export type Answer = {
+  result: "one" | "one_of" | "nobody" | "refused" | "unknown_model" | "no_model";
+  answers: string[] | null;
+  accounts: { id: string; name?: string; provider: string; answers: boolean; reachable: boolean; reasons: Reason[] | null }[];
+  refusal?: { status: number; code: string; message: string } | null;
+  strategy?: string;
+  notes?: unknown[] | null;
+  goes_on_with?: string;
+  pool?: string;
+};
+
+export type Step = { id: string; kind: "key" | "yes" | "no" | "skip"; title: string; text: string };
+
+const closed = ["not_in_accounts", "not_in_pool", "other_group", "not_for_this_key"];
+const most = 12;
+
+type Input = { answer: Answer; model: string; key: string; keys?: KeyList; accounts?: Account[]; shares?: Map<string, number>; times: Times; now: Date };
+
+/** The big line: who it will be */
+export function headline(answer: Answer, name: (id: string) => string) {
+  const who = answer.answers ?? [];
+  if (!who.length) return answer.goes_on_with ? `Goes on with ${answer.goes_on_with}` : "Refused";
+  if (who.length === 1) return `${name(who[0]!)} answers`;
+  return who.length === 2 ? `${name(who[0]!)} or ${name(who[1]!)}` : `One of ${count(who.length)} accounts`;
+}
+
+/** Names as on Logs: a bought account with two keys says which key */
+export const namer = (answer: Answer, accounts?: Account[]) => {
+  const names = namesOf(accounts);
+  return (id: string) => (accounts?.some((a) => a.account_ids.includes(id)) ? names(id) : answer.accounts.find((a) => a.id === id)?.name || id);
+};
+
+/** The way of a request, from its key to an account or a refusal */
+export function steps({ answer, model, key, keys, accounts, shares: known, times, now }: Input): Step[] {
+  const name = namer(answer, accounts);
+  const of = (id: string) => accounts?.find((a) => a.account_ids.includes(id));
+  const out: Step[] = [{ id: "key", kind: "key", title: keyName(key), text: keyText(key, answer, keys) }];
+  const who = answer.answers ?? [];
+  // what a share is worth among those that answer. Nothing is said when one is not known, as for bought keys
+  const shares = who.map((id) => (known?.get(of(id)?.id ?? "") ?? Number.NaN));
+  const all = shares.reduce((a, n) => a + n, 0);
+  const week = (id: string) => {
+    const left = of(id) ? leftOf(of(id)!, "week") : null;
+    return left === null ? "" : `, ${percent(left)} of its week is left`;
+  };
+
+  who.slice(0, most).forEach((id, i) => {
+    const share = answer.strategy === "weighted-round-robin" && who.length > 1 && all > 0 ? `Gets ${shares[i]} of ${all} requests` : who.length > 1 ? "May answer" : "Answers";
+    out.push({ id, kind: "yes", title: name(id), text: share + week(id) });
+  });
+  if (who.length > most) out.push({ id: "more who answer", kind: "yes", title: `${count(who.length - most)} more accounts`, text: "May answer" });
+
+  const rest = answer.accounts.filter((a) => !who.includes(a.id));
+  const reach = rest.filter((a) => a.reachable && !a.reasons?.some((r) => closed.includes(r.reason)));
+  const behind = reach.filter((a) => a.reasons?.length === 1 && a.reasons[0]!.reason === "lower_priority");
+  const first = who.length === 1 ? of(who[0]!) : undefined;
+  const words = (a: Answer["accounts"][number]): Step => {
+    if (behind.includes(a)) {
+      const next = answer.strategy === "fill-first" && first && of(a.id)?.priority === first.priority;
+      return { id: a.id, kind: "skip", title: name(a.id), text: next ? `Next, when ${first.name} is full` : "Next, lower rank" };
+    }
+    const why = a.reasons?.find((r) => r.reason !== "lower_priority" && r.reason !== "model_not_offered") ?? a.reasons?.[0];
+    // an account that never has this model is not in trouble
+    const only = a.reasons?.some((r) => r.reason === "model_not_offered");
+    const reason = only ? { reason: "model_not_offered" } : why;
+    return { id: a.id, kind: only || reason?.reason === "model_left_out" || reason?.reason === "off" ? "skip" : "no", title: name(a.id), text: reasonText(reason, model, times, now) };
+  };
+  const others = [...behind, ...reach.filter((a) => !behind.includes(a))].map(words);
+  out.push(...others.slice(0, most));
+  if (others.length > most) out.push({ id: "more others", kind: "skip", title: `${count(others.length - most)} more accounts`, text: "Can't answer this either, or come later" });
+
+  const shut = rest.filter((a) => !reach.includes(a));
+  if (shut.length) {
+    out.push({ id: "no access", kind: "skip", title: `${count(shut.length)} other ${shut.length === 1 ? "account" : "accounts"}`, text: `No access: ${some(shut.map((a) => name(a.id)))}` });
+  }
+  if (!who.length) {
+    out.push(
+      answer.goes_on_with
+        ? { id: "goes on", kind: "yes", title: answer.goes_on_with, text: "The pool goes on with this model" }
+        : { id: "refused", kind: "no", title: "Refused", text: refusedText(answer, model) },
+    );
+  }
+  return out;
+}
+
+const some = (names: string[]) => (names.length > 7 ? `${names.slice(0, 6).join(", ")} and ${count(names.length - 6)} more` : names.join(", "));
+
+function keyText(key: string, answer: Answer, keys?: KeyList) {
+  if (keys?.limits === "unlimited") return "Reaches every account, the access rules are off";
+  const one = keys?.consumers.find((k) => k.name === key);
+  const pool = answer.pool || one?.pool;
+  if (pool) return `Uses the pool ${pool}`;
+  if (one) return "Accounts picked by hand";
+  return `Reaches all of ${keys?.unnamed_list.find((k) => k.usage_name === key)?.scope || "main"}`;
+}
+
+function refusedText(answer: Answer, model: string) {
+  if (answer.result === "unknown_model") return `No account of this gateway knows ${model}`;
+  if (answer.result === "refused" && answer.refusal?.message) return answer.refusal.message;
+  return "No account of this key can answer";
+}
+
+function reasonText(why: Reason | undefined, model: string, times: Times, now: Date) {
+  const until = why?.until && Date.parse(why.until) > now.getTime() ? ` until ${times.moment(why.until, now)}` : "";
+  switch (why?.reason) {
+    case "off":
+      return "Switched off";
+    case "needs_sign_in":
+      return "Needs a sign-in";
+    case "token_expired":
+      return "Its sign-in has expired";
+    case "resting":
+      return `Rests${until}`;
+    case "limit_reached":
+      return `Its limit is reached${until}`;
+    case "model_left_out":
+      return `Leaves ${model} out`;
+    case "model_not_offered":
+      return `Does not offer ${model}`;
+    case "provider_not_running":
+      return "Its provider does not run";
+    case "weight_zero":
+      return "Has share 0";
+    default:
+      return "Can't answer right now";
+  }
+}

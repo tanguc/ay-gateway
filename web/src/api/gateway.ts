@@ -35,16 +35,32 @@ export function whereBroken(problem: ConfigProblem | null | undefined) {
   return "The gateway can't read the file.";
 }
 
-/**
- * Not in the gateway yet, see README, "Missing in the gateway". A page leaves
- * out what isn't there.
- */
+/** The access rules. off: every key reaches every account. closed, refused: every request is refused */
+export type Rules = {
+  state: "running" | "off" | "closed" | "refused" | "not_set_up";
+  required?: boolean;
+  /** since when they don't run. Missing while they do */
+  since?: string;
+  /** false: it was so when the gateway started, and may be older */
+  since_exact?: boolean;
+  unchecked_requests?: number;
+  can_start?: boolean;
+  cannot_start?: string;
+};
+
+/** A page leaves out what isn't there: rules, paused and keys need the right to see keys */
 export type GatewayState = {
   started_at?: string;
   address?: string;
   added_ms_p95?: number;
-  latest_version?: string;
+  rules?: Rules;
+  /** all keys at once, null while they work */
+  paused?: { at: string; by?: string } | null;
 };
+
+export const startRules = () => api.post<{ status: string; rules?: Rules }>("/rules/start", {});
+export const pauseAllKeys = () => api.post<{ status: string }>("/keys/pause-all", {});
+export const resumeAllKeys = () => api.post<{ status: string }>("/keys/resume-all", {});
 
 export function useGateway() {
   return useQuery({

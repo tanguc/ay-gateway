@@ -163,6 +163,12 @@ export function timesIn(tz: string) {
       if (!d) return "never";
       return day(d) === day(now) ? clock(d) : `${date(d, now)} ${clock(d)}`;
     },
+    /** 16:22:09 today, 23 Dec 16:22 otherwise. For logs */
+    exact: (at: When, now = new Date()) => {
+      const d = toDate(at);
+      if (!d) return "never";
+      return day(d) === day(now) ? parts(d, tz, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : `${date(d, now)} ${clock(d)}`;
+    },
     /** now, 3 min ago, 2h ago, 12 Dec */
     ago: (at: When, now = new Date()) => {
       const d = toDate(at);

@@ -1,0 +1,20 @@
+@layer components {
+  .rk {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 50px;
+    padding: 6px var(--px);
+    border-top: 1px solid var(--border);
+  }
+  /* name and what is left on one line of a phone, the fields below */
+  @media (max-width: 640px) {
+    .rk.sh {
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+    }
+    .rk .inp {
+      height: 44px;
+    }
+  }
+}

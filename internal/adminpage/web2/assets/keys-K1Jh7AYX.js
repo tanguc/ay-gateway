@@ -1,1 +1,0 @@
-import{t as e}from"./not-built-Sj3UcE27.js";import{xt as t}from"./index-Dip6Ne5h.js";var n=t();function r(){return n.jsx(e,{title:`Keys`,sub:`One key for each app or person. A key only reaches the accounts you give it.`})}export{r as default};

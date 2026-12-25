@@ -1,0 +1,266 @@
+import type { Account } from "@/api/accounts";
+import type { Key, KeyList, KeyRules, UnnamedKey } from "@/api/keys";
+import type { Act, Area, Rights } from "@/api/session";
+import { keyEnd, list, noName, provider } from "@/lib/words";
+
+// GET /people, /me, /roles, see docs/admin-people.md
+
+export type Device = { id: string; device: string; address: string; first_seen: string; last_seen: string; this_one?: boolean };
+
+export type Someone = {
+  id: string;
+  name: string;
+  role: string;
+  role_name: string;
+  accounts: string[] | null;
+  state: "active" | "off";
+  created?: string;
+  has_password: boolean;
+  password_set: string | null;
+  sessions: Device[];
+  /** only from /people/:id, for who may see keys. null when the gateway can't tell */
+  client_keys?: { consumer: string; fingerprint: string }[] | null;
+};
+
+export type Invite = { id: string; kind: "invite" | "password"; name: string; role: string; role_name: string; accounts: string[] | null; by: string; created: string; expires: string };
+
+export type People = {
+  state: "ready" | "empty" | "damaged" | "off";
+  people: Someone[];
+  invites: Invite[];
+  other_devices: { missing: { code: string; message: string }[]; places: { origin: string }[] };
+};
+
+export type Role = { id: string; name: string; rights: Rights; built_in: boolean };
+export type Roles = { roles: Role[]; areas: { area: Area; acts: Act[] }[] };
+
+export type Link = { status: string; id: string; link: string; expires: string };
+
+export const manager = "key-manager";
+
+const known: Record<string, { about: string; bold: string; text: string }> = {
+  owner: { about: "Everything", bold: "may then do everything.", text: "Also change people, and take rights away from you." },
+  admin: {
+    about: "All but people and gateway settings",
+    bold: "may then change keys, accounts, pools and routing.",
+    text: "Also see what was asked in failed requests. Not people, and not the gateway settings.",
+  },
+  [manager]: { about: "Keys only, for chosen accounts", bold: "may then make and revoke keys.", text: "Only for the accounts you choose. Nothing else." },
+  viewer: { about: "Usage and logs, no request texts", bold: "may then only look.", text: "Usage and logs, without the text of requests." },
+};
+
+const areas: Record<Area, { name: string; about?: string }> = {
+  usage: { name: "Usage" },
+  keys: { name: "Keys", about: "Make, renew, pause, revoke, pools" },
+  accounts: { name: "Accounts", about: "Plans and keys you bought" },
+  routing: { name: "Routing" },
+  logs: { name: "Logs", about: "What failed and why, no texts" },
+  texts: { name: "Texts", about: "What was asked, can be private" },
+  history: { name: "History" },
+  people: { name: "People and roles" },
+  settings: { name: "Gateway settings", about: "Plugins, logs, earlier settings" },
+};
+
+/** An area this page is too old for keeps its own name */
+export const areaOf = (area: string) => (Object.hasOwn(areas, area) ? areas[area as Area] : { name: area });
+
+/** The rights of a role people made, in one line */
+export function rightsText(rights: Rights) {
+  const small = (area: string) => areaOf(area).name.toLowerCase();
+  const all = Object.entries(rights).filter(([, acts]) => acts?.length);
+  const change = all.filter(([, acts]) => acts!.some((act) => act !== "see")).map(([area]) => small(area));
+  const see = all.filter(([, acts]) => acts!.every((act) => act === "see")).map(([area]) => small(area));
+  if (!all.length) return "Nothing yet";
+  return [change.length && `Change ${list(change, 4)}`, see.length && `${change.length ? "see" : "See"} ${list(see, 4)}`].filter(Boolean).join(", ");
+}
+
+export const roleText = (role: Pick<Role, "id" | "rights">) => (Object.hasOwn(known, role.id) ? known[role.id]!.about : rightsText(role.rights));
+
+/** What a person may do, for the list */
+export function mayDo(person: Pick<Someone, "role" | "accounts">, roles: Role[] | undefined) {
+  if (person.accounts) return `Keys, for ${person.accounts.length} ${person.accounts.length === 1 ? "account" : "accounts"}`;
+  const role = roles?.find((one) => one.id === person.role);
+  if (role) return roleText(role);
+  return Object.hasOwn(known, person.role) ? known[person.role]!.about : "";
+}
+
+/** What the box says before a role is given */
+export function roleNote(name: string, role: Role) {
+  const one = Object.hasOwn(known, role.id) ? known[role.id]! : null;
+  return { bold: `${name} ${one?.bold ?? "may then do this."}`, text: `${one?.text ?? `${rightsText(role.rights)}.`} It works at once.` };
+}
+
+export const a = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+
+/** Only a role with nothing but keys can be limited to accounts. A key manager has to be */
+export const canLimit = (role: Pick<Role, "id" | "rights"> | undefined) =>
+  !!role && (role.id === manager || (Object.entries(role.rights).every(([area, acts]) => area === "keys" || !acts?.length) && !!role.rights.keys?.length));
+
+/** Turning on a change turns on the look, and without the look there is no change */
+export function flipRight(rights: Rights, area: Area, act: Act): Rights {
+  const had = rights[area] ?? [];
+  const next = had.includes(act) ? (act === "see" ? [] : had.filter((one) => one !== act)) : [...new Set<Act>(["see", ...had, act])];
+  const { [area]: _, ...rest } = rights;
+  return next.length ? { ...rest, [area]: next } : rest;
+}
+
+const order: Act[] = ["see", "change", "remove"];
+export function sameRights(a: Rights, b: Rights) {
+  const flat = (rights: Rights) =>
+    Object.entries(rights)
+      .flatMap(([area, acts]) => order.filter((act) => acts?.includes(act)).map((act) => `${area} ${act}`))
+      .sort()
+      .join();
+  return flat(a) === flat(b);
+}
+
+export function lastSeen(person: Pick<Someone, "sessions">): string | null {
+  return person.sessions.reduce<string | null>((last, one) => (!last || Date.parse(one.last_seen) > Date.parse(last) ? one.last_seen : last), null);
+}
+
+/** Owners who can sign in. The last one keeps the role */
+export const onlyOwner = (person: Someone, people: Someone[]) => person.role === "owner" && people.filter((one) => one.role === "owner" && one.state === "active").length < 2;
+
+// Accounts by the id a key or a person is given. A provider with three bought
+// keys has three of them.
+
+export type Reachable = { id: string; name: string; about: string; week: number | null; state: Account["state"] | "gone" };
+
+export function reachables(accounts: Account[]): Reachable[] {
+  return accounts.flatMap((one) => {
+    const about = one.kind === "plan" ? [provider(one.provider), one.plan].filter(Boolean).join(" ") : "Bought key";
+    const left = one.limits.find((limit) => ["7d", "week", "weekly", "seven_day"].includes(limit.window));
+    const week = left ? Math.max(0, Math.round(100 - left.used_percent)) : null;
+    if (one.keys?.length) {
+      return one.keys.map((key) => ({
+        id: key.id,
+        name: one.keys!.length > 1 ? `${one.name}, key ${key.rank}` : one.name,
+        about,
+        week,
+        state: one.enabled ? key.state : ("off" as const),
+      }));
+    }
+    return one.account_ids.map((id) => ({ id, name: one.name, about, week, state: one.enabled ? one.state : ("off" as const) }));
+  });
+}
+
+export const nameIn = (accounts: Reachable[], id: string) => accounts.find((one) => one.id === id)?.name ?? id.replace(/\.json$/, "").replace(/^openai-compatibility:([^:]+):.*$/, "$1");
+
+/** A row of the table: a key with a name, or one without */
+export type KeyRow = {
+  id: string;
+  name: string;
+  /** the end of a key without a name */
+  code: string;
+  key: Key | null;
+  unnamed: UnnamedKey | null;
+  accounts: Set<string>;
+  pool: string;
+  rules: KeyRules | null;
+  own: boolean;
+  lastUsed?: string;
+};
+
+export function keyRows(keys: KeyList): KeyRow[] {
+  const shared = new Set((keys.accounts ?? []).filter((one) => one.scope === keys.default_scope).map((one) => one.id));
+  return [
+    ...keys.consumers.map((key) => ({
+      id: key.name,
+      name: key.name,
+      code: "",
+      key,
+      unnamed: null,
+      accounts: new Set(key.accounts.map((one) => one.id)),
+      pool: key.pool ?? "",
+      rules: key.rules,
+      own: key.key_list.some((one) => one.fingerprint === keys.gateway_key),
+      lastUsed: key.last_used_at,
+    })),
+    ...keys.unnamed_list.map((key) => ({
+      id: `unnamed ${key.fingerprint}`,
+      name: noName,
+      code: keyEnd(key),
+      key: null,
+      unnamed: key,
+      accounts: shared,
+      pool: "",
+      rules: null,
+      own: key.fingerprint === keys.gateway_key,
+      lastUsed: key.last_used_at,
+    })),
+  ];
+}
+
+const broken: Partial<Record<Reachable["state"], string>> = {
+  needs_sign_in: "signed out",
+  off: "switched off",
+  error: "not working",
+  gone: "gone",
+};
+
+/** Why an account a key was given does not answer. Empty when it does */
+export const badState = (account: Reachable) => broken[account.state] ?? "";
+
+export type Step = { title: string; text: string; look?: "cut" | "dead" | "err" };
+
+export type Why = { title: string; bad: boolean; steps: Step[]; sum: string; may?: "give" | "take"; pool?: string };
+
+/** The way from a key to an account, or where it ends */
+export function whyOf(row: KeyRow, account: Reachable, accounts: Reachable[], scopes: Map<string, string>, shared: string | undefined, used: string): Why {
+  const yes = row.accounts.has(account.id);
+  const bad = badState(account);
+  const given = [...row.accounts];
+  const start: Step = { title: row.code ? `${row.name} ${row.code}` : row.name, text: row.own ? "The gateway's own key" : used };
+  if (!yes) {
+    const mine = scopes.get(account.id);
+    // the gateway doesn't let one key use two closed groups
+    const other = mine && mine !== shared ? given.find((id) => scopes.get(id) && scopes.get(id) !== shared && scopes.get(id) !== mine) : undefined;
+    return {
+      title: `No, it can't reach ${account.name}`,
+      bad: false,
+      steps: [
+        { ...start, look: "cut" },
+        {
+          title: account.name,
+          look: "dead",
+          text: other ? `Belongs to ${mine}. This key already uses ${nameIn(accounts, other)} from ${scopes.get(other)}.` : "Nothing gives this key the account",
+        },
+      ],
+      sum: other
+        ? `Accounts of ${mine} and ${scopes.get(other)} never share a key. Make a second key instead.`
+        : row.key
+          ? "Giving it works at once."
+          : "Give the key a name to choose its accounts.",
+      may: row.key && !other ? "give" : undefined,
+    };
+  }
+  const how: Step = !row.key
+    ? { title: "No name, no limits", text: `So it reaches everything in ${shared || "the shared group"}` }
+    : row.pool
+      ? { title: `Pool ${row.pool}`, text: `It holds ${list(given.map((id) => nameIn(accounts, id)), 4)}` }
+      : { title: "Picked by hand", text: "For this key alone" };
+  const models = row.rules?.models;
+  return {
+    title: bad ? `It may, but ${account.name} is ${bad}` : `Yes, it reaches ${account.name}`,
+    bad: !!bad,
+    steps: [
+      start,
+      how,
+      { title: "Models", text: models?.length ? `Only ${list(models, 4)}` : "All models of this account", look: bad ? "cut" : undefined },
+      {
+        title: account.name,
+        text: bad ? `${bad[0]!.toUpperCase()}${bad.slice(1)}, so requests are refused` : account.state === "limit_reached" ? "At its limit for now" : account.week === null ? "Works" : `${account.week}% of the week left`,
+        look: bad ? "err" : undefined,
+      },
+    ],
+    sum: !row.key
+      ? "Give the key a name to choose its accounts."
+      : row.pool
+        ? "To take only this away, change the pool or pick the accounts of this key by hand."
+        : given.length < 2
+          ? "It is the only account of this key. Pause or revoke the key to stop it."
+          : "",
+    may: row.key && !row.pool && given.length > 1 ? "take" : undefined,
+    pool: row.pool || undefined,
+  };
+}

@@ -1,0 +1,1 @@
+@layer components{.rk{min-height:50px;padding:6px var(--px);border-top:1px solid var(--border);align-items:center;gap:12px;display:flex}@media (width<=640px){.rk.sh{flex-wrap:wrap;padding-bottom:12px}.rk .inp{height:44px}}}

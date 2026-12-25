@@ -1,0 +1,107 @@
+@layer components {
+  .lg {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+  /* one account of the limits: name, 35 days, how close it got */
+  .lr {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    padding: 14px var(--px);
+    border-top: 1px solid var(--border);
+  }
+  .lr:first-child {
+    border-top: 0;
+  }
+  .lh {
+    width: 150px;
+    flex-shrink: 0;
+    overflow-wrap: anywhere;
+  }
+  .lt {
+    width: 180px;
+    flex-shrink: 0;
+  }
+  .lb1 {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    gap: 3px;
+    height: 56px;
+  }
+  .ld {
+    flex: 1 1 0;
+    min-width: 0;
+    background: #241a16;
+    border-radius: 2px;
+    display: flex;
+    align-items: flex-end;
+  }
+  .ld > span {
+    display: block;
+    width: 100%;
+    border-radius: 2px;
+  }
+  .ut tfoot :is(th, td) {
+    border: 0;
+  }
+  .ut tbody tr:last-child :is(th, td) {
+    border-bottom: 0;
+  }
+  .wt tbody tr:has([aria-pressed="true"]) :is(th, td) {
+    background: var(--hover);
+  }
+  /* 11 columns need less room between them on a small screen */
+  @media (min-width: 641px) and (max-width: 1100px) {
+    .flt label {
+      flex: 1 1 120px;
+    }
+    .ut :is(th, td):not(:first-child, :last-child) {
+      padding-left: 6px;
+      padding-right: 6px;
+    }
+  }
+  @media (max-width: 640px) {
+    .lg {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .lr {
+      flex-wrap: wrap;
+      gap: 8px 14px;
+    }
+    .lh {
+      width: auto;
+      flex: 1 1 0;
+    }
+    .lt {
+      width: auto;
+      text-align: right;
+    }
+    .lb1 {
+      order: 3;
+      flex: 1 1 100%;
+      gap: 2px;
+      height: 48px;
+    }
+    .ug .ch {
+      flex-wrap: wrap;
+    }
+    .ug .ch h2 {
+      flex: 1 1 160px;
+    }
+    .ut th:first-child {
+      width: 75%;
+    }
+    .lv th:first-child {
+      width: 50%;
+    }
+    .lv thead th {
+      white-space: normal;
+    }
+    .flt .seg button {
+      flex: 1 1 auto;
+    }
+  }
+}

@@ -117,3 +117,6 @@ of the other.
 
 The page leaves out what the gateway doesn't say. `latest_version` in `/admin/api/gateway` is never there: the gateway asks
 nobody for new releases.
+
+The mock asks for the password where the gateway asks each time. `?mock=always` makes it ask everywhere, as a
+gateway with `management.confirm-changes: always` does.
