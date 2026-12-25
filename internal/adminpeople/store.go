@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -181,7 +182,11 @@ func (s *Store) loadLocked() {
 	}
 	got, first := doc.giveAsk(), !doc.Passwords
 	if len(got) > 0 {
-		log.WithField("roles", strings.Join(got, ", ")).Warn("admin people: Ask AI has a right of its own now. These roles got it because they can change something. Roles that only see have not. Change it in the roles of the back office")
+		quoted := make([]string, len(got))
+		for i, name := range got {
+			quoted[i] = strconv.Quote(name)
+		}
+		log.Warnf("admin people: Ask AI has a right of its own now. These roles got it because they can change something: %s. Roles that only see have not. Change it in the roles of the back office", strings.Join(quoted, ", "))
 	}
 	if first {
 		s.migrateLocked(raw)
@@ -198,7 +203,7 @@ func (s *Store) migrateLocked(raw []byte) {
 		log.WithError(err).Warn("admin people: the file with passkeys could not be copied before passwords go into it")
 	}
 	if err := s.saveLocked(s.doc); err == nil && len(s.doc.People) > 0 {
-		log.WithField("copy", aside).Warn("admin people: passkeys are gone. Everyone needs a password now: sign in with the management key on this machine and make a link for each person")
+		log.Warnf("admin people: passkeys are gone. Everyone needs a password now: sign in with the management key on this machine and make a link for each person. The file as it was is kept as %s", aside)
 	}
 }
 

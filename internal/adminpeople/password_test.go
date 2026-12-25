@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -395,5 +397,32 @@ func TestSessionsAreBounded(t *testing.T) {
 	}
 	if e.alive(list[0]) || !e.alive(list[1]) || !e.alive(list[maxSessions]) || !e.alive(bob) {
 		t.Error("the wrong session made room")
+	}
+}
+
+// the log format of the gateway prints the text and a few fields it knows, so
+// what the update did to which role has to be in the text
+func TestUpdateFromPasskeysNamesRolesInTheLog(t *testing.T) {
+	hook := logtest.NewLocal(log.StandardLogger())
+	t.Cleanup(hook.Reset)
+	e := newEnv(t)
+	e.must(os.MkdirAll(filepath.Dir(e.path), 0o700))
+	e.must(os.WriteFile(e.path, []byte(oldFile()), 0o600))
+	e.restart()
+	var text strings.Builder
+	for _, entry := range hook.AllEntries() {
+		text.WriteString(entry.Message + "\n")
+	}
+	aside, _ := filepath.Glob(e.path + ".before-passwords-*")
+	if len(aside) != 1 {
+		t.Fatalf("copies: %v", aside)
+	}
+	for _, want := range []string{`the role "More accounts" had different rights`, `the role "Only providers" had different rights`, `can change something: "Both".`, aside[0]} {
+		if !strings.Contains(text.String(), want) {
+			t.Errorf("the log doesn't say %q:\n%s", want, text.String())
+		}
+	}
+	if strings.Contains(text.String(), `the role "Both" had`) {
+		t.Errorf("a role that lost nothing is named:\n%s", text.String())
 	}
 }

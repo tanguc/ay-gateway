@@ -85,7 +85,8 @@ func (d *document) joinAreas() {
 		had := r.Rights[Accounts]
 		both := slices.DeleteFunc(slices.Clone(had), func(act Act) bool { return !r.Rights.has(providers, act) })
 		if len(both) < len(had) || len(both) < len(r.Rights[providers]) {
-			log.WithField("role", r.Name).Warn("admin people: this role had different rights for accounts and for provider keys. These are one now, with the rights it had for both. Look at the role again")
+			// the name is in the text: the log format prints only the fields it knows
+			log.Warnf("admin people: the role %q had different rights for accounts and for provider keys. These are one now, with the rights it had for both. Look at the role again", r.Name)
 		}
 		delete(r.Rights, providers)
 		if delete(r.Rights, Accounts); len(both) > 0 {
