@@ -613,3 +613,23 @@ func TestUsageAccessEndsWhenAKeyLeavesTheConfig(t *testing.T) {
 		t.Error("the access of a deleted key stays, or another one's went")
 	}
 }
+
+// The page shows whose usage each key sees from the list it gets anyway.
+func TestThePageListsTheUsageAccessOfKeys(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	ada.sure(t, "POST", "/consumers", m{"name": "bar", "accounts": []string{"one.json"}})
+	e.must(t, 200, "PUT", v8c+"/bar/usage-access", `{"access":"all"}`)
+	e.must(t, 200, "PUT", "/v8/management/unnamed-keys/"+consumers.Short(consumers.Sum(looseKey))+"/usage-access", `{"access":"all","index":2}`)
+	out := ada.json(t, "/consumers")
+	seen := map[string]int{}
+	for _, list := range []string{"consumers", "unnamed_list"} {
+		for _, one := range out[list].([]any) {
+			c := one.(map[string]any)
+			seen[fmt.Sprint(list, " ", c["name"], " ", c["usage_access"])]++
+		}
+	}
+	if seen["consumers bar all"] != 1 || seen["consumers acme own"] != 1 || seen["unnamed_list <nil> all"] != 1 || seen["unnamed_list <nil> own"] == 0 {
+		t.Errorf("%v", seen)
+	}
+}
