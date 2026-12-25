@@ -537,6 +537,62 @@ func TestUsageCommands(t *testing.T) {
 	}
 }
 
+// Files that are read again in place of an import, in several requests.
+func TestUsageReplaceCommand(t *testing.T) {
+	e := clientUsageEnv(t, consumersDoc)
+	srv := httptest.NewServer(e.server.engine)
+	t.Cleanup(srv.Close)
+	t.Setenv(usagecmd.ManagementKeyEnv, mcpTestKey)
+	at := time.Now().AddDate(0, 0, -20)
+	text := func(provider string) string {
+		return fmt.Sprintf(`{"v":1,"id":"a","at":%q,"provider":%q,"auth_ref":%q,"model":"gpt-6-luna","tokens":{"input":1000,"output":20,"reasoning":5,"cache_read":900,"cache_write":0}}`,
+			at.UTC().Format(time.RFC3339), provider, consumerusage.AccountRef(usageOne)) + "\n"
+	}
+	dir := t.TempDir()
+	was, now := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "b.jsonl")
+	for name, content := range map[string]string{was: text("claude"), now: text("codex")} {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(want int, args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if status := usagecmd.Run(append([]string{"import", "--url", srv.URL}, args...), &out, &out); status != want {
+			t.Fatalf("%v = %d: %s", args, status, out.String())
+		}
+		return out.String()
+	}
+	day := at.Format(consumerusage.DayLayout)
+	input := func() any {
+		return e.must(t, 200, "GET", usageV8+"stats?from="+day+"&to="+day, "")["totals"].(map[string]any)["input_tokens"]
+	}
+	run(0, was)
+	if got := input(); got != 1000.0 {
+		t.Fatal(got)
+	}
+	if out := run(1, "--replace", now, now+".gone"); !strings.Contains(out, "still there as it was") || input() != 1000.0 {
+		t.Error(out, input())
+	}
+	run(1, "--replace", "--fill-cost", now)
+	for range 2 {
+		if out := run(0, "--replace", now); !strings.Contains(out, "1 imported") || !strings.Contains(out, "in place of all") || input() != 100.0 {
+			t.Error(out, input())
+		}
+	}
+	empty := filepath.Join(dir, "c.jsonl")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := run(0, "--replace", empty); !strings.Contains(out, "stay as they were: "+day) || input() != 100.0 {
+		t.Error(out, input())
+	}
+	if out := e.must(t, 409, "POST", usageV8+"import?replace=nobody", text("codex")); out["error"] != "not_replaced" {
+		t.Error(out)
+	}
+	e.must(t, 400, "POST", usageV8+"import?replace=start&fill_cost=1", text("codex"))
+}
+
 // A new key keeps what its consumer sees. So whoever may not see all usage
 // cannot make one for a consumer that does.
 func TestOnlyWhoSeesAllUsageReplacesAKeyThatDoes(t *testing.T) {

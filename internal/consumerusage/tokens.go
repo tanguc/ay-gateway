@@ -17,6 +17,13 @@ func tokensOf(b coreusage.TokenBreakdown) usageprices.Tokens {
 		CacheWrite: b.Input.CacheWriteTokens, Other: b.UnclassifiedTokens}
 }
 
+// raw takes the numbers of a record as if its input was without cache, which is
+// how 0.9.0 imported them all.
+func (rec *ImportRecord) raw() usageprices.Tokens {
+	t := &rec.Tokens
+	return usageprices.Tokens{Input: t.Input, Output: t.Output, CacheRead: t.CacheRead, CacheWrite: t.CacheWrite, CacheWrite1h: t.CacheWrite1h}
+}
+
 // tokens splits a record like live counting splits the answer it is from.
 // Logbook has the numbers as the provider gave them. Only Claude has the cache
 // apart from the input, and only Gemini's kind the reasoning apart from the output.

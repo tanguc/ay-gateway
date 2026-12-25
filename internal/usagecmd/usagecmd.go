@@ -28,12 +28,16 @@ import (
 // ManagementKeyEnv holds the management key for these commands.
 const ManagementKeyEnv = "AY_GATEWAY_MANAGEMENT_KEY"
 
-const usageHelp = `ay-gateway usage import [--url URL] [--keep-unknown] [--fill-cost] FILE...
+const usageHelp = `ay-gateway usage import [--url URL] [--keep-unknown] [--fill-cost | --replace] FILE...
   Reads the usage files of Logbook (JSON lines) into the store of a running
   gateway. Running it again counts nothing twice. Days and hours that the gateway
   counted itself stay as they are; the day it began to count gets what was before.
   --fill-cost gives cost and working time to days that versions 0.6 to 0.8
   counted, and leaves their requests and tokens as they are.
+  --replace puts what the files say in place of all that was imported before,
+  which corrects an import made with 0.9.0. Give it all the files again. It
+  changes nothing until every file is read, and a day of which earlier records
+  are missing in the files stays as it is.
 
 ay-gateway usage access [--url URL] [CONSUMER all|own]
 ay-gateway usage access [--url URL] --fingerprint HASH --index N all|own
@@ -76,6 +80,7 @@ func run(args []string, stdout io.Writer) error {
 	base := flags.String("url", "http://127.0.0.1:8317", "")
 	keep := flags.Bool("keep-unknown", false, "")
 	fill := flags.Bool("fill-cost", false, "")
+	replace := flags.Bool("replace", false, "")
 	fingerprint := flags.String("fingerprint", "", "")
 	index := flags.Int("index", -1, "")
 	if err := flags.Parse(args[1:]); err != nil {
@@ -87,6 +92,9 @@ func run(args []string, stdout io.Writer) error {
 	case "import":
 		if len(rest) == 0 {
 			return errors.New("name the files to import")
+		}
+		if *fill && *replace {
+			return errors.New("--replace and --fill-cost are two runs: --replace first, then --fill-cost")
 		}
 	case "access":
 		if want := 2; *fingerprint != "" && len(rest) != 1 || *fingerprint == "" && len(rest) != want && len(rest) != 0 {
@@ -102,7 +110,7 @@ func run(args []string, stdout io.Writer) error {
 		return err
 	}
 	if args[0] == "import" {
-		return c.importFiles(rest, *keep, *fill, stdout)
+		return c.importFiles(rest, *keep, *fill, *replace, stdout)
 	}
 	return c.access(rest, *fingerprint, *index, stdout)
 }
@@ -178,7 +186,7 @@ type importLine struct {
 	consumerusage.ImportRecord
 }
 
-func (c *usageClient) importFiles(files []string, keepUnknown, fillCost bool, stdout io.Writer) error {
+func (c *usageClient) importFiles(files []string, keepUnknown, fillCost, replace bool, stdout io.Writer) error {
 	query := url.Values{}
 	if keepUnknown {
 		query.Set("unknown_accounts", "keep")
@@ -186,19 +194,28 @@ func (c *usageClient) importFiles(files []string, keepUnknown, fillCost bool, st
 	if fillCost {
 		query.Set("fill_cost", "1")
 	}
-	path := "/observability/usage/import?" + query.Encode()
+	if replace {
+		query.Set("replace", consumerusage.ReplaceStart)
+	}
 	sum := consumerusage.ImportResult{Unpriced: map[string]int64{}, UnknownRefs: map[string]int64{}}
 	ownDays := map[string]bool{}
 	var body bytes.Buffer
 	lines, waiting := int64(0), 0
 	var notSent error
 	send := func() error {
-		if waiting == 0 {
+		if waiting == 0 && query.Get("finish") == "" {
 			return nil
 		}
 		var res consumerusage.ImportResult
-		if err := c.do(http.MethodPost, path, bytes.NewReader(body.Bytes()), &res); err != nil {
+		if err := c.do(http.MethodPost, "/observability/usage/import?"+query.Encode(), bytes.NewReader(body.Bytes()), &res); err != nil {
 			return err
+		}
+		if replace {
+			if res.Replace == "" {
+				return errors.New("this gateway is too old for --replace")
+			}
+			query.Set("replace", res.Replace)
+			sum.Corrected, sum.LeftDays = res.Corrected, res.LeftDays
 		}
 		body.Reset()
 		waiting = 0
@@ -255,9 +272,20 @@ func (c *usageClient) importFiles(files []string, keepUnknown, fillCost bool, st
 	}
 	// also after a file that could not be read
 	if notSent == nil {
-		if notSent = send(); err == nil {
-			err = notSent
+		if replace && err == nil {
+			query.Set("finish", "1")
 		}
+		if !replace || err == nil {
+			if notSent = send(); err == nil {
+				err = notSent
+			}
+		}
+	}
+	if err != nil && query.Get("finish") != "" {
+		return fmt.Errorf("%w; the gateway replaced everything or nothing, and the command can be run again", err)
+	}
+	if err != nil && replace {
+		return fmt.Errorf("%w; what was imported before is still there as it was, and the command can be run again", err)
 	}
 	say := func(format string, args ...any) { _, _ = fmt.Fprintf(stdout, format+"\n", args...) }
 	// the long list first, as a terminal shows the end
@@ -280,6 +308,13 @@ func (c *usageClient) importFiles(files []string, keepUnknown, fillCost bool, st
 	say("%d imported, %d of them into hours only", sum.Imported, sum.HoursOnly)
 	if fillCost {
 		say("%d gave their cost and working time to requests an older gateway counted", sum.Filled)
+	}
+	if replace {
+		say("  they are in place of all that was imported before")
+		if len(sum.LeftDays) > 0 {
+			say("  except on days of which earlier records are missing in the files, these stay as they were: %s", strings.Join(sum.LeftDays, ", "))
+		}
+		say("%d corrected the cost they had given to requests an older gateway counted", sum.Corrected)
 	}
 	say("%d were in the store from an earlier import or are twice in the files", sum.AlreadyImported)
 	say("%d are left out: the gateway counted their day itself, or a part of it", sum.OwnCount)

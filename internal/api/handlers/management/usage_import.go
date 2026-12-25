@@ -19,6 +19,12 @@ const maxImportBody = 32 << 20
 // per line.
 func (h *Handler) ImportUsage(c *gin.Context) {
 	c.Set(auditDetailKey, "nothing imported")
+	o := consumerusage.ImportOptions{KeepUnknown: c.Query("unknown_accounts") == "keep", FillCost: c.Query("fill_cost") == "1",
+		Replace: c.Query("replace"), Finish: c.Query("finish") == "1"}
+	if o.Replace != "" && o.FillCost {
+		refuseUsage(c, "invalid_query", "replace and fill_cost are two runs: replace first, then fill_cost")
+		return
+	}
 	var records []consumerusage.ImportRecord
 	tooLong, bad := int64(0), errors.New("not a record")
 	err := consumerusage.ImportLines(http.MaxBytesReader(c.Writer, c.Request.Body, maxImportBody), consumerusage.MaxImportLine, func(line []byte, long bool) error {
@@ -41,14 +47,24 @@ func (h *Handler) ImportUsage(c *gin.Context) {
 		refuseUsage(c, "invalid_body", "the body cannot be read, or it is larger than 32 MB")
 		return
 	}
-	res, err := consumerusage.Default().Import(c.Request.Context(), records,
-		consumerusage.ImportOptions{KeepUnknown: c.Query("unknown_accounts") == "keep", FillCost: c.Query("fill_cost") == "1"})
+	res, err := consumerusage.Default().Import(c.Request.Context(), records, o)
+	if errors.Is(err, consumerusage.ErrReplaceGone) || errors.Is(err, consumerusage.ErrReplaceZone) {
+		c.JSON(http.StatusConflict, gin.H{"error": "not_replaced", "message": "nothing was replaced: " + err.Error()})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "not_imported", "message": "nothing of this was imported: " + err.Error()})
 		return
 	}
 	res.Invalid += tooLong
-	c.Set(auditDetailKey, fmt.Sprintf("imported=%d filled=%d", res.Imported, res.Filled))
+	switch {
+	case o.Replace == "":
+		c.Set(auditDetailKey, fmt.Sprintf("imported=%d filled=%d", res.Imported, res.Filled))
+	case o.Finish:
+		c.Set(auditDetailKey, fmt.Sprintf("replaced what was imported, corrected=%d days_left=%d", res.Corrected, len(res.LeftDays)))
+	default:
+		c.Set(auditDetailKey, fmt.Sprintf("read %d records for a replacement", len(records)))
+	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, res)
 }

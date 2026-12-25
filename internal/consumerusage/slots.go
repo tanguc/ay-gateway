@@ -30,6 +30,9 @@ const (
 	importIDsPrefix   = "consumer-usage:v4:i:"
 	// fillIDsPrefix holds which records gave a slot of an older gateway its cost
 	fillIDsPrefix = "consumer-usage:v4:f:"
+	// rightIDsPrefix holds those of them whose tokens were split right, which
+	// 0.9.0 did not do
+	rightIDsPrefix = "consumer-usage:v4:g:"
 
 	dayPrefix  = "d:"
 	hourPrefix = "h:"

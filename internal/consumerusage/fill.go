@@ -20,6 +20,8 @@ import (
 type filledSlot struct {
 	rows slotRows
 	ids  map[[8]byte]struct{}
+	// right are the ids that no correction is needed for
+	right map[[8]byte]struct{}
 	// byModel are the rows of an account and a model, one per consumer
 	byModel map[[2]string][]fillRow
 	// since is when that gateway began with this slot, as far as is known
@@ -36,8 +38,11 @@ type fillRecord struct {
 	id        [8]byte
 	row       rowID
 	provider  string
+	at        time.Time // in the zone of the gateway
 	day, hour *importedSlot
 	c         *cell
+	// was is what 0.9.0 made of the record, for a replacement
+	was *cell
 }
 
 // loadFilled reads the gateway's own slots. The caller holds storeMu and mu.
@@ -46,9 +51,9 @@ func (r *Recorder) loadFilled(ctx context.Context, client kvstore.KVClient, slot
 		return nil
 	}
 	rows, errs := load(ctx, client, slotPrefix, extraPrefix, names)
-	keys := make([]string, len(names))
-	for i, name := range names {
-		keys[i] = fillIDsPrefix + name
+	keys := make([]string, 0, 2*len(names))
+	for _, name := range names {
+		keys = append(keys, fillIDsPrefix+name, rightIDsPrefix+name)
 	}
 	raw, _, err := client.KVMGet(ctx, keys...)
 	if err = errors.Join(append(errs, err)...); err != nil {
@@ -56,7 +61,10 @@ func (r *Recorder) loadFilled(ctx context.Context, client kvstore.KVClient, slot
 	}
 	for i, name := range names {
 		f := &filledSlot{rows: rows[i], byModel: map[[2]string][]fillRow{}, since: r.meta.HoursSince}
-		if f.ids, err = idsOf(raw[i]); err != nil {
+		if f.ids, err = idsOf(raw[2*i]); err != nil {
+			return err
+		}
+		if f.right, err = idsOf(raw[2*i+1]); err != nil {
 			return err
 		}
 		for id, c := range f.rows {
@@ -71,6 +79,11 @@ func (r *Recorder) loadFilled(ctx context.Context, client kvstore.KVClient, slot
 		slots[name].fill = f
 	}
 	return nil
+}
+
+func (s *filledSlot) items(name string) []kvstore.KVItem {
+	// only the extra: what the other gateway wrote stays
+	return []kvstore.KVItem{storedForm(slotPrefix, extraPrefix, name, s.rows)[1], idsItem(fillIDsPrefix, name, s.ids), idsItem(rightIDsPrefix, name, s.right)}
 }
 
 // missing are the requests of a row that were counted without a price.
@@ -100,7 +113,7 @@ func (s *importedSlot) fillIn(f *fillRecord) (filled, known bool) {
 	} else if !slices.ContainsFunc(list, func(row fillRow) bool { return row.c.Failed > 0 }) {
 		return false, false
 	}
-	slot.ids[f.id], slot.changed = struct{}{}, true
+	slot.ids[f.id], slot.right[f.id], slot.changed = struct{}{}, struct{}{}, true
 	shareCost(list, f)
 	if len(list) == 1 {
 		list[0].c.act.merge(f.c.act)

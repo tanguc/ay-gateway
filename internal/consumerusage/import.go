@@ -112,6 +112,15 @@ type ImportResult struct {
 	OwnDays []string `json:"days_counted_by_gateway"`
 	// UnknownRefs are how many records each unknown account has
 	UnknownRefs map[string]int64 `json:"unknown_refs"`
+
+	// Replace is the id of a replacement, for the next part of it
+	Replace string `json:"replace,omitempty"`
+	// Corrected are the ones that had given a wrong cost to a request that an
+	// older gateway counted
+	Corrected int64 `json:"corrected,omitempty"`
+	// LeftDays are days of an earlier import that stay as they are, because
+	// records of theirs were not in the replacement
+	LeftDays []string `json:"days_not_replaced,omitempty"`
 }
 
 // ImportOptions are what an Import does besides.
@@ -121,6 +130,12 @@ type ImportOptions struct {
 	// FillCost gives cost and working time to what a gateway from before prices
 	// counted. The requests and tokens stay as they are
 	FillCost bool
+	// Replace is ReplaceStart, or the id from the answer to that: the records come
+	// in place of all that were imported before. Nothing changes until Finish
+	Replace string
+	Finish  bool
+
+	into *replacement
 }
 
 type importedSlot struct {
@@ -135,6 +150,9 @@ type importedSlot struct {
 // gateway counts. A day or hour that it counted itself only takes the ones that
 // ended before it counted anything.
 func (r *Recorder) Import(ctx context.Context, records []ImportRecord, o ImportOptions) (ImportResult, error) {
+	if o.Replace != "" {
+		return r.replaceImported(ctx, records, o)
+	}
 	res, err := r.importRecords(ctx, records, o)
 	if err == nil && res.Imported+res.Filled > 0 {
 		r.reloadLive(ctx) // some can be of today
@@ -172,10 +190,11 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 			}
 		}
 	}
-	began, hoursSince, first, err := r.loadImported(ctx, client, now, slots, o.FillCost)
+	began, hoursSince, first, err := r.loadImported(ctx, client, now, slots, o.FillCost || o.into != nil)
 	if err != nil {
 		return res, err
 	}
+	o.into.open(slots)
 	// the archive cuts times to milliseconds
 	began = began.Truncate(time.Millisecond)
 
@@ -238,7 +257,12 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 		case dayKnown || hourKnown:
 			res.AlreadyImported++
 		case before && !first:
-			toFill = append(toFill, fillRecord{id, row, rec.Provider, day, hour, &c})
+			f := fillRecord{id: id, row: row, provider: rec.Provider, at: rec.At.In(zone), day: day, hour: hour, c: &c}
+			if o.into != nil {
+				was := attempt(rec.Provider, rec.Model, rec.raw(), rec.At, rec.Failed, false)
+				f.was = &was
+			}
+			toFill = append(toFill, f)
 		default:
 			res.OwnCount++
 		}
@@ -248,6 +272,14 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 	slices.SortStableFunc(toFill, func(a, b fillRecord) int { return b.c.LastAt.Compare(a.c.LastAt) })
 	for i := range toFill {
 		f := &toFill[i]
+		if o.into != nil {
+			if o.into.correct(f) {
+				res.AlreadyImported++
+			} else {
+				res.OwnCount++
+			}
+			continue
+		}
 		dayFilled, dayKnown := f.day.fillIn(f)
 		hourFilled, hourKnown := f.hour.fillIn(f)
 		switch {
@@ -263,6 +295,10 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 		}
 	}
 	res.OwnDays = append(res.OwnDays, slices.Sorted(maps.Keys(ownDays))...)
+	if o.into != nil {
+		o.into.keep(slots)
+		return res, nil
+	}
 
 	var items []kvstore.KVItem
 	for name, slot := range slots {
@@ -270,12 +306,10 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 			continue
 		}
 		if slot.changed {
-			items = append(items, storedForm(importPrefix, importExtraPrefix, name, slot.rows)...)
-			items = append(items, idsItem(importIDsPrefix, name, slot.ids))
+			items = append(items, slot.items(name)...)
 		}
 		if slot.fill != nil && slot.fill.changed {
-			// only the extra: what the other gateway wrote stays
-			items = append(items, storedForm(slotPrefix, extraPrefix, name, slot.fill.rows)[1], idsItem(fillIDsPrefix, name, slot.fill.ids))
+			items = append(items, slot.fill.items(name)...)
 		}
 	}
 	if len(items) == 0 {
@@ -284,15 +318,22 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 	if err = setAll(ctx, client, items); err != nil {
 		return res, err
 	}
-	if first && res.Imported > 0 {
-		// every day before the beginning is made of records, and so are its hours
-		r.mu.Lock()
-		if r.meta.HoursSince.After(kept) {
-			r.meta.HoursSince, r.meta.dirty = kept, true
-		}
-		r.mu.Unlock()
+	return res, r.importedHours(ctx, client, kept, res.Imported > 0)
+}
+
+// importedHours notes that the hours since kept are known. Every day before
+// the beginning is made of records, and so are its hours.
+func (r *Recorder) importedHours(ctx context.Context, client kvstore.KVClient, kept time.Time, imported bool) error {
+	r.mu.Lock()
+	if _, first := r.meta.began(); first && imported && r.meta.HoursSince.After(kept) {
+		r.meta.HoursSince, r.meta.dirty = kept, true
 	}
-	return res, r.saveMeta(ctx, client)
+	r.mu.Unlock()
+	return r.saveMeta(ctx, client)
+}
+
+func (s *importedSlot) items(name string) []kvstore.KVItem {
+	return append(storedForm(importPrefix, importExtraPrefix, name, s.rows), idsItem(importIDsPrefix, name, s.ids))
 }
 
 func idsItem(prefix, slot string, ids map[[8]byte]struct{}) kvstore.KVItem {

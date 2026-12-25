@@ -174,6 +174,9 @@ type Recorder struct {
 
 	active atomic.Pointer[func() bool]
 
+	replaceMu sync.Mutex
+	replacing *replacement
+
 	inMu   sync.Mutex
 	inbox  []event
 	wake   chan struct{}
