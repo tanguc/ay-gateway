@@ -1045,8 +1045,10 @@ keys of a scope are counted together, and gets a 403.
 `PUT /unnamed-keys/<fingerprint>/usage-access` with the `index` from the same entry of `unnamed_list` or `scope_list`.
 The list of consumers shows it as `usage_access`. It is kept in the local store and not in the config, stays when
 the key is replaced and ends when the consumer is revoked. Setting it needs the management key or a
-[person](admin-people.md) who sees the usage of everyone. So does replacing the key of a consumer with
-`all`, because the new key sees it too: others get 409 `sees_all_usage` and can only revoke it. In a shell:
+[person](admin-people.md) who sees the usage of everyone. Changing which keys a consumer with `all` has is for owners
+and the management key, because a key that is made or kept for it sees everything too: a new key, a key under its
+name again, the end of an overlap, and a name for a key without one that has `all`. Everybody else gets 409
+`sees_all_usage`, also someone who sees all usage, and can still pause it, change its accounts and revoke it. In a shell:
 
 ```sh
 ay-gateway usage access acme all

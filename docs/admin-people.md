@@ -257,7 +257,7 @@ them ask is in [Confirming](#confirming):
 | `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules), and makes no key when one is wrong |
 | `POST /consumers/<name>/key` | `keys` change | takes `overlap_minutes`. For the gateway's own key: owners only (`owner_only`), with `confirm_name` and an overlap (`overlap_needed`). Asks each time |
 | `POST /consumers/<name>/overlap/end` | `keys` change | the old key stops now |
-| `PUT /consumers/<name>/usage-access` | owners and the admin key | `{"access": "own"}` or `all`. Never asks. Everyone else gets 403 `no_right` |
+| `PUT /consumers/<name>/usage-access` | owners and the admin key | `{"access": "own"}` or `all`. Never asks. Everyone else gets 403 `no_right`. While a key has `all`, a new key for it, the end of its overlap, a key under its name again and a name for it are for owners and the admin key too: 409 `sees_all_usage`. Pausing and revoking it stay with the role |
 | `POST /keys/pause-all`, `POST /keys/resume-all` | `keys` change | [refuse every client key](management-api-v8.md#state-of-the-gateway), and end that. The first asks each time. Not for people limited to accounts |
 | `POST /rules/start` | `settings` change | switches `account-scope` on, without a restart |
 | `GET /gateway` | everyone | the [state of the gateway](management-api-v8.md#state-of-the-gateway) with its `address`. `rules`, `paused` and `keys` with `keys` see, `accounts` with `accounts` see |

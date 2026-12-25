@@ -634,7 +634,9 @@ func TestOnlyWhoSeesAllUsageReplacesAKeyThatDoes(t *testing.T) {
 	}
 	limited.sureNo(t, http.StatusConflict, "sees_all_usage", "POST", "/consumers/bar/key", m{})
 
-	wide.sure(t, "POST", "/consumers/bar/key", m{})
+	// seeing all usage is not enough: the role could be made for it
+	wide.sureNo(t, http.StatusConflict, "sees_all_usage", "POST", "/consumers/bar/key", m{})
+	ada.sure(t, "POST", "/consumers/bar/key", m{})
 	// taking the key away works, and the name starts anew
 	limited.sure(t, "POST", "/consumers/bar/revoke", m{})
 	limited.ok(t, "POST", "/consumers", m{"name": "bar", "accounts": []string{"one.json"}})
@@ -645,6 +647,84 @@ func TestOnlyWhoSeesAllUsageReplacesAKeyThatDoes(t *testing.T) {
 	}
 	if access(old) != nil {
 		t.Error("the first key still works")
+	}
+}
+
+// Every route that makes, brings back or names a key is tried on a consumer that
+// sees all usage, by people who are no owners. None of them ends up with a key
+// that sees it.
+func TestNoKeyThatSeesAllUsageIsMadeByAnybodyButOwners(t *testing.T) {
+	doc := strings.Replace(consumersDoc, `secret-key: "SECRET"`, `secret-key: "SECRET"`+peopleSetting, 1)
+	e := peopleOn(t, clientUsageEnv(t, doc))
+	ada := e.owner(t)
+	all := []string{"see", "change", "remove"}
+	analyst := ada.sure(t, "POST", "/roles", m{"name": "Keys and usage", "rights": m{"keys": all, "usage": []string{"see"}, "accounts": []string{"see"}}}).ID
+	people := map[string]*user{"an admin": e.member(t, ada, "Eddy", "admin", nil), "who sees all usage": e.member(t, ada, "Erin", analyst, nil), "a key manager": e.member(t, ada, "Bob", "key-manager", []string{"one.json"})}
+	sees := func(key string) bool {
+		_, out, _ := e.as(t, key, "/v1/usage/stats")
+		return out["access"] == usageaccess.All
+	}
+	ada.ok(t, "POST", "/key-templates", m{"name": "plain", "accounts": []string{"one.json"}})
+	e.must(t, 201, "POST", v8c, `{"name":"bar","accounts":["one.json"]}`)
+	e.must(t, 200, "PUT", v8c+"/bar/usage-access", `{"access":"all"}`)
+	short := consumers.Short(consumers.Sum(looseKey))
+	e.must(t, 200, "PUT", "/v8/management/unnamed-keys/"+short+"/usage-access", `{"access":"all","index":2}`)
+	if !sees(looseKey) {
+		t.Fatal("the key without a name does not see all usage")
+	}
+	// refused tries one request as everybody, and nothing may come of it
+	refused := func(method, path string, body m, codes ...string) {
+		t.Helper()
+		before := e.file(t)
+		for name, who := range people {
+			who.confirm(t, method+" "+path)
+			rec, out := who.try(t, method, path, body)
+			if rec.Code < 400 || !slices.Contains(codes, out.Error) {
+				t.Errorf("%s: %s %s = %d %s", name, method, path, rec.Code, rec.Body)
+			}
+			if out.Key != "" && sees(out.Key) {
+				t.Errorf("%s got a key that sees all usage from %s %s", name, method, path)
+			}
+		}
+		same(t, e.file(t), before)
+	}
+	// a new key, with and without an overlap
+	refused("POST", "/consumers/bar/key", m{}, "sees_all_usage")
+	refused("POST", "/consumers/bar/key", m{"overlap_minutes": 5}, "sees_all_usage")
+	// a key under its name again, by itself or from a template
+	refused("POST", "/consumers", m{"name": "bar", "accounts": []string{"one.json"}}, "name_in_use", "sees_all_usage")
+	refused("POST", "/consumers", m{"name": "bar", "template": "plain"}, "name_in_use", "sees_all_usage", "outside_accounts", "no_template")
+	// a name for a key that sees everything: a consumer whose key can be renewed. The key manager names no keys
+	refused("POST", "/keys/"+short+"/name", m{"name": "named", "accounts": []string{"one.json"}, "index": 2}, "sees_all_usage", "no_right")
+	// the end of an overlap
+	ada.sure(t, "POST", "/consumers/bar/key", m{"overlap_minutes": 60})
+	refused("POST", "/consumers/bar/overlap/end", m{}, "sees_all_usage")
+	refused("POST", "/consumers/bar/key", m{"overlap_minutes": 5}, "sees_all_usage", "overlap_running")
+
+	// taking a change back brings accounts back and never a key. Pausing, the
+	// accounts and revoking hand no key to anybody either
+	eddy := people["an admin"]
+	eddy.ok(t, "PATCH", "/consumers/bar/rules", m{"paused": true})
+	eddy.ok(t, "PATCH", "/consumers/bar/rules", m{"paused": false})
+	eddy.ok(t, "PUT", "/consumers/bar/accounts", m{"accounts": []string{"one.json", "two.json"}})
+	if out := eddy.ok(t, "POST", "/consumers/bar/undo", m{}); out.Key != "" {
+		t.Error("taking a change back gave a key")
+	}
+	for name, who := range people {
+		out := who.ok(t, "POST", "/consumers", m{"name": "fresh", "template": "plain"})
+		if out.Key == "" || sees(out.Key) {
+			t.Errorf("%s: a new key sees all usage", name)
+		}
+		who.sure(t, "POST", "/consumers/fresh/key", m{})
+		who.sure(t, "POST", "/consumers/fresh/revoke", m{})
+	}
+	eddy.sure(t, "POST", "/consumers/bar/revoke", m{})
+	if out := eddy.ok(t, "POST", "/consumers", m{"name": "bar", "accounts": []string{"one.json"}}); out.Key == "" || sees(out.Key) {
+		t.Errorf("a key made under the name of a revoked one sees all usage")
+	}
+	eddy.sure(t, "POST", "/keys/"+short+"/revoke", m{"index": 2, "confirm_name": short})
+	if sees(looseKey) {
+		t.Error("a revoked key sees all usage")
 	}
 }
 

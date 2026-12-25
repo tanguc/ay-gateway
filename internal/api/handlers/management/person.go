@@ -252,17 +252,24 @@ func (p Person) sees(t *config.KeyTemplate) bool {
 // usage of everyone.
 func (p Person) seesAll() bool { return p.ID == "" || p.AllUsage && !p.Limited }
 
-// mayRenew refuses a new key for a consumer that sees all usage: the key sees
-// it too, and whoever makes a key gets to know it.
+// mayRenew refuses, to everybody but owners and the management key, a change
+// to which keys a consumer has when it sees all usage: a new key, a key made
+// under its name again, the end of an overlap, an undo that brings keys back, a
+// name for a key that sees everything. Such a key sees all usage too, and
+// whoever makes one gets to know it. Revoking, pausing and the accounts stay
+// with the role: they hand no key to anybody.
 func (p Person) mayRenew(before *consumers.State, change *consumers.Change) error {
-	if p.seesAll() || change.AddKey == "" || change.New || change.Pin == nil {
+	if p.ID == "" || p.Owner || change.Pin == nil || change.RulesOnly {
 		return nil
 	}
-	sums := slices.Concat(before.Pins[change.Name].KeySums, change.Pin.KeySums, change.DropSums)
-	if !usageaccess.Default().Had(sums...) {
+	was, now := slices.Sorted(slices.Values(before.Pins[change.Name].KeySums)), slices.Sorted(slices.Values(change.Pin.KeySums))
+	if change.AddKey == "" && len(change.DropSums) == 0 && slices.Equal(was, now) {
 		return nil
 	}
-	return &updateError{http.StatusConflict, "sees_all_usage", "this consumer sees the usage of everyone, and a new key would too. An owner has to replace the key, or set its usage access to own first. Revoking it works"}
+	if !usageaccess.Default().Had(slices.Concat(was, now, change.DropSums)...) {
+		return nil
+	}
+	return &updateError{http.StatusConflict, "sees_all_usage", "this consumer sees the usage of everyone, and so would a key that is made or kept for it. Only an owner can do this, or set its usage access to own first. Revoking and pausing it work"}
 }
 
 // others says whether a consumer outside the person's accounts uses a template.
