@@ -46,7 +46,7 @@ test("open is not the same for apps and for the back office", () => {
   const state = { open: "requests_only", now: "requests_only", restart_needed: false, address: null, missing: [], proxy_here: false, this_device: "gateway" } as const;
   expect(openText({ ...state, missing: [] })).toStartWith("Apps on other devices reach it with a key.");
   expect(openText({ ...state, missing: [], proxy_here: true })).toContain("through the proxy");
-  expect(openText({ ...state, missing: [], open: "no" })).toBe("Only the machine itself can reach it");
+  expect(openText({ ...state, missing: [], open: "no" })).toBe("Only the machine itself can reach it, apps too");
 });
 
 test("the size in use is always one to pick", () => {

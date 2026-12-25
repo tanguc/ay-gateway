@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { api } from "@/api/client";
 import { say } from "@/api/errors";
 import { useGateway, useReadAgain } from "@/api/gateway";
@@ -20,7 +21,7 @@ import { PasswordDialog } from "../access/password";
 import { AskCard } from "./ask";
 import { BackDialog, changedBy, versionName } from "./back";
 import { useAskSettings, useSave, useSettings, useVersions } from "./data";
-import { openText, useAdminKey, useOtherDevices } from "./control";
+import { openText, openWord, useAdminKey, useOtherDevices } from "./control";
 import { AdminKeyDialog, OpenDialog, useClose } from "./dialogs";
 import { UpdateGuide } from "./guides";
 import { answeredText, type Plugin, pluginText, type Settings, sizes, valueOf, type Version } from "./model";
@@ -53,7 +54,16 @@ export default function SettingsPage() {
     ["plugins", "Plugins"],
     ["version", "Version"],
   ];
-  const close = () => setBox("");
+  // /settings?restart: another page found that a change waits for a restart
+  const asked = new URLSearchParams(useSearch()).has("restart");
+  const [, go] = useLocation();
+  useEffect(() => {
+    if (asked) setBox("restart");
+  }, [asked]);
+  const close = () => {
+    setBox("");
+    if (asked) go("/settings", { replace: true });
+  };
   return (
     <Page title="Settings" sub="Changes work at once, except where it says restart." locks>
       {devices.data?.restart_needed && (
@@ -151,7 +161,12 @@ function GatewayRows({ data, address, devices, onOpen }: GatewayProps) {
       <div className="set">
         <div>
           <span className="b">Open to other devices</span>
-          <p className="sm sec">{state ? `${openText(state)}. ${state.proxy_here ? "" : "Needs a restart"}` : devices.isError ? say(devices.error) : "Reading"}</p>
+          {state && (
+            <Status tone={state.open === "no" ? "paused" : "ok"} className="sm ml-2">
+              {openWord[state.open]}
+            </Status>
+          )}
+          <p className="sm sec">{state ? `${openText(state)}. ${state.proxy_here ? "" : "A change needs a restart"}` : devices.isError ? say(devices.error) : "Reading"}</p>
           {state?.open === "requests_only" && !state.proxy_here && boss && (
             <button type="button" className="lnk sm" disabled={closing.busy} onClick={closing.close}>
               Close it for apps too
@@ -162,7 +177,7 @@ function GatewayRows({ data, address, devices, onOpen }: GatewayProps) {
           (boss ? (
             <Switch label="Open to other devices" on={state.open === "yes"} disabled={closing.busy} onChange={(next) => (next ? onOpen() : closing.close())} />
           ) : (
-            <span className="sm dim">{{ yes: "On", requests_only: "Only for apps", no: "Off" }[state.open]}</span>
+            <span className="sm dim">Only an owner changes this</span>
           ))}
       </div>
       {closing.box}

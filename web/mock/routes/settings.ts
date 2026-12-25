@@ -66,7 +66,24 @@ const devices = (flags: Set<string>) => {
   return { open, now, restart_needed: open !== now, address: flags.has("fresh") ? null : "https://gateway.acme.test", missing, proxy_here: false, this_device: "other" };
 };
 
+// norestart: nothing would start the gateway again. A restart of the mock is over after two seconds
+const restart = (flags: Set<string>) => {
+  const begun = [...flags].find((f) => f.startsWith("restarting:"));
+  if (begun && Date.now() - Number(begun.slice(11)) > 2000) flags.delete(begun);
+  const code = begun && flags.has(begun) ? "restarting" : flags.has("bad") ? "config_broken" : flags.has("norestart") ? "not_supervised" : "";
+  const words: Record<string, string> = { restarting: "A restart has begun.", config_broken: "The gateway would not start again with this config file.", not_supervised: "Nothing would start the gateway again. Restart it on its machine." };
+  return { can_restart: !code, why_not: code ? { code, message: words[code] } : null, running_requests: 3, wait_seconds: 25 };
+};
+
 export const routes: Routes = {
+  "GET /settings/restart": ({ flags }) => restart(flags),
+  // never asks for the password
+  "POST /settings/restart": ({ flags }) => {
+    const now = restart(flags);
+    if (now.why_not) return refuse(409, now.why_not.code, now.why_not.message);
+    flags.add(`restarting:${Date.now()}`);
+    return { status: "ok", running_requests: now.running_requests, wait_seconds: now.wait_seconds };
+  },
   "GET /settings": ({ flags }) => ({
     groups: [],
     settings: Object.entries(rules).map(([path, value]) => setting(path, value)),

@@ -11,7 +11,7 @@ import { ConfirmField, useConfirmed } from "@/confirm";
 import { adminKeyRoute, closeRoute, openRoute, type OtherDevices } from "./control";
 
 const notWritten = {
-  config_changed: "The config file changed at the same moment. Try again.",
+  config_changed: "The config file changed at the same moment. Nothing changed, try again.",
   write_failed: "The gateway can't write its config file. Nothing changed.",
   read_failed: "The gateway can't read its config file. Nothing changed.",
   invalid_config: "The config file has a mistake. Correct it first.",
@@ -162,14 +162,14 @@ export function AdminKeyDialog({ onClose }: { onClose: () => void }) {
       <Dialog title="The new admin key" stay onClose={onClose}>
         <DialogBody>
           <SecretBox secret={key} button="Copy" />
-          <p className="sec">You will not see it again.</p>
+          <p className="sec">You will not see it again. The old key stopped just now, and so did every other session of the admin key.</p>
           <div>
             <p>Give it to what used the old one:</p>
             <ul className="sec mt-1 flex list-disc flex-col gap-1 pl-5">
               <li>ay and ay-bar, where they have the admin key</li>
-              <li>Scripts and MCP clients that manage the gateway</li>
+              <li>Scripts, curl calls and MCP clients that use the management API</li>
               <li>The file where the installer wrote the first admin key</li>
-              <li>What makes the config file, if a template or a deployment does. Otherwise the old key comes back</li>
+              <li>What makes the config file, if a template, a secret store or a deployment does. Otherwise the old key is back the next time it writes the file</li>
             </ul>
           </div>
         </DialogBody>
@@ -190,8 +190,8 @@ export function AdminKeyDialog({ onClose }: { onClose: () => void }) {
       send={() => api.post<{ admin_key: string }>(adminKeyRoute, {})}
       words={{
         ...notWritten,
-        key_from_environment: "The admin key comes from MANAGEMENT_PASSWORD on the gateway's machine. Change it there.",
-        key_not_writable: "The gateway can't write its config file. The old key still works.",
+        key_from_environment: "The admin key comes from MANAGEMENT_PASSWORD on the gateway's machine. Change it there. The old key still works.",
+        key_not_writable: "The gateway can't write its config file, so it can't keep a new key. The old key still works.",
       }}
       onDone={(answer) => {
         setKey(answer.admin_key);
