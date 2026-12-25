@@ -67,6 +67,10 @@ func TestOpenToOtherDevices(t *testing.T) {
 	rec, _ := ada.try(t, "POST", openPath, m{})
 	has(t, rec.Body.String(), `"open":"yes"`, `"now":"no"`, `"restart_needed":true`)
 	has(t, e.lastLine(t), `"person":"Ada"`, "open to other devices")
+	// the page asks again before the running gateway has taken the change
+	if state = ada.json(t, "/settings/other-devices"); state["open"] != "yes" || state["now"] != "no" || state["restart_needed"] != true {
+		t.Errorf("right after the change: %v", state)
+	}
 	e.take(t)
 	if cfg := e.server.cfg; cfg.Host != "" || cfg.RemoteManagement.AdminPage != "remote" || cfg.RemoteManagement.AllowRemote {
 		t.Errorf("host %q, page %q, allow-remote %v", cfg.Host, cfg.RemoteManagement.AdminPage, cfg.RemoteManagement.AllowRemote)

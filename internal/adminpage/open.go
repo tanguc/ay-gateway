@@ -12,6 +12,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
+	"github.com/tanguc/ay-gateway/internal/config"
 )
 
 // What other devices reach.
@@ -71,8 +72,20 @@ func (p *Page) openState(c *gin.Context, host, mode string) gin.H {
 		"proxy_here": p.proxyHere(), "this_device": map[bool]string{true: "gateway", false: "other"}[localClient(c)]}
 }
 
-func (p *Page) showOpen(c *gin.Context, _ session) {
-	c.JSON(http.StatusOK, p.openState(c, p.opts.Where().Host, p.opts.Mode()))
+// showOpen goes by the config file: the running gateway takes a change a moment
+// after it is saved, and the page asks again right after its own change.
+func (p *Page) showOpen(c *gin.Context, s session) {
+	host, mode := p.opts.Where().Host, p.opts.Mode()
+	status, raw, ok := p.call(c, s.inside(), http.MethodGet, v8+"/config.yaml", nil, nil)
+	if !ok {
+		return
+	}
+	if status == http.StatusOK {
+		if cfg, err := config.ParseConfigBytes(raw); err == nil {
+			host, mode = cfg.Host, cfg.RemoteManagement.AdminPage
+		}
+	}
+	c.JSON(http.StatusOK, p.openState(c, host, mode))
 }
 
 func (p *Page) openUp(c *gin.Context, s session) {
