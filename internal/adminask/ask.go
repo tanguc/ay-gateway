@@ -118,9 +118,11 @@ type asked struct {
 type talk struct {
 	id, session, person string
 	title               string
-	used                time.Time
-	history             []message
-	items               []*item
+	// fence marks what is data in all the model reads of this conversation
+	fence   string
+	used    time.Time
+	history []message
+	items   []*item
 	// notes tell the model at the next question what became of its cards
 	notes []string
 }
@@ -315,7 +317,7 @@ func (a *Assistant) begin(who Caller, q Question, set Settings, stop context.Can
 		return nil, 0, &Refusal{http.StatusTooManyRequests, "daily_limit", "You have asked as often as this gateway allows in a day."}
 	}
 	if t == nil {
-		t = &talk{id: randomID("c"), session: who.Session, person: who.Person, title: short(strings.Join(strings.Fields(q.Text), " "), 80)}
+		t = &talk{id: randomID("c"), fence: strings.TrimPrefix(randomID("d"), "d-"), session: who.Session, person: who.Person, title: short(strings.Join(strings.Fields(q.Text), " "), 80)}
 		var oldest *talk
 		n := 0
 		for _, one := range a.talks {
