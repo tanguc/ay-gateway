@@ -160,6 +160,8 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 | `consumer_replace_key` | write, destructive | `POST /v8/management/consumers/:name/key` |
 | `consumer_end_overlap` | write, destructive | `DELETE /v8/management/consumers/:name/overlap` |
 | `consumer_set_rules` | write, destructive | `PATCH /v8/management/consumers/:name/rules` |
+| `consumer_set_usage_access` | write, destructive | `PUT /v8/management/consumers/:name/usage-access` |
+| `unnamed_key_set_usage_access` | write, destructive | `PUT /v8/management/unnamed-keys/:fingerprint/usage-access` |
 | `consumer_who_answers` | read | `GET /v8/management/consumers/:name/answers` |
 | `request_tries` | read | `GET /v8/management/observability/requests/tries` |
 | `consumer_use_template` | write, destructive | `PUT /v8/management/consumers/:name/template` |
@@ -177,6 +179,7 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 | `unnamed_key_revoke` | write, destructive | `DELETE /v8/management/unnamed-keys/:fingerprint` |
 | `consumer_usage` | read | `GET /v8/management/observability/usage/consumers` |
 | `usage_stats` | read | `GET /v8/management/observability/usage/stats` |
+| `usage_prices` | read | `GET /v8/management/observability/usage/prices` |
 | `usage_limits` | read | `GET /v8/management/observability/usage/limits` |
 | `admin_audit` | read | `GET /v8/management/observability/audit` |
 | `management_request` | write, destructive | `any /v0/management/* or /v8/management/* route except the blocked ones` |

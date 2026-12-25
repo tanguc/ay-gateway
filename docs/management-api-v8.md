@@ -186,12 +186,17 @@ retain the corresponding business operation's fields.
 | `/observability/usage/queue` | GET | Get queued usage events. |
 | `/observability/usage/consumers` | GET | Get daily totals per consumer and model, see [Consumers](#consumers). |
 | `/observability/usage/stats` | GET | Get usage by consumer, account, model or provider, also over time, see [Usage statistics](#usage-statistics). |
+| `/observability/usage/live` | GET | Stream the usage of today and the last 5 minutes, see [Live usage](#live-usage). |
+| `/observability/usage/prices` | GET | Get the prices the cost is made of, see [Cost](#cost). |
+| `/observability/usage/import` | POST | Add usage from before the gateway counted it, see [Import](#import). |
 | `/observability/usage/limits` | GET | Get how full the limits of each account were, see [Limits history](#limits-history). |
 | `/observability/requests/tries` | GET | Get the accounts tried for failed requests, and refusals, see [Tries](#tries). |
 | `/observability/audit` | GET | List management changes, see [Audit trail](#audit-trail). |
 | `/consumers` | GET, POST | List client keys, or make one limited to chosen accounts. |
 | `/consumers/<name>` | DELETE | Revoke a consumer. |
 | `/consumers/<name>/answers` | GET | Dry run: which account would answer, see [Who answers](#who-answers). |
+| `/consumers/<name>/usage-access` | PUT | Set whose usage a consumer sees, see [Usage for client keys](#usage-for-client-keys). |
+| `/unnamed-keys/<fingerprint>/usage-access` | PUT | The same for a key without a name. |
 | `/consumers/<name>/accounts` | PUT | Replace the accounts a consumer reaches. |
 | `/consumers/<name>/key` | POST | Give a consumer a new key, with or without an overlap. |
 | `/consumers/<name>/overlap` | DELETE | End the replaced key now. |
@@ -572,9 +577,10 @@ then new accounts and at last new consumers. A stored day that can't be read is 
 | Parameter | Meaning |
 |---|---|
 | `group_by` | Any of `consumer`, `account`, `model` and `provider`, separated by commas. Without it there are totals only. |
-| `consumer`, `account`, `model`, `provider` | Count only this value. Can be repeated, up to 50 times each. An account is given by its id. |
+| `consumer`, `account`, `model`, `provider`, `upstream_host` | Count only this value. Can be repeated, up to 50 times each. An account is given by its id, or by `sha256:` and its `account_ref`. |
 | `from`, `to` | Days, both included, or RFC 3339 times. The last 7 days when missing, 400 at most. |
-| `bucket` | `hour` or `day` adds `buckets` and a `series` with one value per bucket to the totals, each group and the rest. |
+| `bucket` | `minute`, `hour` or `day` adds `buckets` and a `series` with one value per bucket to the totals, each group and the rest. |
+| `activity` | `1` adds `working_seconds` and `sessions`. |
 | `tz` | The viewer's time zone, like `Europe/Paris`. |
 | `order` | `tokens` (default), `requests`, `failed` or `refused`. |
 | `top` | Number of groups, 10 by default, 200 at most. |
@@ -584,14 +590,20 @@ then new accounts and at last new consumers. A stored day that can't be read is 
  "utc_offset": "+00:00", "group_by": ["account"], "order": "tokens",
  "totals": {"requests": 5, "failed": 1, "input_tokens": 90, "output_tokens": 40, "cache_read_tokens": 700,
             "cache_write_tokens": 0, "other_tokens": 0, "refused": 1, "last_at": "2026-01-02T03:04:05Z",
-            "avg_ttft_ms": 820, "avg_duration_ms": 5100},
+            "avg_ttft_ms": 820, "avg_duration_ms": 5100,
+            "cost_usd": "0.0018", "cache_savings_usd": "0.0025", "unpriced_requests": 0},
  "buckets": ["2026-01-01", "2026-01-02"],
  "series": {"requests": [2, 3], "failed": [0, 1], "...": []},
- "groups": [{"account": "claude-acme.json", "account_name": "one@acme.test", "provider": "claude",
-             "requests": 5, "...": 0, "series": {"requests": [2, 3], "...": []}}],
+ "groups": [{"account": "claude-acme.json", "account_ref": "3f1c...", "account_name": "one@acme.test",
+             "provider": "claude", "upstream_host": "api.acme.test", "requests": 5, "...": 0, "series": {"requests": [2, 3], "...": []}}],
  "rest": {"groups": 3, "requests": 0, "...": 0},
- "hours_since": "2026-01-01T09:00:00Z", "recording": true, "persistent": true, "unreadable": []}
+ "hours_since": "2026-01-01T09:00:00Z", "recording": true, "persistent": true, "unreadable": [],
+ "access": "all", "cost_basis": "api_list_price"}
 ```
+
+`account_ref` is the SHA-256 of the account id. `upstream_host` is where the requests of the account go
+now; it is missing when the account is gone. `buckets` has every minute, hour or day of the period,
+also those without a request.
 
 `requests` counts attempts at an account, so a retry on another account counts for both, and `failed`
 is part of it. `refused` counts requests that no account took: the model is unknown or none of the
@@ -609,10 +621,139 @@ long as the period starts after `hours_since`. For an earlier one the answer fal
 gateway's days and `timezone` says so. In a zone where midnight is not on a UTC hour, that hour counts
 for the new day.
 
+Minutes are kept in memory for 3 hours, and an earlier `from` is refused with `minutes_gone`. After a
+restart they start empty, and `minutes_since` says when. An attempt counts for the minute it ended in,
+while for hours and days it is the one it started in. Without `from`, `bucket=minute` gives the last 3 hours.
+
+`sessions` and `working_seconds` come from the start and end of attempts, to the minute. A pause of more
+than 30 minutes starts a new session. Two accounts used at the same time count once in `totals`. A day
+in a `series` stands on its own, so a session over midnight counts for both days there and once in the
+totals. `rest` has neither field, and a `series` has them with `bucket=day` only.
+
 An answer has 10000 points at most, counting buckets times groups. Beyond that it is
 `answer_too_large`, and hours that are gone are `hours_gone`.
 
-There is no cost: neither the gateway nor its model catalog has prices.
+### Cost
+
+`cost_usd` is what the requests cost at the price list of the model's maker, whatever the plan of the
+account. `cache_savings_usd` is how much less that is than without cache reads. Both are decimal text
+with up to 6 places. The cost is set when a request is counted, so a later price change leaves it as it is.
+Requests of a model without a price are in `unpriced_requests` and not in the cost, like
+usage that versions up to 0.8 counted.
+
+The gateway has a built-in price list that comes with each version. Entries under
+`observability.usage.usage-prices` in the config win over it:
+
+```yaml
+observability:
+  usage:
+    usage-prices:
+      - model: "acme-large-*"
+        input: "3"
+        output: "15"
+        cache-read: "0.3"
+        cache-write: "3.75"
+        above:
+          prompt-tokens: 200000
+          input: "6"
+          output: "22.5"
+```
+
+Prices are USD per million tokens. The first entry that matches wins, `*` stands for any text, and
+`provider` limits an entry to one provider. `above` holds the prices of a request with a longer prompt. A
+missing cache price is the input price; `cache-write-1h` and `cache-write-12h` are for longer cache
+lifetimes. A cache write whose lifetime the provider didn't say has the price of the shortest one.
+Fees for tools, audio and faster service levels are not part of the cost.
+
+`GET /observability/usage/prices` lists the models used in the last 30 days:
+
+```json
+{"currency": "USD", "per_tokens": 1000000, "built_in_date": "2026-01-01", "access": "all",
+ "prices": [{"model": "acme-large-1", "input": "3", "output": "15", "cache_read": "0.3", "cache_write": "3.75",
+             "cache_write_1h": "3.75", "cache_write_12h": "3.75", "source": "config",
+             "above": {"prompt_tokens": 200000, "input": "6", "...": ""}}],
+ "unpriced": ["acme-new-1"]}
+```
+
+`source` is `built-in` or `config`. `provider` is there only when providers of a model differ in price.
+
+### Live usage
+
+`GET /observability/usage/live?tz=Europe/Paris&set=team:<ref>,<ref>` is a stream of server-sent events.
+The first `usage` event has everything, the next ones only the parts that changed:
+
+```json
+{"at": "2026-01-02T12:34:56.789Z", "day": "2026-01-02", "timezone": "Europe/Paris", "full": true, "access": "all",
+ "totals": {"today": {"requests": 5, "...": 0, "working_seconds": 540, "sessions": 1},
+            "recent": {"seconds": 300, "requests": 1, "...": 0},
+            "models": [{"model": "acme-large-1", "today": {"...": 0}, "recent": {"...": 0}}]},
+ "sets": [{"name": "team", "today": {}, "recent": {}, "models": [], "unknown_refs": []}],
+ "accounts": [{"account_ref": "3f1c...", "account_name": "one@acme.test", "provider": "claude",
+               "upstream_host": "api.acme.test", "today": {}, "recent": {}, "models": []}]}
+```
+
+- A `set` adds up some accounts, given by their `account_ref`. There can be 20, with names of `a-z`,
+  `0-9` and `-`. `unknown_refs` lists refs that have no usage today or that the caller can't see.
+- `today` starts at midnight in `tz`, and then a new event with `"full": true` follows.
+- `recent` is the last 5 minutes, in steps of 5 seconds. It falls to zero without new requests.
+- Changes within 250 ms come as one event. A comment line comes every 15 seconds.
+- `event: end` with a `reason` comes before the gateway closes the stream: `shutting_down`,
+  `usage_access_changed`, or the code a request of the key would get, like `client_key_paused`.
+
+100 streams can be open, 10 per key. Beyond that the answer is 429 `too_many_streams`.
+
+### Usage for client keys
+
+A client key can ask for usage without the management key:
+
+| Path | Answer |
+|---|---|
+| `GET /v1/usage/stats` | Like `/observability/usage/stats`. |
+| `GET /v1/usage/prices` | Like `/observability/usage/prices`. |
+| `GET /v1/usage/live` | Like `/observability/usage/live`. |
+
+A key sees only its own usage and `access` is `own`. A filter for another consumer or for
+`upstream_host` is 403 `usage_not_allowed`. Accounts then have a neutral `account_name`, like
+`claude 3f1c0a2b`, and no `upstream_host`. A key that a scope lists has no usage of its own, because the
+keys of a scope are counted together, and gets a 403.
+
+`PUT /consumers/<name>/usage-access` with `{"access": "all"}` lets a consumer see everything, and
+`{"access": "own"}` takes that back. For a key without a name it is
+`PUT /unnamed-keys/<fingerprint>/usage-access` with the `index` from the same entry of `unnamed_list` or `scope_list`.
+The list of consumers shows it as `usage_access`. It is kept in the local store and not in the config, stays when
+the key is replaced and ends when the consumer is revoked. Setting it needs the management key or a
+[person](admin-people.md) without limits. In a shell:
+
+```sh
+ay-gateway usage access acme all
+ay-gateway usage access
+```
+
+`/v1/usage` answers never hold account ids. With `all` they do have account names, which can be emails.
+
+### Import
+
+`ay-gateway usage import FILE...` adds usage from before the gateway counted it, from the files of
+Logbook. The gateway keeps running. `AY_GATEWAY_MANAGEMENT_KEY` holds the management key, or the command
+asks for it, and `--url` is the address when it isn't `http://127.0.0.1:8317`.
+
+- A record that was imported before is left out, so the command can be repeated.
+- Days and hours the gateway counted itself stay as they are, also when it counted only a part of the day.
+- Records of accounts the gateway doesn't know are left out and counted. `--keep-unknown` imports them
+  with the account `(unknown)`.
+- Imported usage has the prices of today and the consumer `(unknown)`, as the files don't say which key
+  was used. Records from the last 8 days also count for hours.
+
+The command sends `POST /observability/usage/import` with one JSON record per line, 50000 lines or 32 MB
+at a time.
+
+### Going back to an older version
+
+Versions 0.6 to 0.8 show and continue the usage without cost, working time and imported records. These
+stay in the store and are back after an update. What the older version counted meanwhile has tokens
+but no cost. Versions before 0.6 don't count usage and leave it alone. Older versions ignore
+`usage-prices`. When one of them saves the config, the block becomes a comment at the end of the file
+and has to be put back by hand.
 
 ### Limits history
 
