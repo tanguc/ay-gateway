@@ -54,7 +54,7 @@ func (p *Page) listRequests(c *gin.Context, s session) {
 		return
 	}
 	query := url.Values{"limit": {strconv.Itoa(limit)}}
-	for _, name := range []string{"result", "consumer", "account", "model", "kind", "from", "to", "before"} {
+	for _, name := range []string{"result", "consumer", "account", "model", "kind", "from", "to", "before", "request_id"} {
 		if v := c.QueryArray(name); len(v) > 0 {
 			query[name] = v
 		}

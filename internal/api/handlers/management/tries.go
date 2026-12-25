@@ -12,13 +12,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/tries"
 )
 
 const defaultTries = 100
 
 // GetTries returns the accounts tried for the last requests that failed, or that
-// worked only after another account had failed.
+// worked only after another account had failed. request_id takes the whole id
+// or its last 8 characters, as the messages of the gateway have it.
 func (h *Handler) GetTries(c *gin.Context) {
 	bad := func(code, message string) {
 		refuseConsumer(c, &updateError{http.StatusBadRequest, code, message})
@@ -55,7 +57,7 @@ func (h *Handler) GetTries(c *gin.Context) {
 	tried := func(r tries.Request, is func(tries.Try) bool) bool { return slices.ContainsFunc(r.Tries, is) }
 	list, total, next, err := tries.Default().Page(c.Request.Context(), limit, c.Query("before"), func(r tries.Request) bool {
 		return (len(results) == 0 || slices.Contains(results, r.Result)) &&
-			(consumer == "" || r.Consumer == consumer) && (id == "" || r.ID == id) &&
+			(consumer == "" || r.Consumer == consumer) && (id == "" || r.ID == id || r.ID != "" && logging.ShortRequestID(r.ID) == id) &&
 			(from.IsZero() || !r.Time.Before(from)) && (to.IsZero() || r.Time.Before(to)) &&
 			(account == "" || tried(r, func(t tries.Try) bool { return t.Account == account })) &&
 			(model == "" || r.Model == model || tried(r, func(t tries.Try) bool { return t.Model == model })) &&

@@ -228,7 +228,7 @@ them ask is in [Confirming](#confirming):
 | `GET /usage/live` | `usage` see | the [event stream](management-api-v8.md#live-usage). It ends with `signed_out` or `no_right` when the session or the right does, and doesn't count as use of the session |
 | `GET /models` | `accounts` see | the [models](management-api-v8.md#models-a-key-can-use), with `keys` and `consumer` only with `keys` see |
 | `GET /routing/answers?consumer=&model=` | `routing` and `keys` see | the same as `/consumers/<name>/answers` |
-| `GET /logs/requests` | `logs` see | failed and refused requests: `result`, `consumer`, `account`, `model`, `kind`, `from`, `to`, `limit`, `before`. `has_text` says whether the request can be opened |
+| `GET /logs/requests` | `logs` see | failed and refused requests: `result`, `consumer`, `account`, `model`, `kind`, `request_id` (whole, or its last 8 characters), `from`, `to`, `limit`, `before`. `has_text` says whether the request can be opened |
 | `GET /logs/requests/text?id=` | `texts` see | the request itself, with secrets blanked. Written to the history |
 | `GET /logs/messages` | `logs` see | what the gateway logs: `level`, `q`, `request`, `limit`, `before`. Without `texts` see a message ends at its first quote |
 | `GET /config-versions`, `GET /config-versions/<id>` | `settings` see | [earlier configs](management-api-v8.md#config-versions). The list has `changed_by` and `replaced_by` only with `history` see. The second says what going back would change, and has an `etag` |

@@ -104,7 +104,7 @@ func TestTheTriesRoute(t *testing.T) {
 	store.Refused("", "route-refused", "route-model", tries.Error{Kind: "key_rule", Code: "client_key_paused"})
 
 	for query, want := range map[string]int{
-		"request_id=tries-route-1": 1, "request_id=tries-route-1&account=two.json": 1, "request_id=tries-route-1&account=three.json": 0,
+		"request_id=tries-route-1": 1, "request_id=-route-1": 1, "request_id=route-1": 0, "request_id=tries-route-1&account=two.json": 1, "request_id=tries-route-1&account=three.json": 0,
 		"request_id=tries-route-1&result=worked": 1, "request_id=tries-route-1&result=failed": 0, "consumer=route-refused": 1, "consumer=route-refused&result=refused": 1,
 	} {
 		if n := len(e.must(t, http.StatusOK, "GET", triesPath+"?"+query, "")["requests"].([]any)); n != want {

@@ -715,7 +715,8 @@ foresee either. The name can be a `usage_name` of `unnamed_list`, too.
 
 `GET /observability/requests/tries` lists requests that failed, or worked only after another account had
 failed, newest first. `consumer`, `account`, `result` (can be repeated), `model`, `kind`, `request_id`, `from`, `to` (RFC 3339)
-and `limit` (100 by default, 500 at most) narrow it down. `total` counts all that match. When there are more, the answer has
+and `limit` (100 by default, 500 at most) narrow it down. `request_id` takes the whole id or its last 8 characters, as the
+gateway's messages have it. `total` counts all that match. When there are more, the answer has
 `next`, which goes into `before` for the following page.
 
 ```json
