@@ -114,7 +114,7 @@ func TestNewSignInRefusals(t *testing.T) {
 			t.Errorf("%s = %d %s", body, rec.Code, rec.Body)
 		}
 	}
-	if rec, out := e.do(t, "POST", "/accounts/sign-in", `{"provider":"claude"}`); out["error"] != "key_missing" {
+	if rec, out := e.do(t, "POST", "/accounts/sign-in", `{"provider":"claude"}`); out["error"] != "confirm_needed" {
 		t.Errorf("without a confirmation = %d %s", rec.Code, rec.Body)
 	}
 	e.unchanged(t)
