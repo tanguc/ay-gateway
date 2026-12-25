@@ -39,9 +39,24 @@ type modelView struct {
 	Name       string         `json:"name,omitempty"`
 	OtherNames []string       `json:"other_names"`
 	Accounts   []modelAccount `json:"accounts"`
+	// LeftOut are the accounts that could have it but leave it out, Off is set
+	// when no other is left
+	LeftOut []modelLeaver `json:"left_out"`
+	Off     bool          `json:"off,omitempty"`
 	// Keys are the usage names of the client keys that can use it
 	Keys  []string    `json:"keys"`
 	Price *modelPrice `json:"price,omitempty"`
+}
+
+func newModelView(id string) *modelView {
+	return &modelView{ID: id, OtherNames: []string{}, Accounts: []modelAccount{}, LeftOut: []modelLeaver{}, Keys: []string{}}
+}
+
+func (m *modelView) price(provider string) {
+	if price := usageprices.Find(provider, m.ID); price != nil && m.Price == nil {
+		rates, _, _ := price.Effective()
+		m.Price = &modelPrice{rates, price.Source}
+	}
 }
 
 // clientKey is what one client key can use.
@@ -100,7 +115,8 @@ func (h *Handler) ListModels(c *gin.Context) {
 		keys = keys[at : at+1]
 	}
 	byID := map[string]*modelView{}
-	for _, account := range h.consumerAccounts() {
+	accounts := h.consumerAccounts()
+	for _, account := range accounts {
 		for id, asked := range modelsOf(account.ID) {
 			users := []string{}
 			names := []string{}
@@ -123,7 +139,7 @@ func (h *Handler) ListModels(c *gin.Context) {
 			}
 			one := byID[id]
 			if one == nil {
-				one = &modelView{ID: id, OtherNames: []string{}, Accounts: []modelAccount{}, Keys: []string{}}
+				one = newModelView(id)
 				byID[id] = one
 			}
 			if info := registry.GetGlobalRegistry().GetModelInfo(names[0], account.Provider); one.Name == "" && info != nil {
@@ -139,12 +155,12 @@ func (h *Handler) ListModels(c *gin.Context) {
 					one.Keys = append(one.Keys, user)
 				}
 			}
-			if price := usageprices.Find(account.Provider, id); price != nil && one.Price == nil {
-				rates, _, _ := price.Effective()
-				one.Price = &modelPrice{rates, price.Source}
-			}
+			one.price(account.Provider)
 			one.Accounts = append(one.Accounts, modelAccount{ID: account.ID, Name: account.Name, Provider: account.Provider, AskedAs: names, Enabled: !account.Disabled})
 		}
+	}
+	if only == "" {
+		h.addLeftOut(byID, accounts)
 	}
 	list := []*modelView{}
 	for _, id := range slices.Sorted(maps.Keys(byID)) {

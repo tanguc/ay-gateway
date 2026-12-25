@@ -187,6 +187,7 @@ func (b *logBuffer) Reset() {
 }
 
 type consumersEnv struct {
+	manager *coreauth.Manager
 	*mcpTestEnv
 	host  *fakeScopeHost
 	start string
@@ -237,7 +238,7 @@ func newConsumersEnv(t *testing.T, doc string) *consumersEnv {
 	s.managementRoutesEnabled.Store(true)
 	s.registerManagementRoutes()
 
-	e := &consumersEnv{mcpTestEnv: &mcpTestEnv{server: s, path: path}, host: host, start: doc,
+	e := &consumersEnv{mcpTestEnv: &mcpTestEnv{server: s, path: path}, host: host, manager: manager, start: doc,
 		audit: filepath.Join(dir, adminaudit.FileName), logs: &logBuffer{}}
 	adminaudit.Default().SetPath(e.audit)
 	out := log.StandardLogger().Out

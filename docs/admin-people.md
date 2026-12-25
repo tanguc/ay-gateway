@@ -189,7 +189,7 @@ management key every change takes `admin_key`:
 | `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
 | `POST /consumers` | `keys` change | takes `template` in place of `accounts`. Asks each time |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit` |
-| `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks |
+| `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules), and makes no key when one is wrong |
 | `POST /consumers/<name>/key` | `keys` change | takes `overlap_minutes`. For the gateway's own key: owners only (`owner_only`), with `confirm_name` and an overlap (`overlap_needed`). Asks each time |
 | `POST /consumers/<name>/overlap/end` | `keys` change | the old key stops now |
 | `PUT /consumers/<name>/usage-access` | `keys` change, and `usage` see for `all` | `{"access": "own"}` or `all`. Never asks. Not for people limited to accounts |

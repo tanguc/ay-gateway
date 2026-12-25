@@ -356,6 +356,10 @@ SHA-256.
   the config is saved but the running gateway didn't confirm it: the key may still work until a
   restart.
 - A name that looks like a token is refused with `invalid_name`.
+- `POST /consumers` also takes the fields of [rules](#rules), in the same write: the key is never there without them, and
+  with a wrong one (`invalid_rule`) no key is made. With a `template` only `paused` and `expires_at` are taken.
+- `last4` next to a `fingerprint` is the end of the key, for people. It is missing for a key of fewer than 20 characters and one
+  the gateway no longer has.
 - `note` in `POST /consumers`, or `PUT /consumers/<name>/note` with `{"note": "..."}`, keeps one line of up to 200
   characters for people. `GET /consumers` has it in `note`. It is stored in `access.key-notes`, stays when the key is renewed
   and goes with the consumer. `""` takes it away. A text that looks like a key is refused with `invalid_note`. On the command
@@ -992,7 +996,8 @@ empty, as every request would fail. Without the plugin and with nothing that req
 
 `GET /models` of the management API has every model with its `accounts`, `other_names`, the `keys` that can use it and its `price`.
 `id` is the name of the model at its provider. `asked_as` of an account has the names a request can use there: when an
-alias replaces the model's own name, `id` isn't one of them. `?consumer=<name>` shows the list as that key gets it.
+alias replaces the model's own name, `id` isn't one of them. `left_out` has the accounts that leave the model out, and
+`off` is true when no other account has it: it stays in the list, so that it can be switched on again. `?consumer=<name>` shows the list as that key gets it.
 
 ## Audit trail
 

@@ -56,9 +56,10 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 			Template string   `json:"template"`
 			Note     string   `json:"note"`
 			AdminKey string   `json:"admin_key"`
+			keyRules
 		}
 		if readBody(c, &req) && p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
-			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, gin.H{"name": req.Name, "accounts": req.Accounts, "template": req.Template, "note": req.Note})
+			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, req.keyRules.into(gin.H{"name": req.Name, "accounts": req.Accounts, "template": req.Template, "note": req.Note}))
 		}
 	}))
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))

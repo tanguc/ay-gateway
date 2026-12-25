@@ -146,7 +146,7 @@ func (h *Handler) PatchKeyTemplate(c *gin.Context) {
 
 func (h *Handler) saveTemplate(c *gin.Context, name string, create bool, body templateBody) {
 	now := time.Now()
-	rules := rulesPatch{Models: body.Models, TokensPerDay: body.TokensPerDay, TokensPerMonth: body.TokensPerMonth, RequestsPerMinute: body.RequestsPerMinute}
+	rules := ruleFields{Models: body.Models, TokensPerDay: body.TokensPerDay, TokensPerMonth: body.TokensPerMonth, RequestsPerMinute: body.RequestsPerMinute}
 	edits, said, err := rules.edits(now)
 	if err == errNoRule && (create || body.Accounts != nil) {
 		err = nil

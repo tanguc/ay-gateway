@@ -113,10 +113,15 @@ var consumerTools = []toolSpec{
 			"accounts", pStrs(accountsText),
 			"template", pStr("Instead of accounts: a key template from key_templates_list. The consumer gets its accounts, models and limits, and every later change of it."),
 			"note", pStr("A line for people, see consumer_note. Optional."),
+			"expires_at", pStr("Optional rule, as in consumer_set_rules, like the ones below. A key with rules never exists without them."),
+			"models", pStrs("The only models it can use. Not with a template."),
+			"tokens_per_day", pInt("Tokens per calendar day. Not with a template."),
+			"tokens_per_month", pInt("Tokens per calendar month. Not with a template."),
+			"requests_per_minute", pInt("Requests in any 60 seconds. Not with a template."),
 		),
 		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "template", "note"))
+			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "template", "note", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"))
 		},
 	},
 	{

@@ -7,8 +7,30 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 )
+
+// keyRules are the rules of a new key as sent. The management API checks them.
+type keyRules struct {
+	Paused            json.RawMessage `json:"paused"`
+	ExpiresAt         json.RawMessage `json:"expires_at"`
+	Models            json.RawMessage `json:"models"`
+	TokensPerDay      json.RawMessage `json:"tokens_per_day"`
+	TokensPerMonth    json.RawMessage `json:"tokens_per_month"`
+	RequestsPerMinute json.RawMessage `json:"requests_per_minute"`
+}
+
+// into adds the rules that were sent to the body of a management call.
+func (r keyRules) into(body gin.H) gin.H {
+	for name, raw := range map[string]json.RawMessage{"paused": r.Paused, "expires_at": r.ExpiresAt, "models": r.Models,
+		"tokens_per_day": r.TokensPerDay, "tokens_per_month": r.TokensPerMonth, "requests_per_minute": r.RequestsPerMinute} {
+		if len(raw) > 0 && string(raw) != "null" {
+			body[name] = raw
+		}
+	}
+	return body
+}
 
 // registerKeysMore adds what can change on a client key besides its accounts.
 func (p *Page) registerKeysMore(api *gin.RouterGroup) {

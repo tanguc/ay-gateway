@@ -23,6 +23,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/ruleswatch"
 	"github.com/tanguc/ay-gateway/internal/tries"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 const ownPin = "        own:\n          credentials:\n            - \"two.json\"\n          client_keys_sha256:\n            - \"%s\"\n        acme:\n"
@@ -315,6 +316,8 @@ func TestModelsAndWhoUsesThem(t *testing.T) {
 		Other_names []string
 		Keys        []string
 		Accounts    []struct{ ID string }
+		Left_out    []struct{ ID string }
+		Off         bool
 		Price       *struct{ Input string }
 	}
 	list := func(query string) map[string]model {
@@ -347,6 +350,26 @@ func TestModelsAndWhoUsesThem(t *testing.T) {
 		t.Errorf("acme = %+v", mine)
 	}
 	owner.no(t, 404, "not_found", "GET", "/models?consumer=ghost", nil)
+
+	// a model that is switched off stays, with who leaves it out
+	auth, _ := e.manager.GetByID("two.json")
+	auth.Attributes = map[string]string{"excluded_models": "claude-sonnet-5-6,acme-gone,quick"}
+	if _, err := e.manager.Update(coreauth.WithSkipPersist(context.Background()), auth); err != nil {
+		t.Fatal(err)
+	}
+	all = list("")
+	if got := all["claude-sonnet-5-6"]; got.Off || len(got.Accounts) != 2 || fmt.Sprint(got.Left_out) != "[{two.json}]" {
+		t.Errorf("left out by one = %+v", got)
+	}
+	if got := all["acme-gone"]; !got.Off || len(got.Accounts) != 0 || fmt.Sprint(got.Left_out) != "[{two.json}]" {
+		t.Errorf("off = %+v", got)
+	}
+	if _, has := all["quick"]; has {
+		t.Error("an alias that is left out has a line of its own")
+	}
+	if _, has := list("?consumer=acme")["acme-gone"]; has {
+		t.Error("a key sees a model that is off")
+	}
 	// without the required rules nobody gets anything
 	e.host.mu.Lock()
 	e.host.inactive = true
