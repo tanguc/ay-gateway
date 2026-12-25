@@ -5,6 +5,8 @@ package handlers
 
 import (
 	"context"
+	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"net/http"
 	"slices"
 	"strings"
@@ -280,4 +282,26 @@ func TestThePreviewGoesOnToo(t *testing.T) {
 	if p := s.h.PreviewAnswer(s.ctx, "", "step-key", "foreign"); p.GoesOnWith != "other" || !slices.Equal(p.Next, []string{"in-pool-b"}) {
 		t.Fatalf("%+v", p)
 	}
+}
+
+// The asked model is the client's text: it is quoted in the log.
+func TestTheLogQuotesTheModelsOfAStep(t *testing.T) {
+	logger := log.StandardLogger()
+	before, level := logger.ReplaceHooks(make(log.LevelHooks)), logger.GetLevel()
+	hook := logtest.NewLocal(logger)
+	logger.SetLevel(log.InfoLevel)
+	t.Cleanup(func() { logger.ReplaceHooks(before); logger.SetLevel(level) })
+	s := newStepSetup(t, internalconfig.NextModels{On: true, Models: []string{"small"}}, nil, nil, false)
+	if answer := s.ask("", "none\n[forged] line", `{"model":"none"}`); answer.err != nil {
+		t.Fatalf("no answer: %v", answer.err.Error)
+	}
+	for _, one := range hook.AllEntries() {
+		if strings.Contains(one.Message, "going on with") {
+			if !strings.Contains(one.Message, `"none\n[forged] line" now`) {
+				t.Errorf("message = %q", one.Message)
+			}
+			return
+		}
+	}
+	t.Error("no line in the log")
 }

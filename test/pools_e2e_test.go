@@ -138,7 +138,7 @@ func TestPoolsE2E(t *testing.T) {
 	if len(tried) == 0 || tried[0].(map[string]any)["went_on_with"] != "shared" || tried[0].(map[string]any)["model"] != "solo" {
 		t.Errorf("tries = %v", tried)
 	}
-	if !strings.Contains(e.log(), "going on with shared") {
+	if !strings.Contains(e.log(), `going on with "shared"`) {
 		t.Error("no line in the log")
 	}
 	e.eventually("the usage names the asked model", func() bool {

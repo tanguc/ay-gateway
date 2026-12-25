@@ -98,7 +98,7 @@ func (s *modelSteps) next(ctx context.Context, model string, errMsg *interfaces.
 			continue
 		}
 		log.WithField("request_id", logging.GetRequestID(ctx)).
-			Infof("no account of the pool can serve %s now (status %d), going on with %s", model, errMsg.StatusCode, one)
+			Infof("no account of the pool can serve %q now (status %d), going on with %q", model, errMsg.StatusCode, one)
 		tries.GoOn(ctx, s.asked, one)
 		return one
 	}
