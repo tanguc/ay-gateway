@@ -670,11 +670,14 @@ func (p *plan) back(route, path string) error {
 	var now struct {
 		ETag    string `json:"etag"`
 		Changes []struct {
-			Path   string `json:"path"`
-			Change string `json:"change"`
-			Count  int    `json:"count"`
+			Path   string  `json:"path"`
+			Change string  `json:"change"`
+			Count  int     `json:"count"`
+			Before *string `json:"before"`
+			After  *string `json:"after"`
 		} `json:"changes"`
-		Refused *struct {
+		NotShown int `json:"not_shown"`
+		Refused  *struct {
 			Message string `json:"message"`
 		} `json:"refused"`
 		Valid  *bool    `json:"valid"`
@@ -697,12 +700,27 @@ func (p *plan) back(route, path string) error {
 		if one.Count > 1 {
 			what += " (" + strconv.Itoa(one.Count) + ")"
 		}
+		// the gateway gives the values of plain settings only, never of a secret
+		if one.Before != nil || one.After != nil {
+			p.change(printable(one.Path), valueOr(one.Before), valueOr(one.After))
+			continue
+		}
 		p.change(printable(one.Path), nil, what)
+	}
+	if now.NotShown > 0 {
+		p.change("Not shown", nil, strconv.Itoa(now.NotShown)+" more changes not shown")
 	}
 	for _, one := range now.Widens {
 		p.change("Lets keys do more", nil, one)
 	}
 	return nil
+}
+
+func valueOr(v *string) string {
+	if v == nil {
+		return "not set"
+	}
+	return printable(*v)
 }
 
 type personView struct {

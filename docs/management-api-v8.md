@@ -256,7 +256,9 @@ is replaced before that is not kept.
   signed in as a [person](admin-people.md) made it, and `with_ai` when [Ask AI](ask-ai.md) prepared it. Both are `null` for an edit outside the API, and
   when several requests changed something at the same time.
 - `GET /config-versions/<id>` shows what going back would change as setting names with `added`, `removed`
-  or `changed`, never a value. `widens` says in words what client keys could do afterwards that they can't
+  or `changed`. Only the switches, numbers and choices of `routing` and `observability.logs` that the
+  [admin page](admin-page.md) shows under Settings come with `before` and `after`; no other value is ever
+  in the answer. Past 500 changes `not_shown` counts the rest. `widens` says in words what client keys could do afterwards that they can't
   do now, for example because provider accounts come back. `refused` says why it can't be restored now.
 - `POST /config-versions/<id>/restore` goes back in one write. `If-Match` works as for `/config`. When a
   plugin does not take the result, the config is put back and the answer is `not_applied`.

@@ -518,6 +518,14 @@ func TestGoingBackShowsWhatItOpens(t *testing.T) {
 	if card == nil || !slices.Contains(card.Changes, Change{Label: "Lets keys do more", After: "bot reaches two.json again"}) || string(card.Operation.Body) != `{"etag":"e1"}` {
 		t.Fatalf("got %s", raw)
 	}
+	// a setting that is no secret comes with what it is and would be, the rest by name
+	b.pages["GET /config-versions/v2"] = `{"etag":"e1","changes":[{"path":"routing.strategy","change":"changed","before":"fill-first","after":"round-robin"},{"path":"observability.logs.debug","change":"removed","before":"true"},{"path":"providers.acme[0].api-key","change":"changed"}],"not_shown":7,"widens":[],"refused":null}`
+	b.model = turns(uses("config_version_restore", `{"id":"v2"}`), says("ok"))
+	_, values := b.ask(t, ada, "", "go back further")
+	want := []Change{{Label: "routing.strategy", Before: "fill-first", After: "round-robin"}, {Label: "observability.logs.debug", Before: "true", After: "not set"}, {Label: "providers.acme[0].api-key", After: "changed"}, {Label: "Not shown", After: "7 more changes not shown"}}
+	if values == nil || !slices.Equal(values.Changes, want) {
+		t.Errorf("the card shows %+v", values)
+	}
 	b.pages["GET /config-versions/v1"] = strings.Replace(b.pages["GET /config-versions/v1"], "e1", "e2", 1)
 	if status, out := b.Accept(ada, card.ID, Accept{Conversation: card.Conversation, Digest: card.Digest}); status != 409 || out["error"] != "state_changed" || len(b.made) != 0 {
 		t.Errorf("got %d %v", status, out)
