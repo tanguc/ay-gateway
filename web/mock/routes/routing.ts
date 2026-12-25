@@ -1,17 +1,17 @@
-import { accountList, settings } from "../data";
+import { accountList, type Changed, changed } from "../data";
 import { ahead, refuse, type Routes } from "../lib";
 import { accountsOfKey, offers, poolOf } from "./models";
-import { rules } from "./settings";
 
-function answers(key: string, model: string) {
+function answers(now: Changed, key: string, model: string) {
+  const { settings, rules } = now;
   const mine = accountsOfKey(key);
   if (!mine) return refuse(404, "not_found");
-  const accounts = accountList().flatMap((a) =>
+  const accounts = accountList(now).flatMap((a) =>
     a.account_ids.map((id) => {
       const reasons: { reason: string; until?: string }[] = [];
       if (!mine.includes(id)) reasons.push({ reason: poolOf(key) ? "not_in_pool" : "not_in_accounts" });
       if (a.state === "needs_sign_in") reasons.push({ reason: "needs_sign_in" });
-      if (!offers(id, model)) reasons.push({ reason: settings.get(id)?.excluded_models.length && model.includes("haiku") ? "model_left_out" : "model_not_offered" });
+      if (!offers(now, id, model)) reasons.push({ reason: settings.get(id)?.excluded_models.length && model.includes("haiku") ? "model_left_out" : "model_not_offered" });
       return { id, name: a.name, provider: a.provider, answers: false, reachable: mine.includes(id), reasons, rank: a.priority };
     }),
   );
@@ -40,5 +40,5 @@ function answers(key: string, model: string) {
 }
 
 export const routes: Routes = {
-  "GET /routing/answers": ({ query }) => answers(query.get("consumer") ?? "", query.get("model") ?? ""),
+  "GET /routing/answers": ({ query, flags }) => answers(changed(flags), query.get("consumer") ?? "", query.get("model") ?? ""),
 };

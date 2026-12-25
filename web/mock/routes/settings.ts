@@ -1,22 +1,6 @@
-import { keys } from "../data";
+import { changed, keys } from "../data";
 import { ago, asks, asksIfSet, type Ctx, refuse, type Routes } from "../lib";
 
-/** what the gateway runs on, changed by Settings and Routing */
-export const rules: Record<string, unknown> = {
-  "routing.strategy": "round-robin",
-  "routing.session-affinity": true,
-  "routing.session-affinity-ttl": "1h",
-  "routing.session-affinity-rebind-on": "any",
-  "routing.session-affinity-subagents": true,
-  "routing.retry.request-retry": 3,
-  "routing.retry.max-retry-credentials": 4,
-  "routing.retry.max-retry-interval": 30,
-  "observability.logs.logging-to-file": true,
-  "observability.logs.logs-max-total-size-mb": 50,
-  "observability.logs.error-request-logs": true,
-  "observability.logs.error-logs-max-files": 50,
-  "observability.logs.debug": false,
-};
 const kinds: Record<string, object> = {
   "routing.strategy": { kind: "choice", choices: ["round-robin", "weighted-round-robin", "fill-first"] },
   "routing.session-affinity-ttl": { kind: "span" },
@@ -56,8 +40,7 @@ const changes: Record<string, object[]> = {
 // a browser with the flag `stale` finds the settings changed at its first try
 const etagOf = (flags: Set<string>) => (flags.has("stale") ? '"old"' : '"new"');
 
-const ask = { consumer: "docs-search", model: "claude-sonnet-5-6", per_day: 100 };
-const askState = (flags: Set<string>) => (flags.has("askoff") || !ask.consumer ? "off" : flags.has("askkey") ? "no_key" : "ready");
+const askState = (flags: Set<string>) => (flags.has("askoff") || !changed(flags).ask.consumer ? "off" : flags.has("askkey") ? "no_key" : "ready");
 
 const devices = (flags: Set<string>) => {
   const now = flags.has("fresh") ? "requests_only" : flags.has("local") ? "no" : "yes";
@@ -86,7 +69,7 @@ export const routes: Routes = {
   },
   "GET /settings": ({ flags }) => ({
     groups: [],
-    settings: Object.entries(rules).map(([path, value]) => setting(path, value)),
+    settings: Object.entries(changed(flags).rules).map(([path, value]) => setting(path, value)),
     plugins_enabled: true,
     plugins: [
       plugin("account-scope", true, { locked: "required" }),
@@ -98,8 +81,8 @@ export const routes: Routes = {
   }),
   "POST /settings": asksIfSet(({ body, flags }) => {
     if (flags.has("bad")) return refuse(500, "invalid_config");
-    for (const path of Object.keys(body.values ?? {})) if (!(path in rules)) return refuse(400, "unknown_setting", "This setting can't be changed here.");
-    Object.assign(rules, body.values);
+    for (const path of Object.keys(body.values ?? {})) if (!(path in changed(flags).rules)) return refuse(400, "unknown_setting", "This setting can't be changed here.");
+    Object.assign(changed(flags, true).rules, body.values);
     return { status: "ok" };
   }),
   "POST /plugins": asks(({ body }) => (body.id === "account-scope" ? refuse(409, "plugin_locked") : { status: "ok" })),
@@ -145,10 +128,10 @@ export const routes: Routes = {
     }
     return body.etag === etagOf(flags) ? { status: "ok" } : refuse(409, "config_changed", "The config changed.");
   }),
-  "GET /ask/settings": ({ flags }) => (flags.has("askoff") ? { consumer: "", model: "", per_day: 100, state: "off", consumers: keys.map((k) => k.name) } : { ...ask, state: askState(flags), consumers: keys.map((k) => k.name) }),
+  "GET /ask/settings": ({ flags }) => (flags.has("askoff") ? { consumer: "", model: "", per_day: 100, state: "off", consumers: keys.map((k) => k.name) } : { ...changed(flags).ask, state: askState(flags), consumers: keys.map((k) => k.name) }),
   "PUT /ask/settings": asks(({ body, flags }) => {
     flags.delete("askoff");
-    Object.assign(ask, body);
+    Object.assign(changed(flags, true).ask, body);
     if (!body.consumer) flags.add("askoff");
     return { status: "ok" };
   }),

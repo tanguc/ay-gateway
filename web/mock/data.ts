@@ -1,4 +1,4 @@
-import { ago, ahead } from "./lib";
+import { ago, ahead, perBrowser } from "./lib";
 
 // Made-up names and numbers, those of the design
 
@@ -86,14 +86,14 @@ export const notes: Record<string, [note: string, kind: string, version: string]
 
 export const unnamed = ["unnamed:86f4aa10", "unnamed:1f4e77d0"];
 
-/** the models of acme-ai, switched by the page */
-export const boughtModels = [
+/** the models of acme-ai at the start */
+const boughtModels = [
   { name: "acme-chat", alias: "acme-chat", on: true },
   { name: "acme-embed", alias: "acme-embed", on: true },
   { name: "acme-old", alias: "acme-old", on: false },
 ];
-/** the rank of acme-ai among the accounts, changed by the page */
-export const boughtRank = { priority: -10, weight: 1 };
+/** the rank of acme-ai among the accounts at the start */
+const boughtRank = { priority: -10, weight: 1 };
 
 const claude = ["claude-personal.json", "claude-work.json", "claude-client.json"];
 const codex = ["codex-work.json", "codex-personal.json"];
@@ -119,8 +119,8 @@ const ranked: Record<string, Partial<AccountSettings>> = {
   "claude-client.json": { proxy: "http://proxy.acme.test:8080", excluded_models: ["claude-haiku-*"] },
 };
 
-/** what a login file holds next to the login, changed by the page */
-export const settings = new Map<string, AccountSettings>(
+/** what a login file holds next to the login, at the start */
+const settings = new Map<string, AccountSettings>(
   plans.map((p) => [
     p.id,
     {
@@ -140,14 +140,42 @@ export const settings = new Map<string, AccountSettings>(
   ]),
 );
 
+/** what the gateway runs on at the start */
+const rules: Record<string, unknown> = {
+  "routing.strategy": "round-robin",
+  "routing.session-affinity": true,
+  "routing.session-affinity-ttl": "1h",
+  "routing.session-affinity-rebind-on": "any",
+  "routing.session-affinity-subagents": true,
+  "routing.retry.request-retry": 3,
+  "routing.retry.max-retry-credentials": 4,
+  "routing.retry.max-retry-interval": 30,
+  "observability.logs.logging-to-file": true,
+  "observability.logs.logs-max-total-size-mb": 50,
+  "observability.logs.error-request-logs": true,
+  "observability.logs.error-logs-max-files": 50,
+  "observability.logs.debug": false,
+};
+
+const start = { settings, boughtModels, boughtRank, rules, ask: { consumer: "docs-search", model: "claude-sonnet-5-6", per_day: 100 } };
+export type Changed = typeof start;
+
+/**
+ * What the pages change: the settings of accounts, the models and rank of acme-ai,
+ * the settings of the gateway (Settings and Routing) and those of Ask AI.
+ * `changed(flags)` reads what this browser has, `changed(flags, true)` before a write
+ */
+export const changed = perBrowser<Changed>("set", () => structuredClone(start));
+
 const nobody = { consumers: [], pools: [] };
 
 /** Plans and bought keys, as every page gets them */
-export function accountList() {
+/** `now` is what the browser changed. Without it: as at the start */
+export function accountList(now: Changed = start) {
   const key = (n: number, fingerprint: string, id: string) => ({ key: n, fingerprint, id, rank: n + 1, enabled: true, state: "active", until: null, used_by: usersOf(id) });
   return [
     ...plans.map((p) => {
-      const now = settings.get(p.id)!;
+      const own = now.settings.get(p.id)!;
       return {
         id: p.id,
         kind: "plan",
@@ -155,7 +183,7 @@ export function accountList() {
         format: p.provider === "claude" ? "claude" : "openai",
         name: p.name,
         plan: p.plan,
-        note: now.note,
+        note: own.note,
         file: p.id,
         auth_index: `ix-${p.id}`,
         email: p.email,
@@ -167,8 +195,8 @@ export function accountList() {
         until: null,
         billing: "plan",
         limits: [...limit("5h", p.five, p.fiveIn), ...limit("7d", p.week, p.weekIn)],
-        priority: now.priority ?? 0,
-        weight: now.weight ?? 1,
+        priority: own.priority ?? 0,
+        weight: own.weight ?? 1,
         account_ids: [p.id],
         used_by: usersOf(p.id),
       };
@@ -188,11 +216,11 @@ export function accountList() {
       until: null,
       billing: "pay_by_use",
       limits: [],
-      priority: boughtRank.priority,
-      weight: boughtRank.weight,
+      priority: now.boughtRank.priority,
+      weight: now.boughtRank.weight,
       account_ids: [bought, second],
       keys: [key(0, "1a2b3c4d", bought), key(1, "5e6f7a8b", second)],
-      models: boughtModels,
+      models: now.boughtModels,
       used_by: usersOf(bought),
     },
     {

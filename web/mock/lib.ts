@@ -36,6 +36,27 @@ export function asks(handler: Handler, when: (ctx: Ctx) => boolean = () => true)
 export const asksIfSet = (handler: Handler, each: (ctx: Ctx) => boolean = () => false) => asks(handler, (ctx) => ctx.flags.has("always") || each(ctx));
 export const wantsConfirm = (handler: Handler, ctx: Ctx) => confirming.get(handler)?.(ctx) ?? false;
 
+/**
+ * What one browser changed, kept as long as the mock server runs. The cookie holds
+ * its id as `<name>:<uuid>`, so two browsers at once, and the screens of
+ * `bun run shots`, never see each other's changes. Pass `change` before writing.
+ */
+export function perBrowser<T>(name: string, fresh: (flags: Set<string>) => T) {
+  const states = new Map<string, T>();
+  return (flags: Set<string>, change = false): T => {
+    const id = [...flags].find((f) => f.startsWith(`${name}:`));
+    if (id && states.has(id)) return states.get(id)!;
+    const state = fresh(flags);
+    if (change) {
+      const next = `${name}:${crypto.randomUUID()}`;
+      if (id) flags.delete(id);
+      flags.add(next);
+      states.set(next, state);
+    }
+    return state;
+  };
+}
+
 /** The time of the mock. MOCK_NOW fixes it, for screenshots */
 export const now = () => new Date(process.env.MOCK_NOW || Date.now());
 

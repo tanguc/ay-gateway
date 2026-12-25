@@ -1,5 +1,5 @@
 import { keyList, keys as made, main, notes, pools, scopeOf, scopes } from "../data";
-import { ago, ahead, asks, asksIfSet, type Ctx, refuse, type Routes } from "../lib";
+import { ago, ahead, asks, asksIfSet, type Ctx, perBrowser, refuse, type Routes } from "../lib";
 
 // Keys, what they may do, and what was seen with them. More flags of the cookie:
 //   many, odd     500 keys, names and texts nobody should trust
@@ -13,7 +13,6 @@ import { ago, ahead, asks, asksIfSet, type Ctx, refuse, type Routes } from "../l
 const d = 24 * 60;
 
 type Body = Record<string, any>;
-const states = new Map<string, Body>();
 
 function fresh(flags: Set<string>): Body {
   const list: Body = keyList();
@@ -54,19 +53,9 @@ function fresh(flags: Set<string>): Body {
   };
 }
 
-/** What this browser changed, kept as long as the mock server runs */
-function mine({ flags }: Ctx, change = false): Body {
-  const id = [...flags].find((f) => f.startsWith("keys:"));
-  if (id && states.has(id)) return states.get(id)!;
-  const state = fresh(flags);
-  if (change) {
-    const next = `keys:${crypto.randomUUID()}`;
-    if (id) flags.delete(id);
-    flags.add(next);
-    states.set(next, state);
-  }
-  return state;
-}
+const mineOf = perBrowser("keys", fresh);
+/** What this browser changed */
+const mine = ({ flags }: Ctx, change = false): Body => mineOf(flags, change);
 
 // 48 hex characters, as the gateway makes them. Made up
 const newKey = () => `${"0e".repeat(22)}e81d`;

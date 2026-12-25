@@ -1,4 +1,4 @@
-import { accountList, boughtModels, boughtRank, catalog, settings } from "../data";
+import { accountList, catalog, changed } from "../data";
 import { ahead, asks, asksIfSet, refuse, type Routes } from "../lib";
 
 // Besides the flags of the server: `many` for 500 accounts with odd names,
@@ -7,7 +7,7 @@ import { ahead, asks, asksIfSet, refuse, type Routes } from "../lib";
 const names = ["claude-<b>bold</b>", "ein-sehr-langer-name-ohne-ende-fuer-ein-konto-das-niemand-kuerzen-wollte", "konto mit Leerzeichen & Zeichen", "アカウント", "\u202eclaude-turned", "\u{1F642}-account", "one.of.the.team@a-company-with-a-long-name.example.com"];
 
 export function all(flags: Set<string>) {
-  const list: Record<string, any>[] = accountList();
+  const list: Record<string, any>[] = accountList(changed(flags));
   if (flags.has("many")) {
     const from = list[1]!;
     for (let i = 0; i < 500; i++) {
@@ -46,19 +46,18 @@ export const routes: Routes = {
   "GET /accounts/settings": ({ query, flags }) => {
     const name = query.get("name") ?? "";
     const blank = { priority: null, weight: null, note: "", prefix: "", proxy: "", excluded_models: [], odd_aliases: false, aliases: [] };
-    return settings.get(name) ?? (all(flags).some((a) => a.file === name) ? blank : refuse(404, "account_gone", "This account is no longer on the gateway."));
+    return changed(flags).settings.get(name) ?? (all(flags).some((a) => a.file === name) ? blank : refuse(404, "account_gone", "This account is no longer on the gateway."));
   },
   // a new way out is asked for each time, the rest only with `always`
   "POST /accounts/settings": asksIfSet(
     ({ body, flags }) => {
-      const now = settings.get(body.name);
-      if (!now) return refuse(404, "account_gone", "This account is no longer on the gateway.");
+      if (!changed(flags).settings.has(body.name)) return refuse(404, "account_gone", "This account is no longer on the gateway.");
       if ("proxy" in body && (flags.has("manager") || flags.has("viewer"))) return refuse(403, "owner_only", "Only an owner or the admin key sets the proxy of this account.");
       if (body.proxy && !/^(https?|socks5):\/\/[^/\s]+:\d+$/.test(body.proxy)) return refuse(400, "invalid_proxy", "Write the proxy as socks5://host:port, http://host:port or https://host:port, or direct for none.");
       if (body.name === "codex-personal.json" && body.aliases) return refuse(409, "unsupported_config", "The model names in this login file are in a form the page cannot change.");
       const { name: _, admin_key: __, new_name: ___, ...fields } = body;
       if (!Object.keys(fields).length && body.new_name === undefined) return refuse(400, "nothing_changed");
-      Object.assign(now, fields);
+      Object.assign(changed(flags, true).settings.get(body.name)!, fields);
       return ok;
     },
     ({ body }) => "proxy" in body,
@@ -143,14 +142,15 @@ export const routes: Routes = {
         if (!body.current_key) return refuse(403, "key_needed", "Send a key of this account.", { fingerprints });
         if (body.current_key !== "sk-acme-current") return refuse(403, "key_mismatch", "This is not a key of this account.", { fingerprints });
       }
+      const now = changed(flags, true);
       for (const { name, on } of body.models ?? []) {
-        const line = boughtModels.find((m) => (m.alias || m.name) === name);
+        const line = now.boughtModels.find((m) => (m.alias || m.name) === name);
         if (!line) return refuse(400, "unknown_model", "The account has no model of this name.");
         line.on = on;
       }
-      if (body.priority !== undefined) boughtRank.priority = body.priority;
-      if (body.weight !== undefined) boughtRank.weight = body.weight ?? 1;
-      return { ...ok, account: accountList().find((a) => a.name === "acme-ai") };
+      if (body.priority !== undefined) now.boughtRank.priority = body.priority;
+      if (body.weight !== undefined) now.boughtRank.weight = body.weight ?? 1;
+      return { ...ok, account: accountList(now).find((a) => a.name === "acme-ai") };
     },
     ({ body }) => "base_url" in body || "proxy" in body,
   ),
