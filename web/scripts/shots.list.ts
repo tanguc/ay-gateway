@@ -100,4 +100,75 @@ export const shots: Shot[] = [
   { name: "usage-live-stopped", path: "/usage/live", mock: "stopped", sizes: ["wide", "phone"] },
   { name: "usage-live-full", path: "/usage/live", mock: "full", sizes: ["wide", "phone"] },
   { name: "usage-live-many", path: "/usage/live", mock: "many", sizes: ["wide", "phone"] },
+  { name: "models-all", path: "/models" },
+  { name: "models-key", path: "/models?key=acme-ci" },
+  { name: "models-key-none", path: "/models?key=photo-tagger", sizes: ["wide"], act: (page) => page.getByRole("button", { name: "Sonnet 5.6" }).waitFor() },
+  { name: "models-empty", path: "/models", mock: "empty", sizes: ["wide", "phone"] },
+  { name: "models-loading", path: "/models", mock: "slow", wait: 1200, sizes: ["wide"] },
+  { name: "models-manager", path: "/models?model=claude-sonnet-5-6", mock: "manager", sizes: ["wide"] },
+  { name: "models-bad", path: "/models", mock: "bad", sizes: ["wide"] },
+  { name: "models-many", path: "/models", mock: "many" },
+  { name: "model-sheet", path: "/models?model=claude-sonnet-5-6" },
+  { name: "model-left-out", path: "/models?model=claude-haiku-5-5", sizes: ["wide", "phone"] },
+  { name: "model-many", path: "/models?model=vendor%2Fmodel-490", mock: "many", sizes: ["wide", "phone"] },
+  {
+    name: "model-move",
+    path: "/models?model=claude-sonnet-5-6",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByLabel("New name").fill("smart");
+      await page.getByRole("button", { name: "Add" }).click();
+      await page.getByText("smart already means Opus 5.6").waitFor();
+    },
+  },
+  {
+    name: "model-wrong-name",
+    path: "/models?model=claude-sonnet-5-6",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("New name").fill("gpt-6-luna");
+      await page.getByRole("button", { name: "Add" }).click();
+    },
+  },
+  {
+    name: "model-refused",
+    path: "/models?model=gpt-6-luna-mini",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("New name").fill("tiny");
+      await page.getByRole("button", { name: "Add" }).click();
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Confirm" }).click();
+      await page.getByRole("alert").filter({ hasText: "codex-personal" }).waitFor();
+    },
+  },
+  { name: "routing-turn", path: "/routing" },
+  { name: "routing-share", path: "/routing", act: (page) => page.getByRole("radio", { name: "By share" }).click() },
+  { name: "routing-refused", path: "/routing?key=photo-tagger&model=claude-sonnet-5-6", sizes: ["wide", "phone"] },
+  {
+    name: "routing-wrong",
+    path: "/routing",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByLabel("Try again, times").fill("99");
+      await page.getByRole("button", { name: "Save" }).click();
+    },
+  },
+  {
+    name: "routing-save",
+    path: "/routing",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("Rank of codex-work").selectOption("Low");
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Confirm" }).click();
+      await page.getByText("Saved. It works from the next request on.").waitFor();
+    },
+  },
+  { name: "routing-loading", path: "/routing", mock: "slow", wait: 1200, sizes: ["wide"] },
+  { name: "routing-empty", path: "/routing", mock: "empty", sizes: ["wide"] },
+  { name: "routing-bad", path: "/routing", mock: "bad", sizes: ["wide", "phone"] },
+  { name: "routing-manager", path: "/routing", mock: "manager", sizes: ["wide"] },
 ];

@@ -140,6 +140,7 @@ function Split({ usage }: { usage: LiveUsage }) {
   ];
   return (
     <Card
+      className="ug"
       title="Last 5 minutes and today"
       action={
         <Segmented
@@ -154,7 +155,7 @@ function Split({ usage }: { usage: LiveUsage }) {
       }
     >
       {rows.length ? (
-        <Table label="Last 5 minutes and today" tall rows={all ? rows : rows.slice(0, most)} rowKey={(r) => r.id} columns={columns} />
+        <Table className="lv" label="Last 5 minutes and today" tall rows={all ? rows : rows.slice(0, most)} rowKey={(r) => r.id} columns={columns} />
       ) : (
         <p className="sec px-card pb-5">No requests today.</p>
       )}

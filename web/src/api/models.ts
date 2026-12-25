@@ -1,0 +1,33 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "./client";
+
+export type ModelAccount = { id: string; name: string; provider: string; asked_as?: string[]; enabled: boolean };
+export type Model = {
+  /** what a request names */
+  id: string;
+  name: string;
+  other_names: string[];
+  accounts: ModelAccount[];
+  /** missing without the right to see keys */
+  keys?: string[];
+};
+
+/** All models, or those one key sees */
+export function useModels(consumer = "", enabled = true) {
+  return useQuery({
+    queryKey: ["models", consumer],
+    queryFn: ({ signal }) => api.get<{ models: Model[] }>("/models", { query: { consumer }, signal }).then((a) => a.models),
+    enabled,
+  });
+}
+
+/** What a login file holds next to the login, as GET /accounts/settings gives it */
+export type AccountSettings = {
+  priority: number | null;
+  weight: number | null;
+  excluded_models: string[];
+  odd_aliases: boolean;
+  aliases: { name: string; alias: string; fork: boolean }[];
+};
+
+export const readSettings = (file: string, signal?: AbortSignal) => api.get<AccountSettings>("/accounts/settings", { query: { name: file }, signal });

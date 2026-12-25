@@ -1,5 +1,188 @@
-import { NotBuilt } from "@/shell/not-built";
+import { useState } from "react";
+import { useSearchParams } from "wouter";
+import { useAccounts } from "@/api/accounts";
+import { useKeys } from "@/api/keys";
+import { type Model, useModels } from "@/api/models";
+import { useCan } from "@/api/session";
+import { tokensOf, useStats } from "@/api/usage";
+import { Button, TextButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Select } from "@/components/ui/field";
+import { Empty, Loaded, State } from "@/components/ui/states";
+import { Tag } from "@/components/ui/status";
+import { type Column, Table } from "@/components/ui/table";
+import { count, plural, tokens, useNow, useTimes } from "@/lib/format";
+import { keyName, list } from "@/lib/words";
+import { Page } from "@/shell/page";
+import { offering } from "./logic";
+import { ModelSheet } from "./sheet";
 
 export default function ModelsPage() {
-  return <NotBuilt title="Models" sub="Every model and which accounts have it." />;
+  const can = useCan();
+  const times = useTimes();
+  const [query, setQuery] = useSearchParams();
+  const change = (patch: Record<string, string>) =>
+    setQuery((now) => {
+      const next = new URLSearchParams(now);
+      for (const [name, value] of Object.entries(patch)) value ? next.set(name, value) : next.delete(name);
+      return next;
+    });
+  const keys = useKeys(can("keys"));
+  const accounts = useAccounts(can("accounts") || can("providers"));
+  const names = [...(keys.data?.consumers ?? []).map((k) => k.name), ...(keys.data?.unnamed_list ?? []).flatMap((k) => k.usage_name ?? [])];
+  // without the right to see accounts only the list of a key can be asked for
+  const everything = can("accounts");
+  const key = query.get("key") || (everything ? "" : (names[0] ?? ""));
+  const all = useModels("", everything);
+  const some = useModels(key, !!key);
+  const shown = key ? some : all;
+  const today = times.dayKey(useNow());
+  const usage = useStats({ group_by: "model", from: today, to: today, top: 200 }, { enabled: can("usage") && times.ready, fresh: 60_000 });
+  const used = usage.data && new Map(usage.data.groups.map((g) => [g.model, tokensOf(g)]));
+
+  const picked = query.get("model");
+  const open = picked ? (all.data ?? some.data)?.find((m) => m.id === picked) : undefined;
+  const one = keys.data?.consumers.find((k) => k.name === key);
+  const pick = names.includes(key) || !key ? names : [key, ...names];
+
+  return (
+    <Page title="Models" sub="Each key sees only the models of its own accounts." locks>
+      <Card label="Models">
+        <div className="ch flex-wrap">
+          <span className="sec">Show what</span>
+          {can("keys") ? (
+            <Select
+              label="Whose models"
+              className="w-auto max-w-full min-w-[200px] phone:w-full"
+              value={key}
+              options={[...(everything ? [{ value: "", label: "everything offers" }] : []), ...pick.map((name) => ({ value: name, label: `${keyName(name)} sees` }))]}
+              onChange={(to) => change({ key: to })}
+            />
+          ) : (
+            <span className="b">everything offers</span>
+          )}
+          <span className="grow" />
+          {shown.dataUpdatedAt > 0 && <span className="sm dim hm">Lists asked at {times.clock(shown.dataUpdatedAt)}</span>}
+        </div>
+        {key && some.data && <Why rules={one?.rules?.models} pool={one?.pool} accounts={one ? one.accounts.map((a) => accounts.data?.find((b) => b.account_ids.includes(a.id))?.name ?? "") : []} />}
+        {!everything && keys.data && !names.length ? (
+          <Empty icon="model" title="No key yet">
+            Every key has a list of its own here.
+          </Empty>
+        ) : (
+          <Loaded what="The models" query={shown}>
+            {(models) =>
+              models.length ? (
+                <Models models={models} all={all.data} accounts={accounts.data} used={used} withKeys={can("keys")} onOpen={(id) => change({ model: id })} />
+              ) : key ? (
+                <State icon="model" title={`${keyName(key)} sees no model`} action={everything && <Button onClick={() => change({ key: "" })}>Show everything</Button>}>
+                  None of its accounts offers one that it may use.
+                </State>
+              ) : (
+                <Empty icon="model" title="No models yet">
+                  They come with the first account.
+                </Empty>
+              )
+            }
+          </Loaded>
+        )}
+      </Card>
+      {open && <ModelSheet key={open.id} model={open} models={all.data ?? some.data ?? []} accounts={accounts.data} keys={names} onClose={() => change({ model: "" })} />}
+    </Page>
+  );
+}
+
+/** Why a key sees these and not others */
+function Why({ rules, pool, accounts }: { rules?: string[] | null; pool?: string; accounts: string[] }) {
+  const from = [...new Set(accounts.filter(Boolean))];
+  const text = rules?.length ? `This key may use only ${list(rules, 5)}.` : pool ? `All models of the pool ${pool}.` : from.length ? `All models of ${list(from, 5)}.` : "";
+  return text && <p className="sec px-card pb-3.5 [overflow-wrap:anywhere]">{text}</p>;
+}
+
+type ListProps = {
+  models: Model[];
+  /** the list of everything, which knows all keys of a model */
+  all?: Model[];
+  accounts: ReturnType<typeof useAccounts>["data"];
+  used?: Map<string | undefined, number>;
+  withKeys: boolean;
+  onOpen: (id: string) => void;
+};
+
+const mostTags = 6;
+const most = 100;
+
+function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
+  const [whole, setWhole] = useState(false);
+  const everywhere = new Map(all?.map((m) => [m.id, m.keys]));
+  const columns: Column<Model>[] = [
+    {
+      id: "model",
+      head: "Model",
+      width: 22,
+      cell: (m) => (
+        <>
+          <TextButton className="text-left [overflow-wrap:anywhere]" onClick={() => onOpen(m.id)}>
+            {m.name || m.id}
+          </TextButton>
+          <br />
+          <span className="sm dim [overflow-wrap:anywhere]">{m.other_names.length ? `Also called ${list(m.other_names)}` : "No other name"}</span>
+        </>
+      ),
+    },
+    { id: "id", head: "Name in requests", width: 18, wide: true, className: "num sec [overflow-wrap:anywhere]", cell: (m) => m.id },
+    {
+      id: "accounts",
+      head: "Accounts that offer it",
+      wide: true,
+      cell: (m) => {
+        const from = offering(m, accounts);
+        const shown = from.length > mostTags ? from.slice(0, mostTags - 1) : from;
+        return (
+          <span className="flex flex-wrap gap-1 py-2">
+            {shown.map((a) => {
+              const out = a.account?.state === "needs_sign_in";
+              return (
+                <Tag key={a.id} className={out ? "text-destructive" : undefined}>
+                  <span className="max-w-[220px] truncate">
+                    {a.name}
+                    {out ? ", signed out" : !a.enabled ? ", off" : ""}
+                  </span>
+                </Tag>
+              );
+            })}
+            {from.length > shown.length && <Tag>{count(from.length - shown.length)} more</Tag>}
+          </span>
+        );
+      },
+    },
+    {
+      id: "keys",
+      head: withKeys ? "Keys" : <span className="mo">Accounts</span>,
+      width: 8,
+      right: true,
+      cell: (m) => {
+        const keys = everywhere.get(m.id) ?? m.keys;
+        return (
+          <>
+            {withKeys && <span className="b">{keys ? count(keys.length) : "-"}</span>}
+            <span className="mo sm dim whitespace-nowrap">{plural(offering(m, accounts).length, "account")}</span>
+          </>
+        );
+      },
+    },
+    ...(used ? [{ id: "tokens", head: "Tokens today", width: 11, right: true, wide: true, cell: (m: Model) => tokens(used.get(m.id) ?? 0) }] : []),
+  ];
+  return (
+    <>
+      <Table label="Models" tall rows={whole ? models : models.slice(0, most)} rowKey={(m) => m.id} columns={columns} />
+      {models.length > most && !whole && (
+        <div className="border-t border-border px-card py-3">
+          <Button small onClick={() => setWhole(true)}>
+            Show all {count(models.length)}
+          </Button>
+        </div>
+      )}
+    </>
+  );
 }

@@ -60,7 +60,7 @@ export function Tokens({ view, change }: { view: View; change: Change }) {
   return (
     <>
       <div className="flt">
-        <PeriodPick value={view.day ? "" : String(view.days)} live change={change} />
+        <PeriodPick value={String(view.days)} live change={change} />
         <span className="hm grow" />
         <Filters view={view} change={change} from={addDays(today || "2026-01-01", 1 - view.days)} to={today} ready={times.ready && !!table.data} />
         {filtered && (
