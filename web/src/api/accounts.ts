@@ -19,14 +19,24 @@ export type Account = {
   billing: "plan" | "pay_by_use";
   /** plan name, when the provider says it */
   plan?: string;
-  limits: Limit[];
-  priority: number;
+  /** group of the access rules: main, or a name of the config */
+  scope?: string;
+  since?: string;
+  /** who is signed in */
+  email?: string;
+  /** what changes of a plan name it by, with its file */
+  auth_index?: string;
   /** its name for /accounts/settings, when that is not the id */
   file?: string;
+  can_sign_in?: boolean;
+  limits: Limit[];
+  priority: number;
   account_ids: string[];
   /** missing without the right to see keys */
   used_by?: { consumers: string[]; pools: string[] };
   address?: string;
+  /** its way out */
+  proxy?: string;
   group?: number;
   keys?: {
     key: number;
@@ -41,22 +51,35 @@ export type Account = {
   models?: { name: string; alias?: string; on: boolean }[];
 };
 
-type SignInRow = { id: string; name?: string; weight?: number };
-export type AccountsAnswer = { accounts: (Account | SignInRow)[]; list?: Account[] };
+export type AccountGroup = { name: string; default: boolean; keys: number };
+
+type SignInRow = { id: string; name?: string; email?: string; auth_index?: string; can_sign_in?: boolean; weight?: number };
+export type AccountsAnswer = { accounts: (Account | SignInRow)[]; list?: Account[]; groups?: AccountGroup[] };
 
 /** An older gateway sends the rows of the sign-ins as accounts, and this list beside them */
 export function accountsOf({ accounts, list }: AccountsAnswer): Account[] {
   if (!list || accounts.some((row) => "kind" in row)) return accounts as Account[];
-  const files = new Map(accounts.map((row) => [row.id, row]));
-  return list.map((a) => ({ ...a, file: files.get(a.id)?.name }));
+  const files = new Map(accounts.map((row) => [row.id, row as SignInRow]));
+  return list.map((a) => {
+    const file = files.get(a.id);
+    return file ? { ...a, email: file.email, auth_index: file.auth_index, can_sign_in: file.can_sign_in, file: file.name } : a;
+  });
 }
 
+const accountsQuery = {
+  queryKey: ["accounts"],
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.get<AccountsAnswer>("/accounts", { signal }),
+};
+
 export function useAccounts(enabled = true) {
-  return useQuery({
-    queryKey: ["accounts"],
-    queryFn: ({ signal }) => api.get<AccountsAnswer>("/accounts", { signal }).then(accountsOf),
-    enabled,
-  });
+  return useQuery({ ...accountsQuery, select: accountsOf, enabled });
+}
+
+const groupsOf = (answer: AccountsAnswer) => answer.groups ?? [];
+
+/** The groups of the access rules. An account is in one of them */
+export function useAccountGroups(enabled = true) {
+  return useQuery({ ...accountsQuery, select: groupsOf, enabled });
 }
 
 /** The share of each plan by its id. Only the list of the sign-ins has it */

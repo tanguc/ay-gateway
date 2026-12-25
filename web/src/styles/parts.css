@@ -659,7 +659,7 @@ h3 {
   min-height: 0;
 }
 .sheet > .db,
-.sheet > form.contents > .db {
+.sheet > form > .db {
   overflow-y: auto;
   min-height: 0;
 }

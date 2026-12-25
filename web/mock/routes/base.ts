@@ -1,12 +1,6 @@
-import { accountList } from "../data";
 import { ago, asks, refuse, type Routes } from "../lib";
 
 export const routes: Routes = {
-  "GET /accounts": ({ flags }) => {
-    if (flags.has("empty")) return { accounts: [] };
-    const all = accountList();
-    return { accounts: flags.has("fine") ? all.filter((a) => !["copilot-work", "claude-client"].includes(a.name)) : all };
-  },
   "GET /config-file": ({ flags }) =>
     flags.has("bad")
       ? { valid: false, problem: { line: 42, reason: "a quote is never closed" }, changes: null, etag: '"broken"' }

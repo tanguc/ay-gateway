@@ -62,7 +62,7 @@ async function shoot(shot: (typeof shots)[number], size: keyof typeof widths) {
   if (!/out|first|blocked/.test(shot.mock ?? "") && !shot.path.includes("#join")) await page.addInitScript(() => sessionStorage.setItem("ay-admin-tab", "mock"));
   page.setDefaultTimeout(20_000);
   await page.goto(`${server.url}admin${shot.path}`);
-  await page.waitForSelector("h1, h2", { timeout: 20_000 }).catch(() => errors.push("no heading came"));
+  await page.waitForSelector("h1, h2").catch(() => errors.push("no heading came"));
   await shot.act?.(page, size).catch((e: Error) => errors.push(e.message.split("\n")[0]!));
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(shot.wait ?? 350);
@@ -77,7 +77,7 @@ async function shoot(shot: (typeof shots)[number], size: keyof typeof widths) {
     // Chrome is late with dvh after that
     await page.evaluate((px) => document.querySelector<HTMLElement>(".app")?.style.setProperty("height", `${px}px`), full);
   }
-  await page.screenshot({ path: `${out}/${name}.png`, timeout: 40_000 }).catch((e: Error) => errors.push(e.message.split("\n")[0]!));
+  await page.screenshot({ path: `${out}/${name}.png`, timeout: 60_000 }).catch((e: Error) => errors.push(e.message.split("\n")[0]!));
   await own.close();
   if (errors.length) bad++;
   console.log(`${errors.length ? "bad " : "ok  "} ${name}${errors.map((e) => `\n       ${e}`).join("")}`);
