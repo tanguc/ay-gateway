@@ -62,7 +62,7 @@ func TestWhoMayUseTheNewRoutes(t *testing.T) {
 		"POST /keys/resume-all":              {0, 0, 403},
 		"POST /consumers/acme/overlap/end":   {0, 0, 403},
 		"PUT /consumers/acme/note":           {0, 0, 403},
-		"PUT /consumers/acme/usage-access":   {0, 0, 403},
+		"PUT /consumers/acme/usage-access":   {0, 403, 403}, // owners only
 		"POST /consumers/acme/key":           {0, 0, 403},
 	} {
 		method, path, _ := strings.Cut(route, " ")

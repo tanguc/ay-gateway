@@ -136,3 +136,24 @@ func TestAKeyManagerChangesTheRulesOfTheirKeysOnly(t *testing.T) {
 		t.Fatalf("entry = %+v", entry)
 	}
 }
+
+// Whose usage a key sees is for owners and the admin key to set.
+func TestOnlyOwnersSetTheUsageAccessOfAKey(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	admin := e.member(t, ada, "Alex", "admin", nil)
+	bob := e.member(t, ada, "Bob", "key-manager", []string{"two.json"})
+	bob.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	before := e.file(t)
+	for _, who := range []*user{admin, bob} {
+		who.no(t, 403, "no_right", "PUT", "/consumers/bot/usage-access", m{"access": "all"})
+		who.ok(t, "PUT", "/consumers/bot/note", m{"note": "for the bot"})
+	}
+	ada.ok(t, "PUT", "/consumers/bot/note", m{"note": ""})
+	same(t, e.file(t), before)
+	ada.ok(t, "PUT", "/consumers/bot/usage-access", m{"access": "all"})
+	has(t, e.lastLine(t), `"person":"Ada"`)
+	k := e.at(localAddress)
+	k.signInKey(t)
+	k.ok(t, "PUT", "/consumers/bot/usage-access", m{"access": "own"})
+}

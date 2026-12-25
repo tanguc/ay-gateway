@@ -128,7 +128,7 @@ var rules = map[string]rule{
 	"PUT /consumers/:name/accounts":         right(adminpeople.Keys, adminpeople.Change, askSet),
 	"POST /consumers/:name/key":             right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
 	"POST /consumers/:name/overlap/end":     right(adminpeople.Keys, adminpeople.Change, askSet),
-	"PUT /consumers/:name/usage-access":     right(adminpeople.Keys, adminpeople.Change, askNever),
+	"PUT /consumers/:name/usage-access":     right(adminpeople.Keys, adminpeople.Change, askNever).owners(),
 	"PUT /consumers/:name/note":             right(adminpeople.Keys, adminpeople.Change, askNever),
 	"POST /consumers/:name/revoke":          right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"GET /consumers/:name/answers":          right(adminpeople.Keys, adminpeople.See, askNever),
