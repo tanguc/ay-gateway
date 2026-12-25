@@ -111,11 +111,12 @@ var consumerTools = []toolSpec{
 		props: props(
 			"name", pStr("Name of the consumer: lower-case letters, digits, dashes and underscores."),
 			"accounts", pStrs(accountsText),
-			"template", pStr("Instead of accounts: a key template from key_templates_list. The consumer gets its accounts, models and limits, and every later change of it."),
+			"pool", pStr("Instead of accounts: a pool from pools_list. The consumer uses its accounts, also after every later change of it."),
+			"template", pStr("Instead of accounts: a key template from key_templates_list. Pools have taken the place of templates."),
 		),
 		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "template"))
+			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "pool", "template"))
 		},
 	},
 	{
@@ -201,7 +202,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "consumer_who_answers", title: "Who answers a consumer", effect: read,
-		description: "Dry run: which account would answer a request of a consumer for a model, or one of which with round robin, and for every other account why not: off, needs_sign_in, resting, limit_reached (with until), model_left_out, model_not_offered, not_in_accounts, other_group and more. Nothing is sent and nothing changes. Leave model out to only see which accounts the consumer reaches.",
+		description: "Dry run: which account would answer a request of a consumer for a model, or one of which with round robin, and for every other account why not: off, needs_sign_in, resting, limit_reached (with until), model_left_out, model_not_offered, not_in_accounts, other_group and more. pool names the pool of the consumer, and goes_on_with the model its pool goes on with when nobody can serve the asked one. Nothing is sent and nothing changes. Leave model out to only see which accounts the consumer reaches.",
 		routes:      []string{"GET /v8/management/consumers/:name/answers"},
 		props: props("name", pStr("Name of the consumer."), "model", pStr("The model, by the name a client sends."),
 			"account", pStr("Only show this account: an id, file name or auth index from consumers_list.")),
@@ -240,7 +241,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "key_template_create", title: "Create key template", effect: write,
-		description: "Make a named set of accounts, models and limits that consumers can use. Each consumer gets the limits for itself, they are not shared.",
+		description: "Superseded by pool_create. Make a named set of accounts, models and limits that consumers can use. Each consumer gets the limits for itself, they are not shared.",
 		routes:      []string{"POST /v8/management/key-templates"},
 		props: props("name", pStr("Name of the template: lower-case letters, digits, dashes and underscores."), "accounts", pStrs(accountsText),
 			"models", pStrs("The only models, by the names clients send. * stands for any text."), "tokens_per_day", pInt("Tokens per calendar day."),
@@ -349,11 +350,12 @@ var consumerTools = []toolSpec{
 			"index", pInt("Index of the key."),
 			"name", pStr("Name of the consumer: lower-case letters, digits, dashes and underscores."),
 			"accounts", pStrs(accountsText),
+			"pool", pStr("Instead of accounts: a pool from pools_list."),
 			"force", pBool("Set true to limit the gateway's first client key. Ask the user first; local tools use it as the gateway's own."),
 		),
-		req: []string{"fingerprint", "index", "name", "accounts"},
+		req: []string{"fingerprint", "index", "name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return call(ctx, c, http.MethodPost, v8+"/unnamed-keys/"+segment(a.str("fingerprint"))+"/consumer", nil, a.pick("index", "name", "accounts", "force"))
+			return call(ctx, c, http.MethodPost, v8+"/unnamed-keys/"+segment(a.str("fingerprint"))+"/consumer", nil, a.pick("index", "name", "accounts", "pool", "force"))
 		},
 	},
 	{
@@ -368,7 +370,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "request_tries", title: "Accounts tried per request", effect: read,
-		description: "The last requests that failed, or worked only after another account had failed: the accounts tried in order, each with start, duration and error kind (limit_reached, rate_limited, sign_in, payment, forbidden, timeout, overloaded, server_error, network, invalid_request, other). Requests that reached no account are there too, equal ones as one entry with count, first and last time (key_rule with the rule in code, no_account, unknown_model). Newest first, 500 are kept.",
+		description: "The last requests that failed, or worked only after another account had failed: the accounts tried in order, each with start, duration and error kind (limit_reached, rate_limited, sign_in, payment, forbidden, timeout, overloaded, server_error, network, invalid_request, other). Requests that reached no account are there too, equal ones as one entry with count, first and last time (key_rule with the rule in code, no_account, unknown_model). went_on_with is the model that answered when the pool of the consumer went on with another one. Newest first, 500 are kept.",
 		routes:      []string{"GET /v8/management/observability/requests/tries"},
 		props: props("consumer", pStr("Only this consumer."), "account", pStr("Only requests that tried this account id."),
 			"result", pStr("failed, worked, canceled or refused."), "request_id", pStr("Only this request id, as in the logs."), "limit", pInt("At most this many, 1 to 500. 100 when left out.")),

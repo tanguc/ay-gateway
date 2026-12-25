@@ -118,6 +118,7 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 		var req struct {
 			Accounts    []string `json:"accounts"`
 			Template    string   `json:"template"`
+			Pool        string   `json:"pool"`
 			ConfirmName string   `json:"confirm_name"`
 			AdminKey    string   `json:"admin_key"`
 		}
@@ -125,7 +126,8 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 			return
 		}
 		name := c.Param("name")
-		if attach := method == http.MethodPut && suffix == "/template"; attach != (req.Template != "") || req.Accounts != nil && (attach || method != http.MethodPut) {
+		put := func(what string) bool { return method == http.MethodPut && suffix == what }
+		if put("/template") != (req.Template != "") || put("/pool") != (req.Pool != "") || req.Accounts != nil && !put("/accounts") {
 			refuse(c, http.StatusBadRequest, "invalid_body", "The gateway could not read this request.")
 			return
 		}
@@ -151,6 +153,8 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 			body = gin.H{"accounts": req.Accounts}
 			if req.Template != "" {
 				body = gin.H{"template": req.Template}
+			} else if req.Pool != "" {
+				body = gin.H{"pool": req.Pool}
 			}
 		}
 		p.pass(c, s, method, v8+"/consumers/"+url.PathEscape(name)+suffix, query, body)
@@ -200,6 +204,7 @@ func (p *Page) changeUnnamed(method, suffix string) gin.HandlerFunc {
 			Index       *int     `json:"index"`
 			Name        string   `json:"name"`
 			Accounts    []string `json:"accounts"`
+			Pool        string   `json:"pool"`
 			ConfirmName string   `json:"confirm_name"`
 			AdminKey    string   `json:"admin_key"`
 		}
@@ -234,6 +239,6 @@ func (p *Page) changeUnnamed(method, suffix string) gin.HandlerFunc {
 			p.pass(c, s, method, target, url.Values{"index": {strconv.Itoa(*req.Index)}}, nil)
 			return
 		}
-		p.pass(c, s, method, target, nil, gin.H{"index": *req.Index, "name": req.Name, "accounts": req.Accounts, "force": own})
+		p.pass(c, s, method, target, nil, gin.H{"index": *req.Index, "name": req.Name, "accounts": req.Accounts, "pool": req.Pool, "force": own})
 	})
 }

@@ -54,10 +54,11 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 			Name     string   `json:"name"`
 			Accounts []string `json:"accounts"`
 			Template string   `json:"template"`
+			Pool     string   `json:"pool"`
 			AdminKey string   `json:"admin_key"`
 		}
 		if readBody(c, &req) && p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
-			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, gin.H{"name": req.Name, "accounts": req.Accounts, "template": req.Template})
+			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, gin.H{"name": req.Name, "accounts": req.Accounts, "template": req.Template, "pool": req.Pool})
 		}
 	}))
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
@@ -66,6 +67,7 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	api.POST("/keys/:fingerprint/name", p.changeUnnamed(http.MethodPost, "/consumer"))
 	api.POST("/keys/:fingerprint/revoke", p.changeUnnamed(http.MethodDelete, ""))
 	p.registerTemplates(api)
+	p.registerPools(api)
 	p.registerVersions(api)
 	p.registerAccounts(api)
 	p.registerProviders(api)
@@ -231,7 +233,14 @@ func (p *Page) accounts(c *gin.Context, s session) ([]account, bool) {
 }
 
 func (p *Page) listAccounts(c *gin.Context, s session) {
-	if list, ok := p.accounts(c, s); ok {
-		c.JSON(http.StatusOK, gin.H{"accounts": list})
+	plans := []account{}
+	if s.may(adminpeople.Accounts, adminpeople.See) {
+		var ok bool
+		if plans, ok = p.accounts(c, s); !ok {
+			return
+		}
+	}
+	if list, ok := p.allAccounts(c, s); ok {
+		c.JSON(http.StatusOK, gin.H{"accounts": plans, "list": list})
 	}
 }

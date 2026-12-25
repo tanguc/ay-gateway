@@ -177,7 +177,7 @@ func (c *usageClient) do(method, path string, body io.Reader, out any) error {
 	if err != nil {
 		return errors.New("the answer of the gateway broke off")
 	}
-	if res.StatusCode != http.StatusOK {
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated {
 		var refused struct{ Error, Message string }
 		_ = json.Unmarshal(raw, &refused)
 		if res.StatusCode == http.StatusNotFound && refused.Message == "" {

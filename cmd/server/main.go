@@ -92,6 +92,13 @@ func run() (exitStatus int) {
 		return usagecmd.RunConfig(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == "pools" {
+		return usagecmd.RunPools(os.Args[2:], os.Stdout, os.Stderr)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "accounts" {
+		return usagecmd.RunAccounts(os.Args[2:], os.Stdout, os.Stderr)
+	}
+
 	if len(os.Args) > 1 && os.Args[1] == "discover" {
 		discoverFlags := flag.NewFlagSet("discover", flag.ExitOnError)
 		timeoutSec := discoverFlags.Int("timeout", 3, "Discovery timeout in seconds")
