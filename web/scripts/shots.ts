@@ -31,8 +31,8 @@ function overflow() {
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())) continue;
     if (el.closest(".vh, [aria-hidden=true], svg, option") || !el.checkVisibility()) continue;
     const css = getComputedStyle(el);
-    // cut on purpose, with dots
-    if (css.textOverflow === "ellipsis") continue;
+    // cut on purpose, with dots, or a slanted head of a column
+    if (css.textOverflow === "ellipsis" || css.transform !== "none") continue;
     range.selectNodeContents(el);
     const text = range.getBoundingClientRect();
     const scroller = el.closest(".seg, .tabs, pre, .aib");
