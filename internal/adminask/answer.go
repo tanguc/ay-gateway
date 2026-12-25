@@ -163,7 +163,11 @@ Answer briefly, in the language of the person, in plain words. Use Markdown with
 // all of a conversation: the instructions name one, and what earlier answers
 // read is still in the history.
 func (t *talk) data(text string) string {
-	return "<data-" + t.fence + ">\n" + strings.ReplaceAll(text, t.fence, "") + "\n</data-" + t.fence + ">"
+	// until none is left: taking one out of the middle of another makes one
+	for strings.Contains(text, t.fence) {
+		text = strings.ReplaceAll(text, t.fence, "")
+	}
+	return "<data-" + t.fence + ">\n" + text + "\n</data-" + t.fence + ">"
 }
 
 // write runs the steps of an answer and returns how it ended.
