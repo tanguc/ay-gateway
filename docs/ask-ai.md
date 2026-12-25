@@ -133,7 +133,10 @@ minutes without use and with the gateway. A session has 10 at most, the oldest g
 ```
 
 Leave `conversation` out for a new one. `text` has 8000 characters at most, `page` and `object` 200 each; `context`
-is optional and only a hint. To stop an answer, abort the request.
+is optional and only a hint. The gateway does not trust it: the model gets it with the other data, never as an
+instruction, and a `page` that is not a word in small letters is left out. The page sends `object` only when it is the
+name of a key, an account or a pool it has loaded, because the rest of an address can be written by whoever made the
+link. To stop an answer, abort the request.
 
 Refused before the stream starts, as plain JSON:
 

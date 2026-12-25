@@ -17,7 +17,7 @@ import { ChangeCard } from "./card";
 import { ask, chat, type Item, maxQuestion, newChat, type Overview, restore, setDraft, stop } from "./chat";
 import { Text } from "./text";
 import { inTurns } from "./turns";
-import { contextOf, hintsFor } from "./words";
+import { contextOf, hintsFor, namesOf } from "./words";
 import "./ask.css";
 
 type Props = { ask: Ask; onClose: () => void };
@@ -89,7 +89,8 @@ function Panel({ ask: { question }, onClose }: Props) {
   }, [refused]);
 
   const send = (text: string) => {
-    void ask(text, contextOf(path, search)).then(() => client.invalidateQueries({ queryKey: ["ask"] }));
+    const names = namesOf({ keys: client.getQueryData(["keys"]), accounts: client.getQueryData(["accounts"]), pools: client.getQueryData(["pools"]) });
+    void ask(text, contextOf(path, search, names)).then(() => client.invalidateQueries({ queryKey: ["ask"] }));
   };
 
   // a question another part of the page opened the panel with

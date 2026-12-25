@@ -59,8 +59,21 @@ export function undoOf(card: Card): { path: string; body: Record<string, unknown
   return null;
 }
 
-/** Tells the gateway what is open, so "this key" means something */
-export function contextOf(path: string, search: string): Context {
+type Named = { name?: string; id?: string };
+export type Loaded = { keys?: { consumers?: Named[] }; accounts?: { accounts?: Named[]; list?: Named[] | null }; pools?: { pools?: Named[] } };
+
+/** The names of the keys, accounts and pools the page has loaded */
+export function namesOf({ keys, accounts, pools }: Loaded): Set<string> {
+  const rows = [...(keys?.consumers ?? []), ...(accounts?.accounts ?? []), ...(accounts?.list ?? []), ...(pools?.pools ?? [])];
+  return new Set(rows.flatMap((row) => [row.name, row.id]).filter((name): name is string => !!name));
+}
+
+/**
+ * Tells the gateway what is open, so "this key" means something. The object
+ * goes along only when it is a name the page has loaded: whoever made the link
+ * wrote the address, and the model must not get a text of theirs
+ */
+export function contextOf(path: string, search: string, names: ReadonlySet<string>): Context {
   const [page = "", ...rest] = path.split("/").filter(Boolean);
   const query = new URLSearchParams(search);
   let object = query.get("id") ?? query.get("request") ?? rest.join("/");
@@ -69,7 +82,7 @@ export function contextOf(path: string, search: string): Context {
   } catch {
     // a % that belongs to the name
   }
-  return { page: (page || "overview").slice(0, 200), ...(object && { object: object.slice(0, 200) }) };
+  return { page: (page || "overview").slice(0, 200), ...(names.has(object) && { object }) };
 }
 
 const hints: { text: string; area: Area; act?: Act }[] = [

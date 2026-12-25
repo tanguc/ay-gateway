@@ -170,6 +170,14 @@ func (t *talk) data(text string) string {
 	return "<data-" + t.fence + ">\n" + text + "\n</data-" + t.fence + ">"
 }
 
+// pageName is the name of a page of the back office, or nothing.
+func pageName(s string) string {
+	if len(s) > 30 || strings.ContainsFunc(s, func(r rune) bool { return (r < 'a' || r > 'z') && r != '-' }) {
+		return ""
+	}
+	return s
+}
+
 // write runs the steps of an answer and returns how it ended.
 func (n *answer) write(ctx context.Context, q Question) (reason string) {
 	a := n.assistant
@@ -180,7 +188,9 @@ func (n *answer) write(ctx context.Context, q Question) (reason string) {
 	n.assistant.trim(n.talk)
 	a.mu.Unlock()
 
-	hints, _ := json.Marshal(map[string]string{"open_page": q.Context.Page, "open_object": q.Context.Object, "cards_since_the_last_question": notes})
+	// what is open comes from the address of the page, which anybody who makes
+	// a link can write. It is data like a note: fenced, and never an instruction
+	hints, _ := json.Marshal(map[string]string{"open_page": pageName(q.Context.Page), "open_object": printable(q.Context.Object), "cards_since_the_last_question": notes})
 	turn := []message{{Role: "user", Content: n.talk.data(n.talk.mails.hide(a.redact(n.who, hints))) + "\n\n" + n.talk.mails.hide(q.Text)}}
 	defer func() {
 		if caught := recover(); caught != nil {
