@@ -583,7 +583,11 @@ acme-own-tool:
 				t.Errorf("after %s %q is gone", after, kept)
 			}
 		}
-		if got := len(m.host.running.ClaudeConsole); got != 1 {
+		// a file written whole is applied a moment later, by another goroutine
+		m.host.mu.Lock()
+		got := len(m.host.running.ClaudeConsole)
+		m.host.mu.Unlock()
+		if got != 1 {
 			t.Errorf("after %s the gateway runs with %d Console accounts", after, got)
 		}
 	}
