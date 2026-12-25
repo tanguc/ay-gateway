@@ -122,6 +122,30 @@ func (p Person) keepsAsk(root *yaml.Node, before *consumers.State, req consumerR
 	return nil
 }
 
+// AskReach says which accounts the key of Ask AI reaches: the ones of its pool
+// and the ones its lists name, also one that is not there now and would be
+// reached when it comes. It is nil without such a key. What changes one of
+// them is for owners, like the key itself: every route that does asks this.
+func AskReach(root *yaml.Node) func(id string) bool {
+	ask := askConsumer(root)
+	if ask == "" {
+		return nil
+	}
+	state, err := consumers.FromRoot(root)
+	if err != nil {
+		return nil
+	}
+	pin, ok := state.Pins[ask]
+	if !ok {
+		return nil
+	}
+	var pool []string
+	if _, one := state.PoolOf(ask); one != nil {
+		pool = one.IDs()
+	}
+	return func(id string) bool { return id != "" && (slices.Contains(pool, id) || pin.Names(id)) }
+}
+
 // keepsAskShared is keepsAsk for a pool or a key template the key follows.
 func (p Person) keepsAskShared(root *yaml.Node, before *consumers.State, sc consumers.SharedChange) error {
 	ask := askConsumer(root)

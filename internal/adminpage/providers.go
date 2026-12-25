@@ -576,7 +576,7 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 		return
 	}
 	one, ok := p.plan(c, f, req)
-	if !ok {
+	if !ok || !p.keepsAsk(c, s, f.root, idsOf(req.Provider, one.group)...) {
 		return
 	}
 	live, ok := p.runningNow(c, s)
@@ -619,7 +619,7 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		return
 	}
 	group, key, ok := p.findKey(c, f, req.keyRequest)
-	if !ok {
+	if !ok || !p.keepsAsk(c, s, f.root, idsOf(req.Provider, group)...) {
 		return
 	}
 	old := at(key, "api-key")
@@ -638,7 +638,7 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		refuseEdit(c, errTangled)
 		return
 	}
-	if !p.followIDs(c, s, f, []string{before}, []string{after}) || !p.takes(c, questionOf(f.root, req.Provider, group, key), req.SaveAnyway) {
+	if !p.keepsAsk(c, s, f.root, after) || !p.followIDs(c, s, f, []string{before}, []string{after}) || !p.takes(c, questionOf(f.root, req.Provider, group, key), req.SaveAnyway) {
 		return
 	}
 	gone, made := []string{before}, []string{after}
@@ -763,7 +763,7 @@ func (p *Page) switchProviderKey(c *gin.Context, s session) {
 			keys = []*yaml.Node{key}
 		}
 	}
-	if !ok {
+	if !ok || !p.keepsAsk(c, s, f.root, idsOf(req.Provider, group)...) {
 		return
 	}
 	if len(keys) == 0 && (req.Provider != compatible || isOff(req.Provider, group, nil) == *req.Off) {
@@ -842,7 +842,7 @@ func (p *Page) removeProviderKey(c *gin.Context, s session) {
 	} else {
 		group, key, ok = p.findKey(c, f, req.one())
 	}
-	if !ok {
+	if !ok || !p.keepsAsk(c, s, f.root, idsOf(req.Provider, group)...) {
 		return
 	}
 	name := scalar(group, "name")

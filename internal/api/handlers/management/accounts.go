@@ -110,6 +110,8 @@ type accountRow struct {
 	Keys       []accountKeyRow    `json:"keys,omitempty"`
 	Models     []boughtkeys.Model `json:"models,omitempty"`
 	UsedBy     *accountUse        `json:"used_by"`
+	// AskAI marks an account the key of Ask AI reaches, see AskReach
+	AskAI bool `json:"ask_ai,omitempty"`
 }
 
 // accountState says in one word how an account is, and until when if known.
@@ -195,6 +197,7 @@ func (h *Handler) accountRows() ([]accountRow, *consumers.State, error) {
 	notes := h.accountNotesLocked()
 	h.consumers.originMu.Unlock()
 
+	ask := AskReach(root)
 	rows, bought := []accountRow{}, map[string]bool{}
 	for _, group := range boughtkeys.List(root) {
 		row := accountRow{ID: group.Provider + "/" + strconv.Itoa(group.Group), Kind: kindBought, Provider: group.Provider, Format: boughtkeys.Format(group.Provider),
@@ -229,6 +232,7 @@ func (h *Handler) accountRows() ([]accountRow, *consumers.State, error) {
 			row.Weight = &row.Keys[0].Weight
 		}
 		row.UsedBy, row.Scope = usersOfAccount(state, row.AccountIDs...), scopeOfAll(state, row.AccountIDs)
+		row.AskAI = ask != nil && slices.ContainsFunc(row.AccountIDs, ask)
 		rows = append(rows, row)
 	}
 
@@ -249,6 +253,7 @@ func (h *Handler) accountRows() ([]accountRow, *consumers.State, error) {
 			}
 		}
 		row.Scope = scopeOfAll(state, row.AccountIDs)
+		row.AskAI = ask != nil && ask(auth.ID)
 		row.State, row.Until = accountState(auth, now)
 		row.Enabled = row.State != accountOff
 		plans = append(plans, row)

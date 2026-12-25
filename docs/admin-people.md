@@ -180,6 +180,14 @@ routing together. Replacing a key and adding one to an account send only the new
 The client key [Ask AI](ask-ai.md) answers with, and the pool or template it follows, change for owners and the admin key
 only: 409 `ask_key_owner_only` for everybody else, whatever their role may do with keys. Its note is no exception.
 
+The same holds for every account that key reaches, the ones of its pool or the ones its lists name: whatever answers
+there reads everybody's questions. For everybody but owners and the admin key these answer 409 `ask_key_owner_only` on
+such an account: `POST /providers` into it, `/providers/replace`, `/providers/change` with any field, `/providers/status`,
+`/providers/remove`, `/accounts/scope`, `/accounts/status`, `/accounts/remove` and `/accounts/settings`. An account the
+key names that is not there counts too, so nobody makes it anew. `GET /accounts` marks these rows with `"ask_ai": true`.
+Asking an account for its models, testing it, ending its cooldown and a new sign-in change nothing of it and stay with
+the role.
+
 ## Routes
 
 Everything is below `/admin/api`. Errors are `{"error": "<code>", "message": "<text to show>"}`.

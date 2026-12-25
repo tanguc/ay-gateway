@@ -13,8 +13,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminask"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
+	"gopkg.in/yaml.v3"
 )
 
 // registerAsk adds Ask AI. The assistant calls the other routes here with the
@@ -94,6 +96,28 @@ func (p *Page) registerAsk(api *gin.RouterGroup) {
 			c.JSON(http.StatusOK, gin.H{"models": list})
 		}
 	}))
+}
+
+// keepsAsk answers when someone who is no owner changes an account the key of
+// Ask AI reaches: its keys, where they go, its group, whether it is on. Whoever
+// decides what answers there reads everybody's questions. root is the config,
+// read here when the caller has none.
+func (p *Page) keepsAsk(c *gin.Context, s session, root *yaml.Node, ids ...string) bool {
+	if s.who == nil || s.who.Access.Owner {
+		return true
+	}
+	if root == nil {
+		f, ok := p.readConfig(c, s)
+		if !ok {
+			return false
+		}
+		root = f.root
+	}
+	if reach := management.AskReach(root); reach != nil && slices.ContainsFunc(ids, reach) {
+		refuse(c, http.StatusConflict, management.AskKeyOwnerOnly, "Ask AI answers through this account, and what answers there reads everybody's questions. Only an owner can change it.")
+		return false
+	}
+	return true
 }
 
 func (p *Page) refusal(c *gin.Context, no *adminask.Refusal) bool {

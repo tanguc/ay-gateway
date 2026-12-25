@@ -533,6 +533,10 @@ func (s *State) Exact(name string) bool {
 	return len(pin.Credentials)+len(pin.Shared) > 0 && !slices.ContainsFunc(pin.Credentials, isPattern) && !slices.ContainsFunc(pin.Shared, isPattern)
 }
 
+// Names says whether a list of the pin takes this id in, whatever group the
+// account is in and whether the gateway has it now.
+func (p Pin) Names(id string) bool { return matchAny(p.Credentials, id) || matchAny(p.Shared, id) }
+
 // isPattern says whether a credential glob can match more than one id.
 func isPattern(glob string) bool {
 	glob = strings.TrimSpace(glob)

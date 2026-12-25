@@ -81,6 +81,9 @@ func (p *Page) changeWay(c *gin.Context, s session, req boughtChange) {
 			}
 		}
 	}
+	if !p.keepsAsk(c, s, f.root, idsOf(req.Provider, group)...) {
+		return
+	}
 	if s.who != nil && (req.BaseURL != nil || req.Proxy != nil) && !holdsKey(c, s, group, req.CurrentKey) {
 		return
 	}
@@ -140,7 +143,8 @@ func (p *Page) changeWay(c *gin.Context, s session, req boughtChange) {
 			gone, made = append(gone, before[i]), append(made, after[i])
 		}
 	}
-	if !p.followIDs(c, s, f, gone, made) {
+	// a new id can be one the key of Ask AI names from before
+	if !p.keepsAsk(c, s, f.root, made...) || !p.followIDs(c, s, f, gone, made) {
 		return
 	}
 	if req.Provider == compatible && isOff(req.Provider, group, nil) {
