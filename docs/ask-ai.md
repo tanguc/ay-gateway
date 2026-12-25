@@ -67,6 +67,9 @@ other request of that key. The count of questions per day starts again with the 
 | Question | 8000 characters |
 | Steps of one answer | 10, with 8 tools each |
 | One tool result, all of an answer | 24 KB, 200 KB |
+| What the model writes in one answer, all steps | 1 MB |
+| What a conversation shows | 300 items and 1 MB. The oldest go, and a note stands in their place |
+| What the model gets of a conversation | 300 KB. The oldest questions go first; of one question that is longer alone, what its tools read goes |
 | Time of one answer | 5 minutes |
 | Open cards of a conversation | 10 |
 | Conversations of a session | 10 |

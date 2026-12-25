@@ -36,6 +36,7 @@ type answer struct {
 	stop      context.CancelFunc
 	out       *stream
 	results   int // bytes tools returned so far
+	written   int // bytes the model sent so far
 	steps     int
 }
 
@@ -132,6 +133,7 @@ func (a *Assistant) Ask(w http.ResponseWriter, who Caller, q Question) *Refusal 
 func (n *answer) show(one *item) {
 	n.assistant.mu.Lock()
 	n.talk.items = append(n.talk.items, one)
+	n.talk.trim()
 	n.assistant.mu.Unlock()
 }
 
@@ -170,6 +172,7 @@ func (n *answer) write(ctx context.Context, q Question) (reason string) {
 	notes := n.talk.notesOf()
 	history := append([]message{}, n.talk.history...)
 	n.talk.items = append(n.talk.items, &item{Type: "question", Text: q.Text})
+	n.talk.trim()
 	a.mu.Unlock()
 
 	hints, _ := json.Marshal(map[string]string{"open_page": q.Context.Page, "open_object": q.Context.Object, "cards_since_the_last_question": notes})
@@ -198,15 +201,19 @@ func (n *answer) write(ctx context.Context, q Question) (reason string) {
 	system := message{Role: "system", Content: fmt.Sprintf(instructions, "[hidden]", n.talk.fence, n.talk.fence, a.now().Format("Monday, 2006-01-02 15:04 -07:00"))}
 	for range maxRounds {
 		text := &item{Type: "text"}
-		res, err := a.model(ctx, n.set, append(append([]message{system}, history...), turn...), offered, func(more string) {
+		res, err := a.model(ctx, n.set, append(append([]message{system}, history...), turn...), offered, maxReply-n.written, func(more string) {
 			a.mu.Lock()
 			if text.Text == "" {
 				n.talk.items = append(n.talk.items, text)
 			}
 			text.Text += more
+			n.talk.trim()
 			a.mu.Unlock()
 			n.out.send("text", map[string]string{"text": more})
 		})
+		if res != nil {
+			n.written += res.size
+		}
 		if err != nil {
 			if res != nil && res.text.Len() > 0 {
 				turn = append(turn, message{Role: "assistant", Content: res.text.String()})
@@ -357,7 +364,8 @@ func (n *answer) outcome(ctx context.Context, t *tool, raw string) (string, erro
 	return string(body), nil
 }
 
-// fit drops the oldest questions with all that belongs to them.
+// fit drops the oldest questions with all that belongs to them, and shortens
+// the last one when it alone is too much.
 func fit(history []message) []message {
 	size := 0
 	for _, one := range history {
@@ -376,8 +384,26 @@ func fit(history []message) []message {
 		}
 		history = history[next:]
 	}
+	// one question that is too long alone: what its tools read goes first, then
+	// the thoughts, then the ends of the texts
+	for _, part := range []string{"tool", "reasoning", "text"} {
+		for i := 0; i < len(history) && size > maxHistory; i++ {
+			one, before := &history[i], history[i].size()
+			switch {
+			case part == "tool" && one.Role == "tool" && len(one.Content) > len(tooLong):
+				one.Content = tooLong
+			case part == "reasoning":
+				one.Reasoning = ""
+			case part == "text" && one.Role != "tool":
+				one.Content = short(one.Content, maxHistory/(2*len(history)))
+			}
+			size -= before - one.size()
+		}
+	}
 	return history
 }
+
+const tooLong = "(no longer kept: this conversation got too long)"
 
 func (m message) size() int {
 	n := len(m.Content) + len(m.Reasoning)

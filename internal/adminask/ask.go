@@ -42,7 +42,9 @@ const (
 	maxResults  = 200 << 10 // in one answer
 	maxHistory  = 300 << 10 // of a conversation, for the model
 	maxArgument = 32 << 10  // of one call
-	maxReply    = 1 << 20   // of the model in one round
+	maxReply    = 1 << 20   // of the model in one answer, all rounds
+	maxItems    = 300       // a conversation shows
+	maxShown    = 1 << 20   // bytes of them
 	day         = 24 * time.Hour
 )
 
@@ -140,6 +142,37 @@ type item struct {
 	Card    *View  `json:"card,omitempty"`
 
 	card *card
+}
+
+func (i *item) size() int {
+	return len(i.Text) + len(i.Message) + len(i.Name) + len(i.Says) + 64
+}
+
+// olderDropped is the code of the note that stands for what a long
+// conversation no longer shows.
+const olderDropped = "older_dropped"
+
+// trim keeps what a conversation shows within its bounds. The oldest items go,
+// and a note in their place says so.
+func (t *talk) trim() {
+	size := 0
+	for _, one := range t.items {
+		size += one.size()
+	}
+	if len(t.items) <= maxItems && size <= maxShown {
+		return
+	}
+	from := 0
+	if t.items[0].Code == olderDropped {
+		from = 1
+	}
+	// a part more than needed, so that it is not done at every item
+	for from < len(t.items)-1 && (len(t.items)-from > maxItems*3/4 || size > maxShown*3/4) {
+		size -= t.items[from].size()
+		from++
+	}
+	note := &item{Type: "note", Code: olderDropped, Message: "The beginning of this conversation is no longer shown: it got too long."}
+	t.items = append([]*item{note}, t.items[from:]...)
 }
 
 // New returns an assistant without conversations.

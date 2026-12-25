@@ -499,6 +499,72 @@ func TestHistoryDropsWholeQuestions(t *testing.T) {
 	if got = fit([]message{{Role: "user", Content: strings.Repeat("x", 2*maxHistory)}}); len(got) != 1 {
 		t.Error("the last question is gone")
 	}
+	// one question with more than fits: the calls and their answers stay a pair
+	long := slices.Concat(turn("1"), turn("2")[1:], turn("3")[1:])
+	long[len(long)-1].Reasoning = big
+	got, size := fit(long), 0
+	for _, one := range got {
+		size += one.size()
+	}
+	if len(got) != len(long) || size > maxHistory || got[2].Content != tooLong || got[0].Content != "1" || got[len(got)-1].Content != "ok" {
+		t.Errorf("one long question keeps %d bytes in %d messages", size, len(got))
+	}
+}
+
+func TestAConversationStaysSmall(t *testing.T) {
+	ada := person("s1", "ada")
+	shown := func(b *bench, id string) (items []item, size int) {
+		t.Helper()
+		out, no := b.Conversation(ada, id)
+		if no != nil {
+			t.Fatal(no)
+		}
+		items = out["items"].([]item)
+		for _, one := range items {
+			size += one.size()
+		}
+		return items, size
+	}
+	t.Run("items", func(t *testing.T) {
+		b := newBench()
+		b.set.PerDay = 10 * maxItems
+		b.ask(t, ada, "", "first")
+		var id string
+		for one := range b.talks {
+			id = one
+		}
+		for range maxItems {
+			b.ask(t, ada, id, "more")
+		}
+		items, _ := shown(b, id)
+		if len(items) > maxItems || items[0].Type != "note" || items[0].Code != olderDropped || items[0].Message == "" || items[1].Code == olderDropped || items[len(items)-1].Text != "ok" {
+			t.Errorf("%d items, the first is %+v", len(items), items[0])
+		}
+	})
+	t.Run("bytes", func(t *testing.T) {
+		b := newBench()
+		b.model = says(strings.Repeat("a", maxShown/4))
+		b.ask(t, ada, "", "first")
+		var id string
+		for one := range b.talks {
+			id = one
+		}
+		for range 6 {
+			b.ask(t, ada, id, "more")
+		}
+		if items, size := shown(b, id); size > maxShown || items[0].Code != olderDropped {
+			t.Errorf("%d bytes are shown", size)
+		}
+	})
+	t.Run("all rounds of an answer", func(t *testing.T) {
+		b := newBench()
+		b.model = func(w http.ResponseWriter, _ string) {
+			chunks(w, `{"choices":[{"delta":{"content":"`+strings.Repeat("a", maxReply/4)+`"}}]}`, calls("call_1", "consumers_list", "{}"))
+		}
+		if raw, _ := b.ask(t, ada, "", "go"); !strings.Contains(raw, `"length"`) || len(b.seen) > 5 {
+			t.Errorf("the model wrote in %d rounds", len(b.seen))
+		}
+	})
 }
 
 func TestWhatACallMayDo(t *testing.T) {

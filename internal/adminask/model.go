@@ -44,6 +44,7 @@ type reply struct {
 	status int
 	line   []byte
 	size   int
+	limit  int          // of size
 	plain  bytes.Buffer // an answer that is no stream
 
 	say    func(string)
@@ -70,7 +71,7 @@ func (r *reply) Write(p []byte) (int, error) {
 	if r.status == 0 {
 		r.status = http.StatusOK
 	}
-	if r.size += len(p); r.size > maxReply {
+	if r.size += len(p); r.size > r.limit {
 		r.over = true
 		return 0, errTooLong
 	}
@@ -189,7 +190,7 @@ func (f failure) Error() string { return f.text }
 
 // model asks for the next step of an answer. It is a request like any other of
 // the consumer, with its rules, accounts and usage.
-func (a *Assistant) model(ctx context.Context, set Settings, messages []message, tools []map[string]any, say func(string)) (*reply, error) {
+func (a *Assistant) model(ctx context.Context, set Settings, messages []message, tools []map[string]any, limit int, say func(string)) (*reply, error) {
 	question := map[string]any{"model": set.Model, "stream": true, "messages": messages}
 	if len(tools) > 0 {
 		question["tools"] = tools
@@ -208,7 +209,7 @@ func (a *Assistant) model(ctx context.Context, set Settings, messages []message,
 	req.Header.Set("Authorization", "Bearer "+set.Key)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "ay-back-office")
-	res := &reply{header: http.Header{}, say: say, places: map[int]int{}}
+	res := &reply{header: http.Header{}, limit: limit, say: say, places: map[int]int{}}
 	a.opts.Router.ServeHTTP(res, req)
 	switch {
 	case ctx.Err() != nil:
@@ -240,7 +241,7 @@ func (a *Assistant) Models(ctx context.Context, consumer string) ([]string, *Ref
 	req.RemoteAddr, req.RequestURI = "127.0.0.1:0", "/v1/models"
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("User-Agent", "ay-back-office")
-	res := &reply{header: http.Header{}}
+	res := &reply{header: http.Header{}, limit: maxReply}
 	a.opts.Router.ServeHTTP(res, req)
 	var out struct {
 		Data []struct {
