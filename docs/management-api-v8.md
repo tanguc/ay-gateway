@@ -625,8 +625,8 @@ Minutes are kept in memory for 3 hours, and an earlier `from` is refused with `m
 restart they start empty, and `minutes_since` says when. An attempt counts for the minute it ended in,
 while for hours and days it is the one it started in. Without `from`, `bucket=minute` gives the last 3 hours.
 
-`sessions` and `working_seconds` come from the start and end of attempts, to the minute. A pause of more
-than 30 minutes starts a new session. Two accounts used at the same time count once in `totals`. A day
+`sessions` and `working_seconds` come from the start of attempts only, to the minute: how long the last one of
+a session took isn't in them. More than 30 minutes between two starts begin a new session. Two accounts used at the same time count once in `totals`. A day
 in a `series` stands on its own, so a session over midnight counts for both days there and once in the
 totals. `rest` has neither field, and a `series` has them with `bucket=day` only.
 
@@ -700,7 +700,8 @@ The first `usage` event has everything, the next ones only the parts that change
 - `event: end` with a `reason` comes before the gateway closes the stream: `shutting_down`,
   `usage_access_changed`, or the code a request of the key would get, like `client_key_paused`.
 
-100 streams can be open, 10 per key. Beyond that the answer is 429 `too_many_streams`.
+100 streams can be open, 10 per key and per person of the back office. 20 of them are kept for management,
+so client keys have 80. Beyond that the answer is 429 `too_many_streams`.
 
 ### Usage for client keys
 
@@ -742,6 +743,9 @@ asks for it, and `--url` is the address when it isn't `http://127.0.0.1:8317`.
 - Days and hours the gateway counted itself stay as they are. The first of them, when the gateway began to
   count in the middle of a day, also gets the records that ended before it began, so an import
   after an update from a version before 0.6 leaves no gap.
+  Hours that an older version counted only as part of a day are filled, and the command names their number.
+- A line longer than 64 KB, or a record with more than 20 million tokens of one kind, is skipped and counted
+  as unreadable. An attempt counts with 24 hours at most.
 - `--fill-cost` gives cost and working time to days that versions 0.6 to 0.8 counted. Requests and tokens
   stay as they are, and a request gets the cost of one record of the same account and model. When
   several consumers used both on the same day, the cost is split by their tokens and the
