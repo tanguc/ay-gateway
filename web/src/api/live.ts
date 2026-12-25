@@ -32,20 +32,33 @@ export type Live = {
 
 type Patch = { full?: boolean; totals?: Partial<LiveUsage["totals"]>; accounts?: LiveAccount[] } & Partial<Omit<LiveUsage, "totals" | "accounts">>;
 
-/** The first event has everything, the next ones the parts that changed */
-export function merge(now: LiveUsage | null, next: Patch): LiveUsage {
-  if (next.full || !now) return next as LiveUsage;
-  const over = <T>(old: T[], fresh: T[] | undefined, key: (one: T) => string) => {
-    if (!fresh?.length) return old;
+/** The first event has everything, the next ones the parts that changed. Many at once cost little more than one */
+export function merge(now: LiveUsage | null, ...patches: Patch[]): LiveUsage {
+  const from = patches.findLastIndex((one) => one.full);
+  const start = from >= 0 || !now ? (patches[Math.max(0, from)] as LiveUsage) : now;
+  const rest = patches.slice(start === now ? 0 : Math.max(0, from) + 1);
+  if (!rest.length) return start;
+  const over = <T>(old: T[], fresh: T[], key: (one: T) => string) => {
+    if (!fresh.length) return old;
     const all = new Map(old.map((one) => [key(one), one]));
     for (const one of fresh) all.set(key(one), { ...all.get(key(one)), ...one });
     return [...all.values()];
   };
   return {
-    ...now,
-    ...next,
-    totals: { ...now.totals, ...next.totals, models: over(now.totals.models, next.totals?.models, (m) => m.model) },
-    accounts: over(now.accounts, next.accounts, (a) => a.account_ref),
+    ...Object.assign({}, start, ...rest),
+    totals: {
+      ...Object.assign({}, start.totals, ...rest.map((one) => one.totals)),
+      models: over(
+        start.totals.models,
+        rest.flatMap((one) => one.totals?.models ?? []),
+        (m) => m.model,
+      ),
+    },
+    accounts: over(
+      start.accounts,
+      rest.flatMap((one) => one.accounts ?? []),
+      (a) => a.account_ref,
+    ),
   };
 }
 
@@ -67,9 +80,15 @@ export function useLive(on = true): Live {
     let again: ReturnType<typeof setTimeout>;
     let drawing: ReturnType<typeof setTimeout> | undefined;
     let usage: LiveUsage | null = null;
+    let waiting: Patch[] = [];
+    const take = () => {
+      if (waiting.length) usage = merge(usage, ...waiting);
+      waiting = [];
+    };
     const draw = (state: Live["state"], reason?: string) => {
       clearTimeout(drawing);
       drawing = undefined;
+      take();
       setLive({ state, usage, reason });
     };
     const connect = async () => {
@@ -90,7 +109,9 @@ export function useLive(on = true): Live {
             if (event === "end") reason = String(body.reason ?? "");
             if (event !== "usage") return;
             wait = 1000;
-            usage = merge(usage, body);
+            waiting.push(body);
+            // in a tab behind others the timer hardly runs
+            if (waiting.length >= 1000) take();
             if (first) draw("live");
             else drawing ??= setTimeout(() => draw("live"), pace);
             first = false;
