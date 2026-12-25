@@ -111,7 +111,7 @@ func TestClientUsageE2E(t *testing.T) {
 	// records from before, the gateway knows none of their accounts
 	file := filepath.Join(e.scratch, "records.jsonl")
 	at := time.Now().AddDate(0, 0, -30)
-	record := fmt.Sprintf(`{"v":1,"id":"a","at":%q,"provider":"x","auth_ref":%q,"model":"shared-up","tokens":{"input":20,"output":7,"cache_read":10}}`+"\n", at.UTC().Format(time.RFC3339), strings.Repeat("ab", 32))
+	record := fmt.Sprintf(`{"v":1,"id":"a","at":%q,"provider":"openai-compatible-acme","auth_ref":%q,"model":"shared-up","tokens":{"input":30,"output":7,"cache_read":10}}`+"\n", at.UTC().Format(time.RFC3339), strings.Repeat("ab", 32))
 	if err = os.WriteFile(file, []byte(record), 0o600); err != nil {
 		t.Fatal(err)
 	}
