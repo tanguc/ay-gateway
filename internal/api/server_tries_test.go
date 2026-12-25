@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"net/http"
 	"strings"
@@ -63,7 +64,10 @@ func TestRefusalsOfAKeysRulesAreKeptOnce(t *testing.T) {
 		}
 	}
 
-	ruledServer(t, func(m *config.ManagedKey) { m.Limits.RequestsPerMinute = 1 })
+	ruledServer(t, func(m *config.ManagedKey) {
+		m.Limits.RequestsPerMinute = 1
+		m.ID = strings.ToLower(rand.Text()) // the count of an earlier run has another
+	})
 	tries.Default().Forget()
 	policy := clientkeys.Default()
 	policy.Admit(acmeKey, "m", true)

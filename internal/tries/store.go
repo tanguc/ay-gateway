@@ -64,6 +64,9 @@ func (s *Store) Forget() {
 	s.mu.Lock()
 	s.list, s.loaded = nil, false
 	s.mu.Unlock()
+	s.nameMu.Lock()
+	s.checks = 0
+	s.nameMu.Unlock()
 }
 
 func (s *Store) add(key string, r Request) {
