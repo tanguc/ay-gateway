@@ -406,3 +406,98 @@ func TestAnswersAreOnlyAboutOnesOwnKeys(t *testing.T) {
 		viewer.no(t, http.StatusForbidden, "no_right", "GET", path, nil)
 	}
 }
+
+// A version can be from before the person who goes back to it. One that
+// changes where provider keys and requests go is for owners.
+func TestGoingBackToOtherAddressesIsForOwners(t *testing.T) {
+	const providers = `requests:
+  proxy-url: "socks5://10.0.0.9:1080"
+api-keys:
+  claude:
+    - name: spare
+      base-url: "https://claude.acme.test"
+      proxy-url: "http://10.0.0.8:3128"
+      headers:
+        X-Extra-Auth: "made-up-one"
+      keys:
+        - api-key: "sk-acme-upstream-3333"
+          proxy-url: "direct"
+        - api-key: "sk-acme-upstream-4444"
+          headers:
+            X-Team: "a"
+`
+	doc := strings.Replace(consumersDoc, `secret-key: "SECRET"`, `secret-key: "SECRET"`+peopleSetting, 1) + providers
+	for name, c := range map[string]struct {
+		old, now string
+		// paths make it a change for owners
+		paths string
+	}{
+		"an address":           {`base-url: "https://claude.acme.test"`, `base-url: "https://elsewhere.example.com"`, "[api-keys.claude[].base-url]"},
+		"an address that goes": {`      base-url: "https://claude.acme.test"` + "\n", "", "[api-keys.claude[].base-url]"},
+		"the proxy of all":     {`socks5://10.0.0.9:1080`, `socks5://10.0.0.7:1080`, "[requests.proxy-url]"},
+		"the proxy of a group": {`http://10.0.0.8:3128`, `http://10.0.0.6:3128`, "[api-keys.claude[].proxy-url]"},
+		"the proxy of a key":   {`proxy-url: "direct"`, `proxy-url: "http://10.0.0.5:3128"`, "[api-keys.claude[].keys[].proxy-url]"},
+		"headers of a group":   {`made-up-one`, `made-up-two`, "[api-keys.claude[].headers]"},
+		"headers of a key":     {`X-Team: "a"`, `X-Team: "b"`, "[api-keys.claude[].keys[].headers]"},
+		"the key at an address": {`- api-key: "sk-acme-upstream-3333"
+          proxy-url: "direct"`, `- api-key: "sk-acme-upstream-5555"
+          proxy-url: "direct"`, "[api-keys.claude[].keys[].proxy-url]"},
+		"something else": {"  port: 8317\n", "  port: 8317\n  shutdown-timeout: 9\n", "[]"},
+		"another order of the keys": {`        - api-key: "sk-acme-upstream-3333"
+          proxy-url: "direct"
+        - api-key: "sk-acme-upstream-4444"
+          headers:
+            X-Team: "a"
+`, `        - api-key: "sk-acme-upstream-4444"
+          headers:
+            X-Team: "a"
+        - api-key: "sk-acme-upstream-3333"
+          proxy-url: "direct"
+`, "[]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			on := newVersionsEnv(t, doc)
+			e := peopleOn(t, on)
+			then := versionID(e.waitVersions(t, 1)[0])
+			ada := e.owner(t)
+			both := []string{"see", "change"}
+			role := ada.sure(t, "POST", "/roles", m{"name": "All three", "rights": m{"settings": both, "accounts": both, "routing": both}}).ID
+			bob := e.member(t, ada, "Bob", role, nil)
+			on.edit(t, c.old, c.now)
+			e.waitVersions(t, 2)
+
+			path := "/config-versions/" + then
+			shown := bob.json(t, path)
+			if got := fmt.Sprint(shown["owner_only"]); got != c.paths {
+				t.Fatalf("owner_only = %s, want %s", got, c.paths)
+			}
+			before := e.file(t)
+			if c.paths == "[]" {
+				bob.sure(t, "POST", path+"/restore", m{"etag": shown["etag"]})
+				if e.file(t) == before {
+					t.Error("nothing went back")
+				}
+				return
+			}
+			bob.confirm(t, "POST "+path+"/restore")
+			rec, out := bob.try(t, "POST", path+"/restore", m{"etag": shown["etag"]})
+			wantCode(t, rec, http.StatusForbidden, "owner_only")
+			var refused struct{ Paths []string }
+			if _ = json.Unmarshal(rec.Body.Bytes(), &refused); fmt.Sprint(refused.Paths) != c.paths || out.Error != "owner_only" {
+				t.Errorf("the refusal names %s: %s", refused.Paths, rec.Body)
+			}
+			for _, secret := range []string{"made-up", "sk-acme", "10.0.0", "acme.test"} {
+				if strings.Contains(rec.Body.String(), secret) {
+					t.Errorf("the refusal has %s: %s", secret, rec.Body)
+				}
+			}
+			if e.file(t) != before {
+				t.Fatal("a refused restore changed the config")
+			}
+			ada.sure(t, "POST", path+"/restore", m{"etag": ada.json(t, path)["etag"]})
+			if e.file(t) == before {
+				t.Error("the owner could not go back")
+			}
+		})
+	}
+}

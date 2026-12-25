@@ -259,8 +259,14 @@ is replaced before that is not kept.
 - `GET /config-versions/<id>` shows what going back would change as setting names with `added`, `removed`
   or `changed`, never a value. `widens` says in words what client keys could do afterwards that they can't
   do now, for example because provider accounts come back. `refused` says why it can't be restored now.
+  `owner_only` lists the settings that make it a version for owners, like `api-keys.claude[].base-url`, and is empty
+  for every other version.
 - `POST /config-versions/<id>/restore` goes back in one write. `If-Match` works as for `/config`. When a
-  plugin does not take the result, the config is put back and the answer is `not_applied`.
+  plugin does not take the result, the config is put back and the answer is `not_applied`. A version that changes
+  where provider keys and requests go is for owners and the management key: an address (`base-url`), a proxy
+  (`proxy-url`, the one for all in `requests` or one of a group or a key) or `headers`, also when only the key or the
+  name they belong to is another one. A [person](admin-people.md) who is no owner gets 403 `owner_only` with `paths`,
+  the same list as `owner_only` above, and nothing is written. A new order of the same entries is no such change.
 
 Going back does not change who gets in, or over which address. These settings stay as they are now and are
 listed in `stays_as_now`:

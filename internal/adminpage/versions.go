@@ -58,6 +58,11 @@ func (p *Page) goBack(c *gin.Context, s session, path string) {
 		return
 	}
 	rec := p.send(c, s, http.MethodPost, path, nil, http.Header{"If-Match": {req.ETag}}, nil)
+	// this refusal has the settings that make the version one for owners
+	if rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), `"error":"owner_only"`) {
+		c.Data(rec.Code, "application/json; charset=utf-8", rec.Body.Bytes())
+		return
+	}
 	if p.turnedAway(c, rec) {
 		return
 	}
