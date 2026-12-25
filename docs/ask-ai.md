@@ -45,8 +45,17 @@ the admin key, restart the gateway, or open a failed request. The back office re
 
 ## What the model gets to see
 
-The question, the page that is open and what the tools return: names, notes, email addresses of accounts, usage, settings,
-the history, and log lines without what they quote. It goes to the provider behind the chosen key.
+The question, the page that is open and what the tools return: names, notes, usage, settings, the history, and log
+lines without what they quote. It goes to the provider behind the chosen key.
+
+It gets no email address. The ids and login files of accounts carry them, and the tools take those, so every address in
+a text for the model is replaced by a stand-in like `mail-3@hidden`, the same one for the whole conversation. The model
+names an account by its label, its id and its file with the stand-in in them. What it writes goes back the other way:
+in the answer and on a card the person reads the address, and a tool gets the real id. This holds for every address,
+also one in a note, in a log line or in the question.
+
+Of a client key it gets the name and the fingerprint, not its last characters. The fingerprint stays because it is how
+a tool names a key that has no name (`unnamed_key_name`, `unnamed_key_revoke`) and a key of a bought account.
 
 It never gets client keys, provider keys, the admin key, tokens, passwords, sign-in links or session ids. All texts go
 through one redaction, which knows the secrets in the config and in the login files and blanks what looks like one. A new

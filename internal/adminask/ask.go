@@ -127,6 +127,7 @@ type talk struct {
 	items   []*item
 	// notes tell the model at the next question what became of its cards
 	notes []string
+	mails mails
 }
 
 // item is one thing the page shows of a conversation.

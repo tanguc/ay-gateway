@@ -566,7 +566,10 @@ func TestAskToolsHideSecrets(t *testing.T) {
 		}
 	}
 	// the one list of accounts has no status message, the text around a secret stays
-	has(t, seen, "note [hidden]", "dev@example.com", "acme")
+	has(t, seen, "note [hidden]", "@hidden", "acme")
+	if strings.Contains(seen, "dev@example.com") || strings.Contains(seen, `"last4"`) {
+		t.Error("the model got an email address or the end of a key")
+	}
 }
 
 func TestAskToolsUseRoutesOfThePage(t *testing.T) {

@@ -453,6 +453,73 @@ func TestSecretsAreTakenOut(t *testing.T) {
 	}
 }
 
+// The model works with stand-ins, the person and the back office with the
+// addresses.
+func TestTheModelGetsNoAddressesAndNoEndsOfKeys(t *testing.T) {
+	b, ada := newBench(), person("s1", "ada")
+	b.pages["GET /accounts"] = `{"accounts":[{"id":"claude-ada@example.com.json","name":"claude-ada@example.com.json","email":"ada@example.com","label":"Ada","disabled":false}]}`
+	b.pages["GET /consumers"] = `{"consumers":[{"name":"bot","fingerprint":"0123456789ab","last4":"wxyz"}],"unnamed_list":[{"fingerprint":"ba9876543210","last4":"stuv","index":1}]}`
+	var file, mail string
+	b.model = turns(uses("accounts_list", "{}"), uses("consumers_list", "{}"), func(w http.ResponseWriter, body string) {
+		found := regexp.MustCompile(`mail-[0-9]+@hidden`).FindAllString(body, -1)
+		if len(found) < 2 {
+			t.Errorf("the model got no stand-ins: %s", body)
+			return
+		}
+		for _, one := range found {
+			// the body is JSON in JSON
+			if strings.Contains(body, one+".json") {
+				file = one + ".json"
+			} else if strings.Contains(body, `email\": \"`+one) {
+				mail = one
+			}
+		}
+		chunks(w, fmt.Sprintf(`{"choices":[{"delta":{"content":"It is %s"}}]}`, mail[:6]), fmt.Sprintf(`{"choices":[{"delta":{"content":"%s."}}]}`, mail[6:]),
+			calls("call_2", "account_switch", fmt.Sprintf(`{"name":%q,"disabled":true}`, file)))
+	}, says("see the card"))
+	raw, card := b.ask(t, ada, "", "switch off the account of bob@example.com")
+	got := strings.Join(b.seen, "")
+	for _, kept := range []string{"example.com", "wxyz", "stuv"} {
+		if strings.Contains(got, kept) {
+			t.Errorf("the model got %s", kept)
+		}
+	}
+	for _, needed := range []string{"0123456789ab", "ba9876543210", "Ada", file} {
+		if needed == "" || !strings.Contains(got, needed) {
+			t.Errorf("the model did not get %q", needed)
+		}
+	}
+	if card == nil || string(card.Operation.Body) != `{"disabled":true,"name":"claude-ada@example.com.json"}` || !strings.Contains(card.Title, "ada@example.com") {
+		t.Fatalf("the card is not for the account: %s", raw)
+	}
+	out, _ := b.Conversation(ada, card.Conversation)
+	texts := ""
+	for _, one := range out["items"].([]item) {
+		texts += one.Text + "|"
+	}
+	if !strings.Contains(raw, "ada@example.com.") || strings.Contains(raw, "@hidden") || !strings.Contains(texts, "It is ada@example.com.|") || !strings.Contains(texts, "bob@example.com") {
+		t.Errorf("the person reads %s", texts)
+	}
+}
+
+func TestAStandInInPieces(t *testing.T) {
+	m := &mails{}
+	hidden := m.hide("ada@example.com and Ada@Example.com, then bob@example.org")
+	if hidden != "mail-1@hidden and mail-1@hidden, then mail-2@hidden" {
+		t.Fatalf("hidden = %s", hidden)
+	}
+	text := "mail to mail-1@hidden, mail-2@hidden and mail-9@hidden, m mail- mail-x mail-12 ok mail-2@hidde"
+	for size := 1; size < 20; size++ {
+		s, got := shower{mails: m}, ""
+		for at := 0; at < len(text); at += size {
+			got += s.add(text[at:min(at+size, len(text))])
+		}
+		if got += s.rest(); got != "mail to ada@example.com, bob@example.org and mail-9@hidden, m mail- mail-x mail-12 ok mail-2@hidde" {
+			t.Errorf("in pieces of %d: %s", size, got)
+		}
+	}
+}
+
 func TestTheModelIsReadInEveryForm(t *testing.T) {
 	ada := person("s1", "ada")
 	b := newBench()
