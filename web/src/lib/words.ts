@@ -42,7 +42,10 @@ export function app(id: string) {
   return id;
 }
 
-/** What a key without a name is called on every page, with its fingerprint behind it */
+/** How a key is told apart: its last characters, or its fingerprint when the gateway has none (a short key, a key that is gone) */
+export const keyEnd = (key?: { last4?: string; fingerprint: string }) => (key ? (key.last4 ? `…${key.last4}` : key.fingerprint) : "");
+
+/** What a key without a name is called on every page, with keyEnd behind it */
 export const noName = "No name";
 
 /** Whose a row of the usage is. Some stand for requests without a named key */

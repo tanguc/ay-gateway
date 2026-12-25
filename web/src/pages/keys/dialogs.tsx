@@ -99,7 +99,13 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
       void readAgain("keys", "audit");
     } catch (e) {
       if (isCode(e, "sees_all_usage")) return setRefused(true);
-      setProblem(say(e, { overlap_running: "The last renewal is still running: an old key works until its end. End it on this page first." }));
+      setProblem(
+        say(e, {
+          overlap_running: "The last renewal is still running: an old key works until its end. End it on this page first.",
+          owner_only: "Only an owner can renew the gateway's own key.",
+          overlap_needed: "The gateway's own key can't stop at once: its programs need time to get the new one. Let the old key work for a while.",
+        }),
+      );
     } finally {
       setBusy(false);
     }
@@ -107,7 +113,7 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
 
   if (made) {
     const app = appOf(row);
-    const old = grace === "0" ? "The old key stopped just now." : `The old key ${row.code} works for ${graces[grace]} more. You can end it earlier on this page.`;
+    const old = grace === "0" ? "The old key stopped just now." : `The old key ${row.shown} works for ${graces[grace]} more. You can end it earlier on this page.`;
     return (
       <KeySecret
         title={`New key for ${row.name}`}
@@ -279,7 +285,7 @@ export function RevokeDialog({ rows, onPause, onClose, onDone }: RevokeProps) {
   const [left, setLeft] = useState(rows);
   const many = rows.length > 1;
   const first = rows[0]!;
-  const label = first.kind === "named" ? first.name : first.code;
+  const label = first.kind === "named" ? first.name : `${first.name} ${first.shown}`;
   const word = many ? `revoke ${left.length}` : label;
   const c = useConfirmed({ action: "revoke" });
   const readAgain = useReadAgain();

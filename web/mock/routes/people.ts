@@ -1,4 +1,4 @@
-import { keys } from "../data";
+import { fingerprintOf, keys } from "../data";
 import { ago, ahead, asks, type Ctx, type Handler, refuse, type Routes } from "../lib";
 
 const day = 24 * 60;
@@ -46,7 +46,7 @@ const people = () => [
   person("9c2d", "Kim", "viewer", 6 * day, [device("c1", "Safari on iPhone", 6 * day)]),
 ];
 const made: Record<string, string[]> = { "3d44": ["docs-search", "client-demo"], "7a1b": ["family-app", "photo-tagger"], "5f0c": ["laptop", "phone", "old-laptop"] };
-const keysOf = (id: string) => (made[id] ?? []).map((consumer) => ({ consumer, fingerprint: `${keys.find((k) => k.name === consumer)!.code}58c8` }));
+const keysOf = (id: string) => (made[id] ?? []).map((consumer) => ({ consumer, fingerprint: fingerprintOf(keys.find((k) => k.name === consumer)!) }));
 
 const invite = { id: "77d1", kind: "invite", name: "Lee", role: "viewer", role_name: "Viewer", accounts: null, by: "Alex", created: ago(day), expires: ahead(2 * day + 60) };
 

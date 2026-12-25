@@ -68,7 +68,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
     return rowsOf(list, accounts.data, programs.data?.apps).map((row): Line => ({ ...row, state: stateOf(row, new Date(minute * 60_000)), app: appOf(row, seesUsage), today: used.get(row.id) ?? 0 }));
   }, [list, accounts.data, programs.data, day.data, seesUsage, minute]);
   const of = { all: lines, look: lines.filter((l) => l.state.look), paused: lines.filter((l) => l.state.tone === "paused") };
-  const shown = of[which].filter((l) => !asked || [l.name, l.code, l.app.name, l.app.below, l.key?.note, l.key?.pool, ...l.accounts.map((a) => a.name)].some((one) => one?.toLowerCase().includes(asked)));
+  const shown = of[which].filter((l) => !asked || [l.name, l.code, l.shown, l.app.name, l.app.below, l.key?.note, l.key?.pool, ...l.accounts.map((a) => a.name)].some((one) => one?.toLowerCase().includes(asked)));
 
   const pickable = (l: Line) => l.kind === "named" && !l.own && !l.key?.template;
   const open = shown.filter(pickable);
@@ -91,7 +91,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
             id: "pick",
             width: 4.8,
             head: <Checkbox label="Select all keys shown" checked={!!open.length && chosen.length === open.length ? true : chosen.length ? "mixed" : false} disabled={!open.length} onChange={(on) => onPick(on ? open.map((l) => l.id) : [])} />,
-            cell: (l: Line) => <Checkbox label={`Select ${l.kind === "named" ? l.name : l.code}`} checked={picked.includes(l.id) && pickable(l)} disabled={!pickable(l)} onChange={() => flip(l.id)} />,
+            cell: (l: Line) => <Checkbox label={`Select ${l.kind === "named" ? l.name : `${l.name} ${l.shown}`}`} checked={picked.includes(l.id) && pickable(l)} disabled={!pickable(l)} onChange={() => flip(l.id)} />,
           },
         ]
       : []),
@@ -103,7 +103,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
       cell: (l) => (
         <Link href={`/keys/${part(l.id)}`} className="block no-underline">
           <span className="b block [overflow-wrap:anywhere]">{l.name}</span>
-          <span className="num dim block text-[12px]">{l.code}</span>
+          <span className="num dim block text-[12px]">{l.shown}</span>
         </Link>
       ),
     },
@@ -233,7 +233,7 @@ function PhoneLine({ line: l, seesUsage }: { line: Line; seesUsage: boolean }) {
     <Link href={`/keys/${part(l.id)}`} className="kc">
       <span>
         <span className="b min-w-0 [overflow-wrap:anywhere]">
-          {l.name} <span className="num dim text-[12px] font-normal">{l.code}</span>
+          {l.name} <span className="num dim text-[12px] font-normal">{l.shown}</span>
         </span>
         {seesUsage && <span className="num">{tokens(l.today)}</span>}
       </span>

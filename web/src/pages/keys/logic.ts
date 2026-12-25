@@ -2,7 +2,7 @@ import { type Account, leftOf } from "@/api/accounts";
 import type { Key, KeyList, KeyRules } from "@/api/keys";
 import type { Tone } from "@/components/ui/status";
 import { percent, plural, type Times, tokens } from "@/lib/format";
-import { app as appWord, list, noName, provider } from "@/lib/words";
+import { app as appWord, keyEnd, list, noName, provider } from "@/lib/words";
 import type { AuditLine, Pool, Program, Setup } from "./data";
 
 const day = 24 * 3600_000;
@@ -54,7 +54,10 @@ export type Row = {
   /** as in the address, and as the usage calls it */
   id: string;
   name: string;
+  /** the fingerprint: what requests name the key by */
   code: string;
+  /** what a person sees of it: its last characters */
+  shown: string;
   kind: "named" | "open" | "group";
   /** the gateway's own key, local tools use it */
   own: boolean;
@@ -79,6 +82,7 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       id: k.name,
       name: k.name,
       code: first(k)?.fingerprint ?? "",
+      shown: keyEnd(first(k)),
       kind: "named",
       own: !!keys.gateway_key && k.key_list.some((one) => one.fingerprint === keys.gateway_key),
       key: k,
@@ -92,12 +96,13 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       const id = k.usage_name || `unnamed:${k.fingerprint}`;
       const group = k.scope || keys.default_scope || "main";
       const own = !!k.first || k.fingerprint === keys.gateway_key;
-      return { id, name: noName, code: k.fingerprint, kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [] };
+      return { id, name: noName, code: k.fingerprint, shown: keyEnd(k), kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [] };
     }),
     ...(keys.scope_list ?? []).map((k): Row => ({
       id: `group:${k.fingerprint}`,
       name: noName,
       code: k.fingerprint,
+      shown: keyEnd(k),
       kind: "group",
       own: k.fingerprint === keys.gateway_key,
       group: k.scope,

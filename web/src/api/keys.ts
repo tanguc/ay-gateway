@@ -23,7 +23,8 @@ export type Key = {
   protected: boolean;
   scope: string;
   accounts: { id: string; provider: string; label?: string; disabled: boolean }[];
-  key_list: { fingerprint: string; present: boolean; ends_at?: string }[];
+  /** last4: the last characters of the key. Missing for a short key and one the gateway no longer has */
+  key_list: { fingerprint: string; last4?: string; present: boolean; ends_at?: string }[];
   created_at?: string;
   last_used_at?: string;
   state: "active" | "paused" | "expired" | "no_key" | "no_pool";
@@ -38,12 +39,12 @@ export type Key = {
   undo?: { at: string; pool: string; accounts: string[] } | null;
 };
 
-export type UnnamedKey = { fingerprint: string; index: number; first?: boolean; last_used_at?: string; usage_name?: string; scope?: string; warning?: string; usage_access?: "own" | "all" };
+export type UnnamedKey = { fingerprint: string; last4?: string; index: number; first?: boolean; last_used_at?: string; usage_name?: string; scope?: string; warning?: string; usage_access?: "own" | "all" };
 
 export type KeyList = {
   consumers: Key[];
   unnamed_list: UnnamedKey[];
-  scope_list?: { fingerprint: string; scope: string; index?: number; usage_name?: string }[];
+  scope_list?: { fingerprint: string; last4?: string; scope: string; index?: number; usage_name?: string }[];
   /** what a key can be given. A key takes accounts of one group, and of the default group besides */
   accounts?: { id: string; provider: string; label?: string; disabled: boolean; scope: string }[];
   /** the group a key without a name reaches */

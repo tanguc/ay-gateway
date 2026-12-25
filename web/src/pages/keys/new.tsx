@@ -1,15 +1,13 @@
 import { useState } from "react";
-import { api, part } from "@/api/client";
+import { api } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
-import type { KeyList, KeyRules } from "@/api/keys";
+import type { KeyList } from "@/api/keys";
 import { useCan } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFoot, Sheet } from "@/components/ui/dialog";
 import { Field, Select, TextField } from "@/components/ui/field";
-import { Note } from "@/components/ui/note";
 import { useConfirmed } from "@/confirm";
-import { toast } from "@/lib/toast";
 import { usePools } from "./data";
 import { type Expiry, ExpiryField, expiryRule, LimitsField, limitRules, limitsText, limitsWrong, ModelsField, noSource, Problem, SourceField, sourceBody, sourceMissing, sourceText } from "./fields";
 import { badName, type Choice, rulesDiff } from "./logic";
@@ -18,7 +16,7 @@ import { KeySecret } from "./secret";
 const ready = ["Claude Code", "Codex", "Cursor", "OpenCode"];
 const mine = "My own app";
 
-type Made = { name: string; secret: string; app: string; /** what is not set yet */ rest: KeyRules | null; why: string };
+type Made = { name: string; secret: string; app: string };
 
 /** The accounts a source stands for */
 export function useReach(source: { by: string; ids: string[]; pool: string }) {
@@ -53,14 +51,7 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
   const called = (app === mine ? own.trim() : app) || "";
   const complete = !wrongName && !missing && !noModel && !limitsWrong(limits);
 
-  const setRules = async (key: string, rules: KeyRules): Promise<string> => {
-    try {
-      return (await confirmed.run(() => api.patch(`/consumers/${part(key)}/rules`, rules))) ? "" : "You left the box.";
-    } catch (e) {
-      return say(e);
-    }
-  };
-
+  // one request: the key exists with its rules and note, or not at all
   const make = async () => {
     setTried(true);
     if (!complete || busy) return;
@@ -69,16 +60,20 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
     try {
       const note = [called, person.trim()].filter(Boolean).join(", ");
       const rules = rulesDiff(null, { models, ...limitRules(limits), ...expiryRule(expiry) });
-      const answer = await confirmed.run(() => api.post<{ name: string; key: string }>("/consumers", { name, ...sourceBody(source), ...(note && { note }) }));
+      const answer = await confirmed.run(() => api.post<{ name: string; key: string }>("/consumers", { name, ...sourceBody(source), ...(note && { note }), ...rules }));
       if (!answer) return;
-      // nobody has the key until its limits are set, or until this page says they are not
-      const why = Object.keys(rules).length ? await setRules(name, rules) : "";
-      setMade({ name, secret: answer.key, app: called || "my app", rest: why ? rules : null, why });
+      setMade({ name, secret: answer.key, app: called || "my app" });
       void readAgain("keys", "accounts", "pools", "models");
     } catch (e) {
       // the answer of the first try may be lost, not the key
       if (isCode(e, "unreachable")) setLost(true);
-      setProblem(say(e, lost ? { name_in_use: `The key ${name} is there already, maybe from the try before. Open it and renew it to get a key you can see.` } : {}));
+      setProblem(
+        say(e, {
+          ...(lost && { name_in_use: `The key ${name} is there already, maybe from the try before. Open it and renew it to get a key you can see.` }),
+          invalid_note: "The gateway does not take this app name or person as a note. Keep it to one line, without anything shaped like a key. No key was made.",
+          no_local_store: "This gateway has no place to count tokens, so a key can't have a token limit. Take the limit out. No key was made.",
+        }) + (isCode(e, "invalid_rule", "not_applied") ? " No key was made." : ""),
+      );
       void readAgain("keys");
     } finally {
       setBusy(false);
@@ -86,43 +81,7 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
   };
 
   if (made) {
-    const again = async () => {
-      if (!made.rest || busy) return;
-      setBusy(true);
-      const why = await setRules(made.name, made.rest);
-      setBusy(false);
-      setMade({ ...made, why, rest: why ? made.rest : null });
-      if (!why) {
-        toast("The limits are set");
-        void readAgain("keys", "models");
-      }
-    };
-    return (
-      <KeySecret
-        title={`Key for ${made.name}`}
-        name={made.name}
-        app={made.app}
-        secret={made.secret}
-        below="Lost it later? Renew the key to get another one."
-        onClose={onClose}
-        problem={
-          made.rest && (
-            <Note
-              tone="out"
-              role="alert"
-              title="The key is made, but not its models, limits and end date"
-              action={
-                <Button small busy={busy} onClick={again}>
-                  Set them now
-                </Button>
-              }
-            >
-              {made.why} Until then it has no limits.
-            </Note>
-          )
-        }
-      />
-    );
+    return <KeySecret title={`Key for ${made.name}`} name={made.name} app={made.app} secret={made.secret} below="Lost it later? Renew the key to get another one." onClose={onClose} />;
   }
 
   return (

@@ -7,7 +7,7 @@ import { api, part } from "@/api/client";
 import { useKeys } from "@/api/keys";
 import { type Act, type Area, useCan, useMe } from "@/api/session";
 import { Icon, type IconName } from "@/components/icon";
-import { keyName, provider } from "@/lib/words";
+import { keyEnd, noName, provider } from "@/lib/words";
 import { cn } from "@/lib/cn";
 import { places } from "@/routes";
 import { openAsk, searchOpen } from "./state";
@@ -67,7 +67,7 @@ export function Search() {
           ...(keys.data?.consumers ?? []).map((k) => ({ text: k.name, note: k.note, icon: "key" as const, to: `/keys/${part(k.name)}` })),
           ...(keys.data?.unnamed_list ?? []).map((k) => {
             const id = k.usage_name || `unnamed:${k.fingerprint}`;
-            return { text: keyName(id), icon: "key" as const, to: `/keys/${part(id)}` };
+            return { text: `${noName} ${keyEnd(k)}`, note: k.first ? "The gateway's own key" : undefined, icon: "key" as const, to: `/keys/${part(id)}` };
           }),
         ],
       },

@@ -22,7 +22,7 @@ import { useConfirmed } from "@/confirm";
 import { cn } from "@/lib/cn";
 import { addDays, count, dayName, money, ms, percent, plural, tokens, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { app as appWord, list as listed } from "@/lib/words";
+import { app as appWord, keyEnd, list as listed } from "@/lib/words";
 import { type Forecast, type Program, useAudit, useForecast, usePrograms, useSetup } from "./data";
 import { OldKey } from "./dialogs";
 import { appOf, auditWords, type Choice, endsIn, howFull, mainProgram, noteOf, type Row, setupPrompt, stateOf, warningOf, works } from "./logic";
@@ -54,7 +54,7 @@ export function KeyDetail({ row, list, onAsk, mayChange, locked }: Props) {
           {warn}
         </Note>
       )}
-      {old && <OldKey row={row} code={old.fingerprint} ends={old.ends_at!} mayChange={mayChange && !locked} />}
+      {old && <OldKey row={row} code={keyEnd(old)} ends={old.ends_at!} mayChange={mayChange && !locked} />}
       {free && !locked && <Undo row={row} />}
       <div className="kd">
         <div className="flex min-w-0 flex-col gap-5">
@@ -140,7 +140,7 @@ function Access({ row, action }: { row: Row; action: ReactNode }) {
         <div className="wire">
           <div className="plug">
             <span className="b">{row.name}</span>
-            <span className="num text-[12px]">{row.code}</span>
+            <span className="num text-[12px]">{row.shown}</span>
           </div>
           <svg className="cab hm" viewBox={`0 0 110 ${height}`} preserveAspectRatio="none" aria-hidden="true" fill="none">
             {shown.map((a, i) => {

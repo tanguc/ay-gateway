@@ -93,7 +93,7 @@ export const boughtModels = [
   { name: "acme-old", alias: "acme-old", on: false },
 ];
 /** the rank of acme-ai among the accounts, changed by the page */
-export const boughtRank = { priority: -10 };
+export const boughtRank = { priority: -10, weight: 1 };
 
 const claude = ["claude-personal.json", "claude-work.json", "claude-client.json"];
 const codex = ["codex-work.json", "codex-personal.json"];
@@ -107,6 +107,8 @@ export const catalog = [
   { id: "gpt-6-luna-mini", name: "GPT-6 Luna mini", on: codex },
   { id: "acme-chat", name: "acme-chat", on: [bought, second] },
   { id: "acme-embed", name: "acme-embed", on: [bought, second] },
+  // switched off on the key: every account leaves it out
+  { id: "acme-old", name: "acme-old", on: [bought, second] },
 ];
 
 export type AccountSettings = { priority: number | null; weight: number | null; note: string; prefix: string; proxy: string; excluded_models: string[]; odd_aliases: boolean; aliases: { name: string; alias: string; fork: boolean }[] };
@@ -166,7 +168,7 @@ export function accountList() {
         billing: "plan",
         limits: [...limit("5h", p.five, p.fiveIn), ...limit("7d", p.week, p.weekIn)],
         priority: now.priority ?? 0,
-        weight: now.weight ?? undefined,
+        weight: now.weight ?? 1,
         account_ids: [p.id],
         used_by: usersOf(p.id),
       };
@@ -187,6 +189,7 @@ export function accountList() {
       billing: "pay_by_use",
       limits: [],
       priority: boughtRank.priority,
+      weight: boughtRank.weight,
       account_ids: [bought, second],
       keys: [key(0, "1a2b3c4d", bought), key(1, "5e6f7a8b", second)],
       models: boughtModels,
@@ -216,6 +219,9 @@ export function accountList() {
   ];
 }
 
+/** what names a key in requests. Its last characters are `code` */
+export const fingerprintOf = (k: MockKey) => `${k.code}58c8`;
+
 export function keyList() {
   return {
     consumers: keys.map((k) => ({
@@ -224,7 +230,7 @@ export function keyList() {
       protected: false,
       scope: "main",
       accounts: k.accounts.map((id) => ({ id, provider: id.split(/[-:]/)[0], disabled: false })),
-      key_list: [{ fingerprint: `${k.code}58c8`, present: true }],
+      key_list: [{ fingerprint: fingerprintOf(k), present: true, last4: k.code }],
       created_at: ago(k.created * d),
       last_used_at: k.last === undefined ? undefined : ago(k.last),
       state: k.state ?? "active",
@@ -233,7 +239,8 @@ export function keyList() {
       undo: null,
     })),
     unnamed_list: [
-      { index: 0, fingerprint: "86f4aa10", first: true, scope: "main", usage_name: "unnamed:86f4aa10", usage_access: "own", last_used_at: ago(0) },
+      { index: 0, fingerprint: "86f4aa10", last4: "7c1e", first: true, scope: "main", usage_name: "unnamed:86f4aa10", usage_access: "own", last_used_at: ago(0) },
+      // a short key: its last characters would give too much away
       { index: 1, fingerprint: "1f4e77d0", first: false, scope: "main", usage_name: "unnamed:1f4e77d0", usage_access: "own" },
     ],
     scope_list: [],

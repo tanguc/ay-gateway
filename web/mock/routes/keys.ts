@@ -7,7 +7,7 @@ import { ago, ahead, asks, asksIfSet, type Ctx, refuse, type Routes } from "../l
 //   overlap       an old key of nightly-report still works
 //   named         the gateway's own key has a name
 //   paused        all keys are paused
-//   lost          a new key is made, but its limits are refused
+//   lost          the limits of a new key are refused, so no key is made
 //   elsewhere     photo-tagger was not made by this gateway: its name has to be typed
 
 const d = 24 * 60;
@@ -27,12 +27,12 @@ function fresh(flags: Set<string>): Body {
   }
   const report = list.consumers.find((k: Body) => k.name === "nightly-report");
   if (flags.has("sees")) report.usage_access = "all";
-  if (flags.has("overlap")) report.key_list = [{ fingerprint: "77aa01ce", present: true }, { ...report.key_list[0], ends_at: ahead(6 * d + 200) }];
+  if (flags.has("overlap")) report.key_list = [{ fingerprint: "77aa01ce", present: true, last4: "b7d1" }, { ...report.key_list[0], ends_at: ahead(6 * d + 200) }];
   if (flags.has("undo")) Object.assign(report, { pool: "", undo: { at: ago(0), pool: "client", accounts: [] } });
   if (flags.has("elsewhere")) Object.assign(list.consumers.find((k: Body) => k.name === "photo-tagger"), { protected: true, managed_by: "config" });
   if (flags.has("named")) {
     const own = list.unnamed_list.shift();
-    list.consumers.push({ ...list.consumers[0], name: "gateway", note: undefined, pool: "", key_list: [{ fingerprint: own.fingerprint, present: true }], accounts: [{ id: "claude-work.json", provider: "claude", disabled: false }] });
+    list.consumers.push({ ...list.consumers[0], name: "gateway", note: undefined, pool: "", key_list: [{ fingerprint: own.fingerprint, present: true, last4: own.last4 }], accounts: [{ id: "claude-work.json", provider: "claude", disabled: false }] });
   }
   if (flags.has("empty")) Object.assign(list, { consumers: [], unnamed_list: [] });
   if (flags.has("open")) Object.assign(list, { active: false, limits: "unlimited" });
@@ -67,8 +67,10 @@ function mine({ flags }: Ctx, change = false): Body {
   return state;
 }
 
-const newKey = () => `ay_EXAMPLE_${"4n2k_9x7q_made_up_".repeat(2)}e81d`;
+// 48 hex characters, as the gateway makes them. Made up
+const newKey = () => `${"0e".repeat(22)}e81d`;
 const hex = () => crypto.randomUUID().slice(0, 8);
+const fresh8 = () => ({ fingerprint: hex(), present: true, last4: "e81d" });
 const gone = () => refuse(404, "not_found", "There is no such key.");
 
 /** Changes a key by its name */
@@ -101,10 +103,15 @@ export const routes: Routes = {
   "POST /consumers": asksIfSet((ctx) => {
     const { body } = ctx;
     if (ctx.flags.has("bad")) return refuse(500, "invalid_config", "The config file is broken.");
-    const odd = Object.keys(body).find((f) => !["name", "accounts", "pool", "note", "admin_key"].includes(f));
+    const ruleFields = ["paused", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"];
+    const odd = Object.keys(body).find((f) => !["name", "accounts", "pool", "note", "admin_key", ...ruleFields].includes(f));
     if (odd) return refuse(400, "invalid_body", "The gateway could not read this request.");
+    // all or nothing
+    if (ctx.flags.has("lost")) return refuse(400, "invalid_rule", "tokens_per_day: the gateway does not take this limit.");
+    if (body.note?.length > 200) return refuse(400, "invalid_note", "The note is too long.");
+    const rules = Object.fromEntries(ruleFields.flatMap((f) => (body[f] == null ? [] : [[f, body[f]]])));
     const list = mine(ctx, true);
-    const key: Body = { name: body.name, managed_by: "gateway", protected: false, key_list: [{ fingerprint: hex(), present: true }], created_at: ago(0), state: "active", rules: null, undo: null, note: body.note, usage_access: "own" };
+    const key: Body = { name: body.name, managed_by: "gateway", protected: false, key_list: [fresh8()], created_at: ago(0), state: rules.paused ? "paused" : "active", rules: Object.keys(rules).length ? rules : null, undo: null, note: body.note, usage_access: "own" };
     const wrong = name(body, list) ?? access(key, body);
     if (wrong) return wrong;
     list.consumers.push(key);
@@ -151,7 +158,7 @@ export const routes: Routes = {
       const own = key.key_list[0].fingerprint === list.gateway_key;
       if (own && !(body.overlap_minutes >= 1)) return refuse(400, "overlap_needed", "The old key has to work for a while.");
       const old = { ...key.key_list[0], ends_at: ahead(body.overlap_minutes) };
-      key.key_list = [{ fingerprint: hex(), present: true }, ...(body.overlap_minutes ? [old] : [])];
+      key.key_list = [fresh8(), ...(body.overlap_minutes ? [old] : [])];
       if (own) list.gateway_key = key.key_list[0].fingerprint;
       return { name: key.name, key: newKey(), consumer: key };
     }),
@@ -171,7 +178,7 @@ export const routes: Routes = {
     const old = list.unnamed_list.find((k: Body) => k.fingerprint === ctx.params.fingerprint);
     if (!old || old.index !== ctx.body.index) return refuse(409, "key_moved", "The list changed. Look again.");
     if (old.first && ctx.body.confirm_name !== old.fingerprint) return refuse(400, "name_mismatch", "What you typed is not this key.");
-    const key: Body = { name: ctx.body.name, protected: false, key_list: [{ fingerprint: old.fingerprint, present: true }], last_used_at: old.last_used_at, state: "active", rules: null, undo: null, usage_access: "own" };
+    const key: Body = { name: ctx.body.name, protected: false, key_list: [{ fingerprint: old.fingerprint, present: true, last4: old.last4 }], last_used_at: old.last_used_at, state: "active", rules: null, undo: null, usage_access: "own" };
     const wrong = name(ctx.body, list) ?? access(key, ctx.body);
     if (wrong) return wrong;
     list.unnamed_list = list.unnamed_list.filter((k: Body) => k !== old);
