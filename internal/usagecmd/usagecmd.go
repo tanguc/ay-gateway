@@ -260,6 +260,22 @@ func (c *usageClient) importFiles(files []string, keepUnknown, fillCost bool, st
 		}
 	}
 	say := func(format string, args ...any) { _, _ = fmt.Fprintf(stdout, format+"\n", args...) }
+	// the long list first, as a terminal shows the end
+	if len(sum.Unpriced) > 0 {
+		say("records without a known price, by model:")
+	}
+	models := slices.SortedFunc(maps.Keys(sum.Unpriced), func(a, b string) int {
+		if sum.Unpriced[a] != sum.Unpriced[b] {
+			return int(sum.Unpriced[b] - sum.Unpriced[a])
+		}
+		return strings.Compare(a, b)
+	})
+	for _, model := range models {
+		say("  %8d  %s", sum.Unpriced[model], model)
+	}
+	if len(models) > 0 {
+		say("")
+	}
 	say("%d lines read", lines)
 	say("%d imported, %d of them into hours only", sum.Imported, sum.HoursOnly)
 	if fillCost {
@@ -276,15 +292,6 @@ func (c *usageClient) importFiles(files []string, keepUnknown, fillCost bool, st
 		map[bool]string{true: ", imported without an account", false: ", left out"}[keepUnknown])
 	say("%d are too old or in the future, %d cannot be read", sum.OutOfRange, sum.Invalid)
 	say("%d of the imported or filled ones have no known price", total(sum.Unpriced))
-	models := slices.SortedFunc(maps.Keys(sum.Unpriced), func(a, b string) int {
-		if sum.Unpriced[a] != sum.Unpriced[b] {
-			return int(sum.Unpriced[b] - sum.Unpriced[a])
-		}
-		return strings.Compare(a, b)
-	})
-	for _, model := range models {
-		say("  %8d  %s", sum.Unpriced[model], model)
-	}
 	if err != nil {
 		return fmt.Errorf("%w; what is listed above is saved, and the command can be run again", err)
 	}

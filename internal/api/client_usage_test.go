@@ -499,6 +499,9 @@ func TestUsageCommands(t *testing.T) {
 			t.Errorf("no %q in %s", want, out)
 		}
 	}
+	if lines := strings.Split(strings.TrimSpace(out), "\n"); !strings.HasPrefix(lines[len(lines)-1], "1 of the imported or filled ones have no known price") {
+		t.Errorf("the summary is not last: %s", out)
+	}
 	if strings.Contains(out, "acme.test") || strings.Contains(out, consumerusage.AccountRef("claude-stranger@acme.test.json")) {
 		t.Errorf("a name is shown: %s", out)
 	}
