@@ -185,6 +185,15 @@ func (s *Service) Run(ctx context.Context) error {
 	s.configReady = configReady
 	s.cfgMu.Unlock()
 
+	load := firstLoad{ready: make(chan struct{}), listed: make(chan struct{})}
+	if !homeEnabled {
+		s.authRegWaitMu.Lock()
+		s.authFirstDone = map[string]bool{}
+		s.authRegWaitMu.Unlock()
+		s.server.HoldModelRequests(load.ready)
+		go s.awaitFirstLoad(ctx, load, firstLoadWait)
+	}
+
 	s.server.KeepConfigVersions()
 	s.serverErr = make(chan error, 1)
 	go func() {
@@ -243,6 +252,7 @@ func (s *Service) Run(ctx context.Context) error {
 		s.configRuntimeMu.Lock()
 		s.syncPluginModelRuntime(ctx)
 		s.configRuntimeMu.Unlock()
+		close(load.listed)
 	}
 
 	s.registerModelRefreshCallback()

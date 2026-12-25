@@ -47,6 +47,9 @@ type Server struct {
 	// whether the account-scope plugin runs, see modelsForClient
 	keyScopes   atomic.Pointer[consumers.State]
 	scopeActive func() bool
+	// ready is closed when requests for models need not wait any more, see
+	// HoldModelRequests
+	ready <-chan struct{}
 
 	// engine is the Gin web framework engine instance.
 	engine *gin.Engine

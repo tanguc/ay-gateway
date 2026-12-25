@@ -571,6 +571,9 @@ func finishAuthRegistrations(s *Service, waits []authRegistrationWait) {
 			if s.authRegWaiters != nil && s.authRegWaiters[wait.id] == wait.ch {
 				delete(s.authRegWaiters, wait.id)
 			}
+			if s.authFirstDone != nil {
+				s.authFirstDone[wait.id] = true
+			}
 		}
 		s.authRegWaitMu.Unlock()
 	}

@@ -44,8 +44,11 @@ type Service struct {
 	authRevisions          map[string]uint64
 	authRegWaitMu          sync.Mutex
 	authRegWaiters         map[string]chan struct{}
-	configSequence         uint64
-	appliedRoutingState    *routingRuntimeState
+	// authFirstDone are the logins that have their models, until the first load
+	// is over, see awaitFirstLoad
+	authFirstDone       map[string]bool
+	configSequence      uint64
+	appliedRoutingState *routingRuntimeState
 
 	// proxyPoolPublisher scopes connection-pool fencing to this service, so a reload
 	// here never retires config snapshots served by another service.
