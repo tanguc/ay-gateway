@@ -1,12 +1,12 @@
-import { noName } from "@/lib/words";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Route, Switch, useLocation, useSearch } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
-import { isCode } from "@/api/errors";
-import { useGateway, useReadAgain } from "@/api/gateway";
+import { isCode, say } from "@/api/errors";
+import { resumeAllKeys, useGateway, useReadAgain } from "@/api/gateway";
 import { useKeys } from "@/api/keys";
 import { useCan } from "@/api/session";
+import { useConfirmed } from "@/confirm";
 import { Down } from "@/components/down";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,6 +14,8 @@ import { Note } from "@/components/ui/note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Loaded, State } from "@/components/ui/states";
 import { useNow, useTimes } from "@/lib/format";
+import { toast } from "@/lib/toast";
+import { noName } from "@/lib/words";
 import { Page, useLocked } from "@/shell/page";
 import { AccessSheet, EditSheet, LimitsSheet, NameSheet } from "./access";
 import { type Ask, KeyDetail, Mark, useRowData } from "./detail";
@@ -73,10 +75,35 @@ function ForAll() {
   const times = useTimes();
   const { limits } = keys.data ?? {};
   const paused = gateway.data?.paused;
+  const can = useCan();
+  const readAgain = useReadAgain();
+  const confirmed = useConfirmed({ title: "Let all keys work again?", button: "Let them work" });
+  const resume = async () => {
+    if (confirmed.busy) return;
+    try {
+      if (await confirmed.run(resumeAllKeys)) toast("All keys work again");
+    } catch (e) {
+      if (!isCode(e, "not_paused")) toast({ text: say(e), tone: "warn" });
+    } finally {
+      void readAgain("gateway", "keys");
+    }
+  };
   return (
     <>
       {paused && (
-        <Note onPage tone="paused" role="status" title="All keys are paused">
+        <Note
+          onPage
+          tone="paused"
+          role="status"
+          title="All keys are paused"
+          action={
+            can("keys", "change") && (
+              <Button small busy={confirmed.busy} onClick={() => void resume()}>
+                Let them work again
+              </Button>
+            )
+          }
+        >
           Every request is refused since {times.moment(paused.at)}
           {paused.by ? `, ${paused.by} paused them` : ""}. The state of each key below stays as it was.
         </Note>
@@ -204,7 +231,7 @@ function Detail({ id }: { id: string }) {
         mark={<Mark row={row} />}
         sub={
           <>
-            <span className="num text-[13px]">{row.code}</span>, {row.lastUsed ? `last used ${times.ago(row.lastUsed, now)}` : "never used"}
+            <span className="num text-[13px]">{row.shown}</span>, {row.lastUsed ? `last used ${times.ago(row.lastUsed, now)}` : "never used"}
           </>
         }
         main={mayChange && row.kind !== "group" && <Actions row={row} mayRenew={mayRenew} locked={locked} onAsk={ask} />}
