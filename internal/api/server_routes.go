@@ -605,9 +605,8 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 		s.handlers.AuthManager.ReportHomeUnauthorized(ctx, selected, "codex", selectionModel, upstreamBody)
 		log.WithField("status", resp.StatusCode).Warnf("codex alpha search upstream request failed: %s", logging.SafeDiagnosticForLog(string(upstreamBody)))
 	}
-	if contentType := resp.Header.Get("Content-Type"); contentType != "" {
-		c.Header("Content-Type", contentType)
-	}
+	// an error of the upstream can be a page, which goes on as text
+	c.Header("Content-Type", handlers.UpstreamContentType(resp.Header.Get("Content-Type"), "text/plain; charset=utf-8", "application/json", "text/event-stream", "text/plain"))
 	c.Status(resp.StatusCode)
 	_, _ = c.Writer.Write(upstreamBody)
 }

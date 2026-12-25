@@ -11,13 +11,13 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 	"unicode"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/tanguc/ay-gateway/internal/netguard"
 	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 	"gopkg.in/yaml.v3"
 )
@@ -79,86 +79,18 @@ var standardAddress = map[string]string{
 	"xai": "https://api.x.ai/v1", "meta": "https://api.meta.ai/v1",
 }
 
-// addresses that give out credentials without being link-local
-var cloudAddresses = []netip.Addr{netip.MustParseAddr("100.100.100.200"), netip.MustParseAddr("192.0.0.192"), netip.MustParseAddr("fd00:ec2::254")}
+// The checks of an address are in netguard, which the download of a video uses too.
+var errAddress = netguard.ErrAddress
 
-var nat64 = netip.MustParsePrefix("64:ff9b::/96")
+func forbidden(ip netip.Addr) bool { return netguard.Forbidden(ip) }
 
-var errAddress = errors.New("this address is not asked")
+func guardDial(own int) func(string, string, syscall.RawConn) error { return netguard.Dial(own) }
 
-func forbidden(ip netip.Addr) bool {
-	ip = ip.Unmap().WithZone("")
-	if nat64.Contains(ip) {
-		raw := ip.As16()
-		ip = netip.AddrFrom4([4]byte(raw[12:]))
-	}
-	for _, one := range cloudAddresses {
-		if ip == one {
-			return true
-		}
-	}
-	return !ip.IsValid() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast()
-}
-
-// itself says whether an address is this machine at the gateway's own port.
-func itself(ip netip.Addr, port, own int) bool {
-	if own == 0 || port != own {
-		return false
-	}
-	ip = ip.Unmap().WithZone("")
-	if ip.IsLoopback() || ip.IsUnspecified() {
-		return true
-	}
-	here, _ := net.InterfaceAddrs()
-	for _, one := range here {
-		if n, ok := one.(*net.IPNet); ok {
-			if a, ok := netip.AddrFromSlice(n.IP); ok && a.Unmap() == ip {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// guardDial looks at the address a name led to, right before the connection.
-func guardDial(own int) func(string, string, syscall.RawConn) error {
-	return func(_, address string, _ syscall.RawConn) error {
-		at, err := netip.ParseAddrPort(address)
-		if err != nil || forbidden(at.Addr()) || itself(at.Addr(), int(at.Port()), own) {
-			return errAddress
-		}
-		return nil
-	}
-}
-
-// guardHost does the same for a host that a proxy will look up. When only the
-// proxy knows the name, the proxy decides.
 func guardHost(ctx context.Context, host string, port, own int) error {
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	if err != nil {
-		return nil
-	}
-	for _, ip := range ips {
-		if forbidden(ip) || itself(ip, port, own) {
-			return errAddress
-		}
-	}
-	return nil
+	return netguard.Host(ctx, host, port, own)
 }
 
-// portOf is the port a URL leads to.
-func portOf(u *url.URL) int {
-	if n, err := strconv.Atoi(u.Port()); err == nil {
-		return n
-	}
-	switch u.Scheme {
-	case "https":
-		return 443
-	case "socks5", "socks5h":
-		return 1080
-	}
-	return 80
-}
+func portOf(u *url.URL) int { return netguard.PortOf(u) }
 
 // leadsAstray says whether an address is one that is never asked. own is the
 // gateway's port.
