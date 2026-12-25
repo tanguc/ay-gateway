@@ -160,10 +160,15 @@ never ask. `/me/password` has the current password in it.
 A bought key goes to its account's address through its proxy, with the account's headers. Whoever sets a new address or
 proxy gets the stored keys with the next request, so the right to change accounts is not enough for that.
 
-- `POST /providers/change` with `base_url` or `proxy`: a person sends one key the account has now as `current_key`. Any
-  key of the account will do when it has several. The gateway compares it with the stored ones and never shows them.
-  Without it the answer is 403 `key_needed`, with another one 403 `key_mismatch`, both with the `fingerprints` of the
-  keys that would do. An account that has headers and no key is for owners: 403 `owner_only`.
+- `POST /providers/change` with `base_url` or `proxy`. The rule: a person sends to a new place only what they have
+  already. So someone who is no owner can do it for an account with exactly one key and no headers, and sends that key
+  as `current_key`. An account with several keys, or with headers on the account or on a key, is for owners: 403
+  `owner_only`, whatever key comes with the request. One key says nothing about the others, and it can be one the
+  person added or put in the place of another a moment ago. This holds in every order of adding, replacing and
+  removing keys: what was stored before a person's own key never goes to an address that person chose.
+- An owner sends one key the account has now as `current_key`, any of them. The gateway compares it with the stored
+  ones and never shows them. Without it the answer is 403 `key_needed`, with another one 403 `key_mismatch`, both with
+  the `fingerprints` of the keys that would do. The same two answers go to a person at an account with one key.
 - `POST /accounts/settings` with `proxy`: a login has no key to ask for, so its proxy is for owners, 403 `owner_only`.
 
 The admin key and the management API are not asked: that key reads the config file anyway. Going back to an earlier
