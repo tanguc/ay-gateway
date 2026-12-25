@@ -26,6 +26,14 @@ type Props = { ask: Ask; onClose: () => void };
 export default function AskPanel(props: Props) {
   const box = useRef<HTMLElement>(null);
   useSheet(box);
+  // closed, the focus goes back to where it was, as after a dialog
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(
+    () => () => {
+      if (before?.isConnected && document.activeElement === document.body) before.focus();
+    },
+    [before],
+  );
   return (
     <aside
       className="ai"

@@ -81,7 +81,7 @@ function Stream({ onRetry }: { onRetry: () => void }) {
             ? "The last 5 minutes are empty. Numbers come back with the next request."
             : "Numbers change right after a request ends."}
       </Note>
-      <div className={cn("flex min-w-0 flex-col gap-5", lost && "opacity-70")}>
+      <div className={cn("flex min-w-0 flex-col gap-5", lost && "opacity-80")}>
         <div className="two gap-5!">
           <Numbers title="Last 5 minutes" row={usage.totals.recent} none="No requests in the last 5 minutes." />
           <Numbers title="Today so far" row={usage.totals.today} none="No requests today." />
