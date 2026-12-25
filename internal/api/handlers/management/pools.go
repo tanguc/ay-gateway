@@ -76,7 +76,7 @@ func (h *Handler) poolViewOf(state *consumers.State, p *config.Pool, person Pers
 			v.Differ = append(v.Differ, user)
 		}
 	}
-	if u, ok := undos.Pools[p.Name]; ok && person.seesPool(&u.Pool) {
+	if u, ok := undos.Pools[p.Name]; ok && !undoOver(u.At) && person.seesPool(&u.Pool) {
 		v.Undo = &gin.H{"at": u.At}
 	}
 	return v

@@ -222,10 +222,10 @@ them ask is in [Confirming](#confirming):
 | `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key |
 | `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools) |
 | `POST /pools`, `PATCH /pools/<name>` | `keys` change | `{"name", "note", "order", "accounts", "next_models"}` |
-| `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back |
+| `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back, for 7 days |
 | `POST /pools/<name>/remove` | `keys` remove | refused while keys use it. Asks each time |
 | `PUT /consumers/<name>/pool` | `keys` change | `{"pool"}`. For a key made elsewhere also `confirm_name` |
-| `POST /consumers/<name>/undo` | `keys` change | back to the accounts or the pool before the last change |
+| `POST /consumers/<name>/undo` | `keys` change | back to the accounts or the pool before the last change, for 7 days |
 | `GET /consumers/<name>/setup?app=` | `keys` see | [what an app needs](management-api-v8.md#setup-of-an-app) |
 | `GET /accounts` | `accounts` see | `accounts` has [plans and bought keys](management-api-v8.md#accounts), `used_by` only with `keys` see. `list` is the same for older clients. While the config file can't be read, only the plans are there, and `list` is `null` with the code in `list_error`. `?logins=1` answers with the plans in the older form |
 | `POST /accounts/models/refresh` | `accounts` change | asks one account for its models again |

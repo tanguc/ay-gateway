@@ -520,7 +520,7 @@ A pool is a named set of accounts that consumers use together. It can mix plans 
 | `POST /pools` | make one: `name` and `accounts`, the rest is optional. 201 |
 | `PATCH /pools/<name>` | change the fields it names. `name` renames it, and its consumers follow |
 | `DELETE /pools/<name>` | refused with `pool_in_use` and `consumers` while any consumer uses it |
-| `POST /pools/<name>/undo` | take the last change back. A second time brings it back |
+| `POST /pools/<name>/undo` | take the last change back. A second time brings it back. For 7 days (`undo_expired`), and while every account the pool had then is still there (`undo_outdated`) |
 | `PUT /consumers/<name>/pool` | `{"pool": "coding"}`: this consumer uses it from now on |
 
 - A new consumer takes `{"name": "bot", "pool": "coding"}` instead of accounts, and so does naming an unnamed key.
@@ -569,8 +569,11 @@ asked for: all are refused, resting or at their limit, or none has it. It is off
 #### Taking a change of accounts back
 
 `POST /consumers/<name>/undo` puts a consumer back on the accounts or the pool it had before the last change of them,
-and a second time brings that change back. `undo` in `GET /consumers` says where it would go, `null` for nowhere. The
-answer is `undo_outdated` when the pool or all the accounts of then are gone. [Config versions](#config-versions) don't
+and a second time brings that change back. `undo` in `GET /consumers` says where it would go, `null` for nowhere.
+
+A change can be taken back for 7 days. After that `undo` is `null` and the answer is 409 `undo_expired`. It also needs
+all of what was there: the answer is 409 `undo_outdated` when the pool or one of the accounts of then is gone, because
+going back to a part of them would be another change than the one taken back. [Config versions](#config-versions) don't
 help here: they leave client keys and their accounts as they are.
 
 ### Accounts

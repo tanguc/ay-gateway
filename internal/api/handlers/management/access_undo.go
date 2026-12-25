@@ -22,6 +22,14 @@ import (
 // Going back to a config version keeps the access block, so versions can't do it.
 const accessUndoKey = "consumers:v1:undo"
 
+// undoTime is how long a change can be taken back. After it the record is as
+// good as gone: nobody remembers what going back would open again.
+const undoTime = 7 * 24 * time.Hour
+
+var undoNow = time.Now
+
+func undoOver(at time.Time) bool { return undoNow().Sub(at) >= undoTime }
+
 // consumerUndo is the access of a consumer before its last change. The key
 // hashes tie it to the consumer: another one of the same name gets nothing.
 type consumerUndo struct {
@@ -61,7 +69,7 @@ func (u consumerUndo) place() consumers.Pin {
 // back.
 func (r undoRecord) of(name string, pin consumers.Pin, person Person) *undoView {
 	u, ok := r.Consumers[name]
-	if !ok || !u.fits(pin) || !person.within(u.place()) {
+	if !ok || !u.fits(pin) || undoOver(u.At) || !person.within(u.place()) {
 		return nil
 	}
 	return &undoView{At: u.At, Pool: u.Pool, Accounts: append(append([]string{}, u.Credentials...), u.Shared...)}
@@ -170,12 +178,57 @@ func (h *Handler) recordPoolUndo(pc *consumers.PoolChange, before *config.Pool) 
 }
 
 var (
-	errNoUndo  = &updateError{http.StatusConflict, "nothing_to_undo", "there is no earlier change to take back"}
-	errOldUndo = &updateError{http.StatusConflict, "undo_outdated", "the accounts or the pool of then are gone, so this can't be taken back"}
+	errNoUndo   = &updateError{http.StatusConflict, "nothing_to_undo", "there is no earlier change to take back"}
+	errOldUndo  = &updateError{http.StatusConflict, "undo_outdated", "an account or the pool of then is gone, so this can't be taken back"}
+	errLateUndo = &updateError{http.StatusConflict, "undo_expired", "this change is more than 7 days old, so it can't be taken back"}
 )
 
+// consumerUndoOf returns where a consumer can go back to.
+func (h *Handler) consumerUndoOf(name string, pin consumers.Pin) (consumerUndo, error) {
+	u, ok := h.undoRecord().Consumers[name]
+	switch {
+	case !ok || !u.fits(pin):
+		return u, errNoUndo
+	case undoOver(u.At):
+		return u, errLateUndo
+	}
+	return u, nil
+}
+
+func (h *Handler) poolUndoOf(name string) (poolUndo, error) {
+	u, ok := h.undoRecord().Pools[name]
+	switch {
+	case !ok:
+		return u, errNoUndo
+	case undoOver(u.At):
+		return u, errLateUndo
+	}
+	return u, nil
+}
+
+// allThere says whether every account an earlier place names is still an
+// account. Going back to a part of it would be another change than the one
+// that is taken back.
+func allThere(s *consumers.State, u consumerUndo, live []consumerAccount) bool {
+	reached := func(one consumers.Pin) bool {
+		return slices.ContainsFunc(live, func(a consumerAccount) bool { return s.Reaches(one, a.ID) })
+	}
+	for _, id := range u.Credentials {
+		if !reached(consumers.Pin{Scope: u.Scope, Credentials: []string{id}}) {
+			return false
+		}
+	}
+	for _, id := range u.Shared {
+		if !reached(consumers.Pin{Scope: u.Scope, Shared: []string{id}}) {
+			return false
+		}
+	}
+	return len(u.Credentials)+len(u.Shared) > 0
+}
+
 // UndoConsumerAccess puts a consumer back on the accounts or the pool it had
-// before the last change of them. Doing it twice brings the change back.
+// before the last change of them, for 7 days and while all of them are there.
+// Doing it twice brings the change back.
 func (h *Handler) UndoConsumerAccess(c *gin.Context) {
 	req, err := namedConsumerRequest(c)
 	if err == nil && req.Accounts != nil {
@@ -187,9 +240,9 @@ func (h *Handler) UndoConsumerAccess(c *gin.Context) {
 	}
 	live := h.consumerAccounts()
 	h.changeConsumer(c, http.StatusOK, req, func(s *consumers.State) (*consumers.Change, error) {
-		u, ok := h.undoRecord().Consumers[req.Name]
-		if !ok || !u.fits(s.Pins[req.Name]) {
-			return nil, errNoUndo
+		u, err := h.consumerUndoOf(req.Name, s.Pins[req.Name])
+		if err != nil {
+			return nil, err
 		}
 		if u.Pool != "" {
 			if s.Pools.Pool(u.Pool) == nil {
@@ -197,7 +250,7 @@ func (h *Handler) UndoConsumerAccess(c *gin.Context) {
 			}
 			return s.PlanPool(req.Name, u.Pool, time.Now())
 		}
-		if !slices.ContainsFunc(live, func(a consumerAccount) bool { return s.Reaches(u.place(), a.ID) }) {
+		if !allThere(s, u, live) {
 			return nil, errOldUndo
 		}
 		return s.PlanPlace(req.Name, u.place(), time.Now())
@@ -220,15 +273,15 @@ func (h *Handler) UndoPool(c *gin.Context) {
 		return p.mayPool(s, name, false, u.Pool.IDs())
 	}
 	h.changePool(c, http.StatusOK, "undo", may, func(s *consumers.State) (*consumers.PoolChange, error) {
-		u, ok := h.undoRecord().Pools[name]
 		if s.Pools.Pool(name) == nil {
 			return nil, &updateError{http.StatusNotFound, "not_found", "no pool has this name"}
 		}
-		if !ok {
-			return nil, errNoUndo
+		u, err := h.poolUndoOf(name)
+		if err != nil {
+			return nil, err
 		}
 		live := h.accountsLocked()
-		if !slices.ContainsFunc(u.Pool.IDs(), func(id string) bool { return slices.Contains(live, id) }) {
+		if len(u.Pool.IDs()) == 0 || slices.ContainsFunc(u.Pool.IDs(), func(id string) bool { return !slices.Contains(live, id) }) {
 			return nil, errOldUndo
 		}
 		return s.PlanSavePool(name, false, time.Now(), func(p *config.Pool) { *p = u.Pool })

@@ -129,6 +129,25 @@ func TestAKeyGoesBetweenPoolsAndPicks(t *testing.T) {
 	}
 }
 
+// Going back to a part of the accounts would be a change nobody asked for.
+func TestAnUndoNeedsEveryAccountOfThen(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	e.must(t, http.StatusCreated, "POST", v8c, `{"name":"bot","accounts":["one.json","two.json"]}`)
+	e.must(t, http.StatusOK, "PUT", v8c+"/bot/accounts", `{"accounts":["two.json"]}`)
+	e.must(t, http.StatusCreated, "POST", v8p, `{"name":"p","accounts":["one.json","two.json"]}`)
+	e.must(t, http.StatusOK, "PATCH", v8p+"/p", `{"accounts":["two.json"]}`)
+	before := e.file(t)
+	e.manager.Remove(context.Background(), "one.json")
+	for _, path := range []string{v8c + "/bot/undo", v8p + "/p/undo"} {
+		if out := e.must(t, http.StatusConflict, "POST", path, ""); out["error"] != "undo_outdated" {
+			t.Errorf("%s with an account gone = %v", path, out)
+		}
+	}
+	if e.file(t) != before {
+		t.Error("a refused undo changed the config")
+	}
+}
+
 func TestPoolRefusalsLeaveTheFileAlone(t *testing.T) {
 	e := newConsumersEnv(t, consumersDoc)
 	e.must(t, http.StatusCreated, "POST", v8p, `{"name":"p","accounts":["one.json"]}`)
