@@ -82,7 +82,9 @@ other request of that key.
 
 The count of questions is kept per person, for 24 hours from the first question, in the file with the people
 (`admin-people.db`). A restart of the gateway does not start it again. The admin key has one count of its own. A gateway
-without that file counts in memory.
+without that file counts in memory. When the file is there but can't be written (a full disk, a read-only folder), the
+questions it did not take are counted in memory on top of what it has. After 3 of them in a row Ask AI answers 503
+`count_failed` to everybody until the file takes a count again.
 
 | Limit | |
 |---|---|
@@ -142,6 +144,7 @@ Refused before the stream starts, as plain JSON:
 | 409 | `ask_off`, `ask_no_key` | see `state` |
 | 409 | `answer_running` | one answer at a time per session |
 | 429 | `daily_limit` | per person, over 24 hours |
+| 503 | `count_failed` | the file with the counts can't be written |
 
 Otherwise 200 with `Content-Type: text/event-stream`. Each event is `event: <name>` and one line `data: <JSON>`.
 Lines that start with `:` keep the connection open. Read it with `fetch`, because `EventSource` can't send the token.

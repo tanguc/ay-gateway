@@ -118,6 +118,8 @@ type Assistant struct {
 	// running has the way to stop the one answer of a session
 	running map[string]*answer
 	asked   map[string]*asked
+	// unsaved counts the questions in a row the file did not take
+	unsaved int
 	sweeper *time.Timer
 }
 
@@ -232,23 +234,41 @@ func (a *Assistant) Overview(who Caller) map[string]any {
 	return out
 }
 
-// left is how many questions someone has until a day is over.
-func (a *Assistant) left(who Caller, set Settings) int {
+// kept is what the file has of someone's questions, 0 without a file.
+func (a *Assistant) kept(who Caller) int {
 	if a.opts.Counts != nil {
 		if n, kept := a.opts.Counts.Asked(who.name()); kept {
-			return max(set.PerDay-n, 0)
+			return n
 		}
 	}
-	one := a.asked[who.name()]
-	if one == nil || a.now().Sub(one.begun) >= day {
-		return set.PerDay
-	}
-	return max(set.PerDay-one.n, 0)
+	return 0
 }
+
+// left is how many questions someone has until a day is over. The count in
+// memory has what the file could not take, so the larger of the two is right.
+func (a *Assistant) left(who Caller, set Settings) int {
+	n := a.kept(who)
+	if one := a.asked[who.name()]; one != nil && a.now().Sub(one.begun) < day {
+		n = max(n, one.n)
+	}
+	return max(set.PerDay-n, 0)
+}
+
+// maxUnsaved is how many questions in a row are counted in memory alone when
+// there is a file that does not take them. After that nobody asks until it does.
+const maxUnsaved = 3
+
+var countFailed = &Refusal{http.StatusServiceUnavailable, "count_failed", "The gateway can't save how often people ask, so Ask AI takes no questions for now. Its file may be read-only or the disk full."}
 
 func (a *Assistant) count(who Caller) {
 	if a.opts.Counts != nil && a.opts.Counts.CountAsk(who.name()) {
+		a.unsaved = 0
 		return
+	}
+	if a.opts.Counts != nil {
+		if _, kept := a.opts.Counts.Asked(who.name()); kept {
+			a.unsaved++
+		}
 	}
 	now := a.now()
 	for name, one := range a.asked {
@@ -261,7 +281,8 @@ func (a *Assistant) count(who Caller) {
 		one = &asked{begun: now}
 		a.asked[who.name()] = one
 	}
-	one.n++
+	// on top of what the file has
+	one.n = max(one.n, a.kept(who)) + 1
 }
 
 var talkGone = &Refusal{http.StatusNotFound, "conversation_gone", "This conversation is over. Start a new one."}
@@ -368,6 +389,13 @@ func (a *Assistant) begin(who Caller, q Question, set Settings, stop context.Can
 	if a.left(who, set) == 0 {
 		return nil, 0, &Refusal{http.StatusTooManyRequests, "daily_limit", "You have asked as often as this gateway allows in a day."}
 	}
+	counted := false
+	if a.unsaved >= maxUnsaved {
+		if !a.opts.Counts.CountAsk(who.name()) {
+			return nil, 0, countFailed
+		}
+		a.unsaved, counted = 0, true
+	}
 	if t == nil {
 		t = &talk{id: randomID("c"), fence: strings.TrimPrefix(randomID("d"), "d-"), session: who.Session, person: who.Person, title: short(strings.Join(strings.Fields(q.Text), " "), 80)}
 		var oldest *talk
@@ -384,7 +412,9 @@ func (a *Assistant) begin(who Caller, q Question, set Settings, stop context.Can
 		}
 		a.talks[t.id] = t
 	}
-	a.count(who)
+	if !counted {
+		a.count(who)
+	}
 	t.used = a.now()
 	a.sweep()
 	one := &answer{assistant: a, who: who, set: set, talk: t, stop: stop}

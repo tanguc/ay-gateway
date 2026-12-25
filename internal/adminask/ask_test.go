@@ -70,14 +70,16 @@ func (b *bench) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 type fakeCounts struct {
 	n   map[string]int
 	off bool
+	// full is a file that is read but can't be written
+	full bool
 }
 
 func (f *fakeCounts) Asked(who string) (int, bool) { return f.n[who], !f.off }
 func (f *fakeCounts) CountAsk(who string) bool {
-	if !f.off {
+	if !f.off && !f.full {
 		f.n[who]++
 	}
-	return !f.off
+	return !f.off && !f.full
 }
 
 func chunks(w http.ResponseWriter, lines ...string) {
@@ -274,6 +276,37 @@ func TestLimits(t *testing.T) {
 		}
 		kept.off = true
 		b.ask(t, ada, "", "counted in memory while the file can't")
+	})
+	t.Run("questions in a day, with a file that can't be written", func(t *testing.T) {
+		kept := &fakeCounts{n: map[string]int{"ada": 1}, full: true}
+		b := newBench()
+		b.set.PerDay, b.opts.Counts = 3, kept
+		asked := 0
+		for range 10 {
+			if no := b.Ask(httptest.NewRecorder(), ada, Question{Text: "hi"}); no != nil {
+				if no.Code != "daily_limit" {
+					t.Errorf("got %+v", no)
+				}
+				break
+			}
+			asked++
+		}
+		if asked != 2 || b.Overview(ada)["left_today"] != 0 {
+			t.Errorf("%d questions on top of the one the file has, with 3 a day", asked)
+		}
+		// others ask until the file has failed often enough, then nobody does
+		b.set.PerDay = 100
+		for i := range 4 {
+			no := b.Ask(httptest.NewRecorder(), person("s2", "bob"), Question{Text: "hi"})
+			if want := i >= maxUnsaved-2; (no != nil) != want || want && (no.Code != "count_failed" || no.Status != 503) {
+				t.Errorf("question %d: got %+v", i, no)
+			}
+		}
+		kept.full = false
+		b.ask(t, person("s2", "bob"), "", "the file takes it again")
+		if kept.n["bob"] != 1 || b.unsaved != 0 {
+			t.Errorf("kept %d of bob, %d unsaved", kept.n["bob"], b.unsaved)
+		}
 	})
 	t.Run("rounds", func(t *testing.T) {
 		b := newBench()
