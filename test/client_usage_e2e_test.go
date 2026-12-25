@@ -44,7 +44,8 @@ func (e *consumerE2E) usageTotals(path, key string) map[string]any {
 }
 
 // Usage, cost and the live stream of client keys, over restarts and over a time
-// on the older gateways of AY_OLD_GATEWAY.
+// on older gateways. AY_COUNTING_GATEWAY lists those that count usage, from 0.6
+// on, and AY_OLD_GATEWAY the ones before, which know no key rules either.
 func TestClientUsageE2E(t *testing.T) {
 	e, ids := newConsumerE2E(t)
 	e.stop()
@@ -136,7 +137,7 @@ func TestClientUsageE2E(t *testing.T) {
 	e.stop()
 
 	current, requests, unpriced := e.bin, 5.0, 0.0
-	for _, old := range strings.Split(os.Getenv("AY_OLD_GATEWAY"), ":") {
+	for _, old := range strings.Split(os.Getenv("AY_COUNTING_GATEWAY")+":"+os.Getenv("AY_OLD_GATEWAY"), ":") {
 		if old == "" {
 			continue
 		}
