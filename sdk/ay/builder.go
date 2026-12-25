@@ -355,6 +355,7 @@ func (b *Builder) Build() (*Service, error) {
 	}
 	service.serverOptions = append(service.serverOptions,
 		api.WithPostAuthPersistHook(service.runtimeAuthSyncHook()),
+		api.WithAccountModels(service.accountModels),
 		api.WithPluginHost(pluginHost),
 		api.WithConfigReloadHook(func(ctx context.Context, _ *config.Config) {
 			service.reloadConfigAfterSave(ctx)

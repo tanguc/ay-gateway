@@ -82,6 +82,7 @@ func (s *Server) registerManagementV8Routes() {
 	v8.DELETE("/pools/:name", s.mgmt.DeletePool)
 	v8.POST("/pools/:name/undo", s.mgmt.UndoPool)
 	v8.GET("/accounts", s.mgmt.ListAccounts)
+	v8.POST("/accounts/models/refresh", s.mgmt.RefreshAccountModels)
 	v8.PATCH("/bought-keys", s.mgmt.PatchBoughtKeys)
 	v8.GET("/key-templates", s.mgmt.ListKeyTemplates)
 	v8.POST("/key-templates", s.mgmt.CreateKeyTemplate)

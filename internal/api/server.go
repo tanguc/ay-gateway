@@ -19,6 +19,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/adminpage"
 	managementHandlers "github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/api/middleware"
 	codexlive "github.com/tanguc/ay-gateway/internal/client/codex/live"
@@ -43,6 +44,9 @@ import (
 // Server represents the main API server.
 // It encapsulates the Gin engine, HTTP server, handlers, and configuration.
 type Server struct {
+	// askModels stands in for the services of bought keys in tests
+	askModels func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer
+
 	// keyScopes says which accounts each client key reaches, and scopeActive
 	// whether the account-scope plugin runs, see modelsForClient
 	keyScopes   atomic.Pointer[consumers.State]
@@ -277,6 +281,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	s.mgmt.SetTrustedProxy(s.trustsProxy)
 	consumerusage.Default().SetAccounts(func() []consumerusage.Account { return managementHandlers.UsageAccounts(authManager) })
 	s.mgmt.SetConfigReloadHook(optionState.configReloadHook)
+	s.mgmt.SetAccountFacts(managementHandlers.AccountFacts{Plan: knownPlan, Models: optionState.accountModels})
 	if optionState.localPassword != "" {
 		s.mgmt.SetLocalPassword(optionState.localPassword)
 	}

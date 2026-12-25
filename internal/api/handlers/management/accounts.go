@@ -21,6 +21,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/boughtkeys"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
+	"github.com/tanguc/ay-gateway/internal/credentialweight"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
@@ -71,6 +72,7 @@ type accountKeyRow struct {
 	Fingerprint string      `json:"fingerprint"`
 	ID          string      `json:"id"`
 	Rank        int         `json:"rank"`
+	Weight      int         `json:"weight"`
 	Enabled     bool        `json:"enabled"`
 	State       string      `json:"state"`
 	Until       *time.Time  `json:"until"`
@@ -85,8 +87,15 @@ type accountRow struct {
 	Format   string `json:"format"`
 	Name     string `json:"name"`
 	Note     string `json:"note"`
+	Email    string `json:"email,omitempty"`
+	// Plan is missing when nothing is known about it, see AccountFacts
+	Plan string `json:"plan,omitempty"`
+	// Scope is the group of account-scope, missing without one group for all of it
+	Scope string     `json:"scope,omitempty"`
+	Since *time.Time `json:"since,omitempty"`
 	// Address and what follows it are those of a bought key of the config
 	Address  string                 `json:"address,omitempty"`
+	Proxy    string                 `json:"proxy,omitempty"`
 	Group    *int                   `json:"group,omitempty"`
 	Enabled  bool                   `json:"enabled"`
 	State    string                 `json:"state"`
@@ -94,6 +103,8 @@ type accountRow struct {
 	Billing  string                 `json:"billing"`
 	Limits   []consumerusage.Window `json:"limits"`
 	Priority int                    `json:"priority"`
+	// Weight is missing when the keys of the account have different ones
+	Weight *int `json:"weight,omitempty"`
 	// AccountIDs are the ids pools and keys name it by
 	AccountIDs []string           `json:"account_ids"`
 	Keys       []accountKeyRow    `json:"keys,omitempty"`
@@ -149,27 +160,27 @@ func usersOfAccount(state *consumers.State, ids ...string) *accountUse {
 // ListAccounts returns the plans and the bought keys in one list, with what
 // uses them.
 func (h *Handler) ListAccounts(c *gin.Context) {
-	rows, err := h.accountRows()
+	rows, state, err := h.accountRows()
 	if err != nil {
 		refuseConsumer(c, err)
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, gin.H{"accounts": rows})
+	c.JSON(http.StatusOK, gin.H{"accounts": rows, "groups": accountGroups(state)})
 }
 
-func (h *Handler) accountRows() ([]accountRow, error) {
+func (h *Handler) accountRows() ([]accountRow, *consumers.State, error) {
 	h.mu.Lock()
 	_, _, doc, _, err := h.readConfigV8()
-	manager := h.authManager
+	manager, facts := h.authManager, h.facts
 	h.mu.Unlock()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	root := doc.Content[0]
 	state, err := consumers.FromRoot(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	now := time.Now()
 	live, usage := map[string]*coreauth.Auth{}, map[string]consumerusage.Account{}
@@ -188,9 +199,9 @@ func (h *Handler) accountRows() ([]accountRow, error) {
 	for _, group := range boughtkeys.List(root) {
 		row := accountRow{ID: group.Provider + "/" + strconv.Itoa(group.Group), Kind: kindBought, Provider: group.Provider, Format: boughtkeys.Format(group.Provider),
 			Name: group.Name, Note: notes[noteName(group.Provider, group.Name)], Address: group.Address, Group: &group.Group, Billing: "pay_by_use",
-			Limits: []consumerusage.Window{}, Priority: group.Priority, AccountIDs: []string{}, Keys: []accountKeyRow{}, Models: group.Models}
+			Limits: []consumerusage.Window{}, Priority: group.Priority, Proxy: groupProxy(root, group.Provider, group.Group), AccountIDs: []string{}, Keys: []accountKeyRow{}, Models: group.Models}
 		for _, key := range group.Keys {
-			one := accountKeyRow{Key: key.Index, Fingerprint: key.Fingerprint, ID: key.ID, Rank: key.Rank, Enabled: !key.Off, State: accountOff}
+			one := accountKeyRow{Key: key.Index, Fingerprint: key.Fingerprint, ID: key.ID, Rank: key.Rank, Weight: key.Weight, Enabled: !key.Off, State: accountOff}
 			if auth := live[key.ID]; auth != nil && !key.Off {
 				one.State, one.Until = accountState(auth, now)
 				one.Enabled = one.State != accountOff
@@ -214,7 +225,10 @@ func (h *Handler) accountRows() ([]accountRow, error) {
 		if at := slices.IndexFunc(order, func(k accountKeyRow) bool { return k.State == accountActive }); at >= 0 {
 			row.State, row.Until = accountActive, nil
 		}
-		row.UsedBy = usersOfAccount(state, row.AccountIDs...)
+		if !slices.ContainsFunc(row.Keys, func(k accountKeyRow) bool { return k.Weight != row.Keys[0].Weight }) {
+			row.Weight = &row.Keys[0].Weight
+		}
+		row.UsedBy, row.Scope = usersOfAccount(state, row.AccountIDs...), scopeOfAll(state, row.AccountIDs)
 		rows = append(rows, row)
 	}
 
@@ -224,17 +238,23 @@ func (h *Handler) accountRows() ([]accountRow, error) {
 			continue
 		}
 		row := accountRow{ID: auth.ID, Kind: accountKindOf(auth), Provider: auth.Provider, Format: boughtkeys.Format(auth.Provider), Name: usage[auth.ID].Name,
-			Note: accountNote(auth), Billing: "plan", Limits: consumerusage.Windows(usage[auth.ID], now), Priority: accountPriority(auth),
+			Note: accountNote(auth), Billing: "plan", Limits: consumerusage.Windows(usage[auth.ID], now), Priority: accountPriority(auth), Weight: accountWeight(auth),
 			AccountIDs: []string{auth.ID}, UsedBy: usersOfAccount(state, auth.ID)}
 		if row.Kind == kindBought {
 			row.Billing = "pay_by_use"
+		} else {
+			row.Email, row.Since = authEmail(auth), addedAt(auth)
+			if facts.Plan != nil {
+				row.Plan = facts.Plan(auth)
+			}
 		}
+		row.Scope = scopeOfAll(state, row.AccountIDs)
 		row.State, row.Until = accountState(auth, now)
 		row.Enabled = row.State != accountOff
 		plans = append(plans, row)
 	}
 	slices.SortFunc(plans, func(a, b accountRow) int { return strings.Compare(a.ID, b.ID) })
-	return append(plans, rows...), nil
+	return append(plans, rows...), state, nil
 }
 
 // ownModels are the models of a group that has the provider's whole list.
@@ -277,6 +297,15 @@ func accountNote(auth *coreauth.Auth) string {
 func accountPriority(auth *coreauth.Auth) int {
 	n, _ := strconv.Atoi(strings.TrimSpace(auth.Attributes["priority"]))
 	return n
+}
+
+func accountWeight(auth *coreauth.Auth) *int {
+	weight, err := credentialweight.ParseString(auth.Attributes[coreauth.AttributeWeight])
+	if err != nil {
+		weight = credentialweight.Default
+	}
+	n := int(weight)
+	return &n
 }
 
 func noteName(provider, name string) string { return provider + "/" + name }
@@ -391,7 +420,7 @@ func (h *Handler) PatchBoughtKeys(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), h.consumerWait())
 	defer cancel()
 	h.reloadConfigAfterManagementSave(ctx, up.reload)
-	rows, err := h.accountRows()
+	rows, _, err := h.accountRows()
 	if err != nil {
 		refuseConsumer(c, err)
 		return

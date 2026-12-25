@@ -25,6 +25,7 @@ type serverOptionConfig struct {
 	keepAliveOnTimeout    func()
 	postAuthHook          auth.PostAuthHook
 	postAuthPersistHook   auth.PostAuthHook
+	accountModels         func(context.Context, string) ([]string, error)
 	pluginHost            *pluginhost.Host
 	configReloadHook      func(context.Context, *config.Config)
 	exampleAPIKeySafeMode bool
@@ -113,6 +114,13 @@ func WithPostAuthHook(hook auth.PostAuthHook) ServerOption {
 func WithPostAuthPersistHook(hook auth.PostAuthHook) ServerOption {
 	return func(cfg *serverOptionConfig) {
 		cfg.postAuthPersistHook = hook
+	}
+}
+
+// WithAccountModels sets what asks a provider for the models of one account.
+func WithAccountModels(models func(ctx context.Context, id string) ([]string, error)) ServerOption {
+	return func(cfg *serverOptionConfig) {
+		cfg.accountModels = models
 	}
 }
 

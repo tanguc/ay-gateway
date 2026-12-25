@@ -159,7 +159,7 @@ async function add(page, list, uses) {
     body: [whoGetsIt(plan.reach, uses)],
     button: "Add the key",
     needsKey: true,
-    run: (admin) => post(page, "", { ...body, reach: plan.reach, admin_key: admin }),
+    run: (admin) => post(page, "", { ...body, reach: plan.reach, save_anyway: true, admin_key: admin }),
   });
   body.key = "";
   return finish(page, done, "The key is added.", LATE);
@@ -191,7 +191,7 @@ async function replace(page, g, k, name) {
     body: [field("New key", key, "It is not shown again.")],
     button: "Replace key",
     needsKey: true,
-    run: (admin) => post(page, "/replace", { ...place(g, k), new_key: key.value, admin_key: admin }),
+    run: (admin) => post(page, "/replace", { ...place(g, k), new_key: key.value, save_anyway: true, admin_key: admin }),
   });
   key.value = "";
   return finish(page, done, "The key is replaced.", LATE);

@@ -9,15 +9,20 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 )
 
 const (
 	maxNote   = 500
 	maxModels = 200
-	maxWeight = 1_000_000
+	// maxShownName is in characters
+	maxShownName = 80
+	maxWeight    = 1_000_000
 )
 
 func (p *Page) registerAccounts(api *gin.RouterGroup) {
@@ -91,6 +96,18 @@ func (p *Page) removeAccount(c *gin.Context, s session) {
 	}
 	// the page shows an account by the first of these it has
 	shown := []string{a.Email, a.Label, strings.TrimSuffix(a.ID, ".json")}
+	var list struct {
+		Accounts []oneAccount `json:"accounts"`
+	}
+	// without it, as with a broken config file, the other names still do
+	if _, ok = p.readAny(c, s, http.MethodGet, v8+"/accounts", nil, &list); !ok {
+		return
+	}
+	for _, row := range list.Accounts {
+		if row.ID == a.ID {
+			shown = append(shown, row.Name)
+		}
+	}
 	if req.ConfirmName == "" || !slices.Contains(shown, req.ConfirmName) {
 		refuse(c, http.StatusBadRequest, "name_mismatch", "The name you typed is not the name of this account.")
 		return
@@ -266,6 +283,7 @@ func (p *Page) showAccount(c *gin.Context, s session) {
 func (p *Page) changeAccount(c *gin.Context, s session) {
 	var req struct {
 		Name     string          `json:"name"`
+		NewName  *string         `json:"new_name"`
 		Priority json.RawMessage `json:"priority"`
 		Weight   json.RawMessage `json:"weight"`
 		Note     *string         `json:"note"`
@@ -290,6 +308,15 @@ func (p *Page) changeAccount(c *gin.Context, s session) {
 		return
 	}
 	fields := gin.H{"name": a.Name}
+	if req.NewName != nil {
+		// only for people: the file, the id and what names them stay
+		name := strings.TrimSpace(*req.NewName)
+		if utf8.RuneCountInString(name) > maxShownName || strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) || hideSecrets(name) != name {
+			refuse(c, http.StatusBadRequest, "invalid_name", "Give it a name of one line, 80 characters at most.")
+			return
+		}
+		fields[management.DisplayNameField] = name
+	}
 	for name, raw := range map[string]json.RawMessage{"priority": req.Priority, "weight": req.Weight} {
 		if len(raw) == 0 {
 			continue

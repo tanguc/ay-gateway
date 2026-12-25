@@ -7,7 +7,6 @@ import (
 	"errors"
 	"maps"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,7 +15,6 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
-	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/boughtkeys"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"gopkg.in/yaml.v3"
@@ -281,12 +279,7 @@ func reachOf(root *yaml.Node, id string, live running) (reach, error) {
 			out.Named = append(out.Named, name)
 		}
 	}
-	for _, key := range state.Keys {
-		switch kind, owner := state.Owner(consumers.Sum(key)); {
-		case kind == "scope" && owner == group, kind == "" && group == state.DefaultScope:
-			out.Whole++
-		}
-	}
+	out.Whole = state.WholeKeys(group)
 	return out, nil
 }
 
@@ -378,18 +371,27 @@ func refuseEdit(c *gin.Context, err error) {
 // commit checks and saves a change of the provider keys, then waits until the
 // running gateway has the accounts it makes.
 func (p *Page) commit(c *gin.Context, s session, f *configFile, about string, gone, made []string) (saved bool) {
+	applied, saved := p.store(c, s, f, about, gone, made)
+	if saved && !c.IsAborted() {
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "applied": applied})
+	}
+	return saved
+}
+
+// store is commit without the answer, unless it refused.
+func (p *Page) store(c *gin.Context, s session, f *configFile, about string, gone, made []string) (applied, saved bool) {
 	next, err := f.bytes()
 	if err == nil {
 		err = checkAccounts(f.raw, next, gone, made)
 	}
 	if err != nil {
 		refuseEdit(c, err)
-		return false
+		return false, false
 	}
 	if !p.saveConfig(c, s, f, about) {
-		return false
+		return false, false
 	}
-	applied := waitFor(c, func() (bool, bool) {
+	applied = waitFor(c, func() (bool, bool) {
 		status, raw, ok := p.call(c, s, http.MethodGet, v8+"/consumers", nil, nil)
 		var live struct {
 			Accounts []struct {
@@ -408,10 +410,7 @@ func (p *Page) commit(c *gin.Context, s session, f *configFile, about string, go
 		}
 		return !slices.ContainsFunc(gone, has) && !slices.ContainsFunc(made, func(id string) bool { return !has(id) }), true
 	})
-	if !c.IsAborted() {
-		c.JSON(http.StatusOK, gin.H{"status": "ok", "applied": applied})
-	}
-	return true
+	return applied, true
 }
 
 type newKey struct {
@@ -427,8 +426,18 @@ type newKey struct {
 	Priority  *int         `json:"priority"`
 	Models    []modelAlias `json:"models"`
 	// Reach is what the check answered and the person agreed to
-	Reach    *reach `json:"reach"`
-	AdminKey string `json:"admin_key"`
+	Reach *reach `json:"reach"`
+	// SaveAnyway saves a key whose service could not be asked, see takes
+	SaveAnyway bool   `json:"save_anyway"`
+	AdminKey   string `json:"admin_key"`
+	// checking is set while nothing is saved: the models are not known yet
+	checking bool
+}
+
+// planned is the place of a new key in the config.
+type planned struct {
+	id, about  string
+	group, key *yaml.Node
 }
 
 // keyText is a key as it can stand in a request header.
@@ -442,18 +451,18 @@ func keyText(c *gin.Context, raw string) (string, bool) {
 }
 
 // plan puts the new key into f and says which account it makes.
-func (p *Page) plan(c *gin.Context, f *configFile, req newKey) (id, about string, ok bool) {
-	bad := func(code, message string) (string, string, bool) {
+func (p *Page) plan(c *gin.Context, f *configFile, req newKey) (planned, bool) {
+	bad := func(code, message string) (planned, bool) {
 		refuse(c, http.StatusBadRequest, code, message)
-		return "", "", false
+		return planned{}, false
 	}
 	if !slices.Contains(keyProviders, req.Provider) {
 		badBody(c)
-		return "", "", false
+		return planned{}, false
 	}
 	value, ok := keyText(c, req.Key)
 	if !ok {
-		return "", "", false
+		return planned{}, false
 	}
 	key := mapping("api-key", text(value))
 	groups := items(at(f.root, "api-keys", req.Provider))
@@ -461,7 +470,7 @@ func (p *Page) plan(c *gin.Context, f *configFile, req newKey) (id, about string
 	if req.Group >= 0 {
 		if req.Group >= len(groups) || scalar(groups[req.Group], "name") != req.GroupName {
 			refuse(c, http.StatusConflict, "key_moved", "The provider keys changed in the meantime.")
-			return "", "", false
+			return planned{}, false
 		}
 		group = groups[req.Group]
 		keys := at(group, "keys")
@@ -482,8 +491,7 @@ func (p *Page) plan(c *gin.Context, f *configFile, req newKey) (id, about string
 			return bad("group_known", "This provider already has something with this name.")
 		}
 		base, prefix, proxy := strings.TrimSpace(req.BaseURL), strings.Trim(strings.TrimSpace(req.Prefix), "/"), strings.TrimSpace(req.Proxy)
-		if u, err := url.Parse(base); base != "" && (err != nil || u.Host == "" || u.User != nil || u.Scheme != "https" && u.Scheme != "http") ||
-			base == "" && (req.Provider == compatible || req.Provider == "codex") {
+		if !validBase(req.Provider, base) {
 			return bad("invalid_address", "Give the address of the provider's API, starting with https://.")
 		}
 		if strings.ContainsAny(prefix, "/ \t") {
@@ -525,7 +533,7 @@ func (p *Page) plan(c *gin.Context, f *configFile, req newKey) (id, about string
 		}
 		if len(models.Content) > 0 {
 			put(group, "models", models)
-		} else if req.Provider == compatible {
+		} else if req.Provider == compatible && !req.checking {
 			return bad("no_models", "Give at least one model: the gateway cannot ask this kind of provider for its list.")
 		}
 		put(group, "keys", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{key}})
@@ -541,41 +549,12 @@ func (p *Page) plan(c *gin.Context, f *configFile, req newKey) (id, about string
 		}
 		list.Content = append(list.Content, group)
 	}
-	if id, _ = accountOf(req.Provider, group, key); id == "" {
+	id, _ := accountOf(req.Provider, group, key)
+	if id == "" {
 		refuseEdit(c, errTangled)
-		return "", "", false
+		return planned{}, false
 	}
-	return id, req.Provider + " / " + scalar(group, "name"), true
-}
-
-// checkProviderKey says what adding a key would do, without saving anything.
-func (p *Page) checkProviderKey(c *gin.Context, s session) {
-	var req newKey
-	if !readBody(c, &req) {
-		return
-	}
-	f, ok := p.openKeys(c, s)
-	if !ok {
-		return
-	}
-	id, _, ok := p.plan(c, f, req)
-	if !ok {
-		return
-	}
-	live, ok := p.runningNow(c, s)
-	if !ok {
-		return
-	}
-	next, err := f.bytes()
-	if err == nil {
-		err = checkAccounts(f.raw, next, nil, []string{id})
-	}
-	who, errReach := reachOf(f.root, id, live)
-	if err = errors.Join(err, errReach); err != nil {
-		refuseEdit(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"id": id, "reach": who})
+	return planned{id, req.Provider + " / " + scalar(group, "name"), group, key}, true
 }
 
 func (p *Page) addProviderKey(c *gin.Context, s session) {
@@ -587,7 +566,7 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	id, about, ok := p.plan(c, f, req)
+	one, ok := p.plan(c, f, req)
 	if !ok {
 		return
 	}
@@ -595,7 +574,7 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	who, err := reachOf(f.root, id, live)
+	who, err := reachOf(f.root, one.id, live)
 	if err != nil {
 		refuseEdit(c, err)
 		return
@@ -605,7 +584,9 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 		refuse(c, http.StatusConflict, "reach_changed", "Who can use this key is not what the page showed.")
 		return
 	}
-	p.commit(c, s, f, about+", key added", nil, []string{id})
+	if p.takes(c, questionOf(f.root, req.Provider, one.group, one.key), req.SaveAnyway) {
+		p.commit(c, s, f, one.about+", key added", nil, []string{one.id})
+	}
 }
 
 // replaceProviderKey swaps one key. That gives the account a new id, so the
@@ -614,7 +595,8 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 	var req struct {
 		keyRequest
-		Key2 string `json:"new_key"`
+		Key2       string `json:"new_key"`
+		SaveAnyway bool   `json:"save_anyway"`
 	}
 	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
@@ -641,42 +623,13 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		return
 	}
 	before, _ := accountOf(req.Provider, group, key)
-	was, err := reachOf(f.root, before, running{Active: true})
-	if err != nil || before == "" {
-		refuseEdit(c, errors.Join(err, errTangled))
-		return
-	}
 	old.Value, old.Tag, old.Style = value, "!!str", yaml.DoubleQuotedStyle
 	after, _ := accountOf(req.Provider, group, key)
-	inUse, ok := p.idsInUse(c, s, f)
-	if !ok {
+	if before == "" || after == "" {
+		refuseEdit(c, errTangled)
 		return
 	}
-	follow(at(f.root, "plugins", "configs", consumers.PluginID), consumers.Glob(before), consumers.Glob(after), inUse)
-	for _, template := range items(at(f.root, "access", "key-templates")) {
-		for _, id := range items(at(template, "accounts")) {
-			if id.Value == before {
-				id.Value = after
-			}
-		}
-	}
-	for _, pool := range items(at(f.root, "access", "pools")) {
-		for _, one := range items(at(pool, "accounts")) {
-			if id := at(one, "id"); id != nil && id.Value == before {
-				id.Value = after
-			}
-		}
-	}
-	if consumers.BlockTooLarge(f.root) {
-		refuse(c, http.StatusConflict, "limits_too_large", "The account-scope settings would be larger than the plugin accepts. Nothing was saved.")
-		return
-	}
-	now, err := reachOf(f.root, after, running{Active: true})
-	if err == nil && !now.equal(was) {
-		err = errReach
-	}
-	if err != nil || after == "" {
-		refuseEdit(c, errors.Join(err, errTangled))
+	if !p.followIDs(c, s, f, []string{before}, []string{after}) || !p.takes(c, questionOf(f.root, req.Provider, group, key), req.SaveAnyway) {
 		return
 	}
 	gone, made := []string{before}, []string{after}
@@ -684,9 +637,7 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		gone, made = nil, nil // a provider that is off makes no account
 	}
 	if p.commit(c, s, f, req.Provider+" / "+scalar(group, "name")+", key replaced", gone, made) {
-		if err = p.opts.People.ReplaceAccount(before, after); err != nil {
-			log.WithError(err).Error("admin page: people limited to the account of a replaced key do not have the new one yet")
-		}
+		p.moved(map[string]string{before: after})
 	}
 }
 
@@ -774,13 +725,13 @@ func follow(block *yaml.Node, from, to string, inUse map[string]string) {
 
 func (p *Page) switchProviderKey(c *gin.Context, s session) {
 	var req struct {
-		keyRequest
+		accountRequest
 		Off *bool `json:"off"`
 	}
 	if !readBody(c, &req) {
 		return
 	}
-	if req.Off == nil {
+	if req.Off == nil || !req.valid() {
 		badBody(c)
 		return
 	}
@@ -791,11 +742,22 @@ func (p *Page) switchProviderKey(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	group, key, ok := p.findKey(c, f, req.keyRequest)
+	var group *yaml.Node
+	var keys []*yaml.Node // those to switch
+	if req.whole() {
+		group, ok = p.wholeAccount(c, f, req.accountRequest)
+		keys = slices.DeleteFunc(slices.Clone(items(at(group, "keys"))), func(key *yaml.Node) bool { return isOff(req.Provider, group, key) == *req.Off })
+	} else {
+		var key *yaml.Node
+		group, key, ok = p.findKey(c, f, req.one())
+		if key != nil && isOff(req.Provider, group, key) != *req.Off {
+			keys = []*yaml.Node{key}
+		}
+	}
 	if !ok {
 		return
 	}
-	if isOff(req.Provider, group, key) == *req.Off {
+	if len(keys) == 0 && (req.Provider != compatible || isOff(req.Provider, group, nil) == *req.Off) {
 		refuse(c, http.StatusConflict, "key_moved", "It is already switched.")
 		return
 	}
@@ -803,13 +765,7 @@ func (p *Page) switchProviderKey(c *gin.Context, s session) {
 	switch {
 	case req.Provider == compatible:
 		// this kind has a switch for the whole group, and makes no account while off
-		var ids []string
-		for i, k := range append([]*yaml.Node{nil}, items(at(group, "keys"))...) {
-			if (i == 0) == (len(items(at(group, "keys"))) == 0) {
-				id, _ := accountOf(req.Provider, group, k)
-				ids = append(ids, id)
-			}
-		}
+		ids := idsOf(req.Provider, group)
 		if *req.Off {
 			put(group, "disabled", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
 			gone = ids
@@ -817,11 +773,10 @@ func (p *Page) switchProviderKey(c *gin.Context, s session) {
 			drop(group, "disabled")
 			made = ids
 		}
-	case key == nil:
-		refuse(c, http.StatusConflict, "key_moved", "There is no key to switch.")
-		return
 	default:
-		setOff(group, key, *req.Off)
+		for _, key := range keys {
+			setOff(group, key, *req.Off)
+		}
 	}
 	about := ", switched on"
 	if *req.Off {
@@ -853,27 +808,43 @@ func setOff(group, key *yaml.Node, off bool) {
 
 func (p *Page) removeProviderKey(c *gin.Context, s session) {
 	var req struct {
-		keyRequest
+		accountRequest
 		ConfirmName string `json:"confirm_name"`
 	}
-	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) {
+		return
+	}
+	if !req.valid() {
+		badBody(c)
+		return
+	}
+	if !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	f, ok := p.openKeys(c, s)
 	if !ok {
 		return
 	}
-	group, key, ok := p.findKey(c, f, req.keyRequest)
+	var group, key *yaml.Node
+	what := ", key removed"
+	if req.whole() {
+		group, ok = p.wholeAccount(c, f, req.accountRequest)
+		what = ", removed with all its keys"
+	} else {
+		group, key, ok = p.findKey(c, f, req.one())
+	}
 	if !ok {
 		return
 	}
 	name := scalar(group, "name")
-	if req.ConfirmName == "" || req.ConfirmName != name && !(name == "" && req.ConfirmName == req.Fingerprint) {
+	if req.ConfirmName == "" || req.ConfirmName != name && (name != "" || req.whole() || req.ConfirmName != *req.Fingerprint) {
 		refuse(c, http.StatusBadRequest, "name_mismatch", "The name you typed is not the name of this provider.")
 		return
 	}
-	id, _ := accountOf(req.Provider, group, key)
-	if keys := at(group, "keys"); len(items(keys)) > 1 {
+	gone := idsOf(req.Provider, group)
+	if keys := at(group, "keys"); !req.whole() && len(items(keys)) > 1 {
+		id, _ := accountOf(req.Provider, group, key)
+		gone = []string{id}
 		keys.Content = slices.DeleteFunc(keys.Content, func(k *yaml.Node) bool { return k == key })
 	} else {
 		// a compatible provider without a key would be called without one, so the
@@ -888,9 +859,8 @@ func (p *Page) removeProviderKey(c *gin.Context, s session) {
 			drop(f.root, "api-keys")
 		}
 	}
-	gone := []string{id}
-	if id == "" || req.Provider == compatible && isOff(req.Provider, group, key) {
+	if slices.Contains(gone, "") || req.Provider == compatible && isOff(req.Provider, group, key) {
 		gone = nil
 	}
-	p.commit(c, s, f, req.Provider+" / "+name+", key removed", gone, nil)
+	p.commit(c, s, f, req.Provider+" / "+name+what, gone, nil)
 }
