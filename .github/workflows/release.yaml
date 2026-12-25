@@ -71,7 +71,7 @@ jobs:
           fi
 
           git log --reverse --pretty=format:'- %s (%h)' "$changelog_range" |
-            grep -Ev '^- (docs:|test:)' > "$changelog_entries_file" || true
+            grep -Ev '^- (docs|test)(\([^)]*\))?:' > "$changelog_entries_file" || true
 
           gh api "repos/${GH_REPO}/releases/generate-notes" \
             -f tag_name="$RELEASE_TAG" \
@@ -84,7 +84,14 @@ jobs:
             fi
           fi
 
+          # what to know before an update, when this version has a page for it
+          minor="${RELEASE_TAG#v}"
+          upgrade_page="docs/migration-${minor%.*}.md"
+
           {
+            if [[ -f "$upgrade_page" ]]; then
+              printf '**Before you update:** [what changes, and how to go back](https://github.com/%s/blob/%s/%s)\n\n' "$GH_REPO" "$RELEASE_TAG" "$upgrade_page"
+            fi
             if [[ -s "$changelog_entries_file" ]]; then
               printf '## Changelog\n\n'
               cat "$changelog_entries_file"

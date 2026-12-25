@@ -193,6 +193,7 @@ ay-gateway and the tools around it, each in its own repository:
 - [docs/development.md](docs/development.md): build, test, versioning
 - [docs/sdk-usage.md](docs/sdk-usage.md), [docs/sdk-advanced.md](docs/sdk-advanced.md), [docs/sdk-access.md](docs/sdk-access.md), [docs/sdk-watcher.md](docs/sdk-watcher.md): use it as a Go library
 - [docs/lan-discovery.md](docs/lan-discovery.md), [docs/websocket-tunnel.md](docs/websocket-tunnel.md), [docs/codex-refresh-recovery.md](docs/codex-refresh-recovery.md): network discovery, the WebSocket tunnel, Codex token recovery
+- [docs/migration-0.9.md](docs/migration-0.9.md): upgrading to 0.9, and going back
 - [docs/migration-0.2.md](docs/migration-0.2.md): upgrading from 0.1
 
 A Dockerfile and `docker-compose.yml` are in the repository for Linux servers.
