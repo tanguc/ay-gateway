@@ -50,7 +50,7 @@ const (
 	maxOffered    = 5000
 
 	offerAgain = 10 * time.Minute
-	offerSoon  = 10 * time.Second
+	offerSoon  = time.Second
 )
 
 // configure takes the settings of a config. key is that of the consumer, "" when

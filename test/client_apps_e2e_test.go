@@ -53,6 +53,11 @@ func TestClientAppsE2E(t *testing.T) {
 			t.Fatalf("%s = %d\n%s", tc[0], status, e.log())
 		}
 	}
+	// a model is asked about a program that is counted, so from its second request on
+	time.Sleep(1100 * time.Millisecond)
+	if status := e.askAs(key, "strange-tool/3.4", "x"); status != 200 {
+		t.Fatalf("%d\n%s", status, e.log())
+	}
 	list := func(key string) string {
 		status, raw := e.do("GET", "/v1/usage/apps", key, "")
 		var out struct {
@@ -81,8 +86,8 @@ func TestClientAppsE2E(t *testing.T) {
 			}
 		}
 	}
-	e.eventually("no model was asked", func() bool { return strings.Contains(list(key), "strange-tool automation guessed 1\n") })
-	apps := []string{"claude-code coding-agent header 1", "cline ide prompt 1", "acme-nightly automation own_rule 1", "strange-tool automation guessed 1"}
+	e.eventually("no model was asked", func() bool { return strings.Contains(list(key), "strange-tool automation guessed 2\n") })
+	apps := []string{"claude-code coding-agent header 1", "cline ide prompt 1", "acme-nightly automation own_rule 1", "strange-tool automation guessed 2"}
 	has("at first", apps...)
 	e.eventually("the question is not in the usage of its key", func() bool { return strings.Contains(list(guesser), "ay-gateway automation header 1\n") })
 	if out := e.usageCommand("apps", "bot"); !strings.Contains(out, "strange-tool") {
