@@ -36,3 +36,17 @@ func TestAForgedStandInIsNotTurnedIntoAnAddress(t *testing.T) {
 		t.Errorf("the card is for the account of the forged stand-in: %s", card.Operation.Body)
 	}
 }
+
+// The same address in another spelling is another text: a login file is found
+// by its exact name.
+func TestAnAddressComesBackAsItWasSpelled(t *testing.T) {
+	var m mails
+	m.hide("note: Ada@Example.com")
+	hidden := m.hide("claude-ada@example.com.json and ada@example.com.json, of Ada@Example.com")
+	if strings.Contains(hidden, "xample") {
+		t.Fatalf("hidden = %s", hidden)
+	}
+	if back := m.show(hidden); back != "claude-ada@example.com.json and ada@example.com.json, of Ada@Example.com" {
+		t.Errorf("it came back as %s", back)
+	}
+}

@@ -53,7 +53,9 @@ func (m *mails) hide(text string) string {
 		if end {
 			rest = ".json"
 		}
-		key := strings.ToLower(address)
+		// by its exact spelling: the id of an account has the address in it, and
+		// a tool needs it back as it was
+		key := address
 		if m.hidden[key] == "" {
 			if len(m.hidden) >= maxMails {
 				return noMail + rest

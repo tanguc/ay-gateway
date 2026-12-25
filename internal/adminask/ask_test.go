@@ -563,10 +563,10 @@ func TestTheModelGetsNoAddressesAndNoEndsOfKeys(t *testing.T) {
 func TestAStandInInPieces(t *testing.T) {
 	m := &mails{}
 	hidden := m.hide("ada@example.com and Ada@Example.com, then bob@example.org")
-	if hidden != "mail-1@hidden and mail-1@hidden, then mail-2@hidden" {
+	if hidden != "mail-1@hidden and mail-2@hidden, then mail-3@hidden" {
 		t.Fatalf("hidden = %s", hidden)
 	}
-	text := "mail to mail-1@hidden, mail-2@hidden and mail-9@hidden, m mail- mail-x mail-12 ok mail-2@hidde"
+	text := "mail to mail-1@hidden, mail-3@hidden and mail-9@hidden, m mail- mail-x mail-12 ok mail-2@hidde"
 	for size := 1; size < 20; size++ {
 		s, got := shower{mails: m}, ""
 		for at := 0; at < len(text); at += size {
