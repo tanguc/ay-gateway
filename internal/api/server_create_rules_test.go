@@ -109,3 +109,30 @@ func TestAKeyOfAPoolIsMadeWithItsRulesOrNotAtAll(t *testing.T) {
 		t.Error("a refused key is there")
 	}
 }
+
+// Someone limited to some accounts changes the rules of the keys within them,
+// and no others.
+func TestAKeyManagerChangesTheRulesOfTheirKeysOnly(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	bob := e.member(t, ada, "Bob", "key-manager", []string{"two.json"})
+	viewer := e.member(t, ada, "Vera", "viewer", nil)
+	ada.ok(t, "POST", "/consumers", m{"name": "wide", "accounts": []string{"one.json"}})
+	bob.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	before := e.file(t)
+	bob.no(t, 404, "not_found", "PATCH", "/consumers/wide/rules", m{"paused": true})
+	bob.no(t, 404, "not_found", "PATCH", "/consumers/acme/rules", m{"paused": true, "confirm_name": "acme"})
+	bob.no(t, 400, "invalid_body", "PATCH", "/consumers/bot/rules", m{"paused": true, "force": true})
+	bob.no(t, 400, "name_mismatch", "PATCH", "/consumers/bot/rules", m{"paused": true, "confirm_name": "wide"})
+	viewer.no(t, 403, "no_right", "PATCH", "/consumers/bot/rules", m{"paused": true})
+	same(t, e.file(t), before)
+	bob.ok(t, "PATCH", "/consumers/bot/rules", m{"paused": true, "requests_per_minute": 5})
+	if entry := consumers.FromConfig(e.host.current()).Entry("bot"); entry == nil || !entry.Paused || entry.Limits.RequestsPerMinute != 5 {
+		t.Fatalf("entry = %+v", entry)
+	}
+	has(t, e.lastLine(t), `"person":"Bob"`)
+	ada.ok(t, "PATCH", "/consumers/wide/rules", m{"models": []string{"claude-*"}})
+	if entry := consumers.FromConfig(e.host.current()).Entry("wide"); entry == nil || len(entry.Models) != 1 {
+		t.Fatalf("entry = %+v", entry)
+	}
+}
