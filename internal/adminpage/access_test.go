@@ -32,8 +32,8 @@ func (g *fakeGateway) RecordPeople(e adminaudit.Entry) bool {
 	return true
 }
 
-func (*fakeGateway) MayChange(string) bool { return true }
-func (*fakeGateway) NoChange(string)       {}
+func (*fakeGateway) MayChange(string, bool) bool { return true }
+func (*fakeGateway) NoChange(string, bool)       {}
 
 func (*fakeGateway) KeysOf(string) ([]management.HeldKey, error) { return nil, nil }
 

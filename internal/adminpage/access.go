@@ -49,6 +49,15 @@ type rule struct {
 	ask ask
 	// counts is for changes the page itself writes to the history, see access
 	counts bool
+	// urgent is for shutting someone out, which has a limit of its own: it has to
+	// work when all other changes are used up. urgentOff is so in one case only
+	urgent, urgentOff bool
+}
+
+// now marks a rule as urgent.
+func (r rule) now() rule {
+	r.urgent = true
+	return r
 }
 
 func right(area adminpeople.Area, act adminpeople.Act, when ask) rule {
@@ -76,7 +85,7 @@ var rules = map[string]rule{
 	"POST /me/passkeys/options":         {own: true, ask: askEach},
 	"POST /me/passkeys":                 {own: true, counts: true}, // only with the answer to the one above
 	"PATCH /me/passkeys/:passkey":       {own: true},
-	"POST /me/passkeys/:passkey/remove": {own: true, ask: askEach, counts: true},
+	"POST /me/passkeys/:passkey/remove": {own: true, ask: askEach, counts: true, urgent: true},
 	"POST /me/link":                     {own: true, ask: askEach, counts: true},
 
 	"GET /usage":          right(adminpeople.Usage, adminpeople.See, askNever),
@@ -138,14 +147,14 @@ var rules = map[string]rule{
 	"POST /people/first/options":                right(adminpeople.People, adminpeople.Change, askEach),
 	"POST /people/first":                        right(adminpeople.People, adminpeople.Change, askEach),
 	"POST /people/start-over":                   right(adminpeople.People, adminpeople.Remove, askEach),
-	"PATCH /people/:id":                         right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /people/:id/remove":                   right(adminpeople.People, adminpeople.Remove, askEach),
+	"PATCH /people/:id":                         {any: []need{{adminpeople.People, adminpeople.Change}}, ask: askEach, urgentOff: true},
+	"POST /people/:id/remove":                   right(adminpeople.People, adminpeople.Remove, askEach).now(),
 	"POST /people/:id/link":                     right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /people/:id/sessions/end":             right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /people/:id/sessions/:session/end":    right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /people/:id/passkeys/:passkey/remove": right(adminpeople.People, adminpeople.Remove, askEach),
+	"POST /people/:id/sessions/end":             right(adminpeople.People, adminpeople.Change, askEach).now(),
+	"POST /people/:id/sessions/:session/end":    right(adminpeople.People, adminpeople.Change, askEach).now(),
+	"POST /people/:id/passkeys/:passkey/remove": right(adminpeople.People, adminpeople.Remove, askEach).now(),
 	"POST /invites":                             right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /invites/:id/cancel":                  right(adminpeople.People, adminpeople.Remove, askEach),
+	"POST /invites/:id/cancel":                  right(adminpeople.People, adminpeople.Remove, askEach).now(),
 	"GET /roles":                                right(adminpeople.People, adminpeople.See, askNever),
 	"POST /roles":                               right(adminpeople.People, adminpeople.Change, askEach),
 	"PUT /roles/:id":                            right(adminpeople.People, adminpeople.Change, askEach),
@@ -224,13 +233,14 @@ func (p *Page) access(c *gin.Context) {
 	}
 	// management routes count for themselves
 	if r.counts || c.Request.Method != http.MethodGet && len(r.any) > 0 && r.any[0].area == adminpeople.People {
-		if !p.opts.Gateway.MayChange(s.who.Person.ID) {
+		urgent := r.urgent || r.urgentOff && onlyOff(c)
+		if !p.opts.Gateway.MayChange(s.who.Person.ID, urgent) {
 			tooMany(c)
 			return
 		}
 		defer func() {
 			if !c.GetBool(recordedKey) {
-				p.opts.Gateway.NoChange(s.who.Person.ID)
+				p.opts.Gateway.NoChange(s.who.Person.ID, urgent)
 			}
 		}()
 	}

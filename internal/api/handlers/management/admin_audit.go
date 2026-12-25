@@ -115,7 +115,7 @@ func (h *Handler) auditNext(c *gin.Context) {
 	defer h.noteConfigChange(c)()
 	defer h.AuditUnrouted(c)()
 	if person, _ := personFrom(c.Request.Context()); person.ID != "" && counted(c) {
-		if !h.MayChange(person.ID) {
+		if !h.MayChange(person.ID, stopsKey(c)) {
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": TooManyChanges, "message": "this person made too many changes in a short time"})
 			return
 		}
@@ -132,12 +132,15 @@ const TooManyChanges = "too_many_changes"
 type personLimits struct {
 	once    sync.Once
 	changes adminaudit.Limit
+	urgent  adminaudit.Limit
 	lines   *adminaudit.Lines
 }
 
 func (h *Handler) limits() *personLimits {
 	h.people.once.Do(func() {
-		h.people.changes = adminaudit.Limit{PerWindow: adminaudit.ChangesPerWindow, PerDay: adminaudit.ChangesPerDay, Now: time.Now}
+		for _, l := range []*adminaudit.Limit{&h.people.changes, &h.people.urgent} {
+			l.PerWindow, l.PerDay, l.Now = adminaudit.ChangesPerWindow, adminaudit.ChangesPerDay, time.Now
+		}
 		h.people.lines = adminaudit.NewLines(func(e adminaudit.Entry) bool {
 			e.Time = time.Now().UTC()
 			return writeAudit(e) == nil
@@ -146,13 +149,29 @@ func (h *Handler) limits() *personLimits {
 	return &h.people
 }
 
+// budget is what a change is counted in. Urgent ones take something away from
+// someone, and have to work after a day of other changes, or after someone else
+// used them up on a session that isn't theirs.
+func (l *personLimits) budget(urgent bool) *adminaudit.Limit {
+	if urgent {
+		return &l.urgent
+	}
+	return &l.changes
+}
+
 // MayChange counts a change of a person. It is false when they have to wait.
-func (h *Handler) MayChange(person string) bool {
-	return !adminaudit.Default().Enabled() || h.limits().changes.Take(person)
+func (h *Handler) MayChange(person string, urgent bool) bool {
+	return !adminaudit.Default().Enabled() || h.limits().budget(urgent).Take(person)
 }
 
 // NoChange takes back a MayChange after which nothing changed.
-func (h *Handler) NoChange(person string) { h.limits().changes.Back(person) }
+func (h *Handler) NoChange(person string, urgent bool) { h.limits().budget(urgent).Back(person) }
+
+// stopsKey is for the requests that revoke a client key.
+func stopsKey(c *gin.Context) bool {
+	return c.Request.Method == http.MethodDelete &&
+		(strings.HasSuffix(c.FullPath(), "/consumers/:name") || strings.HasSuffix(c.FullPath(), "/unnamed-keys/:fingerprint"))
+}
 
 // counted is false for the one audited request that changes nothing.
 func counted(c *gin.Context) bool {
@@ -173,7 +192,7 @@ func (h *Handler) auditPerson(c *gin.Context, e adminaudit.Entry) error {
 		return writeAudit(e)
 	}
 	if c.GetBool(auditTakenKey) {
-		h.NoChange(e.PersonID)
+		h.NoChange(e.PersonID, stopsKey(c))
 	}
 	name := "reads " + e.PersonID
 	if refused {

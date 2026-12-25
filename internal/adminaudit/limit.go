@@ -19,7 +19,8 @@ const (
 	LinesPerWindow = 20
 	LinesPerDay    = 100
 	// ChangesPerWindow and ChangesPerDay bound changes. Those all have a line,
-	// so whoever makes more has to wait
+	// so whoever makes more has to wait. Changes that shut someone out, or stop a
+	// key, are counted apart from the others with the same numbers
 	ChangesPerWindow = 100
 	ChangesPerDay    = 1000
 

@@ -89,9 +89,9 @@ type Gateway interface {
 	// RecordPeople adds to the audit trail what no management route does
 	RecordPeople(adminaudit.Entry) bool
 	// MayChange counts a change of a person and is false when they made too many.
-	// NoChange takes one back that did not happen
-	MayChange(person string) bool
-	NoChange(person string)
+	// NoChange takes one back that did not happen. Urgent ones have their own limit
+	MayChange(person string, urgent bool) bool
+	NoChange(person string, urgent bool)
 	// KeysOf lists the working client keys a person was shown
 	KeysOf(person string) ([]management.HeldKey, error)
 }

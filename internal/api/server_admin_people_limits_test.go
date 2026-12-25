@@ -13,8 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoeForge/moego/json"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
+	"github.com/tanguc/ay-gateway/internal/consumers"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
@@ -104,24 +107,107 @@ func TestChangesOfPeopleCount(t *testing.T) {
 	bob.signInPasskey(t)
 
 	// own links count too: each opens the door to this person
-	for e.server.mgmt.MayChange(bob.id) {
+	for e.server.mgmt.MayChange(bob.id, false) {
 	}
-	e.server.mgmt.NoChange(bob.id)
+	e.server.mgmt.NoChange(bob.id, false)
 	bob.sure(t, "POST", "/me/link", m{"origin": localAddress})
 	has(t, e.lastLine(t), "link for another device", `"person":"Bob"`)
 	bob.sureNo(t, http.StatusTooManyRequests, management.TooManyChanges, "POST", "/me/link", m{"origin": localAddress})
-	bob.sureNo(t, http.StatusTooManyRequests, management.TooManyChanges, "POST", "/me/passkeys/nothing/remove", nil)
+	bob.sureNo(t, http.StatusNotFound, "not_found", "POST", "/me/passkeys/nothing/remove", nil)
 	bob.no(t, http.StatusTooManyRequests, management.TooManyChanges, "POST", "/me/passkeys", m{})
 	bob.ok(t, "POST", "/me/sessions/end", nil) // signing out never waits
 
 	// what fails or changes nothing is not counted
-	for e.server.mgmt.MayChange(ada.id) {
+	for e.server.mgmt.MayChange(ada.id, false) {
 	}
-	e.server.mgmt.NoChange(ada.id)
+	e.server.mgmt.NoChange(ada.id, false)
 	ada.sure(t, "PATCH", "/people/"+bob.id, m{"name": "Bob"})
-	ada.sureNo(t, http.StatusNotFound, "not_found", "POST", "/people/nobody/sessions/end", m{})
+	ada.sureNo(t, http.StatusNotFound, "not_found", "PATCH", "/people/nobody", m{"name": "Nobody"})
 	ada.sure(t, "PATCH", "/people/"+bob.id, m{"name": "Bobby"})
 	ada.sureNo(t, http.StatusTooManyRequests, management.TooManyChanges, "PATCH", "/people/"+bob.id, m{"name": "Bob"})
+}
+
+// Whoever has used up their changes can still shut someone out, up to a limit
+// of its own, and nothing else goes with it.
+func TestShuttingOutHasItsOwnLimit(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	bob := e.member(t, ada, "Bob", "viewer", nil)
+	carol := e.member(t, ada, "Carol", "viewer", nil)
+	ada.sure(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	ada.sure(t, "POST", "/consumers", m{"name": "other", "accounts": []string{"two.json"}})
+	invite := func(name string) string {
+		t.Helper()
+		ada.sure(t, "POST", "/invites", m{"name": name, "role": "viewer", "accounts": nil, "origin": localAddress})
+		_, _, invites := adminpeople.Default().People()
+		for _, i := range invites {
+			if i.Name == name {
+				return i.ID
+			}
+		}
+		t.Fatal("no invite")
+		return ""
+	}
+	open, late := invite("Dave"), invite("Erin")
+	unnamed := consumers.Sum(looseKey)[:8]
+	passkeyOf := func(id string) string {
+		t.Helper()
+		people, _, _ := adminpeople.Default().People()
+		for _, one := range people {
+			if one.ID == id {
+				return one.Passkeys[0].ID
+			}
+		}
+		t.Fatal("no passkey")
+		return ""
+	}
+	bobs := passkeyOf(bob.id)
+
+	for e.server.mgmt.MayChange(ada.id, false) {
+	}
+	waits := func(method, path string, body any) {
+		t.Helper()
+		ada.sureNo(t, http.StatusTooManyRequests, management.TooManyChanges, method, path, body)
+	}
+	works := func(method, path string, body any, line string) {
+		t.Helper()
+		before := len(e.lines(t))
+		ada.sure(t, method, path, body)
+		if n := len(e.lines(t)) - before; n != 1 {
+			t.Errorf("%s %s is %d lines", method, path, n)
+		}
+		has(t, e.lastLine(t), `"person":"Ada"`, line)
+	}
+	bobPath := "/people/" + bob.id
+	works("POST", bobPath+"/sessions/end", m{}, "signed out")
+	works("PATCH", bobPath, m{"off": true}, "switched off")
+	for _, body := range []any{
+		m{"off": false}, m{"off": true, "name": "Bobby"}, m{"off": true, "role": "owner"}, m{"off": true, "accounts": []string{"two.json"}},
+		json.RawMessage(`{"off":true,"OFF":false}`), json.RawMessage(`{"off":true,"off":false}`),
+	} {
+		waits("PATCH", bobPath, body)
+	}
+	works("POST", bobPath+"/passkeys/"+bobs+"/remove", m{}, "passkey")
+	works("POST", bobPath+"/remove", m{"confirm_name": "Bob"}, "Bob")
+	works("POST", "/invites/"+open+"/cancel", m{}, "link taken back")
+	works("POST", "/consumers/bot/revoke", m{"confirm_name": "bot"}, "/consumers/:name")
+	works("POST", "/keys/"+unnamed+"/revoke", m{"index": 2, "confirm_name": unnamed}, "/unnamed-keys/")
+	waits("POST", "/consumers/other/key", m{})
+	waits("POST", "/people/"+carol.id+"/link", m{"origin": localAddress})
+	waits("POST", "/roles", m{"name": "More", "rights": m{"usage": []string{"see"}}})
+
+	// what changes nothing is given back to the limit it was taken from
+	for e.server.mgmt.MayChange(ada.id, true) {
+	}
+	e.server.mgmt.NoChange(ada.id, true)
+	ada.sureNo(t, http.StatusNotFound, "not_found", "POST", "/people/nobody/sessions/end", m{})
+	ada.sureNo(t, http.StatusNotFound, "not_found", "POST", "/consumers/nobody/revoke", m{"confirm_name": "nobody"})
+	if e.server.mgmt.MayChange(ada.id, false) {
+		t.Error("a change was given back to the wrong limit")
+	}
+	works("POST", "/consumers/other/revoke", m{"confirm_name": "other"}, "/consumers/:name")
+	waits("POST", "/invites/"+late+"/cancel", m{})
+	waits("PATCH", "/people/"+carol.id, m{"off": true})
 }
 
 func TestASignInShowsAfterManyNames(t *testing.T) {

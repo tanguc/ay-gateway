@@ -4,9 +4,11 @@
 package adminpage
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -779,14 +781,28 @@ func (p *Page) deviceLink(c *gin.Context, s session) {
 	}
 }
 
-func (p *Page) editPerson(c *gin.Context, s session) {
-	var req struct {
-		Name     *string         `json:"name"`
-		Role     string          `json:"role"`
-		Accounts json.RawMessage `json:"accounts"`
-		Off      *bool           `json:"off"`
-		AdminKey string          `json:"admin_key"`
+type personEdit struct {
+	Name     *string         `json:"name"`
+	Role     string          `json:"role"`
+	Accounts json.RawMessage `json:"accounts"`
+	Off      *bool           `json:"off"`
+	AdminKey string          `json:"admin_key"`
+}
+
+// onlyOff says whether a request switches a person off and does nothing else.
+// The body is there already, see takeBody, and stays for the handler.
+func onlyOff(c *gin.Context) bool {
+	if c.Request.Body == nil {
+		return false
 	}
+	raw, err := io.ReadAll(c.Request.Body)
+	c.Request.Body = io.NopCloser(bytes.NewReader(raw))
+	var req personEdit
+	return err == nil && json.Unmarshal(raw, &req) == nil && req.Off != nil && *req.Off && req.Name == nil && req.Role == "" && len(req.Accounts) == 0
+}
+
+func (p *Page) editPerson(c *gin.Context, s session) {
+	var req personEdit
 	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}

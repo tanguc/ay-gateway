@@ -316,7 +316,7 @@ func TestTheHistoryCountsTemplates(t *testing.T) {
 	if n := len(e.lines(t)) - before; n != adminaudit.LinesPerWindow {
 		t.Errorf("40 refusals are %d lines", n)
 	}
-	for e.server.mgmt.MayChange(bob.id) {
+	for e.server.mgmt.MayChange(bob.id, false) {
 	}
 	bob.no(t, http.StatusTooManyRequests, "too_many_changes", "PATCH", "/key-templates/basic", m{"requests_per_minute": 6})
 	bob.no(t, http.StatusTooManyRequests, "too_many_changes", "POST", "/key-templates", m{"name": "more", "accounts": []string{"two.json"}})
