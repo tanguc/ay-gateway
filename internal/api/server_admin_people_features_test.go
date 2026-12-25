@@ -134,8 +134,18 @@ func TestGoingBackTakesAllItsRights(t *testing.T) {
 		"no routing":   {"settings": both, "providers": both, "routing": []string{"see"}},
 	} {
 		carol := e.member(t, ada, strings.ReplaceAll(name, " ", "-"), role(name, rights), nil)
-		carol.json(t, "/config-versions")
+		listed := carol.json(t, "/config-versions")
+		if raw, _ := json.Marshal(listed); strings.Contains(string(raw), "Bob") || strings.Contains(string(raw), "changed_by") || strings.Contains(string(raw), "replaced_by") ||
+			!strings.Contains(string(raw), "replaced_at") || listed["kept"] == nil || listed["stays_as_now"] == nil || len(listed["versions"].([]any)) != 2 {
+			t.Errorf("%s sees %s", name, raw)
+		}
 		carol.no(t, http.StatusForbidden, "no_right", "POST", restore, m{"etag": etag})
+	}
+	auditor := e.member(t, ada, "Erin", role("history too", m{"settings": []string{"see"}, "history": []string{"see"}}), nil)
+	for _, u := range []*user{auditor, ada} {
+		if raw, _ := json.Marshal(u.json(t, "/config-versions")); !strings.Contains(string(raw), `"person":"Bob"`) {
+			t.Errorf("who may see the history sees %s", raw)
+		}
 	}
 	viewer := e.member(t, ada, "Dave", "viewer", nil)
 	viewer.no(t, http.StatusForbidden, "no_right", "GET", "/config-versions", nil)

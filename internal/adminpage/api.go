@@ -41,7 +41,6 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	read("/usage", v8+"/observability/usage/consumers", "from", "to")
 	// neither has a text of a request or an error
 	read("/tries", v8+"/observability/requests/tries", "consumer", "account", "result", "request_id", "limit")
-	read("/config-versions", v8+"/config-versions")
 	read("/audit", v8+"/observability/audit", "limit")
 	// ask the provider for what is left, a minute from the cache
 	read("/limits/claude", v0+"/account-usage")
