@@ -16,7 +16,7 @@ import (
 
 // registerAccountChanges adds what the Accounts page does besides the settings.
 func (p *Page) registerAccountChanges(api *gin.RouterGroup) {
-	api.POST("/accounts/models/refresh", p.signedIn(p.refreshModels))
+	api.POST("/accounts/models/refresh", p.signedIn(p.counted(p.refreshModels)))
 	api.POST("/accounts/scope/check", p.signedIn(func(c *gin.Context, s session) { p.moveAccount(c, s, false) }))
 	api.POST("/accounts/scope", p.signedIn(func(c *gin.Context, s session) { p.moveAccount(c, s, true) }))
 }

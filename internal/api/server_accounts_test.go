@@ -478,3 +478,58 @@ func TestPlanOfAnAccount(t *testing.T) {
 		}
 	}
 }
+
+// Every route that makes the gateway call an address a person chose counts
+// with the checks of keys: 20 a minute, and then no call goes out.
+func TestCallsOutOfTheGatewayAreCounted(t *testing.T) {
+	replace := `{` + at("claude", 1, 0, upSpare) + `,"new_key":"` + upNew + `"}`
+	spare := `{"provider":"claude","group":1,"group_name":"spare","key":"` + upNew + `"`
+	for name, route := range map[string]struct {
+		path, body string
+		status     int
+		code       string
+		// calls is how many of 30 requests reach the service
+		calls int
+	}{
+		"a new key":       {"/api/providers", "", http.StatusConflict, "key_refused", 20},
+		"a replaced key":  {"/api/providers/replace", replace, http.StatusConflict, "key_refused", 20},
+		"asking models":   {"/api/accounts/models/refresh", `{"id":"openai-compatibility/0"}`, http.StatusConflict, "key_refused", 20},
+		"testing a login": {"/api/accounts/test", `{"id":"nope.json"}`, 0, "", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := rankedEnv(t)
+			calls := 0
+			m.server.askModels = func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer {
+				calls++
+				return adminpage.ModelAnswer{Reason: "key_refused"}
+			}
+			allowed := 20
+			if route.body == "" { // what the page showed comes from a check, which counts as one
+				var plan struct{ Reach json.RawMessage }
+				if err := json.Unmarshal([]byte(m.post(t, "/api/providers/check", spare+`}`)), &plan); err != nil {
+					t.Fatal(err)
+				}
+				route.body = spare + `,"reach":` + string(plan.Reach) + `,` + confirm + `}`
+				allowed, calls = 19, 0
+			}
+			before := m.file(t)
+			for i := range 30 {
+				rec := m.adminBrowser.do(t, "POST", route.path, route.body)
+				switch {
+				case i >= allowed:
+					if wantCode(t, rec, http.StatusTooManyRequests, "too_many_checks"); rec.Header().Get("Retry-After") == "" {
+						t.Fatal("no Retry-After")
+					}
+				case route.status != 0:
+					wantCode(t, rec, route.status, route.code)
+				case rec.Code == http.StatusTooManyRequests:
+					t.Fatalf("request %d = %d %s", i, rec.Code, rec.Body)
+				}
+			}
+			if want := min(route.calls, allowed); calls != want {
+				t.Errorf("%d calls went out, want %d", calls, want)
+			}
+			same(t, m.file(t), before)
+		})
+	}
+}

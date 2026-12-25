@@ -166,8 +166,10 @@ changed in between. Comments and order stay; blank lines between entries can go.
   asked, and the key never follows a redirect to another host. The gateway's own port on this machine is not
   asked and not saved as an address or proxy either: a provider key sent there would be a wrong admin key, and five of
   them stop the admin key for 30 minutes. Every such check has the header `X-Ay-Model-Check`, and the admin routes
-  refuse what has it (403 `own_check`) before a key is counted, in case a relay leads back here. One person can check
-  20 keys a minute (429 `too_many_checks`). The answer of a check has the reason and the names of the models, never a
+  refuse what has it (403 `own_check`) before a key is counted, in case a relay leads back here. The limit is per person
+  (for the management key per session): 20 calls a minute to an address someone chose, then 429 `too_many_checks` with
+  `Retry-After`. Checking a key, saving a new or replaced one, asking an account for its models and testing an account
+  count together, so a check and the save after it are two. The answer of a check has the reason and the names of the models, never a
   text of the service.
 - **Change** can also set the name, address, proxy, priority and weight. The first three give the account's keys
   new ids; pins, pools, templates, the note and the usage follow.
