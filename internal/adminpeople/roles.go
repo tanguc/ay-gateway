@@ -26,6 +26,8 @@ const (
 	History  Area = "history"
 	People   Area = "people"
 	Settings Area = "settings"
+	// Ask is the chat with a model. It has nothing to see, only its use
+	Ask Area = "ask"
 )
 
 // Act is what a right lets someone do in an area.
@@ -35,6 +37,7 @@ const (
 	See    Act = "see"
 	Change Act = "change"
 	Remove Act = "remove"
+	Use    Act = "use"
 )
 
 // AreaRights are the acts there are in one area.
@@ -54,6 +57,7 @@ var AreaActs = []AreaRights{
 	{History, []Act{See}},
 	{People, []Act{See, Change, Remove}},
 	{Settings, []Act{See, Change}},
+	{Ask, []Act{Use}},
 }
 
 // Rights are the acts of a role per area. An area that is missing gives none.
@@ -93,7 +97,7 @@ func (d *document) joinAreas() {
 // forFile is the document as it is written.
 func (d *document) forFile() *document {
 	out := *d
-	out.Passwords, out.Roles = true, nil
+	out.Passwords, out.AskRight, out.Roles = true, true, nil
 	for _, r := range d.Roles {
 		one := Role{r.ID, r.Name, r.Rights.clone()}
 		if acts := one.Rights[Accounts]; len(acts) > 0 {
@@ -108,11 +112,32 @@ func (d *document) forFile() *document {
 // limited to accounts: the other areas show all of them.
 func (r Rights) onlyKeys() bool {
 	for area, acts := range r {
-		if area != Keys && len(acts) > 0 {
+		if area != Keys && area != Ask && len(acts) > 0 {
 			return false
 		}
 	}
 	return true
+}
+
+// giveAsk gives the roles of a file from before the right for Ask AI that
+// right: those that can change something. Until then everybody who was signed
+// in could ask. It returns the names of the roles that got it.
+func (d *document) giveAsk() (got []string) {
+	if d.AskRight {
+		return nil
+	}
+	d.AskRight = true
+	for _, r := range d.Roles {
+		changes := false
+		for _, acts := range r.Rights {
+			changes = changes || slices.Contains(acts, Change) || slices.Contains(acts, Remove)
+		}
+		if changes && len(r.Rights[Ask]) == 0 {
+			r.Rights[Ask] = []Act{Use}
+			got = append(got, r.Name)
+		}
+	}
+	return got
 }
 
 // checked returns the rights in a fixed order, or an error for one that does
@@ -135,11 +160,12 @@ func (r Rights) checked() (Rights, error) {
 				out[one.Area] = append(out[one.Area], act)
 			}
 		}
-		if len(out[one.Area]) > 0 && !out.has(one.Area, See) {
+		if len(out[one.Area]) > 0 && slices.Contains(one.Acts, See) && !out.has(one.Area, See) {
 			return nil, ErrRights
 		}
 	}
-	if known != len(r) || len(out) == 0 {
+	// asking alone is no role: there would be no page to ask from
+	if known != len(r) || len(out) == 0 || len(out) == 1 && len(out[Ask]) > 0 {
 		return nil, ErrRights
 	}
 	return out, nil
@@ -171,7 +197,7 @@ func builtIn() []Role {
 	return []Role{
 		{Owner, "Owner", all},
 		{Admin, "Admin", admin},
-		{KeyManager, "Key manager", Rights{Keys: {See, Change, Remove}}},
+		{KeyManager, "Key manager", Rights{Keys: {See, Change, Remove}, Ask: {Use}}},
 		{Viewer, "Viewer", Rights{Usage: {See}, Logs: {See}}},
 	}
 }
@@ -192,7 +218,7 @@ func Everything() Access { return Access{Owner: true} }
 
 // May says whether this access has a right.
 func (a Access) May(area Area, act Act) bool {
-	return a.Owner || a.Rights.has(area, act) && (!a.Limited || area == Keys)
+	return a.Owner || a.Rights.has(area, act) && (!a.Limited || area == Keys || area == Ask)
 }
 
 // Covers says whether o has nothing that a does not have. Nobody can give,

@@ -22,6 +22,11 @@ end of an overlap, taking a change back, revoking it, making one of that name ag
 accounts come from. Everybody else with the right for keys gets 409 `ask_key_owner_only` and can still change its note.
 `GET /consumers` marks the key with `"ask_ai": true`. Pausing all keys stops it like the others and stays with the role.
 
+**Asking is a right of the role**, `ask` with the act `use`. Owners, admins and key managers have it, viewers do not,
+and a role of your own has it when it was given: `{"rights": {"keys": ["see"], "ask": ["use"]}}`. `GET /ask` says
+`"may_ask"`. Without the right `POST /ask` and accepting a card answer 403 `no_right`. Reading a conversation and
+refusing a card stay possible. The [roles](admin-people.md#roles) say what roles from before this right get.
+
 ## What it can do
 
 - **It has the rights of the person who asks.** Each tool calls a route of the back office with that person's session, so the

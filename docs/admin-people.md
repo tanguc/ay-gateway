@@ -346,7 +346,8 @@ When the gateway offers it:
 
 ## Roles
 
-A role has rights per area: `see`, `change` and `remove`. Changing and removing need seeing.
+A role has rights per area: `see`, `change` and `remove`. Changing and removing need seeing. [Ask AI](ask-ai.md) has one
+right of its own, `use`, and is no role alone.
 
 | Area | | Owner | Admin | Key manager | Viewer |
 |---|---|---|---|---|---|
@@ -359,6 +360,7 @@ A role has rights per area: `see`, `change` and `remove`. Changing and removing 
 | `history` | the audit trail | see | see | | |
 | `people` | people and roles | all | | | |
 | `settings` | everything else, plugins, earlier configs | see, change | | | |
+| `ask` | asking Ask AI | use | use | use | |
 
 These four are fixed. Others are made with `POST /roles`:
 
@@ -461,6 +463,10 @@ once.
 The areas `accounts` and `providers` are one now, `accounts`. A role of your own keeps the rights it had for both, so
 nobody can do more than before: one with `see` and `change` for accounts and only `see` for providers has `see` now. The
 log names each role that lost a right. Give it back with `PUT /roles/<id>` where it should have it.
+
+Ask AI has a right of its own, `ask`. Of the fixed roles the viewer does not have it. A role of your own gets it once,
+at the first start with this version, when it can change or remove something. One that only sees does not. The log names
+the roles that got it. Change it with `PUT /roles/<id>`.
 
 The file as it was is kept next to the new one as `admin-people.db.before-passwords-<time>`.
 

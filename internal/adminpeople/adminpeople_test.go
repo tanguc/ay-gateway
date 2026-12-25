@@ -5,6 +5,7 @@ package adminpeople
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 )
 
 var (
@@ -723,5 +727,66 @@ func TestTheQuestionsOfADayAreKept(t *testing.T) {
 	off := New("")
 	if _, kept := off.Asked("x"); kept || off.CountAsk("x") {
 		t.Error("a store without a file says it keeps counts")
+	}
+}
+
+func TestAskingIsARightOfItsOwn(t *testing.T) {
+	e := newEnv(t)
+	ada := e.actor(e.first())
+	for role, may := range map[string]bool{Owner: true, Admin: true, KeyManager: true, Viewer: false} {
+		if got := e.doc.access(role, false, nil).May(Ask, Use); got != may {
+			t.Errorf("%s may ask: %v", role, got)
+		}
+	}
+	if !e.doc.access(KeyManager, true, []string{"one.json"}).May(Ask, Use) {
+		t.Error("a key manager with chosen accounts can't ask")
+	}
+	for _, r := range []Rights{{Ask: {Use}}, {Ask: {See}}, {Keys: {See}, Ask: {Use, Change}}} {
+		_, err := e.SaveRole(ada, "", "Odd", r)
+		want(t, err, ErrRights)
+	}
+	asks, err := e.SaveRole(ada, "", "Keys and questions", Rights{Keys: {See}, Ask: {Use}})
+	e.must(err)
+	// it is still a role of keys only, which chosen accounts need
+	e.join(ada, "Bob", Grant{Role: asks.ID, Limited: true, Accounts: []string{"one.json"}})
+	// nobody gives it who does not have it
+	boss := e.role("Boss", Rights{People: {See, Change}, Keys: {See}})
+	carol := e.actor(e.join(ada, "Carol", Grant{Role: boss}))
+	_, _, err = e.Invite(carol, "Dan", Grant{Role: asks.ID}, InviteTime)
+	want(t, err, ErrBeyond)
+}
+
+// Before the right, everybody who was signed in could ask.
+func TestOldRolesGetTheRightToAskWhenTheyChangeSomething(t *testing.T) {
+	e := newEnv(t)
+	e.first()
+	writer, reader := e.role("Writer", Rights{Keys: {See, Change}}), e.role("Reader", Rights{Keys: {See}, Logs: {See}})
+	raw, err := os.ReadFile(e.path)
+	e.must(err)
+	old := strings.Replace(string(raw), `"ask_right":true`, `"ask_right":false`, 1)
+	if old == string(raw) {
+		t.Fatal("the file does not say that its roles have the right")
+	}
+	e.must(os.WriteFile(e.path, []byte(old), 0o600))
+	hook := logtest.NewLocal(log.StandardLogger())
+	t.Cleanup(func() { log.StandardLogger().ReplaceHooks(make(log.LevelHooks)) })
+	e.restart()
+	said := ""
+	for _, one := range hook.AllEntries() {
+		said += fmt.Sprint(one.Message, one.Data["roles"])
+	}
+	if !strings.Contains(said, "Ask AI") || !strings.Contains(said, "Writer") || strings.Contains(said, "Reader") {
+		t.Errorf("the log says %q", said)
+	}
+	if !e.doc.access(writer, false, nil).May(Ask, Use) || e.doc.access(reader, false, nil).May(Ask, Use) {
+		t.Error("the wrong roles can ask")
+	}
+	// once: a role that loses the right afterwards keeps it lost
+	_, err = e.SaveRole(Key(), writer, "Writer", Rights{Keys: {See, Change}})
+	e.must(err)
+	hook.Reset()
+	e.restart()
+	if e.doc.access(writer, false, nil).May(Ask, Use) || len(hook.AllEntries()) != 0 {
+		t.Error("the right came back with a restart")
 	}
 }

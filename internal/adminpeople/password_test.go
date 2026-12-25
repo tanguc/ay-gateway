@@ -300,8 +300,9 @@ func TestPeopleWithPasskeysStay(t *testing.T) {
 	for _, r := range e.Roles() {
 		roles[r.ID] = r.Rights
 	}
-	for id, want := range map[string]Rights{"r-1": {Accounts: {See, Change}, Logs: {See}}, "r-2": {Accounts: {See}}, "r-3": {Logs: {See}}} {
-		if got := roles[id]; len(got) != len(want) || !slices.Equal(got[Accounts], want[Accounts]) || !slices.Equal(got[Logs], want[Logs]) {
+	// but for Ask AI, which is new: a role that changes something gets its right
+	for id, want := range map[string]Rights{"r-1": {Accounts: {See, Change}, Logs: {See}, Ask: {Use}}, "r-2": {Accounts: {See}}, "r-3": {Logs: {See}}} {
+		if got := roles[id]; len(got) != len(want) || !slices.Equal(got[Accounts], want[Accounts]) || !slices.Equal(got[Logs], want[Logs]) || !slices.Equal(got[Ask], want[Ask]) {
 			t.Errorf("%s = %v", id, got)
 		}
 	}

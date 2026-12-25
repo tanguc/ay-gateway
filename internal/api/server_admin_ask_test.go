@@ -309,8 +309,8 @@ func TestAskCardsAreBoundToTheirPerson(t *testing.T) {
 func TestAskHasTheRightsOfThePerson(t *testing.T) {
 	e, f := newAskEnv(t, askSetting)
 	ada := e.owner(t)
-	viewer := ada.sure(t, "POST", "/roles", m{"name": "Reader", "rights": m{"keys": []string{"see"}}}).ID
-	editor := ada.sure(t, "POST", "/roles", m{"name": "Writer", "rights": m{"keys": []string{"see", "change"}}}).ID
+	viewer := ada.sure(t, "POST", "/roles", m{"name": "Reader", "rights": m{"keys": []string{"see"}, "ask": []string{"use"}}}).ID
+	editor := ada.sure(t, "POST", "/roles", m{"name": "Writer", "rights": m{"keys": []string{"see", "change"}, "ask": []string{"use"}}}).ID
 	bob := e.member(t, ada, "Bob", viewer, nil)
 	before := e.file(t)
 
@@ -333,6 +333,37 @@ func TestAskHasTheRightsOfThePerson(t *testing.T) {
 	path, body := acceptOf(out.conversation, card, m{"confirm_name": "acme"})
 	bob.no(t, 403, "no_right", "POST", path, body)
 	same(t, e.file(t), before)
+}
+
+func TestAskingTakesARight(t *testing.T) {
+	e, f := newAskEnv(t, askSetting)
+	ada := e.owner(t)
+	silent := ada.sure(t, "POST", "/roles", m{"name": "Writer", "rights": m{"keys": []string{"see", "change"}}}).ID
+	for role, may := range map[string]bool{"viewer": false, "key-manager": true, "admin": true, silent: false} {
+		var accounts any
+		if role == "key-manager" || role == silent {
+			accounts = []string{"one.json"}
+		}
+		who := e.member(t, ada, "Person "+role, role, accounts)
+		rec, _ := who.try(t, "GET", "/ask", nil)
+		has(t, rec.Body.String(), fmt.Sprintf(`"may_ask":%v`, may), `"state":"ready"`)
+		if !may {
+			who.no(t, 403, "no_right", "POST", "/ask", m{"text": "hi"})
+			continue
+		}
+		f.next(step{say: "Hello."})
+		if out := who.ask(t, m{"text": "hi"}); out.reason != "end" {
+			t.Errorf("%s: %s", role, out.raw)
+		}
+	}
+	// a card that is open when the right goes can't be accepted
+	bob := e.member(t, ada, "Bob", "key-manager", []string{"one.json"})
+	out, card := bob.card(t, f, "consumer_set_rules", m{"name": "acme", "paused": true})
+	ada.sure(t, "PATCH", "/people/"+bob.id, m{"role": silent, "accounts": []string{"one.json"}})
+	path, body := acceptOf(out.conversation, card, m{"confirm_name": "acme"})
+	bob.no(t, 403, "no_right", "POST", path, body)
+	rec, _ := e.keyUser(t).try(t, "GET", "/ask", nil)
+	has(t, rec.Body.String(), `"may_ask":true`)
 }
 
 func TestAskLeavesTheConfirmationInPlace(t *testing.T) {

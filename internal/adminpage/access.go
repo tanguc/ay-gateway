@@ -103,10 +103,10 @@ var rules = map[string]rule{
 
 	// each tool of the assistant is checked by the route it calls
 	"GET /ask":                      {own: true},
-	"POST /ask":                     {own: true},
+	"POST /ask":                     right(adminpeople.Ask, adminpeople.Use, askNever),
 	"GET /ask/conversations/:id":    {own: true},
 	"DELETE /ask/conversations/:id": {own: true},
-	"POST /ask/cards/:id/accept":    {own: true},
+	"POST /ask/cards/:id/accept":    right(adminpeople.Ask, adminpeople.Use, askNever),
 	"POST /ask/cards/:id/dismiss":   {own: true},
 	"GET /ask/settings":             {owner: true},
 	"PUT /ask/settings":             {owner: true, ask: askEach},

@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminask"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 )
@@ -27,6 +28,7 @@ func (p *Page) registerAsk(api *gin.RouterGroup) {
 	api.GET("/ask", p.signedIn(func(c *gin.Context, s session) {
 		out := ask.Overview(p.asker(c, s))
 		out["may_set"] = s.who == nil || s.who.Access.Owner
+		out["may_ask"] = s.who == nil || s.who.Access.May(adminpeople.Ask, adminpeople.Use)
 		c.JSON(http.StatusOK, out)
 	}))
 	api.POST("/ask", p.signedIn(func(c *gin.Context, s session) {

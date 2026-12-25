@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -112,6 +113,8 @@ type document struct {
 	// Passwords is set once a gateway with passwords has written the file. Older
 	// versions leave it out
 	Passwords bool `json:"passwords"`
+	// AskRight is set once the roles have the right for Ask AI, see giveAsk
+	AskRight bool `json:"ask_right"`
 	// Asked has the questions to Ask AI of a day, by person
 	Asked map[string]*Asked `json:"asked,omitempty"`
 }
@@ -176,8 +179,14 @@ func (s *Store) loadLocked() {
 	for _, one := range doc.Sessions {
 		s.saved[one.ID] = one.LastSeen
 	}
-	if !doc.Passwords {
+	got, first := doc.giveAsk(), !doc.Passwords
+	if len(got) > 0 {
+		log.WithField("roles", strings.Join(got, ", ")).Warn("admin people: Ask AI has a right of its own now. These roles got it because they can change something. Roles that only see have not. Change it in the roles of the back office")
+	}
+	if first {
 		s.migrateLocked(raw)
+	} else if len(got) > 0 {
+		_ = s.saveLocked(s.doc) // logged there. Without it the next start says it again
 	}
 }
 
