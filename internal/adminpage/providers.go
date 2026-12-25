@@ -128,7 +128,7 @@ func strs(n *yaml.Node) []string {
 
 func describe(provider string, index int, group *yaml.Node) providerGroup {
 	out := providerGroup{
-		Provider: provider, Index: index, Name: hideSecrets(scalar(group, "name")), BaseURL: hideSecrets(hideUser(scalar(group, "base-url"))),
+		Provider: provider, Index: index, Name: hideSecrets(scalar(group, "name")), BaseURL: hideSecrets(boughtkeys.PlainAddress(scalar(group, "base-url"))),
 		Prefix: scalar(group, "prefix"), Proxy: hideUser(scalar(group, "proxy-url")), Priority: scalar(group, "priority"),
 		Headers: []string{}, Models: []modelAlias{}, Excluded: []string{}, Keys: []providerKey{},
 	}

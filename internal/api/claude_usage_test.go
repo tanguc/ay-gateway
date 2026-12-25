@@ -7,12 +7,14 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/MoeForge/moego/json"
 	proxyconfig "github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/consumers"
 	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
@@ -209,5 +211,86 @@ func TestClaudeUsageNeedsAClientKey(t *testing.T) {
 
 	if rr := getClaudeUsage(t, server, "?auth="+sha256Hex(usageAuthID), ""); rr.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d", rr.Code)
+	}
+}
+
+// A client key reads the limits and the credits only of accounts that would
+// answer its requests. Another one is like one that is not there.
+func TestClaudeUsageAndCreditsGoByWhatAKeyReaches(t *testing.T) {
+	newFakeAnthropic(t)
+	console := newFakeConsole(t)
+	s := modelListServer(t)
+	s.cfg.ClaudeConsole = []proxyconfig.ClaudeConsoleAccount{{Name: "work", SessionKey: "sk-test", BaseURL: console.server.URL}}
+	for _, id := range []string{"one.json", "two.json", "client-1.json"} {
+		if _, err := s.handlers.AuthManager.Register(ayauth.WithSkipPersist(context.Background()), claudeLogin(id, "uuid-of-"+id, "token")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usage := func(key, id string) int {
+		t.Helper()
+		byUUID := getClaudeUsage(t, s, "?account=uuid-of-"+id, key)
+		byID := getClaudeUsage(t, s, "?auth="+sha256Hex(id), key)
+		if byUUID.Code != byID.Code {
+			t.Errorf("%s: %d by its account, %d by its id", id, byUUID.Code, byID.Code)
+		}
+		return byID.Code
+	}
+	missing := getClaudeUsage(t, s, "?auth="+sha256Hex("nobody.json"), looseKey).Body.String()
+	host := &fakeScopeHost{running: s.cfg}
+	s.watchRules(host)
+	t.Cleanup(func() { s.watchRules(nil) })
+	// acme is pinned to one.json, the first key has the scope client, the loose
+	// one the default scope
+	for key, reaches := range map[string][]string{acmeKey: {"one.json"}, firstKey: {"client-1.json"}, looseKey: {"one.json", "two.json"}} {
+		for _, id := range []string{"one.json", "two.json", "client-1.json"} {
+			want := http.StatusNotFound
+			if slices.Contains(reaches, id) {
+				want = http.StatusOK
+			}
+			if got := usage(key, id); got != want {
+				t.Errorf("%s asks for %s: %d, want %d", key[:5], id, got, want)
+			}
+		}
+	}
+	if foreign := getClaudeUsage(t, s, "?auth="+sha256Hex("two.json"), acmeKey).Body.String(); foreign != missing {
+		t.Errorf("an account of others answers %s, a missing one %s", foreign, missing)
+	}
+
+	// a claude-console account has no login file. It is in the default scope
+	// until a pin or a scope lists claude-console:<name>
+	for key, sees := range map[string]bool{looseKey: true, acmeKey: false, firstKey: false} {
+		rr, data := getClaudeCredits(t, s, "", key)
+		if rr.Code != http.StatusOK || (len(data) == 1) != sees {
+			t.Errorf("%s lists %d console accounts (%d)", key[:5], len(data), rr.Code)
+		}
+		rr, _ = getClaudeCredits(t, s, "?account=work", key)
+		if want := map[bool]int{true: http.StatusOK, false: http.StatusNotFound}[sees]; rr.Code != want {
+			t.Errorf("%s asks for work: %d", key[:5], rr.Code)
+		}
+	}
+	listed := strings.Replace(strings.Replace(consumersDoc, "ACMESUM", consumers.Sum(acmeKey), 1), `- "one.json"`, `- "one.json"
+            - "claude-console:work"`, 1)
+	parsed, err := proxyconfig.ParseConfigBytes([]byte(listed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := s.cfg.CloneForRuntime()
+	next.Plugins = parsed.Plugins
+	s.applyAccessConfig(s.cfg, next)
+	if rr, data := getClaudeCredits(t, s, "?account=work", acmeKey); rr.Code != http.StatusOK || len(data) != 1 {
+		t.Errorf("a pin that lists the console account: %d %s", rr.Code, rr.Body)
+	}
+
+	// nobody reads anything while the gateway refuses all requests, and a
+	// gateway without account-scope has no accounts of others
+	host.inactive = true
+	if rr, data := getClaudeCredits(t, s, "", looseKey); usage(looseKey, "one.json") != http.StatusNotFound || rr.Code != http.StatusOK || len(data) != 0 {
+		t.Error("an answer without the required plugin")
+	}
+	open := s.cfg.CloneForRuntime()
+	open.Plugins.Require = nil
+	s.applyAccessConfig(s.cfg, open)
+	if _, data := getClaudeCredits(t, s, "", firstKey); usage(firstKey, "two.json") != http.StatusOK || len(data) != 1 {
+		t.Error("without account-scope a key gets no answer")
 	}
 }

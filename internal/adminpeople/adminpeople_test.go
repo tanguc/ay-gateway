@@ -5,6 +5,7 @@ package adminpeople
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 )
 
 var (
@@ -690,4 +694,135 @@ func TestAChangeNeedsASessionAndARightStill(t *testing.T) {
 	want(t, err, ErrSignedOut)
 	_, err = e.ChangePassword(t.Context(), c, word("Carol"), word("Eve"))
 	want(t, err, ErrSignedOut)
+}
+
+func TestTheQuestionsOfADayAreKept(t *testing.T) {
+	e := newEnv(t)
+	in := e.first()
+	for range 3 {
+		if !e.CountAsk(in.Person.ID) {
+			t.Fatal("not counted")
+		}
+	}
+	e.CountAsk("admin-key")
+	e.restart()
+	if n, kept := e.Asked(in.Person.ID); n != 3 || !kept {
+		t.Errorf("after a restart: %d %v", n, kept)
+	}
+	if n, _ := e.Asked("admin-key"); n != 1 {
+		t.Errorf("the management key asked %d times", n)
+	}
+	if _, ok := e.Use(in.Cookie, in.Token, "127.0.0.1"); !ok {
+		t.Error("a count ended the session")
+	}
+	e.at = e.at.Add(AskDay)
+	if n, _ := e.Asked(in.Person.ID); n != 0 {
+		t.Errorf("a day later: %d", n)
+	}
+	e.CountAsk("bob")
+	e.restart()
+	if len(e.doc.Asked) != 1 || e.doc.Asked["bob"].N != 1 {
+		t.Errorf("the file keeps %v", e.doc.Asked)
+	}
+	off := New("")
+	if _, kept := off.Asked("x"); kept || off.CountAsk("x") {
+		t.Error("a store without a file says it keeps counts")
+	}
+}
+
+func TestAskingIsARightOfItsOwn(t *testing.T) {
+	e := newEnv(t)
+	ada := e.actor(e.first())
+	for role, may := range map[string]bool{Owner: true, Admin: true, KeyManager: true, Viewer: false} {
+		if got := e.doc.access(role, false, nil).May(Ask, Use); got != may {
+			t.Errorf("%s may ask: %v", role, got)
+		}
+	}
+	if !e.doc.access(KeyManager, true, []string{"one.json"}).May(Ask, Use) {
+		t.Error("a key manager with chosen accounts can't ask")
+	}
+	for _, r := range []Rights{{Ask: {Use}}, {Ask: {See}}, {Keys: {See}, Ask: {Use, Change}}} {
+		_, err := e.SaveRole(ada, "", "Odd", r)
+		want(t, err, ErrRights)
+	}
+	asks, err := e.SaveRole(ada, "", "Keys and questions", Rights{Keys: {See}, Ask: {Use}})
+	e.must(err)
+	// it is still a role of keys only, which chosen accounts need
+	e.join(ada, "Bob", Grant{Role: asks.ID, Limited: true, Accounts: []string{"one.json"}})
+	// nobody gives it who does not have it
+	boss := e.role("Boss", Rights{People: {See, Change}, Keys: {See}})
+	carol := e.actor(e.join(ada, "Carol", Grant{Role: boss}))
+	_, _, err = e.Invite(carol, "Dan", Grant{Role: asks.ID}, InviteTime)
+	want(t, err, ErrBeyond)
+}
+
+// Before the right, everybody who was signed in could ask.
+func TestOldRolesGetTheRightToAskWhenTheyChangeSomething(t *testing.T) {
+	e := newEnv(t)
+	e.first()
+	writer, reader := e.role("Writer", Rights{Keys: {See, Change}}), e.role("Reader", Rights{Keys: {See}, Logs: {See}})
+	raw, err := os.ReadFile(e.path)
+	e.must(err)
+	old := strings.Replace(string(raw), `"ask_right":true`, `"ask_right":false`, 1)
+	if old == string(raw) {
+		t.Fatal("the file does not say that its roles have the right")
+	}
+	e.must(os.WriteFile(e.path, []byte(old), 0o600))
+	hook := logtest.NewLocal(log.StandardLogger())
+	t.Cleanup(func() { log.StandardLogger().ReplaceHooks(make(log.LevelHooks)) })
+	e.restart()
+	said := ""
+	for _, one := range hook.AllEntries() {
+		said += fmt.Sprint(one.Message, one.Data["roles"])
+	}
+	if !strings.Contains(said, "Ask AI") || !strings.Contains(said, "Writer") || strings.Contains(said, "Reader") {
+		t.Errorf("the log says %q", said)
+	}
+	if !e.doc.access(writer, false, nil).May(Ask, Use) || e.doc.access(reader, false, nil).May(Ask, Use) {
+		t.Error("the wrong roles can ask")
+	}
+	// once: a role that loses the right afterwards keeps it lost
+	_, err = e.SaveRole(Key(), writer, "Writer", Rights{Keys: {See, Change}})
+	e.must(err)
+	hook.Reset()
+	e.restart()
+	if e.doc.access(writer, false, nil).May(Ask, Use) || len(hook.AllEntries()) != 0 {
+		t.Error("the right came back with a restart")
+	}
+}
+
+// A link for a new password makes its opener that person.
+func TestOnlyAnOwnerMakesALinkForAnEqual(t *testing.T) {
+	e := newEnv(t)
+	ada := e.actor(e.first())
+	boss := e.role("Boss", Rights{People: {See, Change, Remove}, Keys: {See, Change}})
+	same := e.role("Other boss", Rights{People: {See, Change, Remove}, Keys: {See, Change}})
+	less := e.role("Keys", Rights{Keys: {See}})
+	bobIn := e.join(ada, "Bob", Grant{Role: boss})
+	bob, carol, dan, eve := e.actor(bobIn), e.join(ada, "Carol", Grant{Role: boss}), e.join(ada, "Dan", Grant{Role: same}), e.join(ada, "Eve", Grant{Role: less})
+	for _, equal := range []SignedIn{carol, dan} {
+		_, _, err := e.PasswordLink(bob, equal.Person.ID, InviteTime)
+		want(t, err, ErrEqual)
+	}
+	for _, id := range []string{eve.Person.ID, bob.ID} {
+		if _, _, err := e.PasswordLink(bob, id, InviteTime); err != nil {
+			t.Errorf("a link for %s: %v", id, err)
+		}
+	}
+	// an owner and the management key make one for everybody
+	for _, by := range []Actor{ada, Key()} {
+		for _, id := range []string{carol.Person.ID, ada.ID} {
+			if _, _, err := e.PasswordLink(by, id, InviteTime); by.ID != "" || id != ada.ID {
+				e.must(err)
+			}
+		}
+	}
+	// what an equal could do before stays: signing out, switching off, removing
+	off := true
+	_, _, err := e.EndSessions(bob, carol.Person.ID, "", "")
+	e.must(err)
+	_, err = e.Edit(bob, carol.Person.ID, Edit{Off: &off})
+	e.must(err)
+	_, err = e.Remove(bob, dan.Person.ID)
+	e.must(err)
 }

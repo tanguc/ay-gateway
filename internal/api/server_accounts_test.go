@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -338,11 +339,11 @@ func TestWhoMayChangeAccounts(t *testing.T) {
 	// confirmation is for one of them, whatever was confirmed a moment ago
 	ada.sureNo(t, 400, "invalid_body", "POST", "/accounts/sign-in", m{"provider": "nope"})
 	ada.no(t, 403, "confirm_needed", "POST", "/accounts/sign-in", m{"provider": "nope"})
-	ada.sure(t, "POST", "/providers/change", router(m{"base_url": "https://new.example.com/v1"}))
+	ada.sure(t, "POST", "/providers/change", router(m{"base_url": "https://new.example.com/v1", "current_key": upRanked}))
 	has(t, e.file(t), "https://new.example.com/v1")
 	ada.no(t, 403, "confirm_needed", "POST", "/providers/change", router(m{"base_url": "https://newer.example.com/v1"}))
 	ada.no(t, 403, "confirm_needed", "POST", "/providers/change", router(m{"proxy": "direct"}))
-	ada.sure(t, "POST", "/providers/change", router(m{"proxy": "direct"}))
+	ada.sure(t, "POST", "/providers/change", router(m{"proxy": "direct", "current_key": "up-acme-router"}))
 	ada.no(t, 403, "confirm_needed", "POST", "/providers/change", router(m{"proxy": ""}))
 	// the rest of that route is a setting
 	ada.ok(t, "POST", "/providers/change", router(m{"note": "moved"}))
@@ -370,6 +371,95 @@ func TestANewAddressIsConfirmed(t *testing.T) {
 			t.Errorf("%s = %d %s", path, rec.Code, text)
 		}
 		same(t, r.file(t), before)
+	}
+}
+
+// A new address or proxy gets the stored keys, so a person has to show one.
+func TestANewAddressTakesAKeyOfTheAccount(t *testing.T) {
+	r := rankedEnv(t)
+	e := peopleOn(t, r.consumersEnv)
+	ada := e.owner(t)
+	some := ada.sure(t, "POST", "/roles", m{"name": "Changer", "rights": m{"accounts": []string{"see", "change"}}}).ID
+	cleo := e.member(t, ada, "Cleo", some, nil)
+	router := func(more m) m {
+		body := m{"provider": "openai-compatibility", "group": 0, "name": "router"}
+		for k, v := range more {
+			body[k] = v
+		}
+		return body
+	}
+	before := e.file(t)
+	for _, who := range []*user{cleo, ada} {
+		for _, change := range []m{{"base_url": "https://elsewhere.example.com/v1"}, {"proxy": "http://elsewhere.example.com:3128"}} {
+			who.sureNo(t, 403, "key_needed", "POST", "/providers/change", router(change))
+			change["current_key"] = upNew
+			who.sureNo(t, 403, "key_mismatch", "POST", "/providers/change", router(change))
+		}
+	}
+	rec, _ := cleo.try(t, "POST", "/providers/change", router(m{"base_url": "https://elsewhere.example.com/v1"}))
+	wantCode(t, rec, 403, "confirm_needed")
+	cleo.confirm(t, "POST /providers/change")
+	rec, _ = cleo.try(t, "POST", "/providers/change", router(m{"base_url": "https://elsewhere.example.com/v1"}))
+	sum := func(key string) string { return consumers.Short(consumers.Sum(key)) }
+	if raw := rec.Body.String(); !strings.Contains(raw, sum("up-acme-router")) || !strings.Contains(raw, sum(upRanked)) || strings.Contains(raw, upRanked) {
+		t.Errorf("the refusal names %s", raw)
+	}
+	same(t, e.file(t), before)
+	// any key of the account will do, and the rest of the route asks for none
+	cleo.sure(t, "POST", "/providers/change", router(m{"base_url": "https://elsewhere.example.com/v1", "current_key": upRanked}))
+	has(t, e.file(t), "https://elsewhere.example.com/v1")
+	cleo.ok(t, "POST", "/providers/change", router(m{"priority": 2}))
+	// the admin key is the key to everything already
+	r.post(t, "/api/providers/change", `{"provider":"openai-compatibility","group":0,"name":"router",`+confirm+`,"proxy":"direct"}`)
+
+	// a login has no key to ask for, so its proxy is for owners
+	eddy := e.member(t, ada, "Eddy", "admin", nil)
+	eddy.no(t, 403, "owner_only", "POST", "/accounts/settings", m{"name": "claude-dev.json", "proxy": "http://elsewhere.example.com:3128"})
+	if rec, out := ada.try(t, "POST", "/accounts/settings", m{"name": "claude-dev.json", "proxy": "direct"}); out.Error == "owner_only" {
+		t.Errorf("an owner = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A check makes the gateway call out, and a key sent to itself is a wrong admin key.
+func TestCheckingKeysNeverReachesTheGatewayItself(t *testing.T) {
+	m := rankedEnv(t)
+	now := `{"provider":"openai-compatibility","group":0,"name":"router",` + confirm
+	for body, code := range map[string]string{
+		`"base_url":"http://127.0.0.1:8317/v8/management"`: "invalid_address", `"base_url":"http://localhost:8317/v1"`: "invalid_address",
+		`"proxy":"http://127.0.0.1:8317"`: "invalid_proxy",
+	} {
+		m.refused(t, 400, code, "/api/providers/change", now+`,`+body+`}`)
+	}
+	var asked adminpage.ModelQuestion
+	m.server.askModels = func(_ context.Context, q adminpage.ModelQuestion) adminpage.ModelAnswer {
+		asked = q
+		return adminpage.ModelAnswer{}
+	}
+	check := `{"provider":"claude","group":1,"group_name":"spare","key":"` + upNew + `"}`
+	m.post(t, "/api/providers/check", check)
+	if asked.OwnPort != 8317 {
+		t.Errorf("asked with %+v", asked)
+	}
+	// what such a check sends is refused on the admin routes, and counts for nothing
+	for range 10 {
+		req := httptest.NewRequest("GET", "http://127.0.0.1:8317/v8/management/config", nil)
+		req.RemoteAddr = "127.0.0.1:9000"
+		req.Header.Set("Authorization", "Bearer "+upNew)
+		req.Header.Set(adminpage.CheckHeader, "1")
+		rec := httptest.NewRecorder()
+		m.server.engine.ServeHTTP(rec, req)
+		wantCode(t, rec, http.StatusForbidden, "own_check")
+	}
+	m.must(t, http.StatusOK, "GET", "/v8/management/server/server-id", "")
+	for range 19 {
+		m.post(t, "/api/providers/check", check)
+	}
+	rec := m.adminBrowser.do(t, "POST", "/api/providers/check", check)
+	if wantCode(t, rec, http.StatusTooManyRequests, "too_many_checks"); rec.Header().Get("Retry-After") == "" {
+		t.Error("no Retry-After")
+	}
+	if strings.Contains(rec.Body.String(), upNew) {
+		t.Errorf("the refusal has the key: %s", rec.Body)
 	}
 }
 

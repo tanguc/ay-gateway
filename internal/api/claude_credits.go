@@ -105,6 +105,12 @@ type claudeCreditsCacheEntry struct {
 
 var claudeCreditsCache sync.Map // cache key -> claudeCreditsCacheEntry
 
+// claudeConsoleID is the id a claude-console account has for
+// account-scope. It has no login file, so nothing else names it there: a key
+// reads its credits when it would reach an account with this id, which is the
+// default scope unless a scope or a pin lists it.
+func claudeConsoleID(name string) string { return "claude-console:" + name }
+
 func (s *Server) claudeCredits(c *gin.Context) {
 	cfg := s.getConfig()
 	var accounts []config.ClaudeConsoleAccount
@@ -112,9 +118,15 @@ func (s *Server) claudeCredits(c *gin.Context) {
 		accounts = cfg.ClaudeConsole
 	}
 	wanted := strings.TrimSpace(c.Query("account"))
+	serves, all := s.accountsForClient(c)
 	var selected []config.ClaudeConsoleAccount
 	for _, account := range accounts {
-		if wanted == "" || strings.EqualFold(strings.TrimSpace(account.Name), wanted) {
+		name := strings.TrimSpace(account.Name)
+		// one the key does not reach is like one that is not there
+		if !all && !serves(claudeConsoleID(name)) {
+			continue
+		}
+		if wanted == "" || strings.EqualFold(name, wanted) {
 			selected = append(selected, account)
 		}
 	}

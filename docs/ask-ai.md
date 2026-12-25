@@ -16,6 +16,17 @@ The setting applies without a restart. Questions are ordinary requests of that c
 count, and the usage shows them under its name with the program `ay-back-office`. Give it a key of its own to see and
 limit what it costs. The model needs tool calls. The gateway translates them for every provider.
 
+**That key is for owners.** Whatever answers behind it reads the questions of everybody and what the tools return. So
+only an owner and the admin key can change the key itself (its accounts, pool, template, rules and pause, a new key, the
+end of an overlap, taking a change back, revoking it, making one of that name again) and the pool or key template its
+accounts come from. Everybody else with the right for keys gets 409 `ask_key_owner_only` and can still change its note.
+`GET /consumers` marks the key with `"ask_ai": true`. Pausing all keys stops it like the others and stays with the role.
+
+**Asking is a right of the role**, `ask` with the act `use`. Owners, admins and key managers have it, viewers do not,
+and a role of your own has it when it was given: `{"rights": {"keys": ["see"], "ask": ["use"]}}`. `GET /ask` says
+`"may_ask"`. Without the right `POST /ask` and accepting a card answer 403 `no_right`. Reading a conversation and
+refusing a card stay possible. The [roles](admin-people.md#roles) say what roles from before this right get.
+
 ## What it can do
 
 - **It has the rights of the person who asks.** Each tool calls a route of the back office with that person's session, so the
@@ -40,8 +51,17 @@ request. The back office refuses these to it even if a tool asked.
 
 ## What the model gets to see
 
-The question, the page that is open and what the tools return: names, notes, email addresses of accounts, usage, settings,
-the history, and log lines without what they quote. It goes to the provider behind the chosen key.
+The question, the page that is open and what the tools return: names, notes, usage, settings, the history, and log
+lines without what they quote. It goes to the provider behind the chosen key.
+
+It gets no email address. The ids and login files of accounts carry them, and the tools take those, so every address in
+a text for the model is replaced by a stand-in like `mail-3@hidden`, the same one for the whole conversation. The model
+names an account by its label, its id and its file with the stand-in in them. What it writes goes back the other way:
+in the answer and on a card the person reads the address, and a tool gets the real id. This holds for every address,
+also one in a note, in a log line or in the question.
+
+Of a client key it gets the name and the fingerprint, not its last characters. The fingerprint stays because it is how
+a tool names a key that has no name (`unnamed_key_name`, `unnamed_key_revoke`) and a key of a bought account.
 
 It never gets client keys, provider keys, the admin key, tokens, passwords, sign-in links or session ids. All texts go
 through one redaction, which knows the secrets in the config and in the login files and blanks what looks like one. A new
@@ -55,13 +75,20 @@ follows them anyway, the worst that comes of it is a card the person sees in ful
 
 Conversations are in memory only, per session. They end at sign-out, after 30 minutes without use and with the gateway. Their
 texts are in no log, also not with `request-log` or `error-request-logs`. A plugin that keeps requests sees them like any
-other request of that key. The count of questions per day starts again with the gateway.
+other request of that key.
+
+The count of questions is kept per person, for 24 hours from the first question, in the file with the people
+(`admin-people.db`). A restart of the gateway does not start it again. The admin key has one count of its own. A gateway
+without that file counts in memory.
 
 | Limit | |
 |---|---|
 | Question | 8000 characters |
 | Steps of one answer | 10, with 8 tools each |
 | One tool result, all of an answer | 24 KB, 200 KB |
+| What the model writes in one answer, all steps | 1 MB |
+| What a conversation shows | 300 items and 1 MB. The oldest go, and a note stands in their place |
+| What the model gets of a conversation | 300 KB. The oldest questions go first; of one question that is longer alone, what its tools read goes |
 | Time of one answer | 5 minutes |
 | Open cards of a conversation | 10 |
 | Conversations of a session | 10 |

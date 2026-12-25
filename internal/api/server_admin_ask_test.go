@@ -309,8 +309,8 @@ func TestAskCardsAreBoundToTheirPerson(t *testing.T) {
 func TestAskHasTheRightsOfThePerson(t *testing.T) {
 	e, f := newAskEnv(t, askSetting)
 	ada := e.owner(t)
-	viewer := ada.sure(t, "POST", "/roles", m{"name": "Reader", "rights": m{"keys": []string{"see"}}}).ID
-	editor := ada.sure(t, "POST", "/roles", m{"name": "Writer", "rights": m{"keys": []string{"see", "change"}}}).ID
+	viewer := ada.sure(t, "POST", "/roles", m{"name": "Reader", "rights": m{"keys": []string{"see"}, "ask": []string{"use"}}}).ID
+	editor := ada.sure(t, "POST", "/roles", m{"name": "Writer", "rights": m{"keys": []string{"see", "change"}, "ask": []string{"use"}}}).ID
 	bob := e.member(t, ada, "Bob", viewer, nil)
 	before := e.file(t)
 
@@ -333,6 +333,37 @@ func TestAskHasTheRightsOfThePerson(t *testing.T) {
 	path, body := acceptOf(out.conversation, card, m{"confirm_name": "acme"})
 	bob.no(t, 403, "no_right", "POST", path, body)
 	same(t, e.file(t), before)
+}
+
+func TestAskingTakesARight(t *testing.T) {
+	e, f := newAskEnv(t, askSetting)
+	ada := e.owner(t)
+	silent := ada.sure(t, "POST", "/roles", m{"name": "Writer", "rights": m{"keys": []string{"see", "change"}}}).ID
+	for role, may := range map[string]bool{"viewer": false, "key-manager": true, "admin": true, silent: false} {
+		var accounts any
+		if role == "key-manager" || role == silent {
+			accounts = []string{"one.json"}
+		}
+		who := e.member(t, ada, "Person "+role, role, accounts)
+		rec, _ := who.try(t, "GET", "/ask", nil)
+		has(t, rec.Body.String(), fmt.Sprintf(`"may_ask":%v`, may), `"state":"ready"`)
+		if !may {
+			who.no(t, 403, "no_right", "POST", "/ask", m{"text": "hi"})
+			continue
+		}
+		f.next(step{say: "Hello."})
+		if out := who.ask(t, m{"text": "hi"}); out.reason != "end" {
+			t.Errorf("%s: %s", role, out.raw)
+		}
+	}
+	// a card that is open when the right goes can't be accepted
+	bob := e.member(t, ada, "Bob", "key-manager", []string{"one.json"})
+	out, card := bob.card(t, f, "consumer_set_rules", m{"name": "acme", "paused": true})
+	ada.sure(t, "PATCH", "/people/"+bob.id, m{"role": silent, "accounts": []string{"one.json"}})
+	path, body := acceptOf(out.conversation, card, m{"confirm_name": "acme"})
+	bob.no(t, 403, "no_right", "POST", path, body)
+	rec, _ := e.keyUser(t).try(t, "GET", "/ask", nil)
+	has(t, rec.Body.String(), `"may_ask":true`)
 }
 
 func TestAskLeavesTheConfirmationInPlace(t *testing.T) {
@@ -566,7 +597,10 @@ func TestAskToolsHideSecrets(t *testing.T) {
 		}
 	}
 	// the one list of accounts has no status message, the text around a secret stays
-	has(t, seen, "note [hidden]", "dev@example.com", "acme")
+	has(t, seen, "note [hidden]", "@hidden", "acme")
+	if strings.Contains(seen, "dev@example.com") || strings.Contains(seen, `"last4"`) {
+		t.Error("the model got an email address or the end of a key")
+	}
 }
 
 func TestAskToolsUseRoutesOfThePage(t *testing.T) {
@@ -866,4 +900,68 @@ func TestAskSettings(t *testing.T) {
 	ada.sure(t, "PUT", "/ask/settings", m{"consumer": "", "model": "", "per_day": 0})
 	ada.untilAsk(t, "off")
 	ada.no(t, 409, "ask_off", "POST", "/ask", m{"text": "hi"})
+}
+
+// Whoever decides which account answers Ask AI reads everybody's questions.
+func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
+	e, _ := newAskEnv(t, askSetting)
+	ada := e.owner(t)
+	eddy := e.member(t, ada, "Eddy", "admin", nil)
+	ada.ok(t, "POST", "/pools", m{"name": "answers", "accounts": []string{"one.json"}})
+	ada.ok(t, "POST", "/pools", m{"name": "other", "accounts": []string{"two.json"}})
+	ada.ok(t, "POST", "/key-templates", m{"name": "plain", "accounts": []string{"two.json"}})
+	ada.ok(t, "PUT", "/consumers/acme/pool", m{"pool": "answers", "confirm_name": "acme"})
+	ada.ok(t, "PATCH", "/pools/answers", m{"note": "for Ask AI"})
+	before := e.file(t)
+	for _, c := range []struct {
+		method, path string
+		body         m
+		each         bool
+	}{
+		{"PUT", "/consumers/acme/accounts", m{"accounts": []string{"two.json"}}, false},
+		{"PUT", "/consumers/acme/pool", m{"pool": "other"}, false},
+		{"PUT", "/consumers/acme/template", m{"template": "plain"}, false},
+		{"PATCH", "/consumers/acme/rules", m{"paused": true}, false},
+		{"POST", "/consumers/acme/undo", m{}, false},
+		{"POST", "/consumers/acme/overlap/end", m{}, false},
+		{"POST", "/consumers/acme/key", m{"overlap_minutes": 5}, true},
+		{"POST", "/consumers/acme/revoke", m{}, true},
+		{"POST", "/consumers", m{"name": "acme", "accounts": []string{"two.json"}}, false},
+		{"PATCH", "/pools/answers", m{"accounts": []string{"two.json"}}, false},
+		{"PATCH", "/pools/answers", m{"order": "in-turn"}, false},
+		{"PATCH", "/pools/answers", m{"name": "renamed"}, false},
+		{"POST", "/pools/answers/undo", m{}, false},
+	} {
+		if c.each {
+			eddy.confirm(t, c.method+" "+c.path)
+		}
+		rec, out := eddy.try(t, c.method, c.path, c.body)
+		if rec.Code != 409 || out.Error != "ask_key_owner_only" {
+			t.Errorf("%s %s = %d %s", c.method, c.path, rec.Code, rec.Body)
+		}
+		same(t, e.file(t), before)
+	}
+	// the rest of the keys, and a note on this one, stay with the role
+	eddy.ok(t, "PUT", "/consumers/acme/note", m{"note": "answers Ask AI"})
+	eddy.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	eddy.ok(t, "PUT", "/consumers/bot/pool", m{"pool": "other"})
+	eddy.ok(t, "PATCH", "/pools/other", m{"note": "x"})
+	rec, _ := eddy.try(t, "GET", "/consumers", nil)
+	var list struct {
+		Consumers []struct {
+			Name  string
+			AskAI bool `json:"ask_ai"`
+		}
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range list.Consumers {
+		if one.AskAI != (one.Name == "acme") {
+			t.Errorf("ask_ai of %s = %t", one.Name, one.AskAI)
+		}
+	}
+	ada.ok(t, "PATCH", "/pools/answers", m{"accounts": []string{"one.json", "two.json"}})
+	ada.ok(t, "PATCH", "/consumers/acme/rules", m{"requests_per_minute": 30, "confirm_name": "acme"})
+	e.keyUser(t).ok(t, "PATCH", "/consumers/acme/rules", m{"requests_per_minute": 60, "confirm_name": "acme", "admin_key": mcpTestKey})
 }

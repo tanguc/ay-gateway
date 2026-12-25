@@ -140,6 +140,42 @@ func TestModelListShowsWhatAKeyCanUse(t *testing.T) {
 	}
 }
 
+// The pin of a key of a pool can be wider than the pool after an edit of the
+// file by hand. Requests go by both, so the list does too.
+func TestModelListOfAPoolKeyGoesByThePoolToo(t *testing.T) {
+	s := modelListServer(t)
+	s.watchRules(&fakeScopeHost{running: s.cfg})
+	t.Cleanup(func() { s.watchRules(nil) })
+	doc := strings.Replace(strings.Replace(consumersDoc, "ACMESUM", consumers.Sum(acmeKey), 1), `- "one.json"`, `- "one.json"
+            - "two.json"`, 1)
+	parsed, err := config.ParseConfigBytes([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := s.cfg.CloneForRuntime()
+	next.Plugins = parsed.Plugins
+	s.applyAccessConfig(s.cfg, next)
+	if got := fmt.Sprint(listed(t, s, acmeKey, "/v1/models")); got != "[one shared two]" {
+		t.Fatalf("without a pool: %s", got)
+	}
+	pooled := next.CloneForRuntime()
+	pooled.Pools = config.Pools{{Name: "p", Accounts: []config.PoolAccount{{ID: "one.json"}}}}
+	pooled.PoolKeys = config.PoolKeys{{ID: "acme", Name: "acme", Pool: "p"}}
+	s.applyAccessConfig(next, pooled)
+	if got := fmt.Sprint(listed(t, s, acmeKey, "/v1/models")); got != "[one shared]" {
+		t.Errorf("with a pool of one account: %s", got)
+	}
+	if got := fmt.Sprint(listed(t, s, looseKey, "/v1/models")); got != "[one shared two]" {
+		t.Errorf("a key without a pool: %s", got)
+	}
+	gone := pooled.CloneForRuntime()
+	gone.Pools = nil
+	s.applyAccessConfig(pooled, gone)
+	if got := fmt.Sprint(listed(t, s, acmeKey, "/v1/models")); got != "[]" {
+		t.Errorf("with a pool that is gone: %s", got)
+	}
+}
+
 func BenchmarkModelsForClient(b *testing.B) {
 	reg := registry.GetGlobalRegistry()
 	for a := range 10 {

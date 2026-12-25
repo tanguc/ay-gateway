@@ -299,6 +299,11 @@ func (p *Page) changeAccount(c *gin.Context, s session) {
 		notForAI(c)
 		return
 	}
+	if req.Proxy != nil && s.who != nil && !s.who.Access.Owner {
+		// a proxy gets the tokens of the login, and there is no key to ask for
+		refuse(c, http.StatusForbidden, "owner_only", "A proxy gets the login of this account. Only an owner can change it.")
+		return
+	}
 	confirmed := p.confirmed
 	if req.Proxy != nil {
 		// a proxy gets all traffic of the account

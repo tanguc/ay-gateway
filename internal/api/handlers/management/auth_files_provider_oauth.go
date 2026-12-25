@@ -1352,6 +1352,8 @@ func (h *Handler) GetAuthStatus(c *gin.Context) {
 	h.mu.Unlock()
 	if isPlugin && host != nil && host.HasAuthProvider(provider) {
 		ctx := PopulateAuthContext(context.Background(), c)
+		// this request only asks how far the sign-in is
+		newLoginFrom(ctx).startOff = session.StartOff
 		if sessionProxyURL != "" {
 			ctx = pluginhost.WithOAuthProxyURL(ctx, sessionProxyURL)
 		}

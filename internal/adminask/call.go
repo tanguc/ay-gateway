@@ -134,13 +134,14 @@ func (a *Assistant) redact(who Caller, raw []byte) string {
 }
 
 // without leaves out what is of no use to a model and could open something:
-// ids of sessions, links, and tokens of the page.
+// ids of sessions, links, tokens of the page, and the end of a client key. The
+// fingerprint of a key stays: it is how a tool names a key that has no name.
 func without(v any, in string) any {
 	switch t := v.(type) {
 	case map[string]any:
 		for name, one := range t {
 			switch name {
-			case "session", "token", "link", "etag", "state_token":
+			case "session", "token", "link", "etag", "state_token", "last4":
 				delete(t, name)
 				continue
 			case "id":

@@ -49,6 +49,9 @@ All of this has to be true. Otherwise every request from elsewhere gets 403 with
 
 `other_devices.missing` in `GET /people` lists what is still to do.
 
+Before these, a request under a name the gateway does not know as its own gets 421 `unknown_host`, on this machine
+too: see [names of the gateway](admin-page.md#names-of-the-gateway). The name in `management.people.address` is known.
+
 `management.allow-remote` isn't needed. It is about the management key: while it is off, that key is
 refused from elsewhere, on the page too. As soon as a gateway has people or an address for them, `allow-remote` and
 `admin-page: remote` no longer open the page over plain http.
@@ -152,6 +155,26 @@ Reading, signing in and out, ending one's own sessions, switching an account on,
 asking an account for its models, what a move to another group would change, and the note and the usage access of a key
 never ask. `/me/password` has the current password in it.
 
+### A new address or proxy
+
+A bought key goes to its account's address through its proxy, with the account's headers. Whoever sets a new address or
+proxy gets the stored keys with the next request, so the right to change accounts is not enough for that.
+
+- `POST /providers/change` with `base_url` or `proxy`: a person sends one key the account has now as `current_key`. Any
+  key of the account will do when it has several. The gateway compares it with the stored ones and never shows them.
+  Without it the answer is 403 `key_needed`, with another one 403 `key_mismatch`, both with the `fingerprints` of the
+  keys that would do. An account that has headers and no key is for owners: 403 `owner_only`.
+- `POST /accounts/settings` with `proxy`: a login has no key to ask for, so its proxy is for owners, 403 `owner_only`.
+
+The admin key and the management API are not asked: that key reads the config file anyway. Going back to an earlier
+config brings back the addresses of then, which someone had set before, and takes the rights for settings, accounts and
+routing together. Replacing a key and adding one to an account send only the new key to the address the account has.
+
+### The key of Ask AI
+
+The client key [Ask AI](ask-ai.md) answers with, and the pool or template it follows, change for owners and the admin key
+only: 409 `ask_key_owner_only` for everybody else, whatever their role may do with keys. Its note is the exception.
+
 ## Routes
 
 Everything is below `/admin/api`. Errors are `{"error": "<code>", "message": "<text to show>"}`.
@@ -186,7 +209,7 @@ For people with the rights for `people`, and the management key. All but the lis
 | `POST /invites/<id>/cancel` | take a link back |
 | `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts` |
 | `POST /people/<id>/remove` | `{"confirm_name"}`. Answers with `client_keys` |
-| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself it is good for 15 minutes at most |
+| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself it is good for 15 minutes at most. For someone who may do as much as the one who asks, only an owner makes it: 403 `equal_rights` |
 | `POST /people/<id>/sessions/end`, `.../sessions/<id>/end` | sign them out |
 | `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}` |
 | `POST /people/start-over` | put a damaged file aside, see below |
@@ -199,15 +222,15 @@ them ask is in [Confirming](#confirming):
 | `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key |
 | `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools) |
 | `POST /pools`, `PATCH /pools/<name>` | `keys` change | `{"name", "note", "order", "accounts", "next_models"}` |
-| `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back |
+| `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back, for 7 days |
 | `POST /pools/<name>/remove` | `keys` remove | refused while keys use it. Asks each time |
 | `PUT /consumers/<name>/pool` | `keys` change | `{"pool"}`. For a key made elsewhere also `confirm_name` |
-| `POST /consumers/<name>/undo` | `keys` change | back to the accounts or the pool before the last change |
+| `POST /consumers/<name>/undo` | `keys` change | back to the accounts or the pool before the last change, for 7 days |
 | `GET /consumers/<name>/setup?app=` | `keys` see | [what an app needs](management-api-v8.md#setup-of-an-app) |
 | `GET /accounts` | `accounts` see | `accounts` has [plans and bought keys](management-api-v8.md#accounts), `used_by` only with `keys` see. `list` is the same for older clients. While the config file can't be read, only the plans are there, and `list` is `null` with the code in `list_error`. `?logins=1` answers with the plans in the older form |
 | `POST /accounts/models/refresh` | `accounts` change | asks one account for its models again |
 | `POST /accounts/scope/check`, `POST /accounts/scope` | `accounts` change | [the group of an account](admin-page.md#the-group-of-an-account): what a move changes, and the move. The move asks each time |
-| `POST /providers/change` | `accounts` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key, and `base_url`, `proxy`, `priority`, `weight`, `new_name`. Asks each time with `base_url` or `proxy` |
+| `POST /providers/change` | `accounts` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key, and `base_url`, `proxy`, `priority`, `weight`, `new_name`. Asks each time with `base_url` or `proxy`, and a person sends a key the account has now as `current_key` with them, see [a new address or proxy](#a-new-address-or-proxy) |
 | `GET /key-templates` | `keys` see | the [key templates](management-api-v8.md#key-templates) |
 | `POST /key-templates`, `PATCH /key-templates/<name>` | `keys` change | `{"name", "accounts", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}`. `PATCH` takes no `name`, and `replace_edits` when asked for |
 | `POST /key-templates/<name>/remove` | `keys` remove | `{"detach"}`. Asks each time |
@@ -323,7 +346,8 @@ When the gateway offers it:
 
 ## Roles
 
-A role has rights per area: `see`, `change` and `remove`. Changing and removing need seeing.
+A role has rights per area: `see`, `change` and `remove`. Changing and removing need seeing. [Ask AI](ask-ai.md) has one
+right of its own, `use`, and is no role alone.
 
 | Area | | Owner | Admin | Key manager | Viewer |
 |---|---|---|---|---|---|
@@ -336,6 +360,7 @@ A role has rights per area: `see`, `change` and `remove`. Changing and removing 
 | `history` | the audit trail | see | see | | |
 | `people` | people and roles | all | | | |
 | `settings` | everything else, plugins, earlier configs | see, change | | | |
+| `ask` | asking Ask AI | use | use | use | |
 
 These four are fixed. Others are made with `POST /roles`:
 
@@ -347,6 +372,10 @@ These four are fixed. Others are made with `POST /roles`:
   owners, and a test fails until it has one.
 - Nobody can give a role, change a role, make a link for or otherwise act on a person, when that takes a right they
   don't have (`beyond_rights`). An owner can only be changed by an owner or the management key.
+- Whoever opens a link for a new password becomes that person. So someone with `people` change makes one only for
+  people who may do less than they do, and for themselves. For an equal, one with the same rights or the same role, only
+  an owner and the management key make it (`equal_rights`). Signing an equal out, switching them off and removing them
+  stay possible.
 - The last owner can't be removed, switched off or given another role, and neither can the last one with a
   password (`last_owner`).
 - A role with nothing but `keys` can be limited to accounts, and `key-manager` has to be. Such a person sees and
@@ -438,6 +467,10 @@ once.
 The areas `accounts` and `providers` are one now, `accounts`. A role of your own keeps the rights it had for both, so
 nobody can do more than before: one with `see` and `change` for accounts and only `see` for providers has `see` now. The
 log names each role that lost a right. Give it back with `PUT /roles/<id>` where it should have it.
+
+Ask AI has a right of its own, `ask`. Of the fixed roles the viewer does not have it. A role of your own gets it once,
+at the first start with this version, when it can change or remove something. One that only sees does not. The log names
+the roles that got it. Change it with `PUT /roles/<id>`.
 
 The file as it was is kept next to the new one as `admin-people.db.before-passwords-<time>`.
 

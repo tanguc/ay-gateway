@@ -563,6 +563,10 @@ type RemoteManagement struct {
 	// ConfirmChanges is when the back office asks for the password or the management key again:
 	// "dangerous" (the default, for what can't be undone or hands control over) or "always".
 	ConfirmChanges string `yaml:"confirm-changes,omitempty"`
+	// Hosts are more names of this gateway, like "gateway.lan". The admin routes answer only under a
+	// name the gateway knows as its own: an IP address, localhost, the name of the machine, server.host,
+	// the names of its certificate and of people. A trusted proxy answers for its own names.
+	Hosts []string `yaml:"hosts,omitempty"`
 	// People says at which addresses people sign in to the back office with a password.
 	People AdminPeople `yaml:"people,omitempty"`
 	// AskAI lets people ask a model about the gateway in the back office, see AskAI.

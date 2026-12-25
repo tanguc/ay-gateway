@@ -141,7 +141,7 @@ func TestPutOpenAICompatConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 		for i := 0; i < iterations; i++ {
 			putBody := fmt.Sprintf(`[{"name":"compat-%d","base-url":"https://compat.example.com/v1","api-key-entries":[{"api-key":"sk-%d"}],"models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i, i)
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPut, "/v0/management/openai-compatibility", strings.NewReader(putBody))
+			req := httptest.NewRequest(http.MethodPut, "http://localhost/v0/management/openai-compatibility", strings.NewReader(putBody))
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
@@ -158,7 +158,7 @@ func TestPutOpenAICompatConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 		for i := 0; i < iterations; i++ {
 			patchBody := fmt.Sprintf(`{"name":%q,"prefix":"pfx-%d"}`, fileName, i)
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/fields", strings.NewReader(patchBody))
+			req := httptest.NewRequest(http.MethodPatch, "http://localhost/v0/management/auth-files/fields", strings.NewReader(patchBody))
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
@@ -300,7 +300,7 @@ func TestPutOpenAICompatConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *tes
 		for i := 0; i < iterations; i++ {
 			putBody := fmt.Sprintf(`[{"name":"compat-%d","base-url":"https://compat.example.com/v1","api-key-entries":[{"api-key":"sk-%d"}],"models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i, i)
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPut, "/v0/management/openai-compatibility", strings.NewReader(putBody))
+			req := httptest.NewRequest(http.MethodPut, "http://localhost/v0/management/openai-compatibility", strings.NewReader(putBody))
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
@@ -317,7 +317,7 @@ func TestPutOpenAICompatConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *tes
 		for i := 0; i < iterations; i++ {
 			patchBody := fmt.Sprintf(`{"name":%q,"prefix":"pfx-%d"}`, fileName, i)
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/fields", strings.NewReader(patchBody))
+			req := httptest.NewRequest(http.MethodPatch, "http://localhost/v0/management/auth-files/fields", strings.NewReader(patchBody))
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)

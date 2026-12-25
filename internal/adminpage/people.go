@@ -73,6 +73,7 @@ var peopleRefusals = []struct {
 	{adminpeople.ErrNoRight, http.StatusForbidden, "no_right", "Your role does not allow this."},
 	{adminpeople.ErrRights, http.StatusBadRequest, "invalid_rights", "These rights do not fit together. Changing and removing need seeing."},
 	{adminpeople.ErrBeyond, http.StatusForbidden, "beyond_rights", "You can only give or change what you may do yourself."},
+	{adminpeople.ErrEqual, http.StatusForbidden, "equal_rights", "This person may do as much as you. Only an owner can make a link for a new password for them."},
 	{adminpeople.ErrLastOwner, http.StatusConflict, "last_owner", "The last owner has to stay an owner who can sign in."},
 	{adminpeople.ErrName, http.StatusBadRequest, "invalid_name", "Give a name of up to 64 letters."},
 	{adminpeople.ErrNameInUse, http.StatusConflict, "name_in_use", "This name is in use."},

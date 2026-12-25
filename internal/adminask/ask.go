@@ -42,7 +42,9 @@ const (
 	maxResults  = 200 << 10 // in one answer
 	maxHistory  = 300 << 10 // of a conversation, for the model
 	maxArgument = 32 << 10  // of one call
-	maxReply    = 1 << 20   // of the model in one round
+	maxReply    = 1 << 20   // of the model in one answer, all rounds
+	maxItems    = 300       // a conversation shows
+	maxShown    = 1 << 20   // bytes of them
 	day         = 24 * time.Hour
 )
 
@@ -64,6 +66,15 @@ type Options struct {
 	KeyOf func(consumer string) string
 	// Secrets lists what must never be in a text for the model
 	Secrets func() []string
+	// Counts keeps the questions of a day over a restart. Without it, or while
+	// it can't, they are counted in memory
+	Counts Counts
+}
+
+// Counts are the questions people asked in the day that runs for each.
+type Counts interface {
+	Asked(who string) (n int, kept bool)
+	CountAsk(who string) bool
 }
 
 // Caller is the person behind a request. The back office has checked the
@@ -95,7 +106,8 @@ type Refusal struct {
 	Code, Message string
 }
 
-// Assistant keeps the conversations. They are in memory only.
+// Assistant keeps the conversations. They are in memory only, the counts of
+// questions are with opts.Counts.
 type Assistant struct {
 	opts Options
 	now  func() time.Time
@@ -118,11 +130,14 @@ type asked struct {
 type talk struct {
 	id, session, person string
 	title               string
-	used                time.Time
-	history             []message
-	items               []*item
+	// fence marks what is data in all the model reads of this conversation
+	fence   string
+	used    time.Time
+	history []message
+	items   []*item
 	// notes tell the model at the next question what became of its cards
 	notes []string
+	mails mails
 }
 
 // item is one thing the page shows of a conversation.
@@ -138,6 +153,37 @@ type item struct {
 	Card    *View  `json:"card,omitempty"`
 
 	card *card
+}
+
+func (i *item) size() int {
+	return len(i.Text) + len(i.Message) + len(i.Name) + len(i.Says) + 64
+}
+
+// olderDropped is the code of the note that stands for what a long
+// conversation no longer shows.
+const olderDropped = "older_dropped"
+
+// trim keeps what a conversation shows within its bounds. The oldest items go,
+// and a note in their place says so.
+func (t *talk) trim() {
+	size := 0
+	for _, one := range t.items {
+		size += one.size()
+	}
+	if len(t.items) <= maxItems && size <= maxShown {
+		return
+	}
+	from := 0
+	if t.items[0].Code == olderDropped {
+		from = 1
+	}
+	// a part more than needed, so that it is not done at every item
+	for from < len(t.items)-1 && (len(t.items)-from > maxItems*3/4 || size > maxShown*3/4) {
+		size -= t.items[from].size()
+		from++
+	}
+	note := &item{Type: "note", Code: olderDropped, Message: "The beginning of this conversation is no longer shown: it got too long."}
+	t.items = append([]*item{note}, t.items[from:]...)
 }
 
 // New returns an assistant without conversations.
@@ -188,6 +234,11 @@ func (a *Assistant) Overview(who Caller) map[string]any {
 
 // left is how many questions someone has until a day is over.
 func (a *Assistant) left(who Caller, set Settings) int {
+	if a.opts.Counts != nil {
+		if n, kept := a.opts.Counts.Asked(who.name()); kept {
+			return max(set.PerDay-n, 0)
+		}
+	}
 	one := a.asked[who.name()]
 	if one == nil || a.now().Sub(one.begun) >= day {
 		return set.PerDay
@@ -196,6 +247,9 @@ func (a *Assistant) left(who Caller, set Settings) int {
 }
 
 func (a *Assistant) count(who Caller) {
+	if a.opts.Counts != nil && a.opts.Counts.CountAsk(who.name()) {
+		return
+	}
 	now := a.now()
 	for name, one := range a.asked {
 		if now.Sub(one.begun) >= day {
@@ -315,7 +369,7 @@ func (a *Assistant) begin(who Caller, q Question, set Settings, stop context.Can
 		return nil, 0, &Refusal{http.StatusTooManyRequests, "daily_limit", "You have asked as often as this gateway allows in a day."}
 	}
 	if t == nil {
-		t = &talk{id: randomID("c"), session: who.Session, person: who.Person, title: short(strings.Join(strings.Fields(q.Text), " "), 80)}
+		t = &talk{id: randomID("c"), fence: strings.TrimPrefix(randomID("d"), "d-"), session: who.Session, person: who.Person, title: short(strings.Join(strings.Fields(q.Text), " "), 80)}
 		var oldest *talk
 		n := 0
 		for _, one := range a.talks {

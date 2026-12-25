@@ -189,7 +189,9 @@ func TestAskE2E(t *testing.T) {
 	// a viewer gets no card, and none by way of somebody else's
 	ada.must("POST", "/session", map[string]any{"key": e2eAdminKey})
 	ada.must("POST", "/people/first", map[string]any{"name": "Ada", "password": ada.password, "admin_key": e2eAdminKey})
-	bob.join(ada.sure("POST", "/invites", map[string]any{"name": "Bob", "role": "viewer", "accounts": nil}))
+	// the built-in viewer can't ask at all, so this one has a role that sees and asks
+	reader := ada.sure("POST", "/roles", map[string]any{"name": "Reader", "rights": map[string]any{"usage": []string{"see"}, "logs": []string{"see"}, "ask": []string{"use"}}})["id"]
+	bob.join(ada.sure("POST", "/invites", map[string]any{"name": "Bob", "role": reader, "accounts": nil}))
 	model.next(useTool("consumer_set_accounts", map[string]any{"name": "bot", "accounts": clientB}), `{"content":"no"}`)
 	if got = bob.ask(map[string]any{"text": "move bot"}); len(got["card"]) != 0 || len(got["tool"]) != 2 || got["tool"][1]["state"] != "failed" {
 		t.Errorf("a viewer got %v", got)

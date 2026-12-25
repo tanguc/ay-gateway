@@ -6,11 +6,17 @@ package adminpage
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 const askedKey = "sk-acme-asked-1234"
@@ -111,10 +117,82 @@ func TestAddressesThatAreNotAsked(t *testing.T) {
 		}
 	}
 	// a name that leads there only when the connection is made
-	if err := guardDial("tcp", "169.254.169.254:80", nil); err == nil {
+	if err := guardDial(0)("tcp", "169.254.169.254:80", nil); err == nil {
 		t.Error("the dialer goes to a link-local address")
 	}
 	if got := AskModels(context.Background(), ModelQuestion{Provider: "xai", BaseURL: "http://127.0.0.1:1", Key: askedKey}); got.Reason != notReachable {
 		t.Errorf("a closed port = %+v", got)
+	}
+}
+
+// The gateway's own port on this machine: a key sent there is a wrong admin key.
+func TestTheGatewayDoesNotAskItself(t *testing.T) {
+	var marked string
+	own := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		marked = r.Header.Get(CheckHeader)
+		_, _ = fmt.Fprint(w, `{"data":[{"id":"x"}]}`)
+	}))
+	defer own.Close()
+	u, _ := url.Parse(own.URL)
+	port, _ := strconv.Atoi(u.Port())
+	if got := AskModels(context.Background(), ModelQuestion{Provider: "xai", BaseURL: own.URL, Key: askedKey}); got.Reason != "" || marked == "" {
+		t.Fatalf("another local service = %+v, marked %q", got, marked)
+	}
+	marked = ""
+	bases := []string{own.URL + "/v8/management", "http://localhost:" + u.Port(), "http://[::1]:" + u.Port(), "http://0.0.0.0:" + u.Port()}
+	here, _ := net.InterfaceAddrs()
+	for _, one := range here {
+		if n, ok := one.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
+			bases = append(bases, "http://"+net.JoinHostPort(n.IP.String(), u.Port()))
+		}
+	}
+	for _, base := range bases {
+		if got := AskModels(context.Background(), ModelQuestion{Provider: "xai", BaseURL: base, Key: askedKey, OwnPort: port}); got.Reason != addressNotAllowed {
+			t.Errorf("%s = %+v", base, got)
+		}
+	}
+	// through itself as a proxy the request would arrive too
+	if got := AskModels(context.Background(), ModelQuestion{Provider: "xai", BaseURL: "http://service.acme.test/v8/management", Proxy: own.URL, Key: askedKey, OwnPort: port}); got.Reason != addressNotAllowed {
+		t.Errorf("as its own proxy = %+v", got)
+	}
+	if marked != "" {
+		t.Error("the gateway asked itself")
+	}
+	for address, want := range map[string]bool{own.URL: true, "http://127.0.0.1:" + strconv.Itoa(port+1): false, "https://api.example.com": false} {
+		if got := leadsAstray(context.Background(), address, port); got != want {
+			t.Errorf("saving %s is refused: %t", address, got)
+		}
+	}
+}
+
+func TestChecksHaveALimit(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	k := newChecks()
+	k.now = func() time.Time { return now }
+	for range maxChecks {
+		if _, ok := k.take("ada"); !ok {
+			t.Fatal("refused within the limit")
+		}
+	}
+	if wait, ok := k.take("ada"); ok || wait != checkTime {
+		t.Errorf("one more = %t, wait %s", ok, wait)
+	}
+	if _, ok := k.take("bob"); !ok {
+		t.Error("another person waits too")
+	}
+	now = now.Add(checkTime)
+	if _, ok := k.take("ada"); !ok {
+		t.Error("still refused after the wait")
+	}
+}
+
+// A query of an address can hold a key, like a login in it.
+func TestTheProviderListHasPlainAddresses(t *testing.T) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(`{name: acme, base-url: "https://user:planted-pass-1@api.acme.test/v1?token=planted-token-1#part"}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := describe("openai-compatibility", 0, doc.Content[0]).BaseURL; got != "https://api.acme.test/v1" {
+		t.Errorf("base_url = %q", got)
 	}
 }

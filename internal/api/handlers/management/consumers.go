@@ -167,6 +167,8 @@ type consumerView struct {
 	Warning string          `json:"warning,omitempty"`
 	// Note is a text for people, see PutConsumerNote
 	Note string `json:"note,omitempty"`
+	// AskAI marks the key Ask AI answers with: only owners change it
+	AskAI bool `json:"ask_ai,omitempty"`
 }
 
 type otherKeyView struct {
@@ -181,6 +183,8 @@ type otherKeyView struct {
 	First      bool       `json:"first"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 	Warning    string     `json:"warning,omitempty"`
+	// AskAI marks the key Ask AI answers with, see Person.keepsAsk
+	AskAI bool `json:"ask_ai,omitempty"`
 }
 
 // ListConsumers returns every client key of the gateway: the named ones with
@@ -205,6 +209,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	if len(state.Plain) > 0 {
 		first = consumers.Sum(state.Plain[0])
 	}
+	ask := h.askConsumerNow()
 
 	list := []consumerView{}
 	for name, pin := range state.Pins {
@@ -214,6 +219,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 		v := consumerViewOf(state, name, pin, accounts, origins, present)
 		v.LastUsedAt = lastUse(used, name, pin.KeySums)
 		v.Undo = undos.of(name, pin, person)
+		v.AskAI = ask != "" && name == ask
 		list = append(list, v)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
@@ -224,6 +230,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 		sum := consumers.Sum(key)
 		kind, owner := state.Owner(sum)
 		v := otherKeyView{Index: i, Fingerprint: consumers.Short(sum), Last4: consumers.Last4(key), UsageName: names[sum], UsageAccess: usageAccessOf(sum), Scope: state.DefaultScope, First: sum == first}
+		v.AskAI = ask != "" && names[sum] == ask
 		switch kind {
 		case "pin":
 		case "scope":
@@ -400,6 +407,9 @@ type consumerRequest struct {
 	// rules is set for a change that leaves the pin alone. It needs no plugin
 	// either: the gateway enforces rules itself
 	rules bool
+	// note is set for the one change everybody with the right may make to the
+	// key of Ask AI
+	note bool
 }
 
 func readConsumerRequest(c *gin.Context) (consumerRequest, error) {
@@ -658,8 +668,14 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		if err = person.mayTouch(before, req); err != nil {
 			return err
 		}
+		if err = person.keepsAsk(root, before, req, nil); err != nil {
+			return err
+		}
 		if change, err = plan(before); err != nil {
 			return person.plain(err)
+		}
+		if err = person.keepsAsk(root, before, req, change); err != nil {
+			return err
 		}
 		if err = person.mayMake(change); err != nil {
 			return err

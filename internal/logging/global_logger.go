@@ -88,6 +88,32 @@ func formatLogFieldValue(key string, value any) string {
 	return fmt.Sprint(value)
 }
 
+// oneLine writes line breaks and other control characters as their escapes, so
+// a text from outside can neither start a line of its own in the log nor move
+// the cursor of a terminal. A tab stays.
+func oneLine(text string) string {
+	control := func(r rune) bool {
+		return r < ' ' && r != '\t' || r == 0x7f || r >= 0x80 && r < 0xa0 || r == 0x2028 || r == 0x2029
+	}
+	if !strings.ContainsFunc(text, control) {
+		return text
+	}
+	var out strings.Builder
+	for _, r := range text {
+		switch {
+		case r == '\n':
+			out.WriteString(`\n`)
+		case r == '\r':
+			out.WriteString(`\r`)
+		case control(r):
+			fmt.Fprintf(&out, `\u%04x`, r)
+		default:
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
+}
+
 // Format renders a single log entry with custom formatting.
 func (m *LogFormatter) Format(entry *log.Entry) ([]byte, error) {
 	var buffer *bytes.Buffer
@@ -131,6 +157,9 @@ func (m *LogFormatter) Format(entry *log.Entry) ([]byte, error) {
 			fieldsStr = " " + strings.Join(fields, " ")
 		}
 	}
+
+	// a name a client sent can be in any of them
+	message, fieldsStr = oneLine(message), oneLine(fieldsStr)
 
 	var formatted string
 	if entry.Caller != nil {

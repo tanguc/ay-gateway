@@ -6,6 +6,7 @@ package api
 import (
 	"github.com/tanguc/ay-gateway/internal/adminask"
 	"github.com/tanguc/ay-gateway/internal/adminpage"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/mcpserver"
 	"gopkg.in/yaml.v3"
@@ -22,7 +23,7 @@ func (s *Server) newAssistant() *adminask.Assistant {
 		return guessKey(cfg, state.Names(), consumer)
 	}
 	return adminask.New(adminask.Options{
-		Router: s.engine, Base: adminpage.Path + "/api", KeyOf: keyOf, Secrets: s.allSecrets,
+		Router: s.engine, Base: adminpage.Path + "/api", KeyOf: keyOf, Secrets: s.allSecrets, Counts: adminpeople.Default(),
 		Settings: func() adminask.Settings {
 			cfg := s.getConfig()
 			if cfg == nil {

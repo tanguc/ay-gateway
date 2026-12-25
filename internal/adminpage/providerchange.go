@@ -4,6 +4,8 @@
 package adminpage
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"net/url"
@@ -37,6 +39,8 @@ type boughtChange struct {
 	Weight   json.RawMessage `json:"weight"`
 	NewName  *string         `json:"new_name"`
 	AdminKey string          `json:"admin_key"`
+	// CurrentKey is a key the account has now, see holdsKey
+	CurrentKey string `json:"current_key"`
 }
 
 // changeWay changes the name, address, way out, priority or weight of a bought account,
@@ -76,6 +80,9 @@ func (p *Page) changeWay(c *gin.Context, s session, req boughtChange) {
 				ranks = append(ranks, boughtkeys.Rank{Key: key.Index, Fingerprint: key.Fingerprint, Rank: key.Rank})
 			}
 		}
+	}
+	if s.who != nil && (req.BaseURL != nil || req.Proxy != nil) && !holdsKey(c, s, group, req.CurrentKey) {
+		return
 	}
 	before, name := idsNow(), req.Name
 	text0, _ := f.bytes()
@@ -177,6 +184,44 @@ func (p *Page) changeWay(c *gin.Context, s session, req boughtChange) {
 	c.JSON(http.StatusOK, out)
 }
 
+// holdsKey answers unless the person gave a key the account has now. A new
+// address or proxy gets the stored keys and headers with the next request, so
+// the right to change accounts is not enough: only who has a key already
+// learns nothing by sending it somewhere else. An account with headers and no
+// key has nothing to show, so that one is for owners.
+func holdsKey(c *gin.Context, s session, group *yaml.Node, given string) bool {
+	prints, stored := []string{}, [][sha256.Size]byte{}
+	for _, key := range items(at(group, "keys")) {
+		if value := strings.TrimSpace(scalar(key, "api-key")); value != "" {
+			prints, stored = append(prints, fingerprint(key)), append(stored, sha256.Sum256([]byte(value)))
+		}
+	}
+	headers := at(group, "headers")
+	if len(stored) == 0 {
+		if headers == nil || len(headers.Content) == 0 || s.who.Access.Owner {
+			return true
+		}
+		refuse(c, http.StatusForbidden, "owner_only", "This account has headers and no key to show that you know it. Only an owner can send them to another address or proxy.")
+		return false
+	}
+	given = strings.TrimSpace(given)
+	if given == "" {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "key_needed", "fingerprints": prints,
+			"message": "Enter a key this account has now. A new address or proxy gets its keys, so the gateway asks for one of them first."})
+		return false
+	}
+	sum, found := sha256.Sum256([]byte(given)), 0
+	for _, one := range stored { // all of them, so the time says nothing
+		found |= subtle.ConstantTimeCompare(sum[:], one[:])
+	}
+	if found != 1 {
+		log.WithField("client_ip", c.ClientIP()).Warn("admin page: a new address or proxy came with a key the account does not have")
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "key_mismatch", "fingerprints": prints, "message": "That is not a key of this account. Nothing was changed."})
+		return false
+	}
+	return true
+}
+
 // changeGroup writes the fields of the request into the group and says which.
 func (p *Page) changeGroup(c *gin.Context, f *configFile, group *yaml.Node, req boughtChange) (said []string, ok bool) {
 	bad := func(code, message string) ([]string, bool) {
@@ -203,7 +248,7 @@ func (p *Page) changeGroup(c *gin.Context, f *configFile, group *yaml.Node, req 
 	}
 	if req.BaseURL != nil {
 		base := strings.TrimSpace(*req.BaseURL)
-		if !validBase(req.Provider, base) || leadsAstray(c.Request.Context(), base) {
+		if !validBase(req.Provider, base) || leadsAstray(c.Request.Context(), base, p.opts.OwnPort()) {
 			return bad("invalid_address", "Give the address of the provider's API, starting with https://.")
 		}
 		set(group, "base-url", base)
@@ -211,7 +256,7 @@ func (p *Page) changeGroup(c *gin.Context, f *configFile, group *yaml.Node, req 
 	}
 	if req.Proxy != nil {
 		proxy := strings.TrimSpace(*req.Proxy)
-		if !validProxy(proxy) {
+		if !validProxy(proxy) || leadsAstray(c.Request.Context(), proxy, p.opts.OwnPort()) {
 			return bad("invalid_proxy", "Write the proxy as socks5://host:port, http://host:port or https://host:port, or direct for none.")
 		}
 		// one way out for the whole account

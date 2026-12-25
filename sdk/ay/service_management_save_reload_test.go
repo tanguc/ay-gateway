@@ -137,7 +137,7 @@ func newIssue6631Harness(t *testing.T) *issue6631Harness {
 func (h *issue6631Harness) put(path, value string) {
 	h.t.Helper()
 	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPut, "/v0/management/"+path, strings.NewReader(`{"value":`+value+`}`))
+	request := httptest.NewRequest(http.MethodPut, "http://localhost/v0/management/"+path, strings.NewReader(`{"value":`+value+`}`))
 	request.Header.Set("Authorization", "Bearer "+issue6631ManagementKey)
 	request.Header.Set("Content-Type", "application/json")
 	h.handler.ServeHTTP(recorder, request)

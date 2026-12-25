@@ -132,6 +132,8 @@ type Options struct {
 	Ask *adminask.Assistant
 	// AskModels asks a service for the models of a key, see AskModels
 	AskModels func(context.Context, ModelQuestion) ModelAnswer
+	// OwnPort is the port the gateway listens on, see ModelQuestion
+	OwnPort func() int
 }
 
 // Page is the back office of one gateway.
@@ -140,6 +142,7 @@ type Page struct {
 	sessions *sessions
 	tries    *tries
 	guesses  *guesses
+	checks   *checks
 	lines    *adminaudit.Lines
 }
 
@@ -152,6 +155,9 @@ func New(opts Options) *Page {
 	if opts.AskModels == nil {
 		opts.AskModels = AskModels
 	}
+	if opts.OwnPort == nil {
+		opts.OwnPort = func() int { return 0 }
+	}
 	if opts.Confirm == nil {
 		opts.Confirm = func() string { return ConfirmAlways }
 	}
@@ -161,7 +167,7 @@ func New(opts Options) *Page {
 	if opts.TrustedProxy == nil {
 		opts.TrustedProxy = func(string) bool { return false }
 	}
-	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), guesses: newGuesses(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
+	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), guesses: newGuesses(), checks: newChecks(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
 }
 
 // Register adds the page's routes. The gateway refuses other websites on its

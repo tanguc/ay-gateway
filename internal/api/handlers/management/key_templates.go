@@ -244,6 +244,9 @@ func (h *Handler) changeShared(c *gin.Context, status int, said string, may func
 		if tc, err = plan(before); err != nil {
 			return person.plain(err)
 		}
+		if err = person.keepsAskShared(root, before, tc); err != nil {
+			return err
+		}
 		for _, change := range tc.Followers() {
 			if err = person.mayMake(change); err != nil {
 				return err

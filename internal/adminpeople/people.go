@@ -253,8 +253,9 @@ func (s *Store) Invite(by Actor, name string, g Grant, life time.Duration) (i In
 }
 
 // PasswordLink makes the link for a new password of a person. Whoever opens it
-// becomes that person, so the actor needs all of their rights. A newer link
-// replaces the one before.
+// becomes that person, so the actor needs all of their rights and one more:
+// only an owner makes one for somebody who may do as much as they do. The link
+// for oneself stays. A newer link replaces the one before.
 func (s *Store) PasswordLink(by Actor, id string, life time.Duration) (i Invite, token string, err error) {
 	if by.ID == id {
 		life = min(life, OwnLinkTime)
@@ -262,6 +263,11 @@ func (s *Store) PasswordLink(by Actor, id string, life time.Duration) (i Invite,
 	_, err = s.act(by, id, func(d *document, by Actor, p *Person) error {
 		if p.Off {
 			return ErrNotFound
+		}
+		// an equal can be switched off, not become: what they did, their links and
+		// the keys they were shown would be the actor's under another name
+		if !by.Access.Owner && by.ID != p.ID && d.accessOf(p).Covers(by.Access) {
+			return ErrEqual
 		}
 		d.Invites = slices.DeleteFunc(d.Invites, func(o *Invite) bool { return o.Known && o.Person == p.ID })
 		now := s.now().UTC()

@@ -143,6 +143,12 @@ management:
   #   address: "https://gateway.example.com"       # for the phone and other devices, with admin-page: remote
   #   local-address: "http://localhost:8317"       # this machine, for links, only needed when the port differs (a tunnel)
 
+  # More names of this gateway. The admin routes (/admin, /v8/management, /mcp) answer under an IP
+  # address, localhost, the machine's own name, server.host, the names of the certificate and of
+  # people above. Any other name is refused with 421 unless it is listed here. A proxy in
+  # server.trusted-proxies answers for the names it serves.
+  # hosts: ["gateway.lan"]
+
   # Ask AI, the chat in the back office. Off without this. It uses the key of the consumer, with its
   # accounts and limits, and every change it proposes waits for the person. See docs/ask-ai.md.
   # ask-ai:
@@ -726,6 +732,8 @@ upstream:
 # A session reads billing only for the organization selected in the Console: keep
 # that browser sign-in on the organization you want, or the read answers 403.
 # Results are cached for a minute per account; ?account=<name> returns one account.
+# With account-scope a client key reads only accounts it reaches: an account here counts
+# as the id "claude-console:<name>", in the default scope unless a scope or a pin lists it.
 # claude-console:
 #   - name: work
 #     session-key: "sk-ant-sid..." # the sessionKey cookie of platform.claude.com

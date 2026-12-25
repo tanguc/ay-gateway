@@ -301,3 +301,29 @@ func TestLogFormatterFormatsShortRequestID(t *testing.T) {
 		t.Fatalf("formatted line %q does not contain expected placeholder [--------]", lineEmpty)
 	}
 }
+
+// A model name comes from the client and ends up in messages.
+func TestLogFormatterKeepsEveryEntryOnOneLine(t *testing.T) {
+	entry := log.NewEntry(log.New())
+	entry.Time = time.Date(2026, 12, 25, 7, 36, 4, 0, time.Local)
+	entry.Level = log.InfoLevel
+	entry.Message = "going on with big\n[2026-12-25 07:36:05] [--------] [info ] admin key replaced\r\x1b[2K\u2028x\n"
+	entry.Data["version"] = "2.1.0\nforged"
+	formatted, errFormat := (&LogFormatter{}).Format(entry)
+	if errFormat != nil {
+		t.Fatalf("Format() error = %v", errFormat)
+	}
+	line := string(formatted)
+	if strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, "\n") || strings.ContainsAny(line, "\r\x1b\u2028") {
+		t.Fatalf("an entry is more than one line: %q", line)
+	}
+	for _, want := range []string{`big\n[2026-12-25 07:36:05]`, `replaced\r\u001b[2K\u2028x`, `version=2.1.0\nforged`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("formatted line %q is missing %s", line, want)
+		}
+	}
+	entry.Message = "plain text, with \"quotes\" and \u00e9"
+	if formatted, _ = (&LogFormatter{}).Format(entry); !strings.Contains(string(formatted), entry.Message) {
+		t.Errorf("a plain message changed: %q", formatted)
+	}
+}

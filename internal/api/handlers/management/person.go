@@ -13,6 +13,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/usageaccess"
+	"gopkg.in/yaml.v3"
 )
 
 // Person is someone who signed in to the back office with their own password.
@@ -24,6 +25,8 @@ type Person struct {
 	Accounts []string
 	// AllUsage is set for someone whose role sees the usage of everyone
 	AllUsage bool
+	// Owner is set for an owner. Some changes are for owners whatever a role may do
+	Owner bool
 	// Still looks the person up again. It is false when they are signed out or
 	// have lost the right the request takes
 	Still func() (Person, bool)
@@ -73,6 +76,69 @@ func WithPerson(ctx context.Context, p Person) context.Context {
 func personFrom(ctx context.Context) (Person, bool) {
 	p, ok := ctx.Value(personKey{}).(Person)
 	return p, ok
+}
+
+// AskKeyOwnerOnly is the error of a change to the client key Ask AI answers with
+// by someone who is no owner.
+const AskKeyOwnerOnly = "ask_key_owner_only"
+
+var errAskKey = &updateError{http.StatusConflict, AskKeyOwnerOnly, "Ask AI answers with this client key, and what answers there reads everybody's questions. Only an owner can change it, or what its accounts come from"}
+
+// askConsumer is the name of the client key Ask AI answers with, "" without one.
+func askConsumer(root *yaml.Node) string {
+	if n := yamlAt(root, "management", "ask-ai", "consumer"); n != nil && n.Kind == yaml.ScalarNode {
+		return strings.TrimSpace(n.Value)
+	}
+	return ""
+}
+
+// keepsAsk refuses a change of the key Ask AI answers with to everybody but
+// owners and the management key: whoever decides which account answers there
+// gets the questions of all. A note changes nothing for the key. change is nil
+// before the plan is made.
+func (p Person) keepsAsk(root *yaml.Node, before *consumers.State, req consumerRequest, change *consumers.Change) error {
+	ask := askConsumer(root)
+	if p.ID == "" || p.Owner || ask == "" || req.note {
+		return nil
+	}
+	if req.Name == ask || change != nil && change.Name == ask {
+		return errAskKey
+	}
+	if change == nil {
+		return nil
+	}
+	// a key without a name can be the one too, and gets a name or goes here
+	names := before.Names()
+	sums := append([]string{}, change.DropSums...)
+	if change.Pin != nil {
+		sums = append(sums, change.Pin.KeySums...)
+	}
+	if change.AddKey != "" {
+		sums = append(sums, consumers.Sum(change.AddKey))
+	}
+	if slices.ContainsFunc(sums, func(sum string) bool { return names[sum] == ask }) {
+		return errAskKey
+	}
+	return nil
+}
+
+// keepsAskShared is keepsAsk for a pool or a key template the key follows.
+func (p Person) keepsAskShared(root *yaml.Node, before *consumers.State, sc consumers.SharedChange) error {
+	ask := askConsumer(root)
+	if p.ID == "" || p.Owner || ask == "" {
+		return nil
+	}
+	var users []string
+	switch one := sc.(type) {
+	case *consumers.PoolChange:
+		users = append(before.PoolUsers(one.Name), before.PoolUsers(one.Was)...)
+	case *consumers.TemplateChange:
+		users = before.UsersOf(one.Name)
+	}
+	if slices.Contains(users, ask) || slices.ContainsFunc(sc.Followers(), func(c *consumers.Change) bool { return c.Name == ask }) {
+		return errAskKey
+	}
+	return nil
 }
 
 // limitedRoutes are the only ones that know about Person.Accounts. A limited
