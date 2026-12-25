@@ -139,6 +139,7 @@ export const routes: Routes = {
         line.on = on;
       }
       if (body.priority !== undefined) boughtRank.priority = body.priority;
+      if (body.weight !== undefined) boughtRank.weight = body.weight ?? 1;
       return { ...ok, account: accountList().find((a) => a.name === "acme-ai") };
     },
     ({ body }) => "base_url" in body || "proxy" in body,

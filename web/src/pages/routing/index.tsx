@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { type Account, useAccounts, useShares } from "@/api/accounts";
+import { useMemo, useState } from "react";
+import { type Account, useAccounts } from "@/api/accounts";
 import { api } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
@@ -39,14 +39,15 @@ export default function RoutingPage() {
   const accounts = useAccounts(can("accounts"));
   const saved = settings.data?.find((one) => one.path === paths.strategy)?.value;
   const strategy = String(draft.settings[paths.strategy] ?? saved ?? "");
-  const shares = useShares(can("accounts") && [saved, strategy].includes(byShare));
+  // the share of each account, as the list has it
+  const shares = useMemo(() => new Map((accounts.data ?? []).flatMap((a) => (a.weight === undefined ? [] : [[a.id, a.weight] as const]))), [accounts.data]);
 
   // a value typed back to what it was is no change
   const now = new Map(settings.data?.map((one) => [one.path, one]));
   const changed = Object.entries(draft.settings).filter(([path, value]) => String(now.get(path)?.value) !== String(value));
   const touched = (accounts.data ?? []).filter((a) => draft.ranks[a.id] !== undefined || draft.shares[a.id] !== undefined).flatMap((a) => {
     const rank = draft.ranks[a.id] !== undefined && Number(draft.ranks[a.id]) !== a.priority ? { priority: Number(draft.ranks[a.id]) } : {};
-    const share = draft.shares[a.id] !== undefined && draft.shares[a.id]!.trim() !== String(shares.data?.get(a.id)) ? { weight: Number(draft.shares[a.id]) } : {};
+    const share = draft.shares[a.id] !== undefined && draft.shares[a.id]!.trim() !== String(shares.get(a.id)) ? { weight: Number(draft.shares[a.id]) } : {};
     const body = { ...rank, ...share };
     return Object.keys(body).length ? [{ account: a, body }] : [];
   });
@@ -172,7 +173,7 @@ export default function RoutingPage() {
         </div>
         {can("keys") && (
           <aside className="stk" aria-label="Who answers?">
-            <WhoAnswers accounts={accounts.data} shares={shares.data} unsaved={dirty} />
+            <WhoAnswers accounts={accounts.data} shares={shares} unsaved={dirty} />
           </aside>
         )}
       </div>
@@ -184,7 +185,7 @@ const wrongShare = (text: string) => wrongNumber(text, 0, 1_000_000);
 const most = 50;
 const byShare = "weighted-round-robin";
 
-type RankProps = { accounts: Account[]; shares?: ReturnType<typeof useShares>; mayChange: (a: Account) => boolean; draft: Draft; onRank: (id: string, value: string) => void; onShare: (id: string, value: string) => void };
+type RankProps = { accounts: Account[]; shares?: Map<string, number>; mayChange: (a: Account) => boolean; draft: Draft; onRank: (id: string, value: string) => void; onShare: (id: string, value: string) => void };
 
 function Ranks({ accounts, shares, mayChange, draft, onRank, onShare }: RankProps) {
   const [all, setAll] = useState(false);
@@ -193,19 +194,14 @@ function Ranks({ accounts, shares, mayChange, draft, onRank, onShare }: RankProp
   const sorted = [...accounts].sort((a, b) => b.priority - a.priority);
   return (
     <>
-      {shares?.isError && !shares.data && (
-        <p className="sm warn border-t border-border px-card py-3" role="alert">
-          The shares could not be read. {say(shares.error)}
-        </p>
-      )}
       {(all ? sorted : sorted.slice(0, most)).map((a) => {
         const { text, tone } = standing(a);
         const rank = draft.ranks[a.id] ?? String(a.priority);
-        const own = shares?.data?.get(a.id);
+        const own = shares?.get(a.id);
         const share = draft.shares[a.id] ?? String(own ?? "");
         const may = mayChange(a);
-        // a key somebody bought has a rank, but no share
-        const shared = own !== undefined && a.kind === "plan" && may;
+        // a bought account whose keys have different shares has none to set here
+        const shared = own !== undefined && may;
         const wrong = shared && wrongShare(share);
         return (
           <div key={a.id} className={cn("rk", shared && "sh")}>

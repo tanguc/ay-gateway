@@ -261,6 +261,8 @@ export const routes: Routes = {
     const all = flags.has("empty") ? [] : perKey(from, dayOf(now()));
     return {
       from: startOf(from).toISOString(),
+      // when the gateway began to note the app of a request
+      ...(!flags.has("empty") && { recorded_since: ago(40 * 24 * 60) }),
       apps: all
         .filter((g) => !query.has("consumer") || query.get("consumer") === g.consumer)
         .map((g) => {

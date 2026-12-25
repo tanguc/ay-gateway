@@ -5,7 +5,7 @@ import { say } from "@/api/errors";
 import type { Key } from "@/api/keys";
 import { useCan } from "@/api/session";
 import { Icon } from "@/components/icon";
-import { Button, ButtonLink, TextButton } from "@/components/ui/button";
+import { Button, ButtonLink, TextButton, TextLink } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy";
 import { DialogBody, DialogFoot, Sheet } from "@/components/ui/dialog";
 import { Note } from "@/components/ui/note";
@@ -144,7 +144,19 @@ function Asked({ one, keeps }: { one: Entry; keeps?: boolean }) {
         </>
       );
     }
-    if (!one.has_text) return note(keeps === false ? "Not kept. The gateway does not keep the text of failed requests. That can be switched on in Settings." : "Not kept. The gateway keeps the text of the newest failed requests only.");
+    if (keeps === false) {
+      return (
+        <p className="sec">
+          It can't be opened here. The gateway keeps no text of their own for failed requests.{" "}
+          {can("settings") && (
+            <TextLink to="/settings#logs" className="font-normal underline">
+              Settings says what it keeps
+            </TextLink>
+          )}
+        </p>
+      );
+    }
+    if (!one.has_text) return note("Not kept. The gateway keeps the text of the newest failed requests only.");
     return (
       <>
         {note("It can hold private content, of the person who uses this key. Open it only if the reason above is not enough. History shows who looked.")}

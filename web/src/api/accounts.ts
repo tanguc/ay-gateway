@@ -31,6 +31,8 @@ export type Account = {
   can_sign_in?: boolean;
   limits: Limit[];
   priority: number;
+  /** the share, which counts while requests are split by share. Missing on a bought key whose keys differ */
+  weight?: number;
   account_ids: string[];
   /** missing without the right to see keys */
   used_by?: { consumers: string[]; pools: string[] };
@@ -53,7 +55,7 @@ export type Account = {
 
 export type AccountGroup = { name: string; default: boolean; keys: number };
 
-type SignInRow = { id: string; name?: string; email?: string; auth_index?: string; can_sign_in?: boolean; weight?: number };
+type SignInRow = { id: string; name?: string; email?: string; auth_index?: string; can_sign_in?: boolean };
 export type AccountsAnswer = { accounts: (Account | SignInRow)[]; list?: Account[]; groups?: AccountGroup[] };
 
 /** An older gateway sends the rows of the sign-ins as accounts, and this list beside them */
@@ -80,15 +82,6 @@ const groupsOf = (answer: AccountsAnswer) => answer.groups ?? [];
 /** The groups of the access rules. An account is in one of them */
 export function useAccountGroups(enabled = true) {
   return useQuery({ ...accountsQuery, select: groupsOf, enabled });
-}
-
-/** The share of each plan by its id. Only the list of the sign-ins has it */
-export function useShares(enabled = true) {
-  return useQuery({
-    queryKey: ["accounts", "shares"],
-    queryFn: ({ signal }) => api.get<{ accounts: SignInRow[] }>("/accounts", { query: { logins: 1 }, signal }).then((a) => new Map(a.accounts.map((one) => [one.id, one.weight ?? 1]))),
-    enabled,
-  });
 }
 
 const windows = { "5h": ["5h", "five_hour"], week: ["7d", "week", "weekly", "seven_day"] };

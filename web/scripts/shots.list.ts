@@ -82,6 +82,38 @@ export const shots: Shot[] = [
     },
   },
   { name: "overview-off", path: "", mock: "off" },
+  { name: "overview-open-paused", path: "", mock: "open,paused", sizes: ["wide", "phone"] },
+  { name: "overview-open-stuck", path: "", mock: "open,noplugin", sizes: ["wide"] },
+  {
+    name: "overview-rules-started",
+    path: "",
+    mock: "open",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Start the rules" }).click();
+      await page.getByText("The access rules run again").waitFor();
+    },
+  },
+  {
+    name: "overview-pause-all",
+    path: "",
+    mock: "open",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Pause all keys" }).click();
+      await page.getByLabel("Your password").waitFor();
+    },
+  },
+  {
+    name: "overview-rules-restart",
+    path: "",
+    mock: "open,mustrestart",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Start the rules" }).click();
+      await page.getByRole("button", { name: "Restart now" }).waitFor();
+    },
+  },
   { name: "overview-loading", path: "", mock: "slow", wait: 1000 },
   { name: "overview-empty", path: "", mock: "empty" },
   { name: "down", path: "", mock: "down" },
@@ -168,6 +200,7 @@ export const shots: Shot[] = [
       await button("For the person who builds the app")(page);
     },
   },
+  { name: "log-no-text", path: "/logs", mock: "notext", sizes: ["wide", "phone"], act: (page) => row("16:18:57")(page).then(() => page.getByText("It can't be opened here").waitFor()) },
   { name: "log-refused", path: "/logs?what=refused", act: (page) => row("client-demo")(page).then(() => button("For the person who builds the app")(page)) },
   { name: "log-signed-out", path: "/logs", sizes: ["wide"], act: row("photo-tagger") },
   { name: "log-viewer", path: "/logs", mock: "viewer", sizes: ["wide"], act: row("16:18:57") },
@@ -246,6 +279,7 @@ export const shots: Shot[] = [
   { name: "models-many", path: "/models", mock: "many" },
   { name: "model-sheet", path: "/models?model=claude-sonnet-5-6" },
   { name: "model-left-out", path: "/models?model=claude-haiku-5-5", sizes: ["wide", "phone"] },
+  { name: "model-off", path: "/models?model=acme-old", sizes: ["wide", "phone"] },
   { name: "model-many", path: "/models?model=vendor%2Fmodel-490", mock: "many", sizes: ["wide", "phone"] },
   {
     name: "model-move",
@@ -355,7 +389,17 @@ export const shots: Shot[] = [
     },
   },
   { name: "key-secret", path: "/keys?new", mock: "always", act: makeKey },
-  { name: "key-secret-lost", path: "/keys?new", mock: "lost,always", sizes: ["wide", "phone"], act: makeKey },
+  {
+    name: "key-not-made",
+    path: "/keys?new",
+    mock: "lost",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await fillKey(page);
+      await page.getByRole("button", { name: "Make the key" }).click();
+      await page.getByText("No key was made").waitFor();
+    },
+  },
   {
     name: "key-secret-hand",
     path: "/keys?new", mock: "always",
@@ -709,6 +753,8 @@ export const shots: Shot[] = [
     path: "/settings",
     act: async (page) => {
       await page.getByRole("button", { name: "Restart" }).click();
+      await page.getByRole("button", { name: "Restart now" }).click();
+      await page.getByText("It lets the running requests finish").waitFor();
       await page.route("**/admin/api/**", (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
       await page.getByText("It does not answer right now").waitFor();
     },
@@ -719,9 +765,25 @@ export const shots: Shot[] = [
     sizes: ["wide"],
     act: async (page) => {
       await page.getByRole("button", { name: "Restart" }).click();
+      await page.getByRole("button", { name: "Restart now" }).click();
       await page.route("**/admin/api/**", (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
       await page.getByText("It does not answer right now").waitFor();
       await page.unroute("**/admin/api/**");
+      await page.getByText(/^The gateway is back/).waitFor();
+    },
+  },
+  { name: "settings-restart-hand", path: "/settings", mock: "norestart", sizes: ["wide", "phone"], act: button("Restart") },
+  {
+    name: "settings-restart-hand-back",
+    path: "/settings",
+    mock: "norestart",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Restart" }).click();
+      await page.getByText("Restart it on the gateway's machine").waitFor();
+      await page.route("**/admin/api/gateway", (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
+      await page.getByText("It does not answer right now").waitFor();
+      await page.unroute("**/admin/api/gateway");
       await page.route("**/admin/api/gateway", (route) => route.fulfill({ json: { started_at: "2026-12-24T15:21:00Z" } }));
       await page.getByText(/^The gateway is back/).waitFor();
     },

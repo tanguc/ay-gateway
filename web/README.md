@@ -115,10 +115,17 @@ of the other.
 
 ## Missing in the gateway
 
-The page leaves out what the gateway doesn't say. The mock answers these, a real gateway does not yet:
+The page leaves out what the gateway doesn't say. The mock answers every route the pages call. The Go code of
+this branch does not answer these yet, they come with the server work for the same contracts:
 
-- `/admin/api/usage/stats` and `/admin/api/usage/live`: today they exist only under `/v8/management/observability`.
-- `/admin/api/gateway` with `started_at`, `address`, `added_ms_p95` and `latest_version`.
+- Usage: `/usage/stats`, `/usage/live`, `/usage/apps`, `/usage/limits`, `/usage/forecast` below `/admin/api`.
+- `/gateway`, `/rules/start`, `/keys/pause-all`, `/keys/resume-all`.
+- `/pools`, `/consumers/:name/pool`, `/consumers/:name/undo`, `/consumers/:name/setup`.
+- `/consumers/:name/note`, `/usage-access` and `/overlap/end`, and `POST /consumers` with rules and a note.
+- `/logs/requests`, `/logs/requests/text`, `/logs/messages`, `/routing/answers`.
+- `/accounts/scope`, `/accounts/scope/check`, `/accounts/models/refresh`, `/providers/change`.
+- `/settings/other-devices`, `/settings/admin-key`, `/settings/restart`, `/me/password`.
+- `/ask` and everything below it.
 
-Nothing answers these at all: when a limit runs out, starting the access rules again or pausing all keys, and since
-when requests go unchecked.
+The mock asks for the password where the gateway asks each time. `?mock=always` makes it ask everywhere, as a
+gateway with `management.confirm-changes: always` does.

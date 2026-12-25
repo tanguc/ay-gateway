@@ -1,5 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useAccounts } from "@/api/accounts";
+import { api } from "@/api/client";
 import { isCode } from "@/api/errors";
 import { useKeys } from "@/api/keys";
 import { useCan } from "@/api/session";
@@ -247,6 +249,20 @@ function Dot({ color }: { color: string }) {
 
 const price = (row: UsageTotals) => (unpriced(row) || !row.requests ? "-" : money(row.cost_usd ?? 0));
 
+/** Since when the gateway notes which app a request comes from. /usage/apps says it */
+function RecordedSince({ some }: { some: boolean }) {
+  const times = useTimes();
+  const today = times.dayKey();
+  const { data } = useQuery({
+    queryKey: ["usage", "apps", "since"],
+    queryFn: ({ signal }) => api.get<{ recorded_since?: string }>("/usage/apps", { query: { from: today, to: today }, signal }),
+    enabled: times.ready,
+    staleTime: 3600_000,
+  });
+  if (data?.recorded_since) return ` The gateway notes apps since ${times.longDate(data.recorded_since)}.${some ? " Days before that show as not recorded." : ""}`;
+  return some ? " Days from before the gateway noted apps show as not recorded." : null;
+}
+
 function Rows({ stats, chart, view, change }: { stats: UsageStats; chart?: UsageStats; view: View; change: Change }) {
   const { by } = view;
   const names = namesOf(stats.groups, by);
@@ -306,7 +322,7 @@ function Rows({ stats, chart, view, change }: { stats: UsageStats; chart?: Usage
       {by === "app" && (
         <p className="sm sec -mt-1 px-card pb-3.5">
           An app tells the gateway its own name. Take this as information, not as protection.
-          {rows.some((g) => g.app === notRecorded) && " Days from before the gateway noted apps show as not recorded."}
+          <RecordedSince some={rows.some((g) => g.app === notRecorded)} />
         </p>
       )}
     </>
