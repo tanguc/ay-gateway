@@ -112,6 +112,7 @@ func (h *Handler) accountScopeHost() AccountScopeHost {
 
 type consumerAccount struct {
 	ID       string `json:"id"`
+	Name     string `json:"name,omitempty"`
 	Provider string `json:"provider"`
 	Label    string `json:"label,omitempty"`
 	Disabled bool   `json:"disabled"`
@@ -155,6 +156,8 @@ type consumerView struct {
 	// Use counts from the first rule on
 	Use     *clientkeys.Use `json:"use,omitempty"`
 	Warning string          `json:"warning,omitempty"`
+	// Note is a text for people, see PutConsumerNote
+	Note string `json:"note,omitempty"`
 }
 
 type otherKeyView struct {
@@ -180,7 +183,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	}
 	person, _ := personFrom(c.Request.Context())
 	host := h.accountScopeHost()
-	active, refused := scopeRunning(c.Request.Context(), host)
+	active, refused := ScopeRunning(c.Request.Context(), host)
 	origins := h.consumerOrigins()
 	accounts := h.consumerAccounts()
 	used := consumerusage.Default().LastUsed(c.Request.Context())
@@ -268,10 +271,10 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	})
 }
 
-// scopeRunning says whether account-scope runs on the current config. One that
+// ScopeRunning says whether account-scope runs on the current config. One that
 // refused it keeps its place in the gateway and rejects every request, which is
 // not the same as a plugin that is off.
-func scopeRunning(ctx context.Context, host AccountScopeHost) (active, refused bool) {
+func ScopeRunning(ctx context.Context, host AccountScopeHost) (active, refused bool) {
 	if host == nil {
 		return false, false
 	}
@@ -307,7 +310,7 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 	v := consumerView{
 		Name: name, ManagedBy: managedOther, Protected: true, Scope: pin.Scope,
 		Accounts: []consumerAccount{}, Credentials: append([]string{}, pin.Credentials...), Shared: append([]string{}, pin.Shared...),
-		KeyList: []consumerKey{}, UsageAccess: usageAccessOf(pin.KeySums...),
+		KeyList: []consumerKey{}, UsageAccess: usageAccessOf(pin.KeySums...), Note: state.Notes[name],
 	}
 	if v.Scope == "" {
 		v.Scope = state.DefaultScope
@@ -367,6 +370,8 @@ type consumerRequest struct {
 	// Template takes the place of Accounts for a new consumer
 	Template string `json:"template"`
 	Force    bool   `json:"force"`
+	// Note is for a new consumer, see PutConsumerNote
+	Note string `json:"note"`
 
 	// create is set for a new consumer, which may turn the plugin on again
 	create bool
@@ -422,6 +427,11 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 		refuseConsumer(c, err)
 		return
 	}
+	req.Note = strings.TrimSpace(req.Note)
+	if err = consumers.CheckNote(req.Note); err != nil {
+		refuseConsumer(c, err)
+		return
+	}
 	if req.Template != "" && req.Accounts != nil {
 		refuseConsumer(c, &updateError{http.StatusBadRequest, "invalid_body", "give accounts or a template, not both"})
 		return
@@ -433,13 +443,18 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 			if err != nil {
 				return nil, err
 			}
+			change.Note = &req.Note
 			return change, needsStore(config.ManagedKeyLimits{}, change.Entry.Limits)
 		}
 		ids, err := h.accountIDsLocked(req.Accounts)
 		if err != nil {
 			return nil, err
 		}
-		return s.PlanCreate(req.Name, ids, key)
+		change, err := s.PlanCreate(req.Name, ids, key)
+		if err == nil {
+			change.Note = &req.Note
+		}
+		return change, err
 	})
 }
 
@@ -538,6 +553,9 @@ func namedConsumerRequest(c *gin.Context) (consumerRequest, error) {
 	}
 	if err == nil && req.Template != "" {
 		err = &updateError{http.StatusBadRequest, "invalid_body", "this route takes no template"}
+	}
+	if err == nil && req.Note != "" {
+		err = &updateError{http.StatusBadRequest, "invalid_body", "this route takes no note"}
 	}
 	req.Name = c.Param("name")
 	return req, err
@@ -704,16 +722,7 @@ func (h *Handler) consumerWait() time.Duration {
 func (h *Handler) applyConsumerChange(ctx context.Context, host AccountScopeHost, reload configReloadSnapshot, changes ...*consumers.Change) error {
 	// the reload can be skipped when the file watcher was faster, which is why
 	// the plugin is asked and not the reload
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		defer func() {
-			if recover() != nil {
-				log.Error("consumers: the config reload panicked")
-			}
-		}()
-		h.reloadConfigAfterManagementSave(context.WithoutCancel(ctx), reload)
-	}()
+	done := h.reloading(ctx, reload)
 	var err error
 	if slices.ContainsFunc(changes, func(change *consumers.Change) bool { return !change.RulesOnly }) {
 		err = host.WaitPluginConfig(ctx, consumers.PluginID, func(cfg *config.Config) bool {
@@ -758,12 +767,16 @@ func (h *Handler) consumerAccounts() []consumerAccount {
 	if manager == nil {
 		return nil
 	}
+	names := map[string]string{}
+	for _, a := range UsageAccounts(manager) {
+		names[a.ID] = a.Name
+	}
 	var out []consumerAccount
 	for _, auth := range manager.List() {
 		if auth == nil || auth.ID == "" {
 			continue
 		}
-		out = append(out, consumerAccount{ID: auth.ID, Provider: auth.Provider, Label: consumerAccountLabel(auth), Disabled: auth.Disabled})
+		out = append(out, consumerAccount{ID: auth.ID, Name: names[auth.ID], Provider: auth.Provider, Label: consumerAccountLabel(auth), Disabled: auth.Disabled})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out

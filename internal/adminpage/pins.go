@@ -112,7 +112,7 @@ func (p *Page) listConsumers(c *gin.Context, s session) {
 
 // changeConsumer runs one change of a named key. A pin this gateway did not
 // make takes force, which is sent only when the person typed the pin's name,
-// and never for the gateway's own first key.
+// and for the gateway's own first key only to renew it, see mayRenewOwn.
 func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 	return p.signedIn(func(c *gin.Context, s session) {
 		var req struct {
@@ -120,12 +120,13 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 			Template    string   `json:"template"`
 			ConfirmName string   `json:"confirm_name"`
 			AdminKey    string   `json:"admin_key"`
+			Overlap     int64    `json:"overlap_minutes"`
 		}
 		if !readBody(c, &req) {
 			return
 		}
 		name := c.Param("name")
-		if attach := method == http.MethodPut && suffix == "/template"; attach != (req.Template != "") || req.Accounts != nil && (attach || method != http.MethodPut) {
+		if attach := method == http.MethodPut && suffix == "/template"; attach != (req.Template != "") || req.Accounts != nil && (attach || method != http.MethodPut) || req.Overlap != 0 && suffix != "/key" {
 			refuse(c, http.StatusBadRequest, "invalid_body", "The gateway could not read this request.")
 			return
 		}
@@ -138,7 +139,7 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 		}
 		var query url.Values
 		if req.ConfirmName != "" {
-			force, ok := p.mayForce(c, s, name)
+			force, ok := p.mayForce(c, s, name, suffix, req.Overlap)
 			if !ok {
 				return
 			}
@@ -152,14 +153,16 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 			if req.Template != "" {
 				body = gin.H{"template": req.Template}
 			}
+		} else if suffix == "/key" {
+			body = gin.H{"overlap_minutes": req.Overlap}
 		}
 		p.pass(c, s, method, v8+"/consumers/"+url.PathEscape(name)+suffix, query, body)
 	})
 }
 
 // mayForce says whether a change of this pin needs force. ok is false when it
-// answered: for the gateway's own key and when it cannot tell.
-func (p *Page) mayForce(c *gin.Context, s session, name string) (force, ok bool) {
+// answered: for what the gateway's own key does not allow, and when it cannot tell.
+func (p *Page) mayForce(c *gin.Context, s session, name, suffix string, overlap int64) (force, ok bool) {
 	var list struct {
 		Consumers []struct {
 			Name      string `json:"name"`
@@ -181,8 +184,7 @@ func (p *Page) mayForce(c *gin.Context, s session, name string) (force, ok bool)
 			continue
 		}
 		for _, key := range one.KeyList {
-			if key.Fingerprint == first {
-				refuse(c, http.StatusConflict, "gateway_key", "This is the gateway's own key. It cannot be changed here.")
+			if key.Fingerprint == first && !p.mayRenewOwn(c, s, suffix, overlap) {
 				return false, false
 			}
 		}

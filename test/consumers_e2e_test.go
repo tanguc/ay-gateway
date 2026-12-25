@@ -278,6 +278,9 @@ func newConsumerE2E(t *testing.T) (*consumerE2E, func(names ...string) string) {
 		if name == "main-b" {
 			models += ", {name: solo-up, alias: solo}"
 		}
+		if name == "client-a" {
+			models += ", {name: foreign-up, alias: foreign}"
+		}
 		fmt.Fprintf(&providers, "    - name: %s\n      base-url: %s/%s/v1\n      keys: [{api-key: up-%s}]\n      models: [%s]\n", name, up.URL, name, name, models)
 	}
 	sum := sha256.Sum256([]byte(e2ePinnedK))

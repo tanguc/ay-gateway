@@ -67,6 +67,7 @@ func (s *Server) setupRoutes() {
 	s.codexLiveHandler = codexlive.NewHandler(s.handlers.AuthManager, s.cfg)
 	s.museCodeHandler = musecode.NewHandler(s.handlers.AuthManager, s.cfg)
 	s.museCodeHandler.SetModelListHooks(s.loadMuseCodeHomeModels, s.writeModelListResponse)
+	s.museCodeHandler.SetModelFilter(s.handlers.ModelFilter)
 
 	// OpenAI compatible API routes
 	v1 := s.engine.Group("/v1")
@@ -749,11 +750,8 @@ func (s *Server) handleGrokModels(c *gin.Context) {
 		models = grokModelsFromHomeEntries(entries)
 	} else {
 		infos := registry.GetGlobalRegistry().GetAvailableModelInfos()
-		if allowed := clientkeys.Default().ModelFilter(c.GetString("userApiKey")); allowed != nil {
+		if allowed := s.handlers.ModelFilter(c); allowed != nil {
 			infos = slices.DeleteFunc(infos, func(info *registry.ModelInfo) bool { return !allowed(info.ID) })
-		}
-		if usable := s.modelsForClient(c); usable != nil {
-			infos = slices.DeleteFunc(infos, func(info *registry.ModelInfo) bool { return !usable[strings.TrimSpace(info.ID)] })
 		}
 		models = grokModelsFromRegistryInfos(infos)
 	}

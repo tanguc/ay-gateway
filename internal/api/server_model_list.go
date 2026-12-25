@@ -4,23 +4,81 @@
 package api
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/ruleswatch"
 )
 
-// modelsForClient returns the models at least one account of the client's key
-// offers, nil when nothing limits the key or account-scope does not run. It is
-// worked out per request, from the accounts as they are now. That takes about
-// 30 microseconds with ten accounts, so no copy per key can be out of date.
-func (s *Server) modelsForClient(c *gin.Context) map[string]bool {
+// watchRules starts to follow whether the access rules of the client keys run.
+func (s *Server) watchRules(host management.AccountScopeHost) {
+	s.scope = host
+	ruleswatch.Default().Set(s.rulesState, s.unchecked)
+	clientkeys.Default().OnAdmitted(ruleswatch.Default().Request)
+}
+
+// keepRulesState notes from now on since when the rules do not run.
+func (s *Server) keepRulesState() {
+	ctx, stop := context.WithCancel(context.Background())
+	s.stopRules = stop
+	go ruleswatch.Default().Run(ctx)
+}
+
+// rulesState is what the access rules do now. It can wait a moment for a plugin
+// that is just taking a new config.
+func (s *Server) rulesState(ctx context.Context) ruleswatch.State {
 	state := s.keyScopes.Load()
-	if state == nil || s.scopeActive == nil || !s.scopeActive() {
+	if s.scope != nil {
+		if _, refused := management.ScopeRunning(ctx, s.scope); refused {
+			return ruleswatch.Refused
+		}
+		// one that is active on an older config still enforces that
+		if s.scope.PluginActive(consumers.PluginID) {
+			return ruleswatch.Running
+		}
+	}
+	switch {
+	case state != nil && state.Requires():
+		return ruleswatch.Closed
+	case state.HasRules():
+		return ruleswatch.Off
+	}
+	return ruleswatch.NotSetUp
+}
+
+// unchecked says whether a request goes to an account now although there are
+// rules that nobody applies.
+func (s *Server) unchecked() bool {
+	if s.scope != nil && s.scope.PluginActive(consumers.PluginID) {
+		return false
+	}
+	state := s.keyScopes.Load()
+	return state.HasRules() && (state == nil || !state.Requires())
+}
+
+// modelsForClient returns the models at least one account of the client's key
+// offers, nil when account-scope is off and every key reaches every account. It
+// is empty while the gateway refuses all requests. It is worked out per
+// request, from the accounts and the config as they are now. That takes about
+// 10 microseconds with ten accounts, so no copy per key can be out of date.
+func (s *Server) modelsForClient(c *gin.Context) map[string]bool {
+	if cfg := s.getConfig(); cfg != nil && cfg.Home.Enabled {
+		return nil // the home server picks the account, by its own rules
+	}
+	switch s.rulesState(c.Request.Context()) {
+	case ruleswatch.Running:
+	case ruleswatch.Closed, ruleswatch.Refused:
+		return map[string]bool{}
+	default:
 		return nil
 	}
-	reach := state.Reach(consumers.Sum(c.GetString("userApiKey")))
-	if reach == nil {
-		return nil
+	state := s.keyScopes.Load()
+	if state == nil {
+		return map[string]bool{}
 	}
-	return registry.GetGlobalRegistry().ModelsOfClients(reach)
+	return registry.GetGlobalRegistry().ModelsOfClients(state.Reach(consumers.Sum(c.GetString("userApiKey"))))
 }

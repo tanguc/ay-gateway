@@ -31,6 +31,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	"github.com/tanguc/ay-gateway/internal/mcpserver"
 	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/internal/ruleswatch"
 	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
@@ -225,6 +226,12 @@ func newConsumersEnv(t *testing.T, doc string) *consumersEnv {
 	h.SetConfigReloadHook(func(_ context.Context, c *config.Config) {
 		s.applyAccessConfig(nil, c)
 		host.apply(c)
+	})
+	s.watchRules(host)
+	ruleswatch.Default().Forget()
+	t.Cleanup(func() {
+		s.watchRules(nil)
+		ruleswatch.Default().Forget()
 	})
 	s.engine.Use(originMiddleware())
 	s.managementRoutesEnabled.Store(true)
@@ -1062,13 +1069,16 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 	}
 	n := 0
 	for route := range registered {
+		if strings.Contains(route, "/admin/api/") {
+			continue
+		}
 		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.Contains(route, v8t) || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/usage/prices") || strings.HasSuffix(route, "/observability/audit") {
 			if n++; !covered[route] {
 				t.Errorf("no tool for %s", route)
 			}
 		}
 	}
-	if n != 24 {
-		t.Errorf("%d consumer routes, want 24", n)
+	if n != 25 {
+		t.Errorf("%d consumer routes, want 25", n)
 	}
 }

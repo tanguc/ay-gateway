@@ -31,6 +31,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/managementasset"
 	"github.com/tanguc/ay-gateway/internal/pluginhost"
 	"github.com/tanguc/ay-gateway/internal/redisqueue"
+	"github.com/tanguc/ay-gateway/internal/ruleswatch"
 	"github.com/tanguc/ay-gateway/internal/wstunnel"
 	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
@@ -47,6 +48,9 @@ type Server struct {
 	// whether the account-scope plugin runs, see modelsForClient
 	keyScopes   atomic.Pointer[consumers.State]
 	scopeActive func() bool
+	// scope is the host of that plugin, nil without one
+	scope     managementHandlers.AccountScopeHost
+	stopRules context.CancelFunc
 	// guesser asks a model about unknown programs, see app-recognition
 	guesser appGuesser
 	// ready is closed when requests for models need not wait any more, see
@@ -255,6 +259,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		optionState.pluginHost.SetModelExecutor(s.handlers)
 		optionState.pluginHost.SetAuthManager(authManager)
 		host := optionState.pluginHost
+		s.watchRules(host)
 		s.scopeActive = func() bool { return host.PluginActive(consumers.PluginID) }
 		consumerusage.Default().SetActive(s.scopeActive)
 	}
@@ -348,6 +353,9 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) KeepConfigVersions() {
 	if s != nil && s.mgmt != nil {
 		s.mgmt.KeepConfigVersions()
+	}
+	if s.scope != nil {
+		s.keepRulesState()
 	}
 }
 
@@ -485,6 +493,10 @@ func (s *Server) Stop(ctx context.Context) error {
 	log.Debug("Stopping API server...")
 	if s.mgmt != nil {
 		s.mgmt.StopConfigVersions()
+	}
+	if s.stopRules != nil {
+		s.stopRules()
+		ruleswatch.Default().Save()
 	}
 
 	if s.keepAliveEnabled {

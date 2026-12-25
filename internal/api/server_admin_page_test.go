@@ -197,7 +197,8 @@ func TestAdminPageNeverChangesTheGatewaysOwnKey(t *testing.T) {
 	b.signIn(t)
 	named := `"confirm_name":"own",` + confirm + `}`
 	wantCode(t, b.do(t, "PUT", "/api/consumers/own/accounts", `{"accounts":["one.json"],`+named), http.StatusConflict, "gateway_key")
-	wantCode(t, b.do(t, "POST", "/api/consumers/own/key", `{`+named), http.StatusConflict, "gateway_key")
+	wantCode(t, b.do(t, "POST", "/api/consumers/own/key", `{`+named), http.StatusBadRequest, "overlap_needed")
+	wantCode(t, b.do(t, "PUT", "/api/consumers/own/template", `{"template":"x",`+named), http.StatusConflict, "gateway_key")
 	wantCode(t, b.do(t, "POST", "/api/consumers/own/revoke", `{`+named), http.StatusConflict, "gateway_key")
 	same(t, e.file(t), e.start)
 	raw := b.do(t, "GET", "/api/consumers", "").Body.String()

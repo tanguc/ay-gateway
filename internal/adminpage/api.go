@@ -54,10 +54,11 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 			Name     string   `json:"name"`
 			Accounts []string `json:"accounts"`
 			Template string   `json:"template"`
+			Note     string   `json:"note"`
 			AdminKey string   `json:"admin_key"`
 		}
 		if readBody(c, &req) && p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
-			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, gin.H{"name": req.Name, "accounts": req.Accounts, "template": req.Template})
+			p.pass(c, s, http.MethodPost, v8+"/consumers", nil, gin.H{"name": req.Name, "accounts": req.Accounts, "template": req.Template, "note": req.Note})
 		}
 	}))
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
@@ -71,6 +72,9 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	p.registerProviders(api)
 	p.registerSettings(api)
 	p.registerLogs(api)
+	p.registerObserve(api)
+	p.registerGateway(api)
+	p.registerKeysMore(api)
 }
 
 const auditWarning = "X-Ay-Audit-Warning"

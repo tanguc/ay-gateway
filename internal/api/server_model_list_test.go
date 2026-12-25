@@ -69,6 +69,9 @@ func listed(t *testing.T, s *Server, key, path string, header ...string) []strin
 		if m["id"] == nil {
 			id = fmt.Sprint(m["slug"])
 		}
+		if m["id"] == nil && m["slug"] == nil {
+			id = fmt.Sprint(m["name"])
+		}
 		if name, ok := strings.CutPrefix(id[max(0, strings.Index(id, "listtest-")):], "listtest-"); ok {
 			ids = append(ids, name)
 		}
@@ -79,17 +82,19 @@ func listed(t *testing.T, s *Server, key, path string, header ...string) []strin
 
 func TestModelListShowsWhatAKeyCanUse(t *testing.T) {
 	s := modelListServer(t)
-	active := true
-	s.scopeActive = func() bool { return active }
+	host := &fakeScopeHost{running: s.cfg}
+	s.watchRules(host)
+	t.Cleanup(func() { s.watchRules(nil) })
 	shapes := map[string][]string{
 		"/v1/models":                      nil,
 		"/v1/models?limit=1000":           {"Anthropic-Version", "2023-06-01"},
 		"/v1/models?client_version=0.100": nil,
 		"/v1/models?grok":                 {"User-Agent", "grok-shell/0.2.119"},
+		"/v1beta/models":                  nil,
 	}
 	all := "[client one shared two]"
 	for path, header := range shapes {
-		for key, want := range map[string]string{acmeKey: "[one shared]", firstKey: "[client shared]", looseKey: all} {
+		for key, want := range map[string]string{acmeKey: "[one shared]", firstKey: "[client shared]", looseKey: "[one shared two]"} {
 			if got := fmt.Sprint(listed(t, s, key, path, header...)); got != want {
 				t.Errorf("%s with %s: got %s, want %s", path, key[:5], got, want)
 			}
@@ -115,9 +120,23 @@ func TestModelListShowsWhatAKeyCanUse(t *testing.T) {
 	if got := fmt.Sprint(listed(t, s, acmeKey, "/v1/models")); got != "[shared two]" {
 		t.Errorf("after a change: %s", got)
 	}
-	active = false
+	// nobody gets in without the required plugin, or while it refuses its config
+	host.inactive = true
+	for _, key := range []string{acmeKey, firstKey, looseKey} {
+		if got := fmt.Sprint(listed(t, s, key, "/v1/models")); got != "[]" {
+			t.Errorf("%s without the plugin: %s", key[:5], got)
+		}
+	}
+	host.degraded = true
+	if got := fmt.Sprint(listed(t, s, looseKey, "/v1/models")); got != "[]" {
+		t.Errorf("with a refused config: %s", got)
+	}
+	host.degraded = false
+	open := s.cfg.CloneForRuntime()
+	open.Plugins.Require = nil
+	s.applyAccessConfig(s.cfg, open)
 	if got := fmt.Sprint(listed(t, s, acmeKey, "/v1/models")); got != all {
-		t.Errorf("without the plugin: %s", got)
+		t.Errorf("without the plugin, not required: %s", got)
 	}
 }
 

@@ -88,6 +88,9 @@ func run() (exitStatus int) {
 	if len(os.Args) > 1 && os.Args[1] == "usage" {
 		return usagecmd.Run(os.Args[2:], os.Stdout, os.Stderr)
 	}
+	if len(os.Args) > 1 && os.Args[1] == "consumers" {
+		return usagecmd.RunConsumers(os.Args[2:], os.Stdout, os.Stderr)
+	}
 	if len(os.Args) > 1 && os.Args[1] == "config" {
 		return usagecmd.RunConfig(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 	}

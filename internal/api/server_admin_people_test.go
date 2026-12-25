@@ -374,7 +374,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 	bob := e.member(t, ada, "Bob", nobody, nil)
 	stranger := e.at(localAddress)
 	open := []string{"GET /entry", "POST /session", "POST /sign-in/options", "POST /sign-in", "POST /join", "POST /join/options", "POST /join/finish"}
-	mine := []string{"GET /accounts", "GET /accounts/models", "GET /accounts/settings"}
+	mine := []string{"GET /gateway", "GET /models", "GET /accounts", "GET /accounts/models", "GET /accounts/settings"}
 	seen := 0
 	for _, r := range e.server.engine.Routes() {
 		short, page := strings.CutPrefix(r.Path, "/admin/api")

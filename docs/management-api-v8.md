@@ -192,6 +192,11 @@ retain the corresponding business operation's fields.
 | `/observability/usage/apps/<fingerprint>` | PUT, DELETE | Name an unknown program, or reject its name. |
 | `/observability/usage/import` | POST | Add usage from before the gateway counted it, see [Import](#import). |
 | `/observability/usage/limits` | GET | Get how full the limits of each account were, see [Limits history](#limits-history). |
+| `/observability/usage/forecast` | GET | Say when each limit runs out, see [When a limit runs out](#when-a-limit-runs-out). |
+| `/gateway` | GET | Start time, version, added time and the state of the access rules, see [State of the gateway](#state-of-the-gateway). |
+| `/access/rules/start` | POST | Switch `account-scope` on, without a restart. |
+| `/access/pause` | PUT, DELETE | Refuse every client key, and end that. |
+| `/models` | GET | List every model with its accounts, other names, keys and price, see [Models a key can use](#models-a-key-can-use). |
 | `/observability/requests/tries` | GET | Get the accounts tried for failed requests, and refusals, see [Tries](#tries). |
 | `/observability/audit` | GET | List management changes, see [Audit trail](#audit-trail). |
 | `/consumers` | GET, POST | List client keys, or make one limited to chosen accounts. |
@@ -199,6 +204,7 @@ retain the corresponding business operation's fields.
 | `/consumers/<name>/answers` | GET | Dry run: which account would answer, see [Who answers](#who-answers). |
 | `/consumers/<name>/usage-access` | PUT | Set whose usage a consumer sees, see [Usage for client keys](#usage-for-client-keys). |
 | `/unnamed-keys/<fingerprint>/usage-access` | PUT | The same for a key without a name. |
+| `/consumers/<name>/note` | PUT | Set the note of a consumer. |
 | `/consumers/<name>/accounts` | PUT | Replace the accounts a consumer reaches. |
 | `/consumers/<name>/key` | POST | Give a consumer a new key, with or without an overlap. |
 | `/consumers/<name>/overlap` | DELETE | End the replaced key now. |
@@ -350,6 +356,10 @@ SHA-256.
   the config is saved but the running gateway didn't confirm it: the key may still work until a
   restart.
 - A name that looks like a token is refused with `invalid_name`.
+- `note` in `POST /consumers`, or `PUT /consumers/<name>/note` with `{"note": "..."}`, keeps one line of up to 200
+  characters for people. `GET /consumers` has it in `note`. It is stored in `access.key-notes`, stays when the key is renewed
+  and goes with the consumer. `""` takes it away. A text that looks like a key is refused with `invalid_note`. On the command
+  line it is `ay-gateway consumers note bot "for the build server"`.
 - Pins this API didn't make, and the one of the first client key, are `protected`: `ay` profiles run
   on such pins and the gateway can't tell which. Changing one needs `force`, as `?force=true` or in
   the body.
@@ -449,8 +459,9 @@ and `null` takes the rule away:
   requests that are under way finish, and their tokens count for the consumer when the key is replaced
   meanwhile. A key with rules that is gone gets 401 `client_key_revoked` for a day, and `Invalid API key` after that.
 - A realtime client secret stops working with the key it was made with, whether that key has rules or not.
-- The gateway's first client key can't have rules or an overlap (`first_key`): `ay` and other local
-  tools use it as the gateway's own.
+- The gateway's first client key can't have rules (`first_key`): `ay` and other local tools use it as the
+  gateway's own. It can be replaced with an overlap. The new key then takes its place in `access.api-keys` at once, and the
+  old one works on from `managed-keys` until its end.
 - A rule change that is saved but not confirmed by the running gateway gives 502 `not_confirmed` and is
   not undone.
 
@@ -544,8 +555,9 @@ foresee either. The name can be a `usage_name` of `unnamed_list`, too.
 ### Tries
 
 `GET /observability/requests/tries` lists requests that failed, or worked only after another account had
-failed, newest first. `consumer`, `account`, `result`, `request_id` and `limit` (100 by default, 500 at
-most) narrow it down.
+failed, newest first. `consumer`, `account`, `result` (can be repeated), `model`, `kind`, `request_id`, `from`, `to` (RFC 3339)
+and `limit` (100 by default, 500 at most) narrow it down. `total` counts all that match. When there are more, the answer has
+`next`, which goes into `before` for the following page.
 
 ```json
 {"kept": 500, "requests": [
@@ -933,11 +945,54 @@ no new points, and other providers have none. A value is noted every 10 minutes 
 it changed, and kept for 35 days. `resets_at` is 0 when it isn't known. Days are UTC. A window has 500
 points at most, fewer with more than 20 windows; the lowest and highest of each stretch stay.
 
+### When a limit runs out
+
+`GET /observability/usage/forecast` works out for each limit in that history when it is used up:
+
+```json
+{"at": "2026-01-02T16:14:00Z", "unreadable": [], "forecasts": [
+  {"account": "claude-acme.json", "account_name": "one@acme.test", "provider": "claude", "window": "7d",
+   "used_percent": 95, "seen_at": "2026-01-02T16:10:00Z", "resets_at": "2026-01-03T08:17:00Z",
+   "state": "runs_out", "runs_out_at": "2026-01-02T18:34:00Z", "percent_per_hour": 2.1}]}
+```
+
+The speed is what was used in the last fifth of the window (1 hour of `5h`, 34 hours of `7d`), but not from before the window
+began. It is carried on evenly. `state` is `runs_out` (before the reset), `lasts`, `used_up` or `unknown` with a `reason`:
+`too_little_data` (fewer than 3 values, or over less than a third of that time), `window_over`, `no_reset_time` or
+`unknown_window`.
+
+## State of the gateway
+
+`GET /gateway` answers with `started_at`, `version`, the number of `keys` and `accounts`, and:
+
+- `added_ms_p95`: 95 of 100 requests spent at most this long in the gateway before they went to a provider. It is made of the
+  last `added_requests`, up to 1000, and left out below 20. Only the first try of a request counts. The time starts when an
+  account is chosen for the first time, so reading the request isn't in it.
+- `rules`: `state` is `running`, `off` (every key reaches every account), `closed` (off, but in `plugins.require`: nobody gets
+  in), `refused` (it runs but doesn't take its config: nobody gets in) or `not_set_up` (off, and there is nothing to enforce).
+  `since` says when it stopped running. With `since_exact: false` the gateway found it so at its start, and it may be older.
+  `unchecked_requests` counts what was let through since then while `off`. Both outlast a restart when the local store is on.
+- `paused`: null, or `at` and `by` of a pause of all keys.
+
+`POST /access/rules/start` sets `plugins.enabled` and `plugins.configs.account-scope.enabled` and answers once the plugin runs.
+If it doesn't, the config goes back to what it was. The codes are `rules_running`, `plugin_missing`, `invalid_rules`,
+`restart_needed` (the plugin crashed and only a new process loads it again) and `not_applied`.
+
+`PUT /access/pause` refuses every client key with 403 `client_key_paused`, the gateway's own included, also after a restart and
+for keys made later. Open websockets close, plain requests under way finish. It writes `access.keys-paused` and touches no key,
+so `DELETE /access/pause` brings back exactly what was before: a key with a pause of its own stays paused. Versions
+before 0.11 don't know the block. They let the keys in again.
+
 ## Models a key can use
 
-With `account-scope` active, `GET /v1/models` lists for a key of a pin or scope only the models that at
-least one of its accounts offers. Other keys, and gateways without the plugin, get the whole list.
-`/v1beta/models` is not limited.
+`GET /v1/models` lists only the models that at least one account of the key offers: those of its pin or scope, and for every
+other key those of the default scope. While `account-scope` is required but doesn't run, or refuses its config, the list is
+empty, as every request would fail. Without the plugin and with nothing that requires it, everybody gets the whole list.
+`/v1beta/models` and `/muse-code/models` follow the same rule.
+
+`GET /models` of the management API has every model with its `accounts`, `other_names`, the `keys` that can use it and its `price`.
+`id` is the name of the model at its provider. `asked_as` of an account has the names a request can use there: when an
+alias replaces the model's own name, `id` isn't one of them. `?consumer=<name>` shows the list as that key gets it.
 
 ## Audit trail
 

@@ -115,10 +115,5 @@ of the other.
 
 ## Missing in the gateway
 
-The page leaves out what the gateway doesn't say. The mock answers these, a real gateway does not yet:
-
-- `/admin/api/usage/stats` and `/admin/api/usage/live`: today they exist only under `/v8/management/observability`.
-- `/admin/api/gateway` with `started_at`, `address`, `added_ms_p95` and `latest_version`.
-
-Nothing answers these at all: when a limit runs out, starting the access rules again or pausing all keys, and since
-when requests go unchecked.
+The page leaves out what the gateway doesn't say. `latest_version` in `/admin/api/gateway` is never there: the gateway asks
+nobody for new releases.

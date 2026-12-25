@@ -49,6 +49,8 @@ type rule struct {
 	ask ask
 	// counts is for changes the page itself writes to the history, see access
 	counts bool
+	// quiet does not count as activity of the session
+	quiet bool
 	// urgent is for shutting someone out, which has a limit of its own: it has to
 	// work when all other changes are used up. urgentOff is so in one case only
 	urgent, urgentOff bool
@@ -75,6 +77,14 @@ var rules = map[string]rule{
 	"POST /join/options":    {open: true},
 	"POST /join/finish":     {open: true},
 
+	// the handler leaves out what a role does not see
+	"GET /gateway":          {own: true},
+	"POST /rules/start":     right(adminpeople.Settings, adminpeople.Change, askFresh),
+	"POST /keys/pause-all":  right(adminpeople.Keys, adminpeople.Change, askEach).now(),
+	"POST /keys/resume-all": right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"GET /models":           right(adminpeople.Accounts, adminpeople.See, askNever),
+	"GET /routing/answers":  {any: []need{{adminpeople.Routing, adminpeople.See}}, all: []need{{adminpeople.Keys, adminpeople.See}}},
+
 	"GET /session":                      {own: true},
 	"DELETE /session":                   {own: true},
 	"POST /confirm/options":             {own: true},
@@ -89,6 +99,12 @@ var rules = map[string]rule{
 	"POST /me/link":                     {own: true, ask: askEach, counts: true},
 
 	"GET /usage":          right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /usage/stats":    right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /usage/apps":     right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /usage/prices":   right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /usage/limits":   right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /usage/forecast": right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /usage/live":     {any: []need{{adminpeople.Usage, adminpeople.See}}, quiet: true},
 	"GET /limits/claude":  right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /limits/copilot": right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /audit":          right(adminpeople.History, adminpeople.See, askNever),
@@ -97,6 +113,9 @@ var rules = map[string]rule{
 	"POST /consumers":                       right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key
 	"PUT /consumers/:name/accounts":         right(adminpeople.Keys, adminpeople.Change, askFresh),
 	"POST /consumers/:name/key":             right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
+	"POST /consumers/:name/overlap/end":     right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"PUT /consumers/:name/usage-access":     right(adminpeople.Keys, adminpeople.Change, askNever),
+	"PUT /consumers/:name/note":             right(adminpeople.Keys, adminpeople.Change, askNever),
 	"POST /consumers/:name/revoke":          right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"GET /consumers/:name/answers":          right(adminpeople.Keys, adminpeople.See, askNever),
 	"PUT /consumers/:name/template":         right(adminpeople.Keys, adminpeople.Change, askFresh),
@@ -141,9 +160,12 @@ var rules = map[string]rule{
 	// an earlier config has the provider keys and the routing of then
 	"POST /config-versions/:id/restore": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Providers, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
 
-	"GET /tries":       right(adminpeople.Logs, adminpeople.See, askNever),
-	"GET /logs":        right(adminpeople.Logs, adminpeople.See, askNever),
-	"GET /logs/failed": right(adminpeople.Texts, adminpeople.See, askNever),
+	"GET /tries":              right(adminpeople.Logs, adminpeople.See, askNever),
+	"GET /logs":               right(adminpeople.Logs, adminpeople.See, askNever),
+	"GET /logs/requests":      right(adminpeople.Logs, adminpeople.See, askNever),
+	"GET /logs/requests/text": right(adminpeople.Texts, adminpeople.See, askNever),
+	"GET /logs/messages":      right(adminpeople.Logs, adminpeople.See, askNever),
+	"GET /logs/failed":        right(adminpeople.Texts, adminpeople.See, askNever),
 
 	"GET /people":                               right(adminpeople.People, adminpeople.See, askNever),
 	"GET /people/:id":                           right(adminpeople.People, adminpeople.See, askNever),
@@ -216,7 +238,11 @@ func (p *Page) access(c *gin.Context) {
 		c.Next()
 		return
 	}
-	s, ok := p.find(c)
+	find := p.find
+	if r.quiet {
+		find = p.peek
+	}
+	s, ok := find(c)
 	if !ok {
 		signedOut(c)
 		return
@@ -300,6 +326,9 @@ var undoable = map[string]bool{
 	"POST /accounts/status":                 true,
 	"POST /providers/status":                true,
 	"POST /settings":                        true,
+	"POST /rules/start":                     true,
+	"POST /keys/resume-all":                 true,
+	"POST /consumers/:name/overlap/end":     true,
 }
 
 // ConfirmAlways is management.confirm-changes for asking at every change.

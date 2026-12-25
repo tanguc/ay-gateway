@@ -112,10 +112,11 @@ var consumerTools = []toolSpec{
 			"name", pStr("Name of the consumer: lower-case letters, digits, dashes and underscores."),
 			"accounts", pStrs(accountsText),
 			"template", pStr("Instead of accounts: a key template from key_templates_list. The consumer gets its accounts, models and limits, and every later change of it."),
+			"note", pStr("A line for people, see consumer_note. Optional."),
 		),
 		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "template"))
+			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "template", "note"))
 		},
 	},
 	{
@@ -176,6 +177,16 @@ var consumerTools = []toolSpec{
 				return textResult(problem, true), nil
 			}
 			return call(ctx, c, http.MethodPatch, consumerPath(a, "/rules"), nil, body)
+		},
+	},
+	{
+		name: "consumer_note", title: "Change consumer note", effect: write, idempotent: true,
+		description: "Set the note of a consumer: one line of up to 200 characters for people, for example who uses the key. An empty note takes it away. consumers_list shows it. No client and no provider gets it.",
+		routes:      []string{"PUT /v8/management/consumers/:name/note"},
+		props:       props("name", pStr("Name of the consumer."), "note", pStr("The text, empty for none. Never a key or a token.")),
+		req:         []string{"name", "note"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPut, consumerPath(a, "/note"), nil, a.pick("note"))
 		},
 	},
 	{

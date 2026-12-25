@@ -167,9 +167,9 @@ func (h *Handler) MayChange(person string, urgent bool) bool {
 // NoChange takes back a MayChange after which nothing changed.
 func (h *Handler) NoChange(person string, urgent bool) { h.limits().budget(urgent).Back(person) }
 
-// stopsKey is for the requests that revoke a client key.
+// stopsKey is for the requests that revoke a client key, or stop all of them.
 func stopsKey(c *gin.Context) bool {
-	return c.Request.Method == http.MethodDelete &&
+	return c.Request.Method == http.MethodPut && strings.HasSuffix(c.FullPath(), "/access/pause") || c.Request.Method == http.MethodDelete &&
 		(strings.HasSuffix(c.FullPath(), "/consumers/:name") || strings.HasSuffix(c.FullPath(), "/unnamed-keys/:fingerprint"))
 }
 

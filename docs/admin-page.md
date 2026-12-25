@@ -83,7 +83,7 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
   page's origin can read.
 - What can't be undone or hands control over asks for the management key again: revoking or replacing a
   key, removing an account or a provider key, adding a provider key, signing in to an account, the
-  proxy of an account, naming the gateway's own key, plugins, going back to earlier settings, and
+  proxy of an account, pausing all keys, naming the gateway's own key, plugins, going back to earlier settings, and
   everything about people and roles. Removing something also asks for its name.
 - Other changes, such as making a consumer or changing its accounts, only need the session. Set
   `management.confirm-changes: always` to be asked at every change except switching an account on,
@@ -101,8 +101,10 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
   and works on, with only the accounts you tick. Revoking one asks for its fingerprint. If the list of
   keys changed in between, nothing is saved and the page reads it again.
 - **The gateway's own key**, the first one in `access.api-keys`, can get a name after a warning and its
-  fingerprint: `ay` and other local tools use it. It can't be revoked here, and once it has a name the
-  page only shows it. Keys of a scope are only shown.
+  fingerprint: `ay` and other local tools use it. Once it has a name, an owner or the management key can renew
+  it, with its name typed and with an overlap of at least a minute, so that no program stops at once. Programs that read the key
+  from the config have the new one at once, all others need it before the old one ends. It can't be revoked or limited here.
+  Keys of a scope are only shown.
 
 Usage is kept for 400 days, also after a revoke. A new consumer with an earlier name starts at zero, and
 the earlier one shows in Activity as `bot, revoked (1)`.
@@ -153,7 +155,10 @@ hold whole prompts. The list shows time, status, route, model, error, account an
 itself opens on a click. Client keys, provider keys, tokens and passwords are blanked by what they look
 like, so something private in the text of a prompt still shows. The consumer comes from the shortened key in the
 file and is left out when two keys look the same. A request of more than 16 MB is listed, but doesn't
-open here.
+open here. With `request-log`, which keeps every request, the failed ones have no files of their own and don't open either.
+
+Opening a request is a line in the history. The gateway's own messages come from the last 20,000 lines of its log. They are
+blanked before they are searched, so a search can't find a key.
 
 ## Removing an account
 
