@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/tanguc/ay-gateway/internal/consumerusage"
 )
 
 func (e *consumerE2E) usageCommand(args ...string) string {
@@ -165,5 +166,112 @@ func TestClientUsageE2E(t *testing.T) {
 		e.start()
 		check("back from "+filepath.Base(old), requests, unpriced)
 		e.stop()
+	}
+}
+
+// What 0.9.0 imported and filled is wrong for OpenAI-style providers, and is
+// replaced on a running gateway. AY_IMPORTING_GATEWAY is that version, and the
+// first of AY_COUNTING_GATEWAY counts the day it fills.
+func TestReplaceImportE2E(t *testing.T) {
+	importing := os.Getenv("AY_IMPORTING_GATEWAY")
+	counting, _, _ := strings.Cut(os.Getenv("AY_COUNTING_GATEWAY"), ":")
+	if importing == "" || counting == "" {
+		t.Skip("AY_IMPORTING_GATEWAY and AY_COUNTING_GATEWAY are not set")
+	}
+	const stats = "/v8/management/observability/usage/stats?group_by=account,model"
+	for _, fill := range []bool{false, true} {
+		t.Run(fmt.Sprint("fill ", fill), func(t *testing.T) {
+			e, _ := newConsumerE2E(t)
+			e.stop()
+			e.writeConfig(e.config() + "observability: {usage: {usage-prices: [{model: \"shared-*\", input: \"10\", output: \"100\", cache-read: \"1\"}]}}\n")
+			current := e.bin
+			on := func(bin string) {
+				e.t.Helper()
+				e.stop()
+				e.bin = bin
+				e.launch()
+				e.eventually(filepath.Base(bin)+" is not up", func() bool {
+					status, body := e.do("GET", "/v1/models", e2eOwnKey, "")
+					return status == 200 && strings.Contains(body, `"shared"`)
+				})
+			}
+			// the store of the current version
+			_ = os.RemoveAll(filepath.Join(e.scratch, "home"))
+			began := time.Now()
+			if fill {
+				on(counting)
+				if codes, _ := e.chat(e2eOwnKey, 2); codes[200] != 2 {
+					t.Fatal(codes)
+				}
+			}
+			on(importing)
+			if codes, _ := e.chat(e2eOwnKey, 3); codes[200] != 3 {
+				t.Fatal(codes)
+			}
+			var out struct {
+				Groups []struct{ Account, Model string } `json:"groups"`
+			}
+			status, raw := e.do("GET", stats, e2eAdminKey, "")
+			if status != 200 || json.Unmarshal([]byte(raw), &out) != nil || len(out.Groups) == 0 {
+				t.Fatalf("%d %s", status, raw)
+			}
+			line := func(id string, at time.Time, account, model string) string {
+				return fmt.Sprintf(`{"v":1,"id":%q,"at":%q,"provider":"openai-compatible-acme","auth_ref":%q,"model":%q,"tokens":{"input":30,"output":7,"reasoning":0,"cache_read":10}}`+"\n",
+					id, at.UTC().Format(time.RFC3339Nano), consumerusage.AccountRef(account), model)
+			}
+			var records strings.Builder
+			for i := range 4 { // before all, one of them maybe on the day of the update
+				records.WriteString(line(fmt.Sprint("old", i), began.Add(-time.Duration(i*i)*24*time.Hour-10*time.Minute), out.Groups[0].Account, out.Groups[0].Model))
+			}
+			if fill {
+				for i, g := range out.Groups {
+					for j := range 2 {
+						records.WriteString(line(fmt.Sprint("fill", i, j), began.Add(time.Duration(j)*time.Millisecond), g.Account, g.Model))
+					}
+				}
+			}
+			file := filepath.Join(e.scratch, "records.jsonl")
+			if err := os.WriteFile(file, []byte(records.String()), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"import"}
+			if fill {
+				args = append(args, "--fill-cost")
+			}
+			t.Log(e.usageCommand(append(args, file)...))
+			all := "/v8/management/observability/usage/stats?from=" + began.AddDate(0, 0, -12).Format("2006-01-02")
+			wrong := e.usageTotals(all, e2eAdminKey)
+
+			on(current)
+			same := func(when string) {
+				t.Helper()
+				if got := e.usageTotals(all, e2eAdminKey); fmt.Sprint(got) != fmt.Sprint(wrong) {
+					t.Fatalf("%s: %v, was %v", when, got, wrong)
+				}
+			}
+			same("after the update")
+			// it stops after a part of the files
+			if status, raw = e.do("POST", "/v8/management/observability/usage/import?replace=start", e2eAdminKey, records.String()); status != 200 {
+				t.Fatalf("%d %s", status, raw)
+			}
+			same("with a part read")
+			on(current)
+			same("after a stop")
+			for range 2 {
+				t.Log(e.usageCommand("import", "--replace", file))
+				got := e.usageTotals(all, e2eAdminKey)
+				// every answer and record is 20 fresh input, 7 output and 10 cached: 910 millionths
+				requests := got["requests"].(float64)
+				if requests != wrong["requests"] || requests < 6 || got["cost_usd"] == wrong["cost_usd"] || got["input_tokens"] != requests*20 || got["cache_read_tokens"] != requests*10 {
+					t.Fatalf("%v, was %v", got, wrong)
+				}
+				var cost float64
+				_, _ = fmt.Sscan(got["cost_usd"].(string), &cost)
+				if diff := cost - (requests-got["unpriced_requests"].(float64))*0.00091; diff > 1e-9 || diff < -1e-9 {
+					t.Errorf("%v, was %v", got, wrong)
+				}
+				on(current)
+			}
+		})
 	}
 }
