@@ -54,7 +54,9 @@ type Access struct {
 var defaultAccess = New(kvstore.LocalClient)
 
 // New returns an Access on a store.
-func New(client func() (kvstore.KVClient, bool)) *Access { return &Access{client: client, now: time.Now} }
+func New(client func() (kvstore.KVClient, bool)) *Access {
+	return &Access{client: client, now: time.Now}
+}
 
 // Default is the gateway's.
 func Default() *Access { return defaultAccess }

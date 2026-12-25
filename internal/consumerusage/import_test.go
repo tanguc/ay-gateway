@@ -252,3 +252,81 @@ func TestFillingTheCostOfOlderDays(t *testing.T) {
 		}
 	}
 }
+
+// The hours of a day the gateway counted add up to that day, also around the
+// moment it began.
+func TestHoursOfACountedDayAgreeWithTheDay(t *testing.T) {
+	ctx := context.Background()
+	u := use{at: noon, account: "a.json", model: "claude-opus-5-5", provider: "claude", input: 10}
+	for name, old := range map[string]string{"new store": "", "older gateway with hours": `{"hours_since":"2026-03-01T00:00:00Z"}`, "older gateway without hours before 11": `{"hours_since":"2026-03-10T11:00:00Z"}`} {
+		store := openBolt(t)
+		now := noon.Add(30 * time.Second)
+		if old != "" {
+			if _, err := store.KVSet(ctx, metaKey, []byte(old), kvstore.KVSetOptions{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := acmeRecorder(store, &now)
+		first := u
+		first.at = now
+		countOf(r, first)
+		now = noon.Add(5 * time.Hour)
+		var records []ImportRecord
+		for i, one := range []struct {
+			at      time.Duration
+			latency time.Duration
+		}{
+			{-2 * time.Hour, time.Second},     // before
+			{-time.Minute, 2 * time.Minute},   // over the hour, and over the beginning
+			{-time.Minute, time.Millisecond},  // before
+			{3 * time.Hour, time.Millisecond}, // an hour in which this gateway had nothing
+		} {
+			u.at = noon.Add(one.at)
+			records = append(records, recordOf(fmt.Sprint(i), u, one.latency))
+		}
+		res, err := r.Import(ctx, records, ImportOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := lastDays(1)
+		days := r.Query(ctx, q).Totals.Requests
+		q.Hours = true
+		hours := r.Query(ctx, q).Totals.Requests
+		want := map[string][3]int64{"new store": {3, 3, 0}, "older gateway with hours": {1, 1, 0},
+			// what the older one counted is in no hour until it is imported
+			"older gateway without hours before 11": {1, 2, 1}}[name]
+		if got := [3]int64{days, hours, res.HoursOnly}; got != want {
+			t.Errorf("%s: day, hours, hours only = %v, want %v (%+v)", name, got, want, res)
+		}
+	}
+}
+
+// One record can't be large enough to spoil the sums of all others.
+func TestImportTakesNoImpossibleNumbers(t *testing.T) {
+	ctx := context.Background()
+	now := noon
+	r := acmeRecorder(openBolt(t), &now)
+	u := use{at: noon.Add(-time.Hour), account: "a.json", model: "claude-opus-5-5", provider: "claude", input: 10}
+	var records []ImportRecord
+	for i, change := range []func(*ImportRecord){
+		func(rec *ImportRecord) { rec.Tokens.Input = maxImportTokens + 1 },
+		func(rec *ImportRecord) { rec.Tokens.Output = maxImportTokens + 1 },
+		func(rec *ImportRecord) { rec.Tokens.CacheRead = maxImportTokens + 1 },
+		func(rec *ImportRecord) { rec.Tokens.CacheWrite = maxImportTokens + 1 },
+		func(rec *ImportRecord) { rec.Tokens.CacheWrite1h = maxImportTokens + 1 },
+		func(rec *ImportRecord) { rec.At, rec.Latency, rec.TTFT = noon.AddDate(0, 0, -2), 1e300, 1e300 },
+		func(rec *ImportRecord) { rec.Tokens.CacheRead = maxImportTokens },
+	} {
+		rec := recordOf(fmt.Sprint(i), u, 0)
+		change(&rec)
+		records = append(records, rec)
+	}
+	res, err := r.Import(ctx, records, ImportOptions{})
+	if err != nil || res.Invalid != 5 || res.Imported != 2 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	got := r.Query(ctx, lastDays(4)).Totals
+	if day := int64(24 * time.Hour / time.Millisecond); got.AvgDurationMs == nil || *got.AvgDurationMs != day || *got.AvgTTFTMs != day || got.CacheReadTokens != maxImportTokens {
+		t.Errorf("%+v", got)
+	}
+}

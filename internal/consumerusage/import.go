@@ -23,6 +23,14 @@ import (
 // MaxImport is the most records of one Import.
 const MaxImport = 50000
 
+const (
+	// maxImportTokens is more than an attempt can use of one kind. Sums stay far
+	// from the end of an int64 with it, also those of the cost
+	maxImportTokens = 20_000_000
+	// maxImportTime is the longest an attempt counts with, in milliseconds
+	maxImportTime = 24 * 60 * 60 * 1000
+)
+
 // MaxImportLine is the longest record of an import as JSON.
 const MaxImportLine = 64 << 10
 
@@ -95,8 +103,8 @@ type ImportResult struct {
 	OutOfRange     int64 `json:"out_of_range"`
 	Invalid        int64 `json:"invalid"`
 
-	// HoursOnly are the imported ones whose day the gateway counted itself, but
-	// not their hour
+	// HoursOnly are the imported ones whose day an older gateway counted, before
+	// there were hours
 	HoursOnly int64 `json:"imported_hours_only"`
 	// Unpriced are the imported and filled ones without a price, by model
 	Unpriced map[string]int64 `json:"unpriced"`
@@ -164,7 +172,7 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 			}
 		}
 	}
-	began, first, err := r.loadImported(ctx, client, now, slots, o.FillCost)
+	began, hoursSince, first, err := r.loadImported(ctx, client, now, slots, o.FillCost)
 	if err != nil {
 		return res, err
 	}
@@ -176,7 +184,7 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 	for i := range records {
 		rec := &records[i]
 		t := &rec.Tokens
-		if rec.ID == "" || rec.At.IsZero() || min(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h) < 0 || max(t.Input, t.Output, t.CacheRead, t.CacheWrite) > 1e12 {
+		if rec.ID == "" || rec.At.IsZero() || min(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h) < 0 || max(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h) > maxImportTokens {
 			res.Invalid++
 			continue
 		}
@@ -196,10 +204,10 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 		c := attempt(rec.Provider, rec.Model, usageprices.Tokens{Input: t.Input, Output: t.Output, CacheRead: t.CacheRead,
 			CacheWrite: t.CacheWrite, CacheWrite1h: t.CacheWrite1h}, rec.At, rec.Failed, false)
 		if !rec.Failed {
-			if ms := int64(rec.TTFT); ms > 0 {
+			if ms := int64(min(rec.TTFT, maxImportTime)); ms > 0 {
 				c.ttftMs, c.ttftCount = ms, 1
 			}
-			if ms := int64(rec.Latency); ms > 0 {
+			if ms := int64(min(rec.Latency, maxImportTime)); ms > 0 {
 				c.durationMs, c.durationCount = ms, 1
 			}
 		}
@@ -207,12 +215,17 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 		id := [8]byte(sum[:8])
 		row := rowID{UnknownName, account, modelName(rec.Model)}
 		day, hour := slots[daySlot(rec.At.In(zone))], slots[hourSlot(rec.At)]
-		before := rec.At.Add(time.Duration(max(0, min(rec.Latency, 1e9)) * float64(time.Millisecond))).Before(began)
+		before := rec.At.Add(time.Duration(max(0, min(rec.Latency, maxImportTime)) * float64(time.Millisecond))).Before(began)
 		missed := first && before
 		if day.own && !missed {
 			ownDays[rec.At.In(zone).Format(DayLayout)] = true
 		}
 		dayAdded, dayKnown := day.add(id, row, &c, missed)
+		if hour != nil && !hour.own && day.own && !missed && (first || !rec.At.Before(hoursSince)) {
+			// an hour in which this gateway counted nothing is its own too, or the
+			// hours would add up to more than the day
+			hour = nil
+		}
 		hourAdded, hourKnown := hour.add(id, row, &c, missed)
 		switch {
 		case dayAdded || hourAdded:
@@ -321,11 +334,11 @@ func (s *importedSlot) add(id [8]byte, row rowID, c *cell, missed bool) (added, 
 
 // loadImported reads what earlier imports stored, and finds the slots that are
 // the gateway's own. The caller holds storeMu.
-func (r *Recorder) loadImported(ctx context.Context, client kvstore.KVClient, now time.Time, slots map[string]*importedSlot, fill bool) (began time.Time, first bool, err error) {
+func (r *Recorder) loadImported(ctx context.Context, client kvstore.KVClient, now time.Time, slots map[string]*importedSlot, fill bool) (began, hoursSince time.Time, first bool, err error) {
 	names := slices.Sorted(maps.Keys(slots))
 	rows, errs := load(ctx, client, importPrefix, importExtraPrefix, names)
 	if err = errors.Join(errs...); err != nil {
-		return began, false, err
+		return began, hoursSince, false, err
 	}
 	keys := make([]string, 0, 3*len(names))
 	for _, name := range names {
@@ -337,21 +350,22 @@ func (r *Recorder) loadImported(ctx context.Context, client kvstore.KVClient, no
 	}
 	raw, found, err := client.KVMGet(ctx, keys...)
 	if err != nil {
-		return began, false, errStoreRead
+		return began, hoursSince, false, errStoreRead
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err = r.knowsLocked(client); err != nil {
-		return began, false, err
+		return began, hoursSince, false, err
 	}
 	r.drainLocked()
 	began, first = r.meta.began()
+	hoursSince = r.meta.HoursSince
 	today, hour := daySlot(now), hourSlot(now)
 	var toFill []string
 	for i, name := range names {
 		slot := &importedSlot{rows: rows[i]}
 		if slot.ids, err = idsOf(raw[3*i]); err != nil {
-			return began, false, err
+			return began, hoursSince, false, err
 		}
 		slot.own = found[3*i+1] || found[3*i+2] || name == today || name == hour || r.pending.slots[name] != nil
 		slots[name] = slot
@@ -359,5 +373,5 @@ func (r *Recorder) loadImported(ctx context.Context, client kvstore.KVClient, no
 			toFill = append(toFill, name)
 		}
 	}
-	return began, first, r.loadFilled(ctx, client, slots, toFill)
+	return began, hoursSince, first, r.loadFilled(ctx, client, slots, toFill)
 }

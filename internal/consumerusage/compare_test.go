@@ -606,7 +606,7 @@ func TestImport(t *testing.T) {
 			}
 		}
 	}
-	if first.UnknownAccount != 1 || first.Invalid != 1 || first.AlreadyImported != 1 || first.OwnCount == 0 || first.HoursOnly == 0 || first.Imported+first.OwnCount != int64(len(uses)) {
+	if first.UnknownAccount != 1 || first.Invalid != 1 || first.AlreadyImported != 1 || first.OwnCount == 0 || first.HoursOnly != 0 || first.Imported+first.OwnCount != int64(len(uses)) {
 		t.Fatalf("%+v of %d", first, len(uses))
 	}
 	for range 2 {
@@ -628,6 +628,8 @@ func TestImport(t *testing.T) {
 	want = append(want, one)
 	q := Query{From: noon.AddDate(0, 0, -21).Truncate(24 * time.Hour), To: noon, Bucket: "day", Zone: time.UTC, Top: 10, GroupBy: []string{"account"}, Activity: true}
 	compare(t, "imported", r.Query(ctx, q), q, want, "account", func(at time.Time) string { return at.Format(DayLayout) })
+	q.Hours, q.From = true, noon.AddDate(0, 0, -7).Truncate(24*time.Hour)
+	compare(t, "the hours of it", r.Query(ctx, q), q, slices.DeleteFunc(want, func(u use) bool { return u.at.Before(q.From) }), "account", func(at time.Time) string { return at.Format(DayLayout) })
 }
 
 func TestTheOrderOfNamesDoesNotMatter(t *testing.T) {
