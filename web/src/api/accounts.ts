@@ -23,6 +23,8 @@ export type Account = {
   priority: number;
   /** the share, 1 when missing. Only a plan has one */
   weight?: number;
+  /** its name for /accounts/settings, when that is not the id */
+  file?: string;
   account_ids: string[];
   /** missing without the right to see keys */
   used_by?: { consumers: string[]; pools: string[] };
@@ -46,8 +48,8 @@ export type AccountAnswer = { list?: Account[]; accounts?: (Partial<Account> & {
 
 export function accountsOf({ list, accounts = [] }: AccountAnswer): Account[] {
   if (!list) return accounts as Account[];
-  const weights = new Map(accounts.map((a) => [a.id, a.weight]));
-  return list.map((a) => ({ ...a, weight: a.weight ?? weights.get(a.id) }));
+  const earlier = new Map(accounts.map((a) => [a.id, a]));
+  return list.map((a) => ({ ...a, weight: a.weight ?? earlier.get(a.id)?.weight, file: earlier.get(a.id)?.name }));
 }
 
 export function useAccounts(enabled = true) {
