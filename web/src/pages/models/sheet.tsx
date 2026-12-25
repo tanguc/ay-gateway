@@ -159,7 +159,9 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
           )}
           {more > 0 && <span className="sm sec">And {count(more)} more.</span>}
           {model.off && <span className="sm warn">Every account leaves it out, so no key gets it. Switch it on for one account to bring it back.</span>}
-          <span className="sm sec">{lines.some((one) => one.can) ? "Switch it off to leave this model out on one account." : changeable ? "None of these can be changed here." : "Your role can look at this, but not change it."}</span>
+          {!(model.off && lines.some((one) => one.can)) && (
+            <span className="sm sec">{lines.some((one) => one.can) ? "Switch it off to leave this model out on one account." : changeable ? "None of these can be changed here." : "Your role can look at this, but not change it."}</span>
+          )}
         </div>
         {model.keys && (
           <div className="fld" role="group" aria-label="Keys that may use it">

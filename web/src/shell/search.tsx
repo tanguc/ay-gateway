@@ -26,6 +26,7 @@ const deeds: { text: string; to: string; area: Area; act: Act }[] = [
   { text: "Watch the usage live", to: "/usage/live", area: "usage", act: "see" },
   { text: "Look at the limits of the accounts", to: "/usage?tab=limits", area: "usage", act: "see" },
   { text: "Look at failed requests", to: "/logs", area: "logs", act: "see" },
+  { text: "Restart the gateway", to: "/settings?restart", area: "settings", act: "change" },
 ];
 
 /** Words match in any order, so "work claude" finds claude-work */

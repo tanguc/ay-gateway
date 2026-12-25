@@ -147,7 +147,7 @@ function Asked({ one, keeps }: { one: Entry; keeps?: boolean }) {
     if (keeps === false) {
       return (
         <p className="sec">
-          It can't be opened here. The gateway keeps no text of their own for failed requests.{" "}
+          It can't be opened here: this gateway does not keep the text of failed requests.{" "}
           {can("settings") && (
             <TextLink to="/settings#logs" className="font-normal underline">
               Settings says what it keeps

@@ -1,5 +1,5 @@
 import type { Account } from "@/api/accounts";
-import { leftOf } from "@/api/accounts";
+import { leftOf, namesOf } from "@/api/accounts";
 import type { KeyList } from "@/api/keys";
 import { count, percent, type Times } from "@/lib/format";
 import { keyName } from "@/lib/words";
@@ -97,9 +97,10 @@ export function headline(answer: Answer, name: (id: string) => string) {
   return who.length === 2 ? `${name(who[0]!)} or ${name(who[1]!)}` : `One of ${count(who.length)} accounts`;
 }
 
-export const namer = (answer: Answer, accounts?: Account[]) => (id: string) => {
-  const all = accounts?.find((a) => a.account_ids.includes(id));
-  return all?.name || answer.accounts.find((a) => a.id === id)?.name || id;
+/** Names as on Logs: a bought account with two keys says which key */
+export const namer = (answer: Answer, accounts?: Account[]) => {
+  const names = namesOf(accounts);
+  return (id: string) => (accounts?.some((a) => a.account_ids.includes(id)) ? names(id) : answer.accounts.find((a) => a.id === id)?.name || id);
 };
 
 /** The way of a request, from its key to an account or a refusal */

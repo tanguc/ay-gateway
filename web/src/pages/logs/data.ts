@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import type { Account } from "@/api/accounts";
+import { type Account, type Names, namesOf } from "@/api/accounts";
 import { api, part } from "@/api/client";
 import type { Key } from "@/api/keys";
 import { count, plural, tokens } from "@/lib/format";
@@ -128,19 +128,7 @@ const steps: Record<string, string> = {
   invalid_request: "Did not accept the request",
 };
 
-export type Names = (id: string) => string;
-
-/** Names of accounts by the ids that requests have */
-export function namesOf(accounts: Account[] = []): Names {
-  const names = new Map<string, string>();
-  const places = ["first", "second", "third", "fourth", "fifth"];
-  for (const one of accounts) {
-    for (const id of one.account_ids) names.set(id, one.name);
-    if ((one.keys?.length ?? 0) > 1) one.keys!.forEach((key, i) => names.set(key.id, `${one.name}, ${places[i] ?? `${i + 1}th`} key`));
-    names.set(one.id, one.name);
-  }
-  return (id) => names.get(id) ?? id.replace(/\.json$/, "");
-}
+export { type Names, namesOf };
 
 export type Step = { title: string; text: string; tone: "start" | "bad" | "ok" | "end"; at?: number };
 

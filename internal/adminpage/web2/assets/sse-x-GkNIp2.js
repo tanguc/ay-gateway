@@ -1,0 +1,2 @@
+function e(e){let t=``,n=``,r=[];return i=>{t+=i;let a=t.split(/\r\n|\n|\r(?!$)/);t=a.pop()??``;for(let t of a)if(t===``)r.length&&e({event:n||`message`,data:r.join(`
+`)}),n=``,r=[];else if(!t.startsWith(`:`)){let e=t.indexOf(`:`),i=e<0?t:t.slice(0,e),a=e<0?``:t.slice(e+1).replace(/^ /,``);i===`event`&&(n=a),i===`data`&&r.push(a)}}}async function t(t,n,r){let i=t.body.pipeThrough(new TextDecoderStream).getReader(),a=e(n);for(;;){let{done:e,value:t}=await i.read();if(e)return;r?.(),a(t)}}export{t};

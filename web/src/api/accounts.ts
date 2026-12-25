@@ -95,3 +95,17 @@ export function leftOf(account: Account, window: keyof typeof windows): number |
   const limit = limitOf(account, window);
   return limit ? Math.max(0, 100 - limit.used_percent) : null;
 }
+
+export type Names = (id: string) => string;
+
+/** Names of accounts by the ids that requests have */
+export function namesOf(accounts: Account[] = []): Names {
+  const names = new Map<string, string>();
+  const places = ["first", "second", "third", "fourth", "fifth"];
+  for (const one of accounts) {
+    for (const id of one.account_ids) names.set(id, one.name);
+    if ((one.keys?.length ?? 0) > 1) one.keys!.forEach((key, i) => names.set(key.id, `${one.name}, ${places[i] ?? `${i + 1}th`} key`));
+    names.set(one.id, one.name);
+  }
+  return (id) => names.get(id) ?? id.replace(/\.json$/, "");
+}

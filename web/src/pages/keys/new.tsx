@@ -117,7 +117,7 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
           <ExpiryField value={expiry} onChange={setExpiry} />
         </DialogBody>
         {problem && (
-          <div className="px-[22px] pb-3">
+          <div className="shrink-0 border-t border-border px-[22px] py-3">
             <Problem text={problem} />
           </div>
         )}

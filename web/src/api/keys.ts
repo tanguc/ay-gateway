@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { setZone } from "@/lib/format";
+import { rememberKeys } from "@/lib/words";
 import { api } from "./client";
 
 // GET /consumers. The design calls a consumer a key
@@ -72,6 +73,7 @@ export function useKeys(enabled = true) {
     queryFn: async ({ signal }) => {
       const list = await api.get<KeyList>("/consumers", { signal });
       setZone(undefined, list.time_zone);
+      rememberKeys(list);
       return list;
     },
     enabled,
