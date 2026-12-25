@@ -92,7 +92,7 @@ function Pick({ what, onPick, onClose, onNext }: { what: What; onPick: (what: Wh
       >
         <DialogBody>
           <div className="flex flex-col gap-2">
-            <h3>What do you want to connect?</h3>
+            <p className="sec">What do you want to connect?</p>
             <RadioCards label="What do you want to connect?" value={what} items={choices} onChange={onPick} />
           </div>
           {what === "copilot" && (

@@ -115,7 +115,7 @@ export function PoolForm({ accounts, onClose, pool, members = [] }: Props) {
           <TextField
             label={
               <>
-                What is it for? <span className="sec font-normal">optional</span>
+                What is it for? <span className="dim font-normal">optional</span>
               </>
             }
             value={note}
@@ -146,7 +146,7 @@ export function PoolForm({ accounts, onClose, pool, members = [] }: Props) {
                     <div className="min-w-0 grow">
                       <Checkbox checked={on} disabled={!!why} onChange={() => flip(m)}>
                         <span className={cn("min-w-0 [overflow-wrap:anywhere]", why && "dim")}>
-                          <span className="b">{m.name}</span> <span className="sec">{m.account ? kindName(m.account) : m.kind}</span>
+                          <span className="b">{m.name}</span> <span className="dim">{m.account ? kindName(m.account) : m.kind}</span>
                           {why && <span className="sm block">{why}</span>}
                         </span>
                       </Checkbox>

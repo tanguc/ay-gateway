@@ -89,7 +89,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
       ? [
           {
             id: "pick",
-            width: 4.8,
+            width: 4,
             head: <Checkbox label="Select all keys shown" checked={!!open.length && chosen.length === open.length ? true : chosen.length ? "mixed" : false} disabled={!open.length} onChange={(on) => onPick(on ? open.map((l) => l.id) : [])} />,
             cell: (l: Line) => <Checkbox label={`Select ${l.kind === "named" ? l.name : `${l.name} ${l.shown}`}`} checked={picked.includes(l.id) && pickable(l)} disabled={!pickable(l)} onChange={() => flip(l.id)} />,
           },
@@ -98,7 +98,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
     {
       id: "key",
       head: "Key",
-      width: 13,
+      width: 14,
       sort: (l) => (l.kind === "named" ? l.name : `~${l.code}`),
       cell: (l) => (
         <Link href={`/keys/${part(l.id)}`} className="block no-underline">
@@ -111,7 +111,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
     {
       id: "app",
       head: "App",
-      width: 16.5,
+      width: 17,
       cell: (l) => (
         <span className="flex min-w-0 items-center gap-2.5">
           <span className="ap" aria-hidden="true">
@@ -130,19 +130,19 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
         </span>
       ),
     },
-    { id: "use", head: "Can use", width: 20, cell: (l) => <CanUse row={l} /> },
-    ...(seesUsage ? [{ id: "today", head: "Tokens today", width: 10.5, right: true, sort: (l: Line) => l.today, cell: (l: Line) => (day.data ? tokens(l.today) : "") }] : []),
+    { id: "use", head: "Can use", width: 21, cell: (l) => <CanUse row={l} /> },
+    ...(seesUsage ? [{ id: "today", head: "Tokens today", width: 10, right: true, sort: (l: Line) => l.today, cell: (l: Line) => (day.data ? tokens(l.today) : "") }] : []),
     {
       id: "left",
       head: "Limit left",
-      width: 11,
+      width: 12,
       cell: (l) => {
         const left = limitLeft(l.key);
         return <Left left={left?.left}>{left?.per}</Left>;
       },
     },
-    { id: "last", head: "Last use", width: 8.5, sort: (l) => (l.lastUsed ? Date.parse(l.lastUsed) : 0), cell: (l) => <span className="sec">{times.ago(l.lastUsed, now)}</span> },
-    { id: "state", head: "Status", width: 16, cell: (l) => <Status tone={l.state.tone} className="whitespace-normal">{l.state.text}</Status> },
+    { id: "last", head: "Last use", width: 9, sort: (l) => (l.lastUsed ? Date.parse(l.lastUsed) : 0), cell: (l) => <span className="sec">{times.ago(l.lastUsed, now)}</span> },
+    { id: "state", head: "Status", width: 17, cell: (l) => <Status tone={l.state.tone} className="whitespace-normal">{l.state.text}</Status> },
   ];
 
   return (

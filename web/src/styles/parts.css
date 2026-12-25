@@ -238,6 +238,16 @@ h3 {
   gap: 12px;
   padding: 14px var(--px);
 }
+/* the head of a card with space on all sides. Rows of name and value bring 6px of their own */
+.cht {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.cht:has(+ .kv) {
+  margin-bottom: 6px;
+}
 .ch h2 {
   flex-grow: 1;
 }
@@ -328,7 +338,7 @@ h3 {
   flex-direction: column;
   gap: 6px;
 }
-.fld > .lb {
+.lb {
   font-weight: 600;
 }
 .cb {
@@ -1181,7 +1191,8 @@ select.inp {
 }
 .day {
   padding: 18px var(--px) 6px;
-  font-weight: 700;
+  font: 700 14px/20px var(--font-sans);
+  letter-spacing: normal;
 }
 .lgr {
   display: grid;
@@ -1446,9 +1457,6 @@ p.note {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     width: 100%;
   }
-}
-.fld > div > .lb {
-  font-weight: 600;
 }
 .app.wai {
   grid-template-columns: 232px minmax(0, 1fr) 400px;

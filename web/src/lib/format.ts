@@ -115,7 +115,8 @@ export function setZone(name?: string, offset?: string) {
 }
 
 function parts(d: Date, tz: string, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("en-GB", { ...(tz && { timeZone: tz }), ...options }).format(d);
+  // en-GB shortens September to four letters, the only month it does that to
+  return new Intl.DateTimeFormat("en-GB", { ...(tz && { timeZone: tz }), ...options }).format(d).replace(/\bSept\b/, "Sep");
 }
 
 export type Times = ReturnType<typeof timesIn>;

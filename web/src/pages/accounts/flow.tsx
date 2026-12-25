@@ -123,7 +123,7 @@ export function SignInSteps({ start, note, back, next, onBack, onDone }: Props) 
         ) : device ? (
           <>
             <div className="flex flex-col gap-1.5">
-              <h3>1. Copy this code</h3>
+              <h3 className="font-semibold">1. Copy this code</h3>
               <Note className="items-center">
                 <span className="code grow select-all [overflow-wrap:anywhere]">{start.code}</span>
                 <Button small icon="copy" onClick={() => void copyText(start.code!)}>
@@ -132,14 +132,14 @@ export function SignInSteps({ start, note, back, next, onBack, onDone }: Props) 
               </Note>
             </div>
             <div className="flex flex-col gap-1.5">
-              <h3 className="[overflow-wrap:anywhere]">2. Open {page.host + page.pathname.replace(/\/$/, "")} and paste it</h3>
+              <h3 className="font-semibold [overflow-wrap:anywhere]">2. Open {page.host + page.pathname.replace(/\/$/, "")} and paste it</h3>
               <p className="sec">Sign in there as the account the gateway should use.</p>
               <a className={link} href={page.href} target="_blank" rel="noopener noreferrer">
                 Open the page
               </a>
             </div>
             {!flow.over && (
-              <p className="flex items-center gap-2" role="status">
+              <p className="sec flex items-center gap-2" role="status">
                 <Icon name="clock" className="shrink-0 text-warning" />
                 {minutes === null ? "Waiting for you." : minutes > 0 ? `Waiting for you. The code works for ${minutes} more ${minutes === 1 ? "minute" : "minutes"}.` : "The code has ended. Start again."}
               </p>
@@ -148,7 +148,7 @@ export function SignInSteps({ start, note, back, next, onBack, onDone }: Props) 
         ) : (
           <>
             <div className="flex flex-col gap-1.5">
-              <h3>1. Sign in at {page.host}</h3>
+              <h3 className="font-semibold">1. Sign in at {page.host}</h3>
               <p className="sec">In a private window, so your browser does not pick another account.</p>
               <div className="flex flex-wrap gap-2">
                 <a className={link} href={page.href} target="_blank" rel="noopener noreferrer">
@@ -160,7 +160,7 @@ export function SignInSteps({ start, note, back, next, onBack, onDone }: Props) 
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
-              <h3>2. Paste where you end up</h3>
+              <h3 className="font-semibold">2. Paste where you end up</h3>
               <p className="sec">The last page does not load. That is normal. Copy its whole address.</p>
               <TextField
                 label={<span className="vh">Address of the last page</span>}

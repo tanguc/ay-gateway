@@ -127,7 +127,7 @@ function Days({ lines, times, open, onOpen }: { lines: Line[]; times: Times; ope
   };
   return [...days].map(([day, some]) => (
     <section className="card" key={day} aria-label={title(day, some[0]!.time)}>
-      <h2 className="day text-[14px]">{title(day, some[0]!.time)}</h2>
+      <h2 className="day">{title(day, some[0]!.time)}</h2>
       {some.map((one) => (
         <Entry key={one.id} line={one} times={times} open={open === one.id} onFlip={() => onOpen(open === one.id ? "" : one.id)} />
       ))}

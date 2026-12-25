@@ -134,7 +134,7 @@ function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
     { id: "id", head: "Name in requests", width: 18, wide: true, className: "num sec [overflow-wrap:anywhere]", cell: (m) => m.id },
     {
       id: "accounts",
-      head: "Accounts that have it",
+      head: "Accounts that offer it",
       wide: true,
       cell: (m) => {
         const has = offering(m, accounts);
@@ -168,7 +168,7 @@ function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
         const keys = everywhere.get(m.id) ?? m.keys;
         return (
           <>
-            {withKeys && <span className="b font-sans">{keys ? count(keys.length) : "-"}</span>}
+            {withKeys && <span className="b font-sans text-[14px]">{keys ? count(keys.length) : "-"}</span>}
             <span className="mo sm dim font-sans whitespace-nowrap">{plural(offering(m, accounts).length, "account")}</span>
           </>
         );

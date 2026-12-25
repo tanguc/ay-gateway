@@ -390,8 +390,9 @@ function SetUp({ row }: { row: Row }) {
   const called = (app.known && !row.own ? app.name : "my app").slice(0, 80);
   const setup = useSetup(row.name, called);
   return (
-    <Card pad title="Set it up somewhere else">
-      <p className="sec mb-3">Give this prompt to your coding agent. It doesn't hold the key.</p>
+    <Card pad label="Set it up somewhere else" className="flex flex-col items-start gap-2.5">
+      <h2>Set it up somewhere else</h2>
+      <p className="sec">Give this prompt to your coding agent. It doesn't hold the key.</p>
       <Button
         small
         icon="copy"

@@ -143,7 +143,7 @@ export function headingOf(what: What, totals?: { failed: number; refused: number
   const { failed, refused } = totals;
   if (what === "failed") return failed ? `${count(failed)} failed today` : "Nothing failed today";
   if (what === "refused") return refused ? `${count(refused)} refused today` : "Nothing refused today";
-  return failed || refused ? `${count(failed)} failed, ${count(refused)} refused today` : "Nothing failed or refused today";
+  return failed || refused ? `${count(failed + refused)} failed or refused today` : "Nothing failed or refused today";
 }
 
 function Head() {

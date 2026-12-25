@@ -300,7 +300,7 @@ function Models({ pool, members, may, busy, onSave }: ModelsProps) {
                   rows={shown}
                   rowKey={(m) => m.id}
                   columns={[
-                    { id: "name", head: "Model", width: 34, className: "b [overflow-wrap:anywhere]", cell: (m) => m.name },
+                    { id: "name", head: "Model", width: 34, className: "[overflow-wrap:anywhere]", cell: (m) => <span className="b">{m.name}</span> },
                     {
                       id: "who",
                       head: "Who can answer",

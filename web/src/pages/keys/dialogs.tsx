@@ -58,7 +58,7 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
           <Note tone="out" title="Every program with the old key stops when it ends.">
             ay and other programs on your machines use this key. Give them the new key before the old one ends.
           </Note>
-          <ol className="flex flex-col gap-1.5">
+          <ol className="sec flex flex-col gap-1.5">
             {row.kind !== "named" && <li>First, give the key a name. The end of the old key needs it.</li>}
             <li>1. Make the new key here. The old one keeps working for the time you choose.</li>
             <li>2. On each machine, put it into ay and the other programs that have the old one.</li>
@@ -445,7 +445,7 @@ export function SeesDialog({ row, onClose }: { row: Row; onClose: () => void }) 
   return (
     <Dialog title={`What may ${row.name} see?`} width={520} onClose={onClose}>
       <DialogBody>
-        <p>An app can ask the gateway for usage numbers with its key.</p>
+        <p className="sec">An app can ask the gateway for usage numbers with its key.</p>
         <RadioCards
           label="What it sees"
           value={access}

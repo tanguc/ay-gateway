@@ -15,7 +15,7 @@ export function Card({ title, action, pad, label, className, children, ...rest }
   return (
     <section className={cn("card", pad && "pad", className)} aria-label={label ?? (typeof title === "string" ? title : undefined)} {...rest}>
       {title && (
-        <div className={pad ? "mb-3 flex items-center gap-3" : "ch"}>
+        <div className={pad ? "cht" : "ch"}>
           <h2 className="grow">{title}</h2>
           {action}
         </div>

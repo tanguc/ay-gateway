@@ -144,8 +144,8 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
   return (
     <Sheet title={<span className="[overflow-wrap:anywhere]">{model.name || model.id}</span>} sub={<span className="[overflow-wrap:anywhere]">Asked for as {model.id}</span>} width={520} onClose={onClose}>
       <DialogBody className="grow">
-        <div className="fld" role="group" aria-label="Accounts that have it">
-          <span className="lb">Accounts that have it</span>
+        <div className="fld" role="group" aria-label="Accounts that offer it">
+          <span className="lb">Accounts that offer it</span>
           {lines.length > 0 && (
             <div className="note flex-col">
               {lines.map((one) => (

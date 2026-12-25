@@ -20,6 +20,10 @@ test("times are those of the gateway", () => {
   expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
 });
 
+test("every month is three letters", () => {
+  expect(timesIn("+01:00").date("2026-09-14T10:00:00Z", new Date("2026-12-24T10:00:00Z"))).toBe("14 Sep");
+});
+
 test("a short zone name is not trusted, its offset is", () => {
   setZone("IST", "+05:30");
   expect(timesIn("+05:30").clock("2026-12-24T00:00:00Z")).toBe("05:30");
