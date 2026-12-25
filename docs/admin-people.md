@@ -191,6 +191,8 @@ management key every change takes `admin_key`:
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit` |
 | `GET /config-versions`, `GET /config-versions/<id>` | `settings` see | [earlier configs](management-api-v8.md#config-versions). The list has `changed_by` and `replaced_by` only with `history` see. The second says what going back would change, and has an `etag` |
 | `POST /config-versions/<id>/restore` | `settings`, `providers` and `routing` change | `{"etag"}` from the route above. When the config changed since then it is refused with `config_changed`. Asks each time |
+| `GET /config-file` | `settings` see | whether the [config file is broken](management-api-v8.md#a-broken-config-file), and where. Has an `etag` |
+| `POST /config-file/put-back` | `settings`, `providers` and `routing` change | `{"etag"}` from the route above: writes the running settings over a broken file. Asks each time |
 
 Going back never changes who gets in: everything under `management`, `management.people` included, the addresses,
 `server.trusted-proxies` and the client keys stay as they are, and people aren't in the config at all.

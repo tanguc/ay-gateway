@@ -205,6 +205,8 @@ retain the corresponding business operation's fields.
 | `/consumers/<name>/template` | PUT, DELETE | Use a key template, or keep its values without it. |
 | `/key-templates` | GET, POST | List or make key templates, see [Key templates](#key-templates). |
 | `/key-templates/<name>` | PATCH, DELETE | Change or remove a key template. |
+| `/config-file` | GET | Whether the config file can be used, see [A broken config file](#a-broken-config-file). |
+| `/config-file/put-back` | POST | Write the running settings over a broken one. |
 | `/config-versions` | GET | The last configs the gateway ran on, see [Config versions](#config-versions). |
 | `/config-versions/<id>` | GET | What going back to one would change, by names. |
 | `/config-versions/<id>/restore` | POST | Go back to one. |
@@ -268,6 +270,33 @@ back, what is in the config now as well keeps its comments. Each copy is checked
 that differs is refused with `version_damaged`. A damaged list is renamed to `index.broken` and the history
 starts again. When the folder can't be written, the gateway runs on without a history. Each of these logs a
 warning. With Home there is no history.
+
+### A broken config file
+
+When an edit breaks the config file, the gateway goes on with the settings it has. Management actions that
+would write the file are refused with 500 `invalid_config`, and `config_file` says where it is wrong:
+
+```json
+{"error": "invalid_config", "message": "...", "config_file":
+  {"line": 41, "field": "access.managed-keys[0].limits.requests-per-minute", "reason": "..."}}
+```
+
+`line` or `field` is missing when it isn't known. Neither they nor `reason` hold a value of the file.
+
+- `GET /config-file` answers with `valid`, the same `problem`, and in `changes` what putting back would change
+  in the file, by setting names. `changes` is `null` when the file can't be read at all.
+- `POST /config-file/put-back` writes the settings the gateway runs on, byte by byte as they were loaded: with
+  the client keys, their rules and the comments. The broken file goes to the `.history` folder first, and
+  `kept_as` is its name there. It has mode 0600, holds what the file held, keys too, and the last 3
+  are kept. `If-Match` works as for `/config`. A valid file is refused with `config_valid`. A file that was
+  deleted is written again.
+
+`ay-gateway config check` and `ay-gateway config put-back` do the same from a terminal.
+
+Put the settings back, or repair the file, before a restart: **a gateway doesn't start with a broken file**.
+It writes `failed to load config` with the reason to its log and exits with status 1. The running settings are
+gone then, and the versions above don't hold client keys, so the way back is to repair the file by hand,
+starting at the line in that message or the one after it.
 
 ## Consumers
 
