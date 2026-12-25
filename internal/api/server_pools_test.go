@@ -594,3 +594,49 @@ func TestTheAccountsPageWorksWithABrokenConfig(t *testing.T) {
 		t.Errorf("%d plans before, with a broken file: %v", plans, out)
 	}
 }
+
+// Going back to a pool means going back to the accounts it had then.
+func TestAnUndoIntoAPoolNeedsThePoolOfThen(t *testing.T) {
+	out := func(t *testing.T, e *consumersEnv) {
+		t.Helper()
+		before := e.file(t)
+		if out := e.must(t, http.StatusConflict, "POST", v8c+"/bot/undo", ""); out["error"] != "undo_outdated" {
+			t.Errorf("undo = %v", out)
+		}
+		if e.file(t) != before {
+			t.Error("a refused undo changed the config")
+		}
+	}
+	start := func(t *testing.T, accounts string) *consumersEnv {
+		t.Helper()
+		e := newConsumersEnv(t, consumersDoc)
+		e.must(t, http.StatusCreated, "POST", v8p, `{"name":"p","accounts":`+accounts+`}`)
+		e.must(t, http.StatusCreated, "POST", v8c, `{"name":"bot","pool":"p"}`)
+		e.must(t, http.StatusOK, "PUT", v8c+"/bot/accounts", `{"accounts":["two.json"]}`)
+		return e
+	}
+	t.Run("an account of the pool is gone", func(t *testing.T) {
+		e := start(t, `["one.json","two.json"]`)
+		e.manager.Remove(context.Background(), "one.json")
+		out(t, e)
+	})
+	t.Run("the pool has other accounts", func(t *testing.T) {
+		e := start(t, `["one.json"]`)
+		e.must(t, http.StatusOK, "PATCH", v8p+"/p", `{"accounts":["client-1.json"]}`)
+		out(t, e)
+		if state := stateOfFile(t, e.file(t)); len(state.Pins["bot"].Credentials)+len(state.Pins["bot"].Shared) != 1 || state.Reaches(state.Pins["bot"], "client-1.json") {
+			t.Errorf("the key got an account it never had: %+v", state.Pins["bot"])
+		}
+		// with the pool as it was, the way back is open again
+		e.must(t, http.StatusOK, "POST", v8p+"/p/undo", "")
+		e.must(t, http.StatusOK, "POST", v8c+"/bot/undo", "")
+		if state := stateOfFile(t, e.file(t)); state.Entry("bot").Pool != "p" || !slices.Equal(state.Pins["bot"].Credentials, []string{"one.json"}) {
+			t.Errorf("after the pool went back: %+v", state.Pins["bot"])
+		}
+	})
+	t.Run("the pool has another order", func(t *testing.T) {
+		e := start(t, `["one.json","two.json"]`)
+		e.must(t, http.StatusOK, "PATCH", v8p+"/p", `{"accounts":["two.json","one.json"]}`)
+		out(t, e)
+	})
+}

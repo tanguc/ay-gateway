@@ -574,7 +574,9 @@ and a second time brings that change back. `undo` in `GET /consumers` says where
 
 A change can be taken back for 7 days. After that `undo` is `null` and the answer is 409 `undo_expired`. It also needs
 all of what was there: the answer is 409 `undo_outdated` when the pool or one of the accounts of then is gone, because
-going back to a part of them would be another change than the one taken back. [Config versions](#config-versions) don't
+going back to a part of them would be another change than the one taken back. Going back to a pool means the pool as
+it was: when its accounts or their order were changed since, or one of them is gone, the answer is `undo_outdated` as
+well, until `POST /pools/<name>/undo` has put the pool back. [Config versions](#config-versions) don't
 help here: they leave client keys and their accounts as they are.
 
 ### Accounts
