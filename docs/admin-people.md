@@ -84,7 +84,8 @@ included. Everyone else goes on, so nobody can lock an owner out from somewhere 
   cookie. Every request needs both: the cookie, and the token in `X-Ay-Admin-Token`. That header is what another
   website can't send for you. Such a request is refused with `other_site` before that.
 - The token stays the same during a session, and every sign-in gives a new one. 401 `signed_out` means the session
-  is over.
+  is over. The page keeps the token in the tab it signed in with and hands it to no other tab: a new tab signs in
+  again, with the user name filled in.
 - A person's session ends after 7 days without use and after 30 days in any case. It outlives a restart of
   the gateway. One with the management key ends after 30 minutes, 12 hours, or at a restart.
 - The file has only the SHA-256 of cookie and token. It keeps at most 20 sessions a person; the one unused for

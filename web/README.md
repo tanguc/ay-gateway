@@ -107,6 +107,20 @@ of the event stream.
 - Pin exact versions. Ask before adding a package.
 - Commit `internal/adminpage/web2` once, when branches come together, or each branch conflicts with the next.
 
+## The session stays in its tab
+
+The token of a session is in `sessionStorage` and goes to the gateway in `X-Ay-Admin-Token`. It is never handed to
+another tab, so a new tab signs in again. The form starts with the user name, which a signed-in tab tells over
+`BroadcastChannel("ay-admin")`, and with the cursor in the password field. A sign-out is told the same way.
+
+Why no handover: the page used to give the token to any tab that asked on that channel. A channel is open to every
+script of this address, also one in a document that is not this page. We looked at a ticket from the gateway
+(`POST /session/tab`, redeemed by the new tab) and at an answer encrypted for a key the new tab makes (ECDH). Neither
+is stronger against such a script: it sends the same cookie, has the same origin and can make a key pair like a new
+tab does, so the tab that answers can't tell the two apart. Encryption only stops a script that listens without
+asking. So the token stays where it is, and what keeps other documents of this address from running script at all
+is the gateway's policy for them, see [docs/admin-page.md](../docs/admin-page.md).
+
 ## Missing in the gateway
 
 The page leaves out what the gateway doesn't say. `latest_version` in `/admin/api/gateway` is never there: the gateway asks

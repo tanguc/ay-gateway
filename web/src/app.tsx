@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
 import { ApiError } from "./api/errors";
-import { borrow, end, session, type SessionInfo, token, wrongHost } from "./api/session";
+import { askName, end, session, type SessionInfo, token, wrongHost } from "./api/session";
 import { Down, WrongHost } from "./components/down";
 import { ask } from "./shell/state";
 
@@ -21,8 +21,10 @@ export function App({ client }: { client: QueryClient }) {
 
   const start = useCallback(async () => {
     setDown(false);
-    await borrow();
-    if (!token()) return end(false, false);
+    if (!token()) {
+      await askName();
+      return end(false, false);
+    }
     try {
       session.set({ state: "in", ...(await api.get<SessionInfo>("/session")) });
     } catch (e) {
