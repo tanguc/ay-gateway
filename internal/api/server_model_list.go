@@ -82,3 +82,16 @@ func (s *Server) modelsForClient(c *gin.Context) map[string]bool {
 	}
 	return registry.GetGlobalRegistry().ModelsOfClients(state.Reach(consumers.Sum(c.GetString("userApiKey"))))
 }
+
+// ownersForClient returns owned_by of the models as the accounts of the
+// client's key have it, nil when the key reaches every account.
+func (s *Server) ownersForClient(c *gin.Context) map[string]string {
+	if cfg := s.getConfig(); cfg != nil && cfg.Home.Enabled {
+		return nil
+	}
+	state := s.keyScopes.Load()
+	if state == nil || s.rulesState(c.Request.Context()) != ruleswatch.Running {
+		return nil
+	}
+	return registry.GetGlobalRegistry().OwnersOfClients(state.Reach(consumers.Sum(c.GetString("userApiKey"))))
+}

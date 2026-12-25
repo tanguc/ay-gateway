@@ -1498,6 +1498,28 @@ func (r *ModelRegistry) ModelsOfClients(reach func(clientID string) bool) map[st
 	return out
 }
 
+// OwnersOfClients returns owned_by of each model as the reached clients have
+// it. The list for all names the client that registered a model last, which a
+// key may not reach. With several, the first client by id counts.
+func (r *ModelRegistry) OwnersOfClients(reach func(clientID string) bool) map[string]string {
+	out, from := map[string]string{}, map[string]string{}
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
+	for clientID, infos := range r.clientModelInfos {
+		if !reach(clientID) {
+			continue
+		}
+		for id, info := range infos {
+			id = strings.TrimSpace(id)
+			if info == nil || from[id] != "" && from[id] < clientID {
+				continue
+			}
+			out[id], from[id] = info.OwnedBy, clientID
+		}
+	}
+	return out
+}
+
 // ClientModelRoute returns the metadata key and alias for the first matching client route.
 func (r *ModelRegistry) ClientModelRoute(clientID string, modelIDs ...string) (metadataModelID, oauthAlias string) {
 	route := r.LookupClientModelRoute(clientID, modelIDs...)

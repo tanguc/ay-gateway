@@ -6,6 +6,7 @@ package handlers
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"reflect"
@@ -538,6 +539,10 @@ type BaseAPIHandler struct {
 	// ModelsForClient returns the model ids the client of a request can use, nil
 	// for all. It narrows the lists of GET /v1/models.
 	ModelsForClient func(c *gin.Context) map[string]bool
+
+	// OwnersForClient returns owned_by of the models as the accounts of the
+	// client have it, nil when the client can use all accounts.
+	OwnersForClient func(c *gin.Context) map[string]string
 }
 
 // ModelFilter says which models the client of c can use, by the rules of its key
@@ -560,10 +565,25 @@ func (h *BaseAPIHandler) ListedModels(c *gin.Context, models []map[string]any) [
 	if allowed == nil {
 		return models
 	}
-	return slices.DeleteFunc(models, func(model map[string]any) bool {
+	models = slices.DeleteFunc(models, func(model map[string]any) bool {
 		id, _ := model["id"].(string)
 		return !allowed(id)
 	})
+	if h == nil || h.OwnersForClient == nil {
+		return models
+	}
+	// owned_by can name an account: only one this client reaches
+	owners := h.OwnersForClient(c)
+	for i, model := range models {
+		id, _ := model["id"].(string)
+		owner, known := owners[strings.TrimSpace(id)]
+		if _, has := model["owned_by"]; !has || !known || model["owned_by"] == owner {
+			continue
+		}
+		models[i] = maps.Clone(model)
+		models[i]["owned_by"] = owner
+	}
+	return models
 }
 
 // NewBaseAPIHandlers creates a new API handlers instance.

@@ -158,3 +158,41 @@ func BenchmarkModelsForClient(b *testing.B) {
 		reg.ModelsOfClients(reach)
 	}
 }
+
+// owned_by can be the name of an account, so a key sees it of an account it
+// reaches, not of the one that registered the model last.
+func TestModelListNamesNoAccountTheKeyCannotReach(t *testing.T) {
+	s := modelListServer(t)
+	host := &fakeScopeHost{running: s.cfg}
+	s.watchRules(host)
+	t.Cleanup(func() { s.watchRules(nil) })
+	reg := registry.GetGlobalRegistry()
+	for _, id := range []string{"one.json", "two.json", "client-1.json"} {
+		provider := "claude"
+		if id == "client-1.json" {
+			provider = "openai"
+		}
+		reg.RegisterClient(id, provider, []*registry.ModelInfo{{ID: "listtest-shared", Object: "model", OwnedBy: "of-" + id}})
+	}
+	owner := func(key string) string {
+		req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		req.Header.Set("Authorization", "Bearer "+key)
+		rec := httptest.NewRecorder()
+		s.engine.ServeHTTP(rec, req)
+		var out struct{ Data []map[string]any }
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range out.Data {
+			if m["id"] == "listtest-shared" {
+				return fmt.Sprint(m["owned_by"])
+			}
+		}
+		return "not listed: " + rec.Body.String()
+	}
+	for key, want := range map[string]string{acmeKey: "of-one.json", firstKey: "of-client-1.json", looseKey: "of-one.json"} {
+		if got := owner(key); got != want {
+			t.Errorf("%s: owned_by %s, want %s", key[:5], got, want)
+		}
+	}
+}
