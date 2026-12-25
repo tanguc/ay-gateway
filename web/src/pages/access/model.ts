@@ -1,7 +1,7 @@
 import type { Account } from "@/api/accounts";
 import type { Key, KeyList, KeyRules, UnnamedKey } from "@/api/keys";
 import type { Act, Area, Rights } from "@/api/session";
-import { list, provider } from "@/lib/words";
+import { list, noName, provider } from "@/lib/words";
 
 // GET /people, /me, /roles, see docs/admin-people.md
 
@@ -178,8 +178,8 @@ export function keyRows(keys: KeyList): KeyRow[] {
     })),
     ...keys.unnamed_list.map((key) => ({
       id: `unnamed ${key.fingerprint}`,
-      name: "No name",
-      code: key.fingerprint.slice(0, 4),
+      name: noName,
+      code: key.fingerprint,
       key: null,
       unnamed: key,
       accounts: shared,
@@ -210,7 +210,7 @@ export function whyOf(row: KeyRow, account: Reachable, accounts: Reachable[], sc
   const yes = row.accounts.has(account.id);
   const bad = badState(account);
   const given = [...row.accounts];
-  const start: Step = { title: row.code ? `Key …${row.code}` : row.name, text: row.own ? "The gateway's own key" : used };
+  const start: Step = { title: row.code ? `${row.name} ${row.code}` : row.name, text: row.own ? "The gateway's own key" : used };
   if (!yes) {
     const mine = scopes.get(account.id);
     // the gateway doesn't let one key use two closed groups

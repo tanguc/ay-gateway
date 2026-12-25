@@ -2,7 +2,7 @@ import { type Account, leftOf } from "@/api/accounts";
 import type { Key, KeyList, KeyRules } from "@/api/keys";
 import type { Tone } from "@/components/ui/status";
 import { percent, plural, type Times, tokens } from "@/lib/format";
-import { app as appWord, list, provider } from "@/lib/words";
+import { app as appWord, list, noName, provider } from "@/lib/words";
 import type { AuditLine, Pool, Program, Setup } from "./data";
 
 const day = 24 * 3600_000;
@@ -92,11 +92,11 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       const id = k.usage_name || `unnamed:${k.fingerprint}`;
       const group = k.scope || keys.default_scope || "main";
       const own = !!k.first || k.fingerprint === keys.gateway_key;
-      return { id, name: "No name", code: k.fingerprint, kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [] };
+      return { id, name: noName, code: k.fingerprint, kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [] };
     }),
     ...(keys.scope_list ?? []).map((k): Row => ({
       id: `group:${k.fingerprint}`,
-      name: "No name",
+      name: noName,
       code: k.fingerprint,
       kind: "group",
       own: k.fingerprint === keys.gateway_key,

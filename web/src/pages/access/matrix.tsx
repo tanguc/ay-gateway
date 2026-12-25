@@ -147,7 +147,7 @@ function Table({ data }: { data: KeyList }) {
                   {shownKeys.map((key) => (
                     <tr key={key.id}>
                       <th scope="row" className={cn(hot.key === key.id && "hi")} title={key.name}>
-                        <span className="b inline-block max-w-[110px] truncate align-bottom sm:max-w-[190px]">{key.name}</span> {key.code && <span className="num dim text-[12px]">…{key.code}</span>}
+                        <span className="b inline-block max-w-[110px] truncate align-bottom sm:max-w-[190px]">{key.name}</span> {key.code && <span className="num dim text-[12px]">{key.code}</span>}
                       </th>
                       {shownAccounts.map((one) => (
                         <Cell
@@ -190,7 +190,7 @@ function Cell({ row, account, hot, on, onOver, onPick }: CellProps) {
       <button
         type="button"
         className={cn("ce", yes && "y", bad && "x", on && "s")}
-        aria-label={`${row.code ? `No name ${row.code}` : row.name} and ${account.name}: ${bad ? `given, but ${bad}` : yes ? "reaches it" : "no"}`}
+        aria-label={`${row.code ? `${row.name} ${row.code}` : row.name} and ${account.name}: ${bad ? `given, but ${bad}` : yes ? "reaches it" : "no"}`}
         aria-pressed={on}
         onMouseEnter={onOver}
         onClick={onPick}

@@ -42,13 +42,16 @@ export function app(id: string) {
   return id;
 }
 
+/** What a key without a name is called on every page, with its fingerprint behind it */
+export const noName = "No name";
+
 /** Whose a row of the usage is. Some stand for requests without a named key */
 export function keyName(id: string) {
   if (id === "(other)") return "All the rest";
   if (id === "(unknown)") return "Unknown";
   if (id === "other:no-key") return "Without a key";
   if (id === "other:login") return "Another sign-in";
-  if (id.startsWith("unnamed:")) return `No name ${id.slice(8, 12)}`;
+  if (id.startsWith("unnamed:")) return `${noName} ${id.slice(8)}`;
   if (id.startsWith("scope:")) return `Group ${id.slice(6)}`;
   const earlier = /^(.+)#(\d+)$/.exec(id);
   return earlier ? `${earlier[1]}, revoked` : id;

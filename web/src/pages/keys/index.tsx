@@ -1,3 +1,4 @@
+import { noName } from "@/lib/words";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Route, Switch, useLocation, useSearch } from "wouter";
 import { useAccounts } from "@/api/accounts";
@@ -159,7 +160,7 @@ function Detail({ id }: { id: string }) {
   const ask = (what: Ask) => row && !locked && setAsking({ what, row });
   const close = () => setAsking(null);
   const back = { to: "/keys", label: "Keys" };
-  const title = row?.name ?? (id.includes(":") ? "No name" : id);
+  const title = row?.name ?? (id.includes(":") ? noName : id);
   // the key as it was when the dialog opened, so an answer that comes later changes nothing in it
   const dialog = asking && (
     <>

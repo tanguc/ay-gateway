@@ -1,3 +1,4 @@
+import { keyName } from "@/lib/words";
 import { pathName } from "../settings/model";
 
 // What an entry of the history says, from the route that was asked. The gateway
@@ -167,7 +168,7 @@ export function detailOf(detail = "") {
   const shown = detail
     .replace(/\brole (owner|admin|key-manager|viewer)\b/g, (_, id: string) => `role ${roles[id]}`)
     .replace(/\brole r-\S+/g, "a role made here")
-    .replace(/^unnamed:(\w+)$/, "The key ending in $1")
+    .replace(/^unnamed:\w+$/, keyName)
     .replace(/\bchanges=(\d+)/, "$1 changes")
     .replace(/\branks=(\d+) models=(\d+)/, "Order of the keys: $1, models: $2");
   return shown[0]!.toUpperCase() + shown.slice(1);
