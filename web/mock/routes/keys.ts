@@ -1,5 +1,5 @@
-import { accountList, bought, keyList, keys as made, pools } from "../data";
-import { ago, ahead, asks, type Ctx, refuse, type Routes } from "../lib";
+import { keyList, keys as made, main, notes, pools, scopeOf, scopes } from "../data";
+import { ago, ahead, asks, asksIfSet, type Ctx, refuse, type Routes } from "../lib";
 
 // Keys, what they may do, and what was seen with them. More flags of the cookie:
 //   many, odd     500 keys, names and texts nobody should trust
@@ -8,24 +8,9 @@ import { ago, ahead, asks, type Ctx, refuse, type Routes } from "../lib";
 //   named         the gateway's own key has a name
 //   paused        all keys are paused
 //   lost          a new key is made, but its limits are refused
+//   elsewhere     photo-tagger was not made by this gateway: its name has to be typed
 
 const d = 24 * 60;
-
-const notes: Record<string, [note: string, kind: string, version: string]> = {
-  laptop: ["Alex", "coding_agent", "2.1.340"],
-  "acme-ci": ["Build jobs of acme/shop", "coding_agent", "2.1.338"],
-  "nightly-report": ["Report script", "sdk", "2.8.0"],
-  "family-app": ["Family app, Sam", "sdk", "6.10.0"],
-  bot: ["Shop bot", "sdk", "6.10.0"],
-  phone: ["Alex", "chat_app", ""],
-  "docs-search": ["Docs search, Robin", "sdk", "2.8.0"],
-  "client-demo": ["Robin", "coding_agent", "1.4.2"],
-  "photo-tagger": ["Photo tagger, Sam", "script", ""],
-  "old-laptop": ["Alex", "coding_agent", "0.80.0"],
-};
-
-const main = "main";
-const groups: Record<string, string> = { "claude-work.json": "work", "claude-client.json": "client" };
 
 type Body = Record<string, any>;
 const states = new Map<string, Body>();
@@ -36,7 +21,7 @@ function fresh(flags: Set<string>): Body {
   for (const k of list.consumers) {
     k.note = notes[k.name]?.[0];
     k.usage_access = "own";
-    k.scope = k.accounts.map((a: Body) => groups[a.id]).find(Boolean) ?? main;
+    k.scope = k.accounts.map((a: Body) => scopeOf(a.id)).find((scope: string) => scope !== main) ?? main;
     const month = k.name === "client-demo" ? 5_000_000 : used(k.name) * 21;
     k.use = { day: { period: "2026-12-24", tokens: used(k.name), cache_read_tokens: used(k.name) * 4.2 }, month: { period: "2026-12", tokens: month, cache_read_tokens: month * 4.2 }, requests_last_minute: 0, saved: true };
   }
@@ -44,6 +29,7 @@ function fresh(flags: Set<string>): Body {
   if (flags.has("sees")) report.usage_access = "all";
   if (flags.has("overlap")) report.key_list = [{ fingerprint: "77aa01ce", present: true }, { ...report.key_list[0], ends_at: ahead(6 * d + 200) }];
   if (flags.has("undo")) Object.assign(report, { pool: "", undo: { at: ago(0), pool: "client", accounts: [] } });
+  if (flags.has("elsewhere")) Object.assign(list.consumers.find((k: Body) => k.name === "photo-tagger"), { protected: true, managed_by: "config" });
   if (flags.has("named")) {
     const own = list.unnamed_list.shift();
     list.consumers.push({ ...list.consumers[0], name: "gateway", note: undefined, pool: "", key_list: [{ fingerprint: own.fingerprint, present: true }], accounts: [{ id: "claude-work.json", provider: "claude", disabled: false }] });
@@ -60,9 +46,9 @@ function fresh(flags: Set<string>): Body {
   }
   return {
     ...list,
-    accounts: flags.has("empty") ? [] : accountList().flatMap((a) => a.account_ids.map((id) => ({ id, provider: a.provider, label: a.name, disabled: false, scope: groups[id] ?? main }))),
+    accounts: flags.has("empty") ? [] : list.accounts,
     default_scope: main,
-    scopes: [main, "work", "client"],
+    scopes,
     limits_available: true,
   };
 }
@@ -100,7 +86,7 @@ function access(key: Body, body: Body) {
   if (body.pool && !pool) return refuse(404, "unknown_pool", "There is no such pool.");
   const ids: string[] = pool?.accounts ?? body.accounts ?? [];
   if (!ids.length) return refuse(400, "no_accounts", "A key needs an account.");
-  const own = new Set(ids.map((id) => groups[id]).filter(Boolean));
+  const own = new Set(ids.map(scopeOf).filter((scope) => scope !== main));
   if (own.size > 1) return refuse(400, "mixed_scopes", "These accounts can't be together.");
   Object.assign(key, { pool: pool?.name ?? "", scope: [...own][0] ?? main, accounts: ids.map((id) => ({ id, provider: id.split(/[-:]/)[0], disabled: false })) });
 }
@@ -110,16 +96,9 @@ function name(body: Body, list: Body) {
   if (list.consumers.some((k: Body) => k.name === body.name)) return refuse(409, "name_in_use", "This name is taken.");
 }
 
-const row = (consumer: string, share = 1) => {
-  const k = made.find((one) => one.name === consumer)!;
-  const n = (x: number) => Math.round(x * share);
-  const text = k.tokens * 1e6;
-  return { requests: n(k.requests), failed: n(k.failed), refused: n(k.refused), input_tokens: n(text * 0.45), output_tokens: n(text * 0.2), cache_write_tokens: n(text * 0.35), cache_read_tokens: n(text * 4.2), other_tokens: 0, cost_usd: (k.cost * share).toFixed(4), unpriced_requests: k.cost ? 0 : n(k.requests) };
-};
-
 export const routes: Routes = {
   "GET /consumers": (ctx) => mine(ctx),
-  "POST /consumers": asks((ctx) => {
+  "POST /consumers": asksIfSet((ctx) => {
     const { body } = ctx;
     if (ctx.flags.has("bad")) return refuse(500, "invalid_config", "The config file is broken.");
     const odd = Object.keys(body).find((f) => !["name", "accounts", "pool", "note", "admin_key"].includes(f));
@@ -137,22 +116,26 @@ export const routes: Routes = {
     key.rules = Object.fromEntries(Object.entries({ ...key.rules, ...rules }).filter(([, v]) => v !== null));
     if ("paused" in rules) key.state = rules.paused ? "paused" : "active";
   }),
-  "PUT /consumers/:name/accounts": change((key, { body }) => {
-    const undo = { at: ago(0), pool: key.pool, accounts: key.accounts.map((a: Body) => a.id) };
-    const wrong = access(key, body);
-    if (wrong) return wrong;
-    key.undo = undo;
-  }),
+  "PUT /consumers/:name/accounts": asksIfSet(
+    change((key, { body }) => {
+      const undo = { at: ago(0), pool: key.pool, accounts: key.accounts.map((a: Body) => a.id) };
+      const wrong = access(key, body);
+      if (wrong) return wrong;
+      key.undo = undo;
+    }),
+  ),
   "PUT /consumers/:name/pool": change((key, { body }) => {
     const undo = { at: ago(0), pool: key.pool, accounts: key.accounts.map((a: Body) => a.id) };
     const wrong = access(key, body);
     if (wrong) return wrong;
     key.undo = undo;
   }),
+  // twice is back again
   "POST /consumers/:name/undo": change((key) => {
     if (!key.undo) return refuse(409, "nothing_to_undo", "There is nothing to undo.");
+    const back = { at: ago(0), pool: key.pool, accounts: key.accounts.map((a: Body) => a.id) };
     access(key, key.undo.pool ? { pool: key.undo.pool } : { accounts: key.undo.accounts });
-    key.undo = null;
+    key.undo = back;
   }),
   "PUT /consumers/:name/note": change((key, { body }) => {
     if (body.note.length > 200) return refuse(400, "invalid_note", "The note is too long.");
@@ -179,7 +162,7 @@ export const routes: Routes = {
   }),
   "POST /consumers/:name/revoke": asks(
     change((key, { body }, list) => {
-      if (body.confirm_name !== key.name) return refuse(400, "name_mismatch", "The name you typed is not the name of this key.");
+      if (body.confirm_name && body.confirm_name !== key.name) return refuse(400, "name_mismatch", "The name you typed is not the name of this key.");
       list.consumers.splice(list.consumers.indexOf(key), 1);
     }),
   ),
@@ -209,45 +192,4 @@ export const routes: Routes = {
     const base = "https://gateway.acme.test";
     return { consumer: key.name, app: ctx.query.get("app"), state: key.state, pool: key.pool, addresses: { base, claude: base, openai: `${base}/v1`, gemini: base }, address_from: "config", only_this_machine: ctx.flags.has("here"), models: [{ id: "claude-sonnet-5-6" }], limits: {}, next_models: [] };
   },
-  "GET /pools": ({ flags }) => ({ pools: flags.has("empty") ? [] : pools.map((p) => ({ ...p, accounts: p.accounts.map((id) => ({ id, present: true })) })) }),
-  "GET /models": ({ flags }) => {
-    const on = (...ids: string[]) => ids.map((id) => ({ id, name: id, enabled: true }));
-    const claude = on("claude-personal.json", "claude-work.json", "claude-client.json");
-    const codex = on("codex-work.json", "codex-personal.json", "copilot-work.json");
-    return {
-      models: flags.has("empty")
-        ? []
-        : [
-            { id: "claude-opus-5-6", name: "Claude Opus 5.6", accounts: claude },
-            { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", other_names: ["sonnet"], accounts: claude },
-            { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", accounts: claude },
-            { id: "gpt-6-luna", name: "GPT 6 Luna", other_names: ["luna"], accounts: [...codex, ...on(bought)] },
-            { id: "gpt-5.6-luna", name: "GPT 5.6 Luna", accounts: codex },
-          ],
-      consumer: "",
-    };
-  },
-  "GET /usage": ({ flags }) => ({ totals: [...(flags.has("empty") ? [] : made.map((k) => ({ consumer: k.name, ...row(k.name) }))), { ...row("bot", 0.36), consumer: "unnamed:86f4aa10" }] }),
-  "GET /usage/apps": ({ query, flags }) => ({
-    from: ago(30 * d),
-    apps: flags.has("empty")
-      ? []
-      : made
-          .filter((k) => !query.has("consumer") || query.get("consumer") === k.name)
-          .map((k) => ({ consumer: k.name, app: k.app, app_kind: notes[k.name]![1], app_version: notes[k.name]![2], first_seen: ago(14 * d), last_seen: ago(k.last ?? 0), ...row(k.name, 15.5) })),
-  }),
-  "GET /usage/forecast": () => ({
-    at: ago(0),
-    forecasts: [
-      { account: "claude-client.json", window: "7d", state: "runs_out", runs_out_at: ahead(140), resets_at: ahead(16 * 60) },
-      ...["codex-work.json", "claude-work.json", "claude-personal.json"].map((account) => ({ account, window: "7d", state: "lasts" })),
-    ],
-  }),
-  "GET /audit": () => ({
-    entries: [
-      ["PUT", "/consumers/:name/accounts", 22, ""],
-      ["PATCH", "/consumers/:name/rules", 88, "expires_at=2026-12-27T17:00:00Z"],
-      ["POST", "/consumers", 88, ""],
-    ].map(([method, route, days, detail]) => ({ time: ago((days as number) * d), front: "web", method, route: `/v8/management${route}`, target: "nightly-report", status: 200, result: "ok", detail, person: "Alex" })),
-  }),
 };

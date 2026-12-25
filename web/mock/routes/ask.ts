@@ -1,4 +1,6 @@
-import { ahead, type Ctx, refuse, type Routes } from "../lib";
+import { ahead, type Ctx, Refusal, refuse, type Routes } from "../lib";
+import { routes as base } from "./base";
+import { routes as keys } from "./keys";
 
 // Ask AI with answers written here, in place of a model. Flags of the cookie:
 //   askoff, askkey     not set up, its key is gone
@@ -116,6 +118,21 @@ function answer(question: string, c: string): Item[] {
   ];
 }
 
+type Operation = { method: string; path: string; body: Record<string, unknown> };
+
+/** Makes the change of a card with the routes of the mock, so the pages show it afterwards */
+function run(op: Operation, ctx: Ctx, more: Record<string, unknown>) {
+  const parts = op.path.split("/");
+  for (const [name, handler] of Object.entries({ ...base, ...keys })) {
+    const [method, where = ""] = name.split(" ");
+    const want = where.split("/");
+    if (method !== op.method || want.length !== parts.length || !want.every((p, i) => p[0] === ":" || p === parts[i])) continue;
+    const params = Object.fromEntries(want.flatMap((p, i) => (p[0] === ":" ? [[p.slice(1), decodeURIComponent(parts[i]!)]] : [])));
+    return handler({ ...ctx, params, body: { ...op.body, ...more } });
+  }
+  return refuse(404, "not_found", "The gateway has no such route.");
+}
+
 const encoder = new TextEncoder();
 
 function stream({ body, flags }: Ctx) {
@@ -199,7 +216,8 @@ export const routes: Routes = {
     talks.delete(params.id!);
     return { status: "ok" };
   },
-  "POST /ask/cards/:id/accept": async ({ params, body, flags }) => {
+  "POST /ask/cards/:id/accept": async (ctx) => {
+    const { params, body, flags } = ctx;
     const one = cards.get(params.id!);
     if (!one || one.conversation !== body.conversation) return refuse(404, "card_gone", "This change is no longer there. Ask again.");
     if (one.state !== "open") return refuse(409, "card_used", "This change was already answered.", { card: one });
@@ -214,9 +232,10 @@ export const routes: Routes = {
       one.state = "failed";
       return refuse(409, "state_changed", "What this would change is no longer as shown. Ask again.", { card: one });
     }
+    const result = await run(one.operation as Operation, ctx, body.confirm_name ? { confirm_name: body.confirm_name } : {});
+    // the card stays open after a wrong name, as the gateway keeps it
+    if (result instanceof Refusal) return new Refusal(result.status, { ...result.body, card: one });
     one.state = "done";
-    if (one.tool === "config_file_put_back") flags.delete("bad");
-    const result = one.tool === "consumer_create" ? { status: "ok", name: "shop-bot", key: "sk-example-0123456789abcdef0123456789abcdef" } : { status: "ok" };
     return { status: "ok", result, card: one };
   },
   "POST /ask/cards/:id/dismiss": ({ params }) => {
@@ -225,5 +244,4 @@ export const routes: Routes = {
     one.state = "dismissed";
     return { status: "ok", card: one };
   },
-  "POST /consumers/:name/undo": () => ({ status: "ok" }),
 };

@@ -22,8 +22,15 @@ const rows: Row[] = [
   [at("2026-12-11", "10:05"), robin, "POST", `${v8}/consumers`, "docs-search"],
   [at("2026-12-11", "09:50"), {}, "PATCH", `${v8}/bought-keys`, "acme-ai", "ranks=2 models=1", 200, "cli"],
   [at("2026-12-03", "15:20"), alex, "PUT", `${v8}/consumers/:name/pool`, "client-demo", "pool=client"],
+  [at("2026-12-02", "10:12"), alex, "PUT", `${v8}/consumers/:name/accounts`, "nightly-report"],
+  [at("2026-12-01", "16:40"), alex, "POST", `${v8}/providers`, "acme-ai"],
+  [at("2026-11-29", "14:02"), { ...alex, with_ai: true }, "PATCH", `${v8}/credentials/fields`, "claude-client.json"],
+  [at("2026-11-29", "13:55"), alex, "PATCH", `${v8}/credentials/status`, "claude-client.json", "enabled"],
   [at("2026-11-20", "15:20"), sam, "POST", `${v8}/consumers`, "photo-tagger"],
   [at("2026-11-19", "15:20"), sam, "POST", `${v8}/consumers`, "family-app"],
+  [at("2026-09-27", "11:21"), alex, "PATCH", `${v8}/consumers/:name/rules`, "nightly-report", "expires_at=2026-12-27T17:00:00Z"],
+  [at("2026-09-27", "11:20"), alex, "POST", `${v8}/consumers`, "nightly-report"],
+  [at("2026-09-27", "11:05"), alex, "POST", `${v8}/oauth/auth-url`, "claude-client.json"],
 ];
 
 export const routes: Routes = {

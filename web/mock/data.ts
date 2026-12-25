@@ -5,16 +5,21 @@ import { ago, ahead } from "./lib";
 const h = 60;
 const d = 24 * h;
 
-type Plan = { id: string; name: string; provider: string; plan?: string; five?: number; week?: number; fiveIn?: number; weekIn?: number; state?: string };
+type Plan = { id: string; name: string; provider: string; email: string; since: number; scope?: string; note?: string; plan?: string; five?: number; week?: number; fiveIn?: number; weekIn?: number; state?: string };
 
 const plans: Plan[] = [
-  { id: "claude-personal.json", name: "claude-personal", provider: "claude", plan: "Pro", five: 100, week: 97, fiveIn: 4 * h, weekIn: 5 * d + 9 * h },
-  { id: "codex-work.json", name: "codex-work", provider: "codex", plan: "Pro", five: 94, week: 88, fiveIn: 3 * h, weekIn: 4 * d + 2 * h },
-  { id: "codex-personal.json", name: "codex-personal", provider: "codex", plan: "Plus", five: 46, week: 31, fiveIn: 2 * h, weekIn: 1 * d + 6 * h },
-  { id: "copilot-work.json", name: "copilot-work", provider: "copilot", plan: "Business", state: "needs_sign_in" },
-  { id: "claude-work.json", name: "claude-work", provider: "claude", plan: "Max 20x", five: 72, week: 64, fiveIn: 2 * h, weekIn: 2 * d + 12 * h },
-  { id: "claude-client.json", name: "claude-client", provider: "claude", plan: "Max 20x", five: 21, week: 5, fiveIn: 1 * h, weekIn: 16 * h + 3 },
+  { id: "claude-personal.json", name: "claude-personal", provider: "claude", email: "alex@acme.test", since: 116, plan: "Pro", five: 100, week: 97, fiveIn: 4 * h, weekIn: 5 * d + 9 * h },
+  { id: "codex-work.json", name: "codex-work", provider: "codex", email: "work@acme.test", since: 81, plan: "Pro", five: 94, week: 88, fiveIn: 3 * h, weekIn: 4 * d + 2 * h },
+  { id: "codex-personal.json", name: "codex-personal", provider: "codex", email: "alex@acme.test", since: 35, plan: "Plus", five: 46, week: 31, fiveIn: 2 * h, weekIn: 1 * d + 6 * h },
+  { id: "copilot-work.json", name: "copilot-work", provider: "copilot", email: "acme-work", since: 34, plan: "Business", state: "needs_sign_in" },
+  { id: "claude-work.json", name: "claude-work", provider: "claude", email: "work@acme.test", since: 52, scope: "work", note: "My own machines", plan: "Max 20x", five: 72, week: 64, fiveIn: 2 * h, weekIn: 2 * d + 12 * h },
+  { id: "claude-client.json", name: "claude-client", provider: "claude", email: "client@acme.test", since: 88, scope: "client", note: "Only for work billed to the client", plan: "Max 20x", five: 21, week: 5, fiveIn: 1 * h, weekIn: 16 * h + 3 },
 ];
+
+export const main = "main";
+/** the group of the access rules an account is in */
+export const scopeOf = (id: string) => plans.find((p) => p.id === id)?.scope ?? main;
+export const scopes = [main, "work", "client"];
 
 const limit = (window: string, left: number | undefined, minutes = 0) => (left === undefined ? [] : [{ window, used_percent: 100 - left, resets_at: ahead(minutes) }]);
 
@@ -42,6 +47,9 @@ export const pools = [
 ];
 const inPool = (name: string) => ({ pool: name, accounts: pools.find((p) => p.name === name)!.accounts });
 export const bought = "openai-compatibility:acme-ai:0123456789ab";
+/** the second key of acme-ai, used when the first can't answer */
+export const second = "openai-compatibility:acme-ai:89ab01234567";
+const lab = "claude:apikey:00aa11bb22cc";
 
 // tokens in millions, today
 export const keys: MockKey[] = [
@@ -62,56 +70,148 @@ export const usersOf = (id: string) => ({
   pools: pools.filter((p) => p.accounts.includes(id)).map((p) => p.name),
 });
 
-export const boughtModels = [
-  { name: "vendor/acme-chat", alias: "acme-chat", on: true },
-  { name: "acme-embed", on: true },
-];
-
-/** what a login file holds of the routing, changed by the page */
-export const routed: Record<string, { priority?: number | null; weight?: number | null }> = {
-  "claude-work.json": { priority: 10, weight: 2 },
-  "codex-work.json": { weight: 2 },
+/** what a key is for and what was seen with it */
+export const notes: Record<string, [note: string, kind: string, version: string]> = {
+  laptop: ["Alex", "coding_agent", "2.1.340"],
+  "acme-ci": ["Build jobs of acme/shop", "coding_agent", "2.1.338"],
+  "nightly-report": ["Report script", "sdk", "2.8.0"],
+  "family-app": ["Family app, Sam", "sdk", "6.10.0"],
+  bot: ["Shop bot", "sdk", "6.10.0"],
+  phone: ["Alex", "chat_app", ""],
+  "docs-search": ["Docs search, Robin", "sdk", "2.8.0"],
+  "client-demo": ["Robin", "coding_agent", "1.4.2"],
+  "photo-tagger": ["Photo tagger, Sam", "script", ""],
+  "old-laptop": ["Alex", "coding_agent", "0.80.0"],
 };
 
+export const unnamed = ["unnamed:86f4aa10", "unnamed:1f4e77d0"];
+
+/** the models of acme-ai, switched by the page */
+export const boughtModels = [
+  { name: "acme-chat", alias: "acme-chat", on: true },
+  { name: "acme-embed", alias: "acme-embed", on: true },
+  { name: "acme-old", alias: "acme-old", on: false },
+];
+/** the rank of acme-ai among the accounts, changed by the page */
+export const boughtRank = { priority: -10 };
+
+const claude = ["claude-personal.json", "claude-work.json", "claude-client.json"];
+const codex = ["codex-work.json", "codex-personal.json"];
+
+/** every model with the accounts that have it */
+export const catalog = [
+  { id: "claude-opus-5-6", name: "Opus 5.6", on: claude },
+  { id: "claude-sonnet-5-6", name: "Sonnet 5.6", on: ["claude-personal.json", "copilot-work.json", "claude-work.json", "claude-client.json"] },
+  { id: "claude-haiku-5-5", name: "Haiku 5.5", on: claude },
+  { id: "gpt-6-luna", name: "GPT-6 Luna", on: [...codex, "copilot-work.json"] },
+  { id: "gpt-6-luna-mini", name: "GPT-6 Luna mini", on: codex },
+  { id: "acme-chat", name: "acme-chat", on: [bought, second] },
+  { id: "acme-embed", name: "acme-embed", on: [bought, second] },
+];
+
+export type AccountSettings = { priority: number | null; weight: number | null; note: string; prefix: string; proxy: string; excluded_models: string[]; odd_aliases: boolean; aliases: { name: string; alias: string; fork: boolean }[] };
+const alias = (name: string, other: string) => ({ name, alias: other, fork: true });
+const ranked: Record<string, Partial<AccountSettings>> = {
+  "claude-work.json": { priority: 10, weight: 2 },
+  "codex-work.json": { weight: 2, excluded_models: ["gpt-6-old", "gpt-5*"] },
+  "claude-client.json": { proxy: "http://proxy.acme.test:8080", excluded_models: ["claude-haiku-*"] },
+};
+
+/** what a login file holds next to the login, changed by the page */
+export const settings = new Map<string, AccountSettings>(
+  plans.map((p) => [
+    p.id,
+    {
+      priority: null,
+      weight: null,
+      note: p.note ?? "",
+      prefix: "",
+      proxy: "",
+      excluded_models: [],
+      odd_aliases: false,
+      aliases: [
+        ...(claude.includes(p.id) ? [alias("claude-opus-5-6", "smart"), alias("claude-sonnet-5-6", "default"), alias("claude-haiku-5-5", "fast")] : []),
+        ...(codex.includes(p.id) ? [alias("gpt-6-luna-mini", "small")] : []),
+      ],
+      ...ranked[p.id],
+    },
+  ]),
+);
+
+const nobody = { consumers: [], pools: [] };
+
+/** Plans and bought keys, as every page gets them */
 export function accountList() {
+  const key = (n: number, fingerprint: string, id: string) => ({ key: n, fingerprint, id, rank: n + 1, enabled: true, state: "active", until: null, used_by: usersOf(id) });
   return [
-    ...plans.map((p) => ({
-      id: p.id,
-      kind: "plan",
-      provider: p.provider,
-      format: p.provider === "claude" ? "claude" : "openai",
-      name: p.name,
-      plan: p.plan,
-      note: "",
-      enabled: true,
-      state: p.state ?? "active",
-      until: null,
-      billing: "plan",
-      limits: [...limit("5h", p.five, p.fiveIn), ...limit("7d", p.week, p.weekIn)],
-      priority: routed[p.id]?.priority ?? 0,
-      weight: routed[p.id]?.weight ?? undefined,
-      account_ids: [p.id],
-      used_by: usersOf(p.id),
-    })),
+    ...plans.map((p) => {
+      const now = settings.get(p.id)!;
+      return {
+        id: p.id,
+        kind: "plan",
+        provider: p.provider,
+        format: p.provider === "claude" ? "claude" : "openai",
+        name: p.name,
+        plan: p.plan,
+        note: now.note,
+        file: p.id,
+        auth_index: `ix-${p.id}`,
+        email: p.email,
+        can_sign_in: true,
+        scope: p.scope ?? main,
+        since: ago(p.since * d),
+        enabled: true,
+        state: p.state ?? "active",
+        until: null,
+        billing: "plan",
+        limits: [...limit("5h", p.five, p.fiveIn), ...limit("7d", p.week, p.weekIn)],
+        priority: now.priority ?? 0,
+        weight: now.weight ?? undefined,
+        account_ids: [p.id],
+        used_by: usersOf(p.id),
+      };
+    }),
     {
       id: "openai-compatibility/0",
       kind: "bought_key",
       provider: "openai-compatibility",
       format: "openai",
       name: "acme-ai",
-      address: "https://api.example.com/v1",
+      address: "https://api.acme.test/v1",
       group: 0,
+      scope: main,
       note: "",
       enabled: true,
       state: "active",
       until: null,
       billing: "pay_by_use",
       limits: [],
-      priority: routed[bought]?.priority ?? 0,
-      account_ids: [bought],
-      keys: [{ key: 0, fingerprint: "1a2b3c4d", id: bought, rank: 1, enabled: true, state: "active", until: null, used_by: usersOf(bought) }],
+      priority: boughtRank.priority,
+      account_ids: [bought, second],
+      keys: [key(0, "1a2b3c4d", bought), key(1, "5e6f7a8b", second)],
       models: boughtModels,
       used_by: usersOf(bought),
+    },
+    {
+      id: "claude/0",
+      kind: "bought_key",
+      provider: "claude",
+      format: "claude",
+      name: "acme-lab",
+      address: "https://lab.acme.test",
+      group: 0,
+      scope: main,
+      note: "",
+      enabled: false,
+      state: "off",
+      until: null,
+      billing: "pay_by_use",
+      limits: [],
+      priority: -10,
+      account_ids: [lab],
+      keys: [{ key: 0, fingerprint: "9c0d1e2f", id: lab, rank: 1, enabled: false, state: "off", until: null, used_by: nobody }],
+      models: [],
+      used_by: nobody,
     },
   ];
 }
@@ -137,7 +237,7 @@ export function keyList() {
       { index: 1, fingerprint: "1f4e77d0", first: false, scope: "main", usage_name: "unnamed:1f4e77d0", usage_access: "own" },
     ],
     scope_list: [],
-    accounts: [...plans.map((p) => ({ id: p.id, provider: p.provider, disabled: false, scope: ["claude-work", "claude-client"].includes(p.name) ? p.name.slice(7) : "main" })), { id: bought, provider: "openai-compatibility", disabled: false, scope: "main" }],
+    accounts: accountList().flatMap((a) => a.account_ids.map((id) => ({ id, provider: a.provider, label: a.name, disabled: !a.enabled, scope: scopeOf(id) }))),
     default_scope: "main",
     active: true,
     refused: false,

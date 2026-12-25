@@ -268,7 +268,7 @@ export const shots: Shot[] = [
   },
   {
     name: "model-refused",
-    path: "/models?model=gpt-6-luna-mini",
+    path: "/models?model=gpt-6-luna-mini", mock: "always",
     sizes: ["wide"],
     act: async (page) => {
       await page.getByLabel("New name").fill("tiny");
@@ -298,7 +298,7 @@ export const shots: Shot[] = [
   },
   {
     name: "routing-save",
-    path: "/routing",
+    path: "/routing", mock: "always",
     sizes: ["wide"],
     act: async (page) => {
       await page.getByLabel("Rank of codex-work").selectOption("Low");
@@ -354,11 +354,11 @@ export const shots: Shot[] = [
       await page.getByRole("radio", { name: /^work/ }).click();
     },
   },
-  { name: "key-secret", path: "/keys?new", act: makeKey },
-  { name: "key-secret-lost", path: "/keys?new", mock: "lost", sizes: ["wide", "phone"], act: makeKey },
+  { name: "key-secret", path: "/keys?new", mock: "always", act: makeKey },
+  { name: "key-secret-lost", path: "/keys?new", mock: "lost,always", sizes: ["wide", "phone"], act: makeKey },
   {
     name: "key-secret-hand",
-    path: "/keys?new",
+    path: "/keys?new", mock: "always",
     act: async (page) => {
       await makeKey(page);
       await page.getByRole("button", { name: "Myself" }).click();
@@ -366,7 +366,7 @@ export const shots: Shot[] = [
   },
   {
     name: "key-made",
-    path: "/keys?new",
+    path: "/keys?new", mock: "always",
     sizes: ["wide", "phone"],
     act: async (page) => {
       await makeKey(page);
@@ -621,7 +621,7 @@ export const shots: Shot[] = [
   },
   {
     name: "access-revoked-some",
-    path: "/access?person=7a1b",
+    path: "/access?person=7a1b", mock: "elsewhere",
     sizes: ["wide"],
     act: async (page) => {
       await page.getByRole("button", { name: "Remove from back office" }).click();

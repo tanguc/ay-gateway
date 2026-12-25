@@ -108,8 +108,4 @@ export const routes: Routes = {
   },
   "POST /me/sessions/end": () => ({ status: "ok", ended: 2 }),
   "POST /me/sessions/:id/end": () => ({ status: "ok", ended: 1 }),
-  // of the keys, as this page uses them
-  "PUT /consumers/:name/accounts": ({ params, body }) => (body.accounts?.length ? { status: "ok", name: params.name } : refuse(400, "no_accounts")),
-  "POST /consumers/:name/undo": ({ params }) => ({ status: "ok", name: params.name }),
-  "POST /consumers/:name/revoke": asks(({ params }) => (params.name === "photo-tagger" ? refuse(409, "protected", "Type the name.") : { status: "ok", name: params.name })),
 };

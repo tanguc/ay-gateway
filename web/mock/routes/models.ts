@@ -1,46 +1,14 @@
-import { accountList, bought, keys, pools, routed } from "../data";
-import { asks, refuse, type Routes } from "../lib";
-
-type Settings = { priority: number | null; weight: number | null; note: string; prefix: string; proxy: string; excluded_models: string[]; odd_aliases: boolean; aliases: { name: string; alias: string; fork: boolean }[] };
-
-const claude = ["claude-personal.json", "claude-work.json", "claude-client.json"];
-const codex = ["codex-work.json", "codex-personal.json"];
-const alias = (name: string, other: string) => ({ name, alias: other, fork: true });
-
-const catalog = [
-  { id: "claude-opus-5-6", name: "Opus 5.6", on: claude },
-  { id: "claude-sonnet-5-6", name: "Sonnet 5.6", on: ["claude-personal.json", "copilot-work.json", "claude-work.json", "claude-client.json"] },
-  { id: "claude-haiku-5-5", name: "Haiku 5.5", on: claude },
-  { id: "gpt-6-luna", name: "GPT-6 Luna", on: [...codex, "copilot-work.json"] },
-  { id: "gpt-6-luna-mini", name: "GPT-6 Luna mini", on: codex },
-  { id: "acme-chat", name: "acme-chat", on: [bought] },
-  { id: "acme-embed", name: "acme-embed", on: [bought] },
-];
-
-const fresh = (id: string): Settings => ({
-  priority: routed[id]?.priority ?? null,
-  weight: routed[id]?.weight ?? null,
-  note: "",
-  prefix: "",
-  proxy: "",
-  excluded_models: id === "claude-client.json" ? ["claude-haiku-*"] : [],
-  odd_aliases: false,
-  aliases: [
-    ...(claude.includes(id) ? [alias("claude-opus-5-6", "smart"), alias("claude-sonnet-5-6", "default"), alias("claude-haiku-5-5", "fast")] : []),
-    ...(codex.includes(id) ? [alias("gpt-6-luna-mini", "small")] : []),
-  ],
-});
-export const settings = new Map(accountList().filter((a) => a.kind === "plan").map((a) => [a.id, fresh(a.id)]));
+import { accountList, catalog, keys, pools, settings, unnamed } from "../data";
+import { refuse, type Routes } from "../lib";
 
 const covers = (pattern: string, id: string) => (pattern.endsWith("*") ? id.startsWith(pattern.slice(0, -1)) : pattern === id);
 export const offers = (account: string, model: string) =>
   !!catalog.find((m) => m.id === model || otherNames(m.id).includes(model))?.on.includes(account) && !settings.get(account)?.excluded_models.some((p) => covers(p, model));
 const otherNames = (id: string) => [...new Set([...settings.values()].flatMap((s) => s.aliases.filter((a) => a.name === id).map((a) => a.alias)))];
 
-export const unnamed = ["unnamed:86f4aa10", "unnamed:1f4e77d0"];
 /** the accounts of a key. One without a name has those of the main group */
 export const accountsOfKey = (name: string) =>
-  unnamed.includes(name) ? accountList().flatMap((a) => a.account_ids).filter((id) => !["claude-work.json", "claude-client.json"].includes(id)) : keys.find((k) => k.name === name)?.accounts;
+  unnamed.includes(name) ? accountList().filter((a) => a.scope === "main").flatMap((a) => a.account_ids) : keys.find((k) => k.name === name)?.accounts;
 
 function models(consumer: string | null, many: boolean) {
   const list = accountList();
@@ -79,17 +47,6 @@ export const routes: Routes = {
     if (consumer && !accountsOfKey(consumer)) return refuse(404, "not_found");
     return { models: models(consumer, flags.has("many")), consumer: consumer ?? "" };
   },
-  "GET /accounts/settings": ({ query }) => settings.get(query.get("name") ?? "") ?? refuse(404, "account_gone", "This account is no longer on the gateway."),
-  "POST /accounts/settings": asks(({ body }) => {
-    const now = settings.get(body.name);
-    if (!now) return refuse(404, "account_gone", "This account is no longer on the gateway.");
-    if (body.name === "codex-personal.json" && body.aliases) return refuse(409, "unsupported_config", "The model names in this login file are in a form the page cannot change.");
-    const { name: _, admin_key: __, ...fields } = body;
-    if (!Object.keys(fields).length) return refuse(400, "nothing_changed");
-    Object.assign(now, fields);
-    routed[body.name] = { priority: now.priority, weight: now.weight };
-    return { status: "ok" };
-  }),
 };
 
 export const poolOf = (name: string) => pools.find((p) => p.name === keys.find((k) => k.name === name)?.pool);

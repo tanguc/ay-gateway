@@ -10,6 +10,8 @@ import { type Ctx, type Handler, now, Refusal, type Routes, wantsConfirm } from 
 //   manager, viewer       another role (an owner otherwise), adminkey: signed in with it
 //   out, first            signed out, first start
 //   blocked:<code>        /entry refuses with this code
+//   always                every change is confirmed, as with management.confirm-changes: always
+// The route files name more. All of them hold the same keys, accounts and pools, from data.ts.
 
 const password = "example-password";
 const adminKey = "example-admin-key";
@@ -98,11 +100,9 @@ async function answer(req: Request, url: URL, flags: Set<string>): Promise<Respo
   const parts = where.split("/");
   const hit = routes.find((r) => r.method === req.method && r.parts.length === parts.length && r.parts.every((p, i) => p[0] === ":" || p === parts[i]));
   if (!hit) return new Response("404 page not found", { status: 404 });
-  if (wantsConfirm(hit.run)) {
-    if (!flags.delete(confirmFlag(name))) return no(403, "confirm_needed", "Confirm this.", { action: name, with: by });
-  }
   const params = Object.fromEntries(hit.parts.flatMap((p, i) => (p[0] === ":" ? [[p.slice(1), decodeURIComponent(parts[i]!)]] : [])));
   const ctx: Ctx = { params, query: url.searchParams, body, flags, now: now() };
+  if (wantsConfirm(hit.run, ctx) && !flags.delete(confirmFlag(name))) return no(403, "confirm_needed", "Confirm this.", { action: name, with: by });
   const out = await hit.run(ctx);
   if (out instanceof Response) return out;
   return out instanceof Refusal ? json(out.body, out.status) : json(out);

@@ -1,5 +1,5 @@
-import { accountList, keys } from "../data";
-import { type Ctx, dayOf, now, offset, refuse, rng, type Routes, startOf } from "../lib";
+import { accountList, keys, notes, unnamed } from "../data";
+import { ago, ahead, type Ctx, dayOf, now, offset, refuse, rng, type Routes, startOf } from "../lib";
 
 type Cell = Record<string, number>;
 const fields = ["requests", "failed", "refused", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "other_tokens", "cost", "unpriced_requests"];
@@ -229,18 +229,61 @@ function points(seed: number, every: number, busy: number, usedNow: number) {
   return out;
 }
 
-function limitHistory({ flags }: Ctx) {
+function limitHistory({ flags, query }: Ctx) {
+  const only = query.get("account");
   const lines = accountList().flatMap((a, i) =>
     a.limits.map((one) => ({ account: a.account_ids[0]!, account_ref: `ref-${i}`, account_name: a.name, provider: a.provider, window: one.window, points: points(i * 17 + 3, one.window === "5h" ? 5 * 3600 : 7 * 86_400, one.window === "5h" ? 60 : [3, 4, 2, 0, 3.5, 5][i]!, one.used_percent) })),
   );
   if (flags.has("many")) for (let i = 0; i < 500; i++) lines.push({ ...lines[i % 6]!, account: `many-${i}`, account_name: `account-with-a-long-name-${i}@subsidiary.example.com`, points: points(i + 99, 7 * 86_400, 3, i % 100), window: "7d" });
-  return { from: "", to: "", timezone: "CET", utc_offset: offset, limits: flags.has("empty") ? [] : lines, recording: true, unreadable: [] };
+  return { from: "", to: "", timezone: "CET", utc_offset: offset, limits: flags.has("empty") ? [] : lines.filter((line) => !only || line.account === only), recording: true, unreadable: [] };
 }
 
 const none = (query: URLSearchParams) => stats(new URLSearchParams([...query.entries(), ["consumer", "nobody"]]));
+
+type Group = Record<string, unknown> & { consumer: string };
+/** what every key did between two days, the numbers of /usage/stats */
+const perKey = (from: string, to: string) => (stats(new URLSearchParams({ from, to, group_by: "consumer", top: "1000" })) as unknown as { groups: Group[] }).groups;
+// the gateway's own key, which has no name, is used a little
+const part36 = (g: Group) => Object.fromEntries(Object.entries(g).map(([field, value]) => [field, typeof value === "number" ? Math.round(value * 0.36) : value]));
 
 export const routes: Routes = {
   "GET /usage/stats": ({ query, flags }) => (flags.has("empty") ? none(query) : stats(query, flags.has("many"))),
   "GET /usage/live": live,
   "GET /usage/limits": limitHistory,
+  "GET /usage": ({ query, flags }) => {
+    const day = dayOf(now());
+    const all = perKey(query.get("from") ?? day, query.get("to") ?? day);
+    const bot = all.find((g) => g.consumer === "bot");
+    return { totals: [...(flags.has("empty") ? [] : all), ...(bot ? [{ ...part36(bot), consumer: unnamed[0] }] : [])] };
+  },
+  "GET /usage/apps": ({ query, flags }) => {
+    const from = dayOf(new Date(now().getTime() - 29 * 86_400_000));
+    const all = flags.has("empty") ? [] : perKey(from, dayOf(now()));
+    return {
+      from: startOf(from).toISOString(),
+      apps: all
+        .filter((g) => !query.has("consumer") || query.get("consumer") === g.consumer)
+        .map((g) => {
+          const k = keys.find((one) => one.name === g.consumer)!;
+          return { ...g, app: k.app, app_kind: notes[k.name]![1], app_version: notes[k.name]![2], first_seen: ago(14 * 24 * 60), last_seen: ago(k.last ?? 0) };
+        }),
+    };
+  },
+  "GET /usage/forecast": ({ flags }) => ({
+    at: ago(0),
+    forecasts: flags.has("empty")
+      ? []
+      : accountList().flatMap((a) =>
+          a.limits.map((l) => ({
+            account: a.id,
+            account_name: a.name,
+            provider: a.provider,
+            window: l.window,
+            used_percent: l.used_percent,
+            seen_at: ago(2),
+            resets_at: l.resets_at,
+            ...(a.name === "claude-client" && l.window === "7d" ? { state: "runs_out", runs_out_at: ahead(140), percent_per_hour: 2.1 } : { state: "lasts" }),
+          })),
+        ),
+  }),
 };

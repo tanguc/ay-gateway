@@ -1,62 +1,13 @@
-import { accountList, bought, usersOf } from "../data";
-import { ago, ahead, asks, dayOf, now, refuse, type Routes } from "../lib";
+import { accountList, boughtModels, boughtRank, catalog, settings } from "../data";
+import { ahead, asks, asksIfSet, refuse, type Routes } from "../lib";
 
 // Besides the flags of the server: `many` for 500 accounts with odd names,
 // `one` for a gateway with one group
 
-const second = "openai-compatibility:acme-ai:89ab01234567";
-const day = 24 * 60;
+const names = ["claude-<b>bold</b>", "ein-sehr-langer-name-ohne-ende-fuer-ein-konto-das-niemand-kuerzen-wollte", "konto mit Leerzeichen & Zeichen", "アカウント", "\u202eclaude-turned", "\u{1F642}-account", "one.of.the.team@a-company-with-a-long-name.example.com"];
 
-const more: Record<string, Record<string, unknown>> = {
-  "claude-personal.json": { email: "alex@acme.test", since: ago(116 * day) },
-  "codex-work.json": { email: "work@acme.test", since: ago(81 * day) },
-  "codex-personal.json": { email: "alex@acme.test", since: ago(35 * day) },
-  "copilot-work.json": { email: "acme-work", since: ago(34 * day) },
-  "claude-work.json": { email: "work@acme.test", scope: "work", since: ago(52 * day), note: "My own machines" },
-  "claude-client.json": { email: "client@acme.test", scope: "client", since: ago(88 * day), note: "Only for work billed to the client" },
-};
-
-const names = ["claude-<b>bold</b>", "ein-sehr-langer-name-ohne-ende-fuer-ein-konto-das-niemand-kuerzen-wollte", "konto mit Leerzeichen & Zeichen", "アカウント", "\u202eclaude-turned", "🙂-account", "one.of.the.team@a-company-with-a-long-name.example.com"];
-
-function all(flags: Set<string>) {
-  const list: Record<string, any>[] = accountList().map((a) => {
-    if (a.kind === "plan") return { ...a, file: a.id, auth_index: `ix-${a.id}`, can_sign_in: true, scope: "main", ...more[a.id] };
-    const key = (a as any).keys[0];
-    return {
-      ...a,
-      scope: "main",
-      address: "https://api.acme.test/v1",
-      priority: -10,
-      account_ids: [bought, second],
-      keys: [key, { ...key, key: 1, fingerprint: "5e6f7a8b", id: second, rank: 2 }],
-      models: [
-        { name: "acme-chat", alias: "chat", on: true },
-        { name: "acme-embed", alias: "acme-embed", on: true },
-        { name: "acme-old", alias: "acme-old", on: false },
-      ],
-    };
-  });
-  list.push({
-    id: "claude/0",
-    kind: "bought_key",
-    provider: "claude",
-    format: "claude",
-    name: "acme-lab",
-    address: "https://lab.acme.test",
-    group: 0,
-    scope: "main",
-    note: "",
-    enabled: false,
-    state: "off",
-    until: null,
-    billing: "pay_by_use",
-    limits: [],
-    priority: -10,
-    account_ids: ["claude:apikey:00aa11bb22cc"],
-    keys: [{ key: 0, fingerprint: "9c0d1e2f", id: "claude:apikey:00aa11bb22cc", rank: 1, enabled: false, state: "off", until: null, used_by: { consumers: [], pools: [] } }],
-    models: [],
-    used_by: { consumers: [], pools: [] },
-  });
+export function all(flags: Set<string>) {
+  const list: Record<string, any>[] = accountList();
   if (flags.has("many")) {
     const from = list[1]!;
     for (let i = 0; i < 500; i++) {
@@ -77,13 +28,6 @@ const groups = [
 const reach = { group: "main", named: [], whole: 2, limits: "limited", keys: 12, anyone: false, login: false };
 const ok = { status: "ok", applied: true };
 
-const modelNames: Record<string, [string, string][]> = {
-  claude: [["claude-opus-5-6", "Claude Opus 5.6"], ["claude-sonnet-5-6", "Claude Sonnet 5.6"], ["claude-haiku-5-5", "Claude Haiku 5.5"]],
-  codex: [["gpt-6-luna", "GPT-6 Luna"], ["gpt-6-luna-mini", "GPT-6 Luna mini"]],
-  copilot: [["claude-sonnet-5-6", "Claude Sonnet 5.6"], ["gpt-6-luna", "GPT-6 Luna"]],
-};
-const other: Record<string, string> = { "claude-opus-5-6": "smart", "claude-sonnet-5-6": "default", "claude-haiku-5-5": "fast" };
-
 // sign-ins of this process, by state
 let turn = 0;
 const waiting = new Map<string, { provider: string; again: boolean; asked: number; answered: boolean }>();
@@ -97,27 +41,28 @@ export const routes: Routes = {
   "GET /accounts/models": ({ query, flags }) => {
     const a = all(flags).find((one) => one.id === query.get("id") || one.account_ids.includes(query.get("id")));
     if (!a || a.state === "needs_sign_in") return { models: [] };
-    return { models: (modelNames[a.provider] ?? []).map(([id, display_name]) => ({ id, display_name })) };
+    return { models: catalog.filter((m) => m.on.some((id) => a.account_ids.includes(id))).map((m) => ({ id: m.id, display_name: m.name })) };
   },
   "GET /accounts/settings": ({ query, flags }) => {
-    const a = all(flags).find((one) => one.file === query.get("name"));
-    if (!a) return refuse(404, "account_gone");
-    return {
-      priority: null,
-      weight: null,
-      note: a.note,
-      prefix: "",
-      proxy: a.name === "claude-client" ? "http://proxy.acme.test:8080" : "",
-      excluded_models: a.name === "codex-work" ? ["gpt-6-old", "gpt-5*"] : [],
-      odd_aliases: false,
-      aliases: (modelNames[a.provider] ?? []).flatMap(([name]) => (other[name] ? [{ name, alias: other[name], fork: true }] : [])),
-    };
+    const name = query.get("name") ?? "";
+    const blank = { priority: null, weight: null, note: "", prefix: "", proxy: "", excluded_models: [], odd_aliases: false, aliases: [] };
+    return settings.get(name) ?? (all(flags).some((a) => a.file === name) ? blank : refuse(404, "account_gone", "This account is no longer on the gateway."));
   },
-  "POST /accounts/settings": ({ body }) => {
-    if (body.proxy && !/^(https?|socks5):\/\/[^/\s]+:\d+$/.test(body.proxy)) return refuse(400, "invalid_proxy", "Write the proxy as socks5://host:port, http://host:port or https://host:port, or direct for none.");
-    return ok;
-  },
-  "POST /accounts/status": () => ({ status: "ok" }),
+  // a new way out is asked for each time, the rest only with `always`
+  "POST /accounts/settings": asksIfSet(
+    ({ body }) => {
+      const now = settings.get(body.name);
+      if (!now) return refuse(404, "account_gone", "This account is no longer on the gateway.");
+      if (body.proxy && !/^(https?|socks5):\/\/[^/\s]+:\d+$/.test(body.proxy)) return refuse(400, "invalid_proxy", "Write the proxy as socks5://host:port, http://host:port or https://host:port, or direct for none.");
+      if (body.name === "codex-personal.json" && body.aliases) return refuse(409, "unsupported_config", "The model names in this login file are in a form the page cannot change.");
+      const { name: _, admin_key: __, new_name: ___, ...fields } = body;
+      if (!Object.keys(fields).length && body.new_name === undefined) return refuse(400, "nothing_changed");
+      Object.assign(now, fields);
+      return ok;
+    },
+    ({ body }) => "proxy" in body,
+  ),
+  "POST /accounts/status": asksIfSet(() => ({ status: "ok" })),
   "POST /accounts/test": async ({ body, flags }) => {
     await Bun.sleep(300);
     const a = all(flags).find((one) => one.account_ids.includes(body.id) || one.id === body.id);
@@ -184,66 +129,20 @@ export const routes: Routes = {
   },
   "POST /providers": asks(() => ok),
   "POST /providers/replace": asks(() => ok),
-  "POST /providers/change": () => ({ ...ok, account: null }),
-  "POST /providers/status": () => ok,
-  "POST /providers/remove": asks(({ body }) => (body.confirm_name === body.name ? ok : refuse(400, "name_mismatch"))),
-
-  "GET /usage/forecast": ({ flags }) => ({
-    at: ago(0),
-    forecasts: all(flags).flatMap((a) =>
-      a.limits.map((l: any) => ({
-        account: a.id,
-        account_name: a.name,
-        provider: a.provider,
-        window: l.window,
-        used_percent: l.used_percent,
-        seen_at: ago(2),
-        resets_at: l.resets_at,
-        ...(a.name === "claude-client" && l.window === "7d" ? { state: "runs_out", runs_out_at: ahead(140), percent_per_hour: 2.1 } : { state: "lasts" }),
-      })),
-    ),
-  }),
-  "GET /usage/limits": ({ query, flags }) => {
-    const only = query.get("account");
-    return {
-      columns: ["time", "used_percent", "resets_at"],
-      timezone: "UTC",
-      limits: all(flags)
-        .filter((a) => a.limits.length && (!only || a.id === only))
-        .slice(0, 20)
-        .map((a) => ({
-          account: a.id,
-          account_name: a.name,
-          provider: a.provider,
-          window: "7d",
-          points: Array.from({ length: 35 }, (_, i) => {
-            const at = Date.parse(`${dayOf(new Date(now().getTime() - (34 - i) * day * 60_000))}T12:00:00Z`) / 1000;
-            return [at, [11, 31, 46, 58, 80, 94, 100][i % 7]! - (i % 4), at + 86400];
-          }),
-        })),
-    };
-  },
-  "GET /models": ({ flags }) => {
-    const list = all(flags);
-    const ids = new Map<string, { id: string; name: string; accounts: unknown[] }>();
-    for (const a of list) {
-      const own: [string, string][] = a.kind === "plan" ? (modelNames[a.provider] ?? []) : a.models.filter((m: any) => m.on).map((m: any) => [m.alias, m.name]);
-      for (const [id, name] of own) {
-        const one = ids.get(id) ?? { id, name, accounts: [] };
-        for (const account of a.account_ids) one.accounts.push({ id: account, name: a.name, provider: a.provider, asked_as: [id], enabled: a.enabled });
-        ids.set(id, one);
+  // a new address or way out is asked for each time
+  "POST /providers/change": asksIfSet(
+    ({ body }) => {
+      if (body.group !== 0 || body.name !== "acme-ai") return refuse(409, "key_moved", "The list has changed. Read it again.");
+      for (const { name, on } of body.models ?? []) {
+        const line = boughtModels.find((m) => (m.alias || m.name) === name);
+        if (!line) return refuse(400, "unknown_model", "The account has no model of this name.");
+        line.on = on;
       }
-    }
-    return { models: [...ids.values()].map((m) => ({ ...m, other_names: other[m.id] ? [other[m.id]] : [], keys: usersOf((m.accounts[0] as any).id).consumers })), consumer: "" };
-  },
-  "GET /audit": () => ({
-    enabled: true,
-    missed: 0,
-    entries: [
-      { time: ago(21 * day), person: "Alex", method: "PATCH", route: "/v8/management/credentials/fields", target: "claude-client.json", status: 200, result: "ok" },
-      { time: ago(25 * day), person: "Alex", method: "PATCH", route: "/v8/management/credentials/status", target: "claude-client.json", detail: "enabled", status: 200, result: "ok" },
-      { time: ago(88 * day), person: "Alex", method: "POST", route: "/v8/management/oauth/auth-url", target: "claude-client.json", status: 200, result: "ok" },
-      { time: ago(23 * day), person: "Alex", method: "POST", route: "/v8/management/providers", target: "acme-ai", status: 200, result: "ok" },
-    ],
-  }),
+      if (body.priority !== undefined) boughtRank.priority = body.priority;
+      return { ...ok, account: accountList().find((a) => a.name === "acme-ai") };
+    },
+    ({ body }) => "base_url" in body || "proxy" in body,
+  ),
+  "POST /providers/status": asksIfSet(() => ok),
+  "POST /providers/remove": asks(({ body }) => (body.confirm_name === body.name ? ok : refuse(400, "name_mismatch"))),
 };
