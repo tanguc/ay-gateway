@@ -47,11 +47,15 @@ type session struct {
 	wide bool
 	// key is needed to pass the management API's own check on each call. It is
 	// held here, in memory, and never sent to the browser.
-	key   string
-	mark  string
-	token string
-	begun time.Time
-	used  time.Time
+	key  string
+	mark string
+	// was is the mark before rekey. A request that read it right before the key
+	// changed is not signed out for that
+	was      string
+	wasUntil time.Time
+	token    string
+	begun    time.Time
+	used     time.Time
 	// checks are the confirmations with the key. Those of people are in their store
 	checks adminpeople.Checks
 }
@@ -118,7 +122,7 @@ func (s *sessions) use(cookie, token, mark string) (session, bool) {
 	if v == nil {
 		return session{}, false
 	}
-	if s.expired(v) || v.mark != mark {
+	if now := s.now(); s.expired(v) || v.mark != mark && (v.was != mark || !now.Before(v.wasUntil)) {
 		delete(s.list, id)
 		return session{}, false
 	}
@@ -133,6 +137,29 @@ func (s *sessions) drop(cookie string) {
 	s.mu.Lock()
 	delete(s.list, sha256.Sum256([]byte(cookie)))
 	s.mu.Unlock()
+}
+
+// has says whether a session is there and began with the key that has this mark.
+func (s *sessions) has(cookie, mark string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := s.list[sha256.Sum256([]byte(cookie))]
+	return v != nil && !s.expired(v) && v.mark == mark
+}
+
+// rekey ends all sessions but that of cookie, which goes on with a new key.
+func (s *sessions) rekey(cookie, key, mark string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := sha256.Sum256([]byte(cookie))
+	for other, v := range s.list {
+		if other != id {
+			delete(s.list, other)
+			continue
+		}
+		v.was, v.wasUntil = v.mark, s.now().Add(10*time.Second)
+		v.key, v.mark = key, mark
+	}
 }
 
 // confirm keeps that the key was entered again for one action.

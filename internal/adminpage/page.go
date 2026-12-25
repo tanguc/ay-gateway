@@ -86,6 +86,10 @@ type Gateway interface {
 	AuthenticateManagementKey(clientIP string, localClient bool, provided string) (bool, int, string)
 	// AdminAccess says whether other machines are let in and marks the key
 	AdminAccess() (allowRemote bool, keyMark string)
+	// AdminKeyFixed says why the management key cannot be replaced, "" when it can.
+	// ReplaceAdminKey does that, see there
+	AdminKeyFixed() string
+	ReplaceAdminKey(may func(mark string) bool, done func(key, mark string)) (key, refused string)
 	// RecordPeople adds to the audit trail what no management route does
 	RecordPeople(adminaudit.Entry) bool
 	// MayChange counts a change of a person and is false when they made too many.
@@ -161,6 +165,7 @@ func (p *Page) Register(engine *gin.Engine) {
 	api.DELETE("/session", p.signedIn(p.signOut))
 	p.registerAPI(api)
 	p.registerPeople(api)
+	p.registerOpen(api)
 }
 
 // gate sets the headers of every answer and refuses clients the page is not

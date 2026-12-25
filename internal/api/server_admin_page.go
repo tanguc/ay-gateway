@@ -6,6 +6,7 @@ package api
 import (
 	"net/netip"
 	"slices"
+	"strings"
 
 	"github.com/tanguc/ay-gateway/internal/adminpage"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
@@ -37,7 +38,12 @@ func (s *Server) registerAdminPage() {
 				return adminpage.Where{}
 			}
 			people := cfg.RemoteManagement.People
-			return adminpage.Where{Address: people.Address, Local: people.LocalAddress, Port: cfg.Port, TLS: cfg.TLS.Enable, Proxies: len(s.trustedProxies) > 0}
+			bound := cfg.Host
+			if s.server != nil {
+				// the listener stays where it is until a restart
+				bound = s.server.Addr[:strings.LastIndexByte(s.server.Addr, ':')]
+			}
+			return adminpage.Where{Host: cfg.Host, Bound: bound, Address: people.Address, Local: people.LocalAddress, Port: cfg.Port, TLS: cfg.TLS.Enable, Proxies: len(s.trustedProxies) > 0}
 		},
 		TrustedProxy: s.trustsProxy,
 		OtherLogin: func() bool {

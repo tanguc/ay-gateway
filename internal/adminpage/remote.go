@@ -25,6 +25,8 @@ type Where struct {
 	Address string
 	Local   string
 	Port    int
+	// Host is where the config lets the gateway listen, Bound where it does
+	Host, Bound string
 	// TLS is whether the gateway itself speaks https, Proxies whether it
 	// believes any proxy that says so
 	TLS     bool

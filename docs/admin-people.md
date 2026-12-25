@@ -144,6 +144,7 @@ also send `"admin_key"` with the request itself. The key doesn't stand in for th
 | renewing and revoking a client key, naming the gateway's own | making a client key, its name, accounts and template |
 | removing a key template | making and changing one |
 | plugins, going back to an earlier config, putting a broken one right | settings |
+| opening the gateway to other devices, a new admin key | closing it |
 
 Reading, signing in and out, ending one's own sessions, switching an account on, clearing a cooldown and a test request
 never ask. `/me/password` has the current password in it.
@@ -232,6 +233,41 @@ is gone, switched off, may no longer invite or could no longer give that role.
 They keep working when the person is removed. Revoke or renew those they should not have any more. The field is left
 out for someone who may not see client keys, and `null` when the record can't be read. Keys made before a gateway had
 people, with the management key or with `ay` are not in it.
+
+## Open to other devices
+
+For who may see `settings`; opening and closing for owners and the admin key only (`no_right` 403 for everybody else, whatever their role).
+
+`GET /settings/other-devices`
+```json
+{"open": "yes", "now": "no", "restart_needed": true, "address": "https://gateway.acme.test",
+ "missing": [{"code": "no_https", "message": "..."}], "proxy_here": false, "this_device": "gateway"}
+```
+- `open` is what is set, `now` what holds until the next restart. Both are `yes`, `requests_only` or `no`. `requests_only`: apps on other devices reach the gateway with a client key, but the back office does not open there. That is how a fresh gateway is.
+- `restart_needed`: `open` and `now` differ. The back office part follows at once, the listener needs the restart.
+- `address`: where people open the back office, null without `management.people.address`. That and https are set in the config file, not here.
+- `missing`: what still keeps the back office shut elsewhere: `no_address`, `no_https`, `no_owner`. Opening works with the first two missing.
+- `proxy_here`: a trusted proxy runs on the gateway's machine and brings others in. Then opening leaves the listener alone (no restart), and closing gives `requests_only`: only the proxy can stop those.
+- `this_device`: `gateway` or `other`.
+
+`POST /settings/other-devices/open` `{}` → the state above with `"status": "ok"`. Confirmed each time. 409 `no_owner` (no owner has a password), 409 `no_client_keys` (it would answer everyone without a key).
+`POST /settings/other-devices/close` `{"accept_lockout"?: true}` → same. Not confirmed, except with `confirm-changes: always`. From another device 409 `locks_you_out` first: say that this device loses the back office at once and only the gateway's machine can open it again, then send `accept_lockout`. In a container everything outside of it is another device, the host too.
+Codes of both: `config_changed` 409, `write_failed`, `read_failed`, `invalid_config` 500 / 422.
+
+## Replace the admin key
+
+`GET /settings/admin-key` → `{"replaceable": true, "reason": ""}`. `reason` is `key_from_environment` when it can't be. 
+
+`POST /settings/admin-key/replace` `{}` → `{"status": "ok", "admin_key": "ayadm_..."}`. Owners and the admin key only, confirmed each time.
+- The key is in this one answer and never again. Keep it out of storage, URLs and logs, and drop it when the box closes. If the answer gets lost, an owner with a password makes another one. Without such an owner, write a new key into `management.secret-key` of the config file.
+- The old key stops at once. Every session of the admin key ends. The one that did it goes on, with the same token, and confirms with the new key from then on. People stay signed in.
+- 409 `key_from_environment`: it comes from `MANAGEMENT_PASSWORD`. 409 `key_not_writable`: the gateway can't write its config file. `config_changed` 409, `invalid_config`, `read_failed` 500. In all of them the old key still works.
+
+These need the new key by hand:
+- `ay` and ay-bar, where they have the admin key
+- scripts, `curl` calls and MCP clients that use the management API
+- the file the installer wrote the first admin key to
+- whatever makes the config file, when a template, a secret store or a deployment does. Otherwise the old key is back with the next one it writes
 
 ## Roles
 

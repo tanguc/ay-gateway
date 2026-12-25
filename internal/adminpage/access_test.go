@@ -31,6 +31,11 @@ func (g *fakeGateway) RecordPeople(e adminaudit.Entry) bool {
 	return true
 }
 
+func (*fakeGateway) AdminKeyFixed() string { return "" }
+func (*fakeGateway) ReplaceAdminKey(func(string) bool, func(string, string)) (string, string) {
+	return "", "internal_error"
+}
+
 func (*fakeGateway) MayChange(string, bool) bool { return true }
 func (*fakeGateway) NoChange(string, bool)       {}
 

@@ -48,7 +48,9 @@ type rule struct {
 	any []need
 	// all of these are needed besides
 	all []need
-	ask ask
+	// owner leaves everybody out who is no owner, whatever their role may do
+	owner bool
+	ask   ask
 	// counts is for changes the page itself writes to the history, see access
 	counts bool
 	// urgent is for shutting someone out, which has a limit of its own: it has to
@@ -59,6 +61,12 @@ type rule struct {
 // now marks a rule as urgent.
 func (r rule) now() rule {
 	r.urgent = true
+	return r
+}
+
+// owners marks a rule as one for owners.
+func (r rule) owners() rule {
+	r.owner = true
 	return r
 }
 
@@ -129,6 +137,13 @@ var rules = map[string]rule{
 	"POST /plugins":  right(adminpeople.Settings, adminpeople.Change, askEach),
 
 	"GET /config-file": right(adminpeople.Settings, adminpeople.See, askNever),
+	// who gets in, and the key that opens everything
+	"GET /settings/other-devices":        right(adminpeople.Settings, adminpeople.See, askNever),
+	"POST /settings/other-devices/open":  right(adminpeople.Settings, adminpeople.Change, askEach).owners(),
+	"POST /settings/other-devices/close": right(adminpeople.Settings, adminpeople.Change, askSet).owners(),
+	"GET /settings/admin-key":            right(adminpeople.Settings, adminpeople.See, askNever),
+	"POST /settings/admin-key/replace":   {any: []need{{adminpeople.Settings, adminpeople.Change}}, owner: true, ask: askEach, counts: true},
+
 	// the running settings have the provider keys and the routing too
 	"POST /config-file/put-back": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Accounts, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
 	"GET /config-versions":       right(adminpeople.Settings, adminpeople.See, askNever),
@@ -193,7 +208,7 @@ func takeBody(c *gin.Context) bool {
 
 // allows says whether someone may use a route. Without a rule only owners may.
 func (r rule) allows(who adminpeople.Access) bool {
-	return r.own || who.Owner || slices.ContainsFunc(r.any, func(n need) bool { return who.May(n.area, n.act) }) &&
+	return r.own || who.Owner || !r.owner && slices.ContainsFunc(r.any, func(n need) bool { return who.May(n.area, n.act) }) &&
 		!slices.ContainsFunc(r.all, func(n need) bool { return !who.May(n.area, n.act) })
 }
 

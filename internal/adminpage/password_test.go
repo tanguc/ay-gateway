@@ -127,6 +127,8 @@ POST /providers
 POST /providers/remove
 POST /providers/replace
 POST /roles
+POST /settings/admin-key/replace
+POST /settings/other-devices/open
 POST /roles/:id/remove
 PUT /roles/:id`
 	some := `PATCH /people/:id
@@ -139,6 +141,7 @@ POST /key-templates
 POST /keys/:fingerprint/name
 POST /providers/status
 POST /settings
+POST /settings/other-devices/close
 PUT /consumers/:name/accounts
 PUT /consumers/:name/template`
 	want := map[string]ask{}
