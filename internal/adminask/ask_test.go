@@ -307,6 +307,11 @@ func TestLimits(t *testing.T) {
 		if kept.n["bob"] != 1 || b.unsaved != 0 {
 			t.Errorf("kept %d of bob, %d unsaved", kept.n["bob"], b.unsaved)
 		}
+		// what the file missed of ada stays counted when it takes her next one
+		b.ask(t, person("s3", "ada"), "", "one more")
+		if left := b.Overview(ada)["left_today"]; left != 96 || kept.n["ada"] != 2 {
+			t.Errorf("ada has %v left of 100 after 4 questions, the file has %d", left, kept.n["ada"])
+		}
 	})
 	t.Run("rounds", func(t *testing.T) {
 		b := newBench()

@@ -280,15 +280,12 @@ const maxUnsaved = 3
 var countFailed = &Refusal{http.StatusServiceUnavailable, "count_failed", "The gateway can't save how often people ask, so Ask AI takes no questions for now. Its file may be read-only or the disk full."}
 
 func (a *Assistant) count(who Caller) {
-	if a.opts.Counts != nil && a.opts.Counts.CountAsk(who.name()) {
-		a.unsaved = 0
-		return
-	}
-	if a.opts.Counts != nil {
-		if _, kept := a.opts.Counts.Asked(who.name()); kept {
-			a.unsaved++
-		}
-	}
+	a.counted(who, a.opts.Counts != nil && a.opts.Counts.CountAsk(who.name()))
+}
+
+// counted keeps the count in memory. saved says whether the file took this
+// question: then only a count that is ahead of the file goes on.
+func (a *Assistant) counted(who Caller, saved bool) {
 	now := a.now()
 	for name, one := range a.asked {
 		if now.Sub(one.begun) >= day {
@@ -296,6 +293,17 @@ func (a *Assistant) count(who Caller) {
 		}
 	}
 	one := a.asked[who.name()]
+	if saved {
+		if a.unsaved = 0; one != nil {
+			one.n++
+		}
+		return
+	}
+	if a.opts.Counts != nil {
+		if _, kept := a.opts.Counts.Asked(who.name()); kept {
+			a.unsaved++
+		}
+	}
 	if one == nil {
 		one = &asked{begun: now}
 		a.asked[who.name()] = one
@@ -426,7 +434,8 @@ func (a *Assistant) begin(who Caller, q Question, set Settings, stop context.Can
 		if !a.opts.Counts.CountAsk(who.name()) {
 			return nil, 0, countFailed
 		}
-		a.unsaved, counted = 0, true
+		a.counted(who, true)
+		counted = true
 	}
 	if t == nil {
 		t = &talk{id: randomID("c"), fence: strings.TrimPrefix(randomID("d"), "d-"), session: who.Session, person: who.Person, title: short(strings.Join(strings.Fields(q.Text), " "), 80)}
