@@ -66,6 +66,15 @@ type Options struct {
 	KeyOf func(consumer string) string
 	// Secrets lists what must never be in a text for the model
 	Secrets func() []string
+	// Counts keeps the questions of a day over a restart. Without it, or while
+	// it can't, they are counted in memory
+	Counts Counts
+}
+
+// Counts are the questions people asked in the day that runs for each.
+type Counts interface {
+	Asked(who string) (n int, kept bool)
+	CountAsk(who string) bool
 }
 
 // Caller is the person behind a request. The back office has checked the
@@ -97,7 +106,8 @@ type Refusal struct {
 	Code, Message string
 }
 
-// Assistant keeps the conversations. They are in memory only.
+// Assistant keeps the conversations. They are in memory only, the counts of
+// questions are with opts.Counts.
 type Assistant struct {
 	opts Options
 	now  func() time.Time
@@ -224,6 +234,11 @@ func (a *Assistant) Overview(who Caller) map[string]any {
 
 // left is how many questions someone has until a day is over.
 func (a *Assistant) left(who Caller, set Settings) int {
+	if a.opts.Counts != nil {
+		if n, kept := a.opts.Counts.Asked(who.name()); kept {
+			return max(set.PerDay-n, 0)
+		}
+	}
 	one := a.asked[who.name()]
 	if one == nil || a.now().Sub(one.begun) >= day {
 		return set.PerDay
@@ -232,6 +247,9 @@ func (a *Assistant) left(who Caller, set Settings) int {
 }
 
 func (a *Assistant) count(who Caller) {
+	if a.opts.Counts != nil && a.opts.Counts.CountAsk(who.name()) {
+		return
+	}
 	now := a.now()
 	for name, one := range a.asked {
 		if now.Sub(one.begun) >= day {

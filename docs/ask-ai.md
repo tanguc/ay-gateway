@@ -69,7 +69,11 @@ follows them anyway, the worst that comes of it is a card the person sees in ful
 
 Conversations are in memory only, per session. They end at sign-out, after 30 minutes without use and with the gateway. Their
 texts are in no log, also not with `request-log` or `error-request-logs`. A plugin that keeps requests sees them like any
-other request of that key. The count of questions per day starts again with the gateway.
+other request of that key.
+
+The count of questions is kept per person, for 24 hours from the first question, in the file with the people
+(`admin-people.db`). A restart of the gateway does not start it again. The admin key has one count of its own. A gateway
+without that file counts in memory.
 
 | Limit | |
 |---|---|

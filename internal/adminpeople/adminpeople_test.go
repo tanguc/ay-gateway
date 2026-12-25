@@ -691,3 +691,37 @@ func TestAChangeNeedsASessionAndARightStill(t *testing.T) {
 	_, err = e.ChangePassword(t.Context(), c, word("Carol"), word("Eve"))
 	want(t, err, ErrSignedOut)
 }
+
+func TestTheQuestionsOfADayAreKept(t *testing.T) {
+	e := newEnv(t)
+	in := e.first()
+	for range 3 {
+		if !e.CountAsk(in.Person.ID) {
+			t.Fatal("not counted")
+		}
+	}
+	e.CountAsk("admin-key")
+	e.restart()
+	if n, kept := e.Asked(in.Person.ID); n != 3 || !kept {
+		t.Errorf("after a restart: %d %v", n, kept)
+	}
+	if n, _ := e.Asked("admin-key"); n != 1 {
+		t.Errorf("the management key asked %d times", n)
+	}
+	if _, ok := e.Use(in.Cookie, in.Token, "127.0.0.1"); !ok {
+		t.Error("a count ended the session")
+	}
+	e.at = e.at.Add(AskDay)
+	if n, _ := e.Asked(in.Person.ID); n != 0 {
+		t.Errorf("a day later: %d", n)
+	}
+	e.CountAsk("bob")
+	e.restart()
+	if len(e.doc.Asked) != 1 || e.doc.Asked["bob"].N != 1 {
+		t.Errorf("the file keeps %v", e.doc.Asked)
+	}
+	off := New("")
+	if _, kept := off.Asked("x"); kept || off.CountAsk("x") {
+		t.Error("a store without a file says it keeps counts")
+	}
+}

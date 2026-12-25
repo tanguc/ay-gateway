@@ -112,6 +112,8 @@ type document struct {
 	// Passwords is set once a gateway with passwords has written the file. Older
 	// versions leave it out
 	Passwords bool `json:"passwords"`
+	// Asked has the questions to Ask AI of a day, by person
+	Asked map[string]*Asked `json:"asked,omitempty"`
 }
 
 // Store is the people of one gateway.

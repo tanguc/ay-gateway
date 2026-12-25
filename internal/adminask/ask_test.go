@@ -67,6 +67,19 @@ func (b *bench) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, b.pages[route])
 }
 
+type fakeCounts struct {
+	n   map[string]int
+	off bool
+}
+
+func (f *fakeCounts) Asked(who string) (int, bool) { return f.n[who], !f.off }
+func (f *fakeCounts) CountAsk(who string) bool {
+	if !f.off {
+		f.n[who]++
+	}
+	return !f.off
+}
+
 func chunks(w http.ResponseWriter, lines ...string) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	for _, line := range lines {
@@ -236,6 +249,25 @@ func TestLimits(t *testing.T) {
 		b.ask(t, person("s4", "bob"), "", "one")
 		b.later(day)
 		b.ask(t, ada, "", "three")
+	})
+	t.Run("questions in a day, over a restart", func(t *testing.T) {
+		kept := &fakeCounts{n: map[string]int{}}
+		for range 2 {
+			b := newBench()
+			b.set.PerDay, b.opts.Counts = 3, kept
+			b.ask(t, ada, "", "one")
+		}
+		b := newBench()
+		b.set.PerDay, b.opts.Counts = 3, kept
+		if left := b.Overview(ada)["left_today"]; left != 1 {
+			t.Errorf("left after a restart: %v", left)
+		}
+		b.ask(t, ada, "", "three")
+		if no := b.Ask(httptest.NewRecorder(), ada, Question{Text: "four"}); no == nil || no.Code != "daily_limit" {
+			t.Errorf("got %+v", no)
+		}
+		kept.off = true
+		b.ask(t, ada, "", "counted in memory while the file can't")
 	})
 	t.Run("rounds", func(t *testing.T) {
 		b := newBench()
