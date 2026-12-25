@@ -395,6 +395,9 @@ func (p *part) number(dim int, name []byte) int32 {
 	if dim == 0 {
 		value = shownName(stored, func(n string) (int, bool) { v, in := p.snap.holders[n]; return v, in })
 	}
+	if dim == dimAccount {
+		value = accountNow(p.snap.moved, stored)
+	}
 	filter, kind := p.filters[dimApp], ""
 	if dim == rowApp {
 		value, kind = p.snap.shownApp(stored)

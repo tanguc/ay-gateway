@@ -38,6 +38,8 @@ type storedMeta struct {
 	LastUsed map[string]time.Time `json:"last_used"`
 	// Accounts name the accounts of stored rows, also those that are gone
 	Accounts map[string]knownAccount `json:"accounts,omitempty"`
+	// Moved has the present id for the old ones of accounts, see MoveAccounts
+	Moved map[string]movedAccount `json:"moved,omitempty"`
 	// HoursSince is when hours were first recorded
 	HoursSince time.Time `json:"hours_since,omitzero"`
 	// Began is missing after a gateway without it wrote the names. What it
@@ -256,6 +258,12 @@ func (r *Recorder) loadMetaLocked(ctx context.Context) {
 	if r.meta.Accounts == nil {
 		r.meta.Accounts = map[string]knownAccount{}
 	}
+	if len(stored.Moved) > 0 {
+		moved := maps.Clone(stored.Moved)
+		maps.Copy(moved, r.meta.Moved)
+		r.meta.Moved = moved
+		r.live.move(moved)
+	}
 	for id, a := range stored.Accounts {
 		if _, known := r.meta.Accounts[id]; !known {
 			r.meta.Accounts[id] = a
@@ -292,6 +300,11 @@ func (r *Recorder) saveMeta(ctx context.Context, client kvstore.KVClient) error 
 	old := r.now().AddDate(0, 0, -MaxDays)
 	maps.DeleteFunc(r.meta.LastUsed, func(_ string, at time.Time) bool { return at.Before(old) })
 	maps.DeleteFunc(r.meta.Accounts, func(_ string, a knownAccount) bool { return a.Gone != nil && a.Gone.Before(old) })
+	if len(r.meta.Moved) > 0 { // readers hold the map
+		moved := maps.Clone(r.meta.Moved)
+		maps.DeleteFunc(moved, func(_ string, one movedAccount) bool { return one.At.Before(old) })
+		r.meta.Moved = moved
+	}
 	raw, err := json.Marshal(r.meta.storedMeta)
 	r.meta.dirty = false
 	r.mu.Unlock()

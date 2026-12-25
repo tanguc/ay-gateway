@@ -528,6 +528,7 @@ type snapshot struct {
 	holders    map[string]int
 	names      map[string]string
 	accounts   map[string]knownAccount
+	moved      map[string]movedAccount
 	hoursSince time.Time
 	appNames   map[string]AppName
 	appKinds   map[string]string
@@ -646,7 +647,7 @@ func (r *Recorder) about(ctx context.Context) *snapshot {
 	for _, a := range now {
 		s.accounts[a.ID] = a.known()
 	}
-	s.hoursSince = r.meta.HoursSince
+	s.hoursSince, s.moved = r.meta.HoursSince, r.meta.Moved
 	s.appNames, s.appKinds = r.apps.names, r.apps.kinds
 	return s
 }

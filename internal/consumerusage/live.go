@@ -131,6 +131,7 @@ type liveState struct {
 	names   *snapshot
 	namesAt time.Time
 	refs    map[string]string
+	moved   map[string]movedAccount
 }
 
 type liveKey struct {
@@ -145,6 +146,7 @@ type liveView struct {
 	day     string
 	total   liveCell
 	account map[string]*liveCell
+	moved   map[string]movedAccount
 	// version grows with every change, days with every new day
 	version, days uint64
 	streams       map[*LiveStream]struct{}
@@ -239,7 +241,7 @@ func poke(c chan struct{}) {
 
 func (v *liveView) add(id rowID, c *cell) {
 	v.version++
-	account := v.cell(id.account)
+	account := v.cell(accountNow(v.moved, id.account))
 	account.version = v.version
 	account.today.add(c)
 	account.model(id.model).today.add(c)
@@ -284,7 +286,7 @@ func (s *liveState) refresh(v *liveView, now time.Time) {
 		return
 	}
 	v.recentFrom, v.recentChanges = from, s.changes
-	next := liveView{account: map[string]*liveCell{}}
+	next := liveView{account: map[string]*liveCell{}, moved: s.moved}
 	for step, rows := range s.recent {
 		if uint64(step) < from {
 			continue
@@ -445,7 +447,7 @@ func (r *Recorder) OpenLive(ctx context.Context, q LiveQuery) (*LiveStream, erro
 		key.consumer = r.labelLocked(q.Consumer)
 	}
 	if s.view = l.views[key]; s.view == nil {
-		s.view = &liveView{liveKey: key, loc: q.Zone, streams: map[*LiveStream]struct{}{}}
+		s.view = &liveView{liveKey: key, loc: q.Zone, moved: r.live.moved, streams: map[*LiveStream]struct{}{}}
 		l.views[key] = s.view
 	}
 	s.view.streams[s] = struct{}{}
