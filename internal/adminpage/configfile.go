@@ -30,12 +30,43 @@ func (p *Page) readConfig(c *gin.Context, s session) (*configFile, bool) {
 	if p.turnedAway(c, rec) {
 		return nil, false
 	}
+	if passBroken(c, rec) {
+		return nil, false
+	}
 	f := openConfig(rec)
+	if f != nil && c.Request.Method != http.MethodGet {
+		// a setting with a wrong value would make every change look wrong
+		if _, err := f.parsed(); err != nil {
+			var state struct {
+				Problem json.RawMessage `json:"problem"`
+			}
+			if !p.read(c, s.inside(), v8+"/config-file", nil, &state) {
+				return nil, false
+			}
+			if at := state.Problem; len(at) > 0 && string(at) != "null" {
+				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "invalid_config", "message": "The gateway's config file is not valid. Repair it, or put back the running settings.", "config_file": at})
+				return nil, false
+			}
+		}
+	}
 	if f == nil {
 		// no detail: a parser error can quote a key
 		refuse(c, http.StatusInternalServerError, "read_failed", "The gateway could not read its config.")
 	}
 	return f, f != nil
+}
+
+// passBroken passes on that the config file is broken, and where. That answer
+// is made to be shown, other errors of the API can quote a value.
+func passBroken(c *gin.Context, rec *httptest.ResponseRecorder) bool {
+	var out struct {
+		File json.RawMessage `json:"config_file"`
+	}
+	if rec.Code == http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.File == nil {
+		return false
+	}
+	c.Data(rec.Code, "application/json; charset=utf-8", rec.Body.Bytes())
+	return true
 }
 
 func openConfig(rec *httptest.ResponseRecorder) *configFile {
@@ -81,6 +112,9 @@ func (p *Page) writeConfig(c *gin.Context, s session, method, path, kind, etag, 
 	}
 	if rec.Code == http.StatusOK {
 		return true
+	}
+	if passBroken(c, rec) {
+		return false
 	}
 	var out struct {
 		Error string `json:"error"`

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Going back to an earlier config with a real gateway and plugin, also after a
@@ -70,5 +71,66 @@ func TestConfigVersionsE2E(t *testing.T) {
 	}
 	if status, body := e.ask(e2eOwnKey); status != 200 {
 		t.Errorf("a key without rules: %d %s", status, body)
+	}
+}
+
+// A config file that is broken by hand stops nothing until the restart.
+func TestBrokenConfigFileE2E(t *testing.T) {
+	e, ids := newConsumerE2E(t)
+	key := e.admin(201, "POST", "/consumers", fmt.Sprintf(`{"name":"bot","accounts":%s}`, ids("client-a")))["key"].(string)
+	e.admin(200, "PATCH", "/consumers/bot/rules", `{"requests_per_minute":500}`)
+	good := e.config()
+	for name, broken := range map[string]string{
+		"not yaml":      strings.Replace(good, `- "`+e2eOwnKey+`"`, `- "`+e2eOwnKey, 1),
+		"a wrong value": strings.Replace(good, "requests-per-minute: 500", "requests-per-minute: planted-value", 1),
+	} {
+		if broken == good {
+			t.Fatalf("%s: nothing is broken in\n%s", name, good)
+		}
+		seen := len(e.log())
+		e.writeConfig(broken)
+		e.eventually("the edit is not noticed", func() bool { return strings.Contains(e.log()[seen:], "config") })
+		if status, body := e.ask(key); status != 200 {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
+		_, raw := e.do("POST", "/v8/management/consumers", e2eAdminKey, fmt.Sprintf(`{"name":"late","accounts":%s}`, ids("client-a")))
+		if !strings.Contains(raw, `"config_file"`) || strings.Contains(raw, "planted") || strings.Contains(raw, key) || strings.Contains(raw, e2eOwnKey) {
+			t.Errorf("%s: %s", name, raw)
+		}
+		if e.config() != broken {
+			t.Errorf("%s: a refused action wrote the file", name)
+		}
+		if out := e.admin(200, "POST", "/config-file/put-back", ""); out["kept_as"] == nil || e.config() != good {
+			t.Errorf("%s: %v", name, out)
+		}
+		if status, body := e.ask(key); status != 200 {
+			t.Errorf("%s, put back: %d %s", name, status, body)
+		}
+		e.admin(200, "PATCH", "/consumers/bot/rules", `{"paused":false}`)
+		good = e.config()
+	}
+
+	// a restart does not get past it
+	broken := strings.Replace(good, `- "`+e2eOwnKey+`"`, `- "`+e2eOwnKey, 1)
+	e.writeConfig(broken)
+	e.stop()
+	seen := len(e.log())
+	e.launch()
+	select {
+	case <-e.exited:
+	case <-time.After(30 * time.Second):
+		t.Fatal("it starts with a broken config")
+	}
+	if code := e.cmd.ProcessState.ExitCode(); code != 1 || !strings.Contains(e.log()[seen:], "failed to load config") || strings.Contains(e.log()[seen:], e2eOwnKey) {
+		t.Errorf("exit %d: %s", code, e.log()[seen:])
+	}
+	if e.config() != broken {
+		t.Error("the start changed the file")
+	}
+	e.cmd = nil
+	e.writeConfig(good)
+	e.start()
+	if status, body := e.ask(key); status != 200 {
+		t.Errorf("repaired: %d %s", status, body)
 	}
 }

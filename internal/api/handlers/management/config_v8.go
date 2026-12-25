@@ -46,12 +46,12 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 	}
 	data, commentedSections, err := config.ProjectV8ConfigLayout(onDisk.Bytes())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid_config", "message": err.Error()})
+		refuseConsumer(c, h.invalidFile(onDisk.Bytes()))
 		return
 	}
 	doc, err := config.DecodeFirstConfigDocument(data)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid_config"})
+		refuseConsumer(c, h.invalidFile(onDisk.Bytes()))
 		return
 	}
 	root := doc.Content[0]
@@ -214,6 +214,10 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 	}
 	next, err := config.ParseConfigBytes(data)
 	if err != nil {
+		if same := h.sameProblem(onDisk.Bytes(), data); same != nil {
+			refuseConsumer(c, same)
+			return
+		}
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "invalid_config", "message": err.Error()})
 		return
 	}
@@ -273,6 +277,7 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 	}
 	next.SourceHash = saved.SourceHash()
 	h.cfg = next
+	h.keepRunningLocked(saved.Bytes())
 	if prevSecretHash != next.RemoteManagement.SecretKey {
 		h.authCache.invalidate()
 	}

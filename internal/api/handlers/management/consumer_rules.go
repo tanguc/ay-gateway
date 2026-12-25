@@ -283,11 +283,17 @@ func (h *Handler) ResetConsumerCounts(c *gin.Context) {
 func (h *Handler) consumerState() (*consumers.State, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	_, _, doc, _, err := h.readConfigV8()
+	onDisk, _, doc, _, err := h.readConfigV8()
 	if err != nil {
 		return nil, err
 	}
-	return consumers.FromRoot(doc.Content[0])
+	state, err := consumers.FromRoot(doc.Content[0])
+	if err != nil {
+		if broken := h.brokenFile(onDisk.Bytes()); broken != nil {
+			return nil, broken
+		}
+	}
+	return state, err
 }
 
 // waitForRules waits until the gateway enforces the rules of a change.

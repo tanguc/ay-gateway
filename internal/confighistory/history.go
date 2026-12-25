@@ -30,6 +30,9 @@ const (
 	folderSuffix = ".history"
 	indexName    = "index"
 	brokenName   = "index.broken"
+	// KeptBroken is how many broken config files are kept
+	KeptBroken   = 3
+	brokenPrefix = "broken-"
 )
 
 // Change is the management request that wrote a version.
@@ -118,11 +121,7 @@ func (s *Store) Add(sourceHash string, content []byte, now time.Time) error {
 	if by, ok := s.causes[sourceHash]; ok {
 		v.By = &by
 	}
-	if err = os.MkdirAll(s.dir, 0o700); err != nil {
-		return err
-	}
-	// the folder holds provider keys, so git must not pick it up either
-	if err = s.write(".gitignore", []byte("*\n")); err != nil {
+	if err = s.folder(); err != nil {
 		return err
 	}
 	if err = s.write(v.ID, content); err != nil {
@@ -136,6 +135,45 @@ func (s *Store) Add(sourceHash string, content []byte, now time.Time) error {
 		return err
 	}
 	return s.clean(list)
+}
+
+// folder makes the folder. It holds provider keys, so git must not pick it up.
+func (s *Store) folder() error {
+	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+		return err
+	}
+	return s.write(".gitignore", []byte("*\n"))
+}
+
+// KeepBroken keeps a config file that is about to be replaced as it is, client
+// keys included, and returns the name of the copy in the folder.
+func (s *Store) KeepBroken(content []byte, now time.Time) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.folder(); err != nil {
+		return "", err
+	}
+	name := brokenPrefix + now.UTC().Format("20060102T150405.000") + "-" + sumOf(content)[:8]
+	if err := s.write(name, content); err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return "", err
+	}
+	old := []string{}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), brokenPrefix) && e.Name() != name {
+			old = append(old, e.Name())
+		}
+	}
+	slices.Sort(old)
+	for _, extra := range old[:max(0, len(old)-KeptBroken+1)] {
+		if err = os.Remove(filepath.Join(s.dir, extra)); err != nil {
+			return "", err
+		}
+	}
+	return name, nil
 }
 
 // Caused names the change that wrote the config with this hash.

@@ -249,7 +249,7 @@ func (h *Handler) noteConfigChange(c *gin.Context) func() {
 		alone = alone && v.begun == begun
 		v.mu.Unlock()
 		after := h.configFileHash()
-		if !alone || after == before || after == "" {
+		if !alone || after == before || after == "" || c.GetBool(noConfigChangeKey) {
 			return
 		}
 		target := c.GetString(auditTargetKey)
@@ -622,6 +622,9 @@ func (h *Handler) GetConfigVersion(c *gin.Context) {
 	}
 	h.mu.Lock()
 	onDisk, _, doc, _, err := h.readConfigV8()
+	if err == nil {
+		err = h.brokenFile(onDisk.Bytes())
+	}
 	h.mu.Unlock()
 	if err != nil {
 		refuseConsumer(c, err)

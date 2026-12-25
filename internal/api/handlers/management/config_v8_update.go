@@ -48,15 +48,15 @@ func (h *Handler) readConfigV8() (*config.ConfigFileSnapshot, []byte, *yaml.Node
 	}
 	data, archived, err := config.ProjectV8ConfigLayout(onDisk.Bytes())
 	if err != nil {
-		return nil, nil, nil, nil, errConfigInvalid
+		return nil, nil, nil, nil, h.invalidFile(onDisk.Bytes())
 	}
 	doc, err := config.DecodeFirstConfigDocument(data)
 	if err != nil || len(doc.Content) == 0 {
-		return nil, nil, nil, nil, errConfigInvalid
+		return nil, nil, nil, nil, h.invalidFile(onDisk.Bytes())
 	}
 	// older key names and YAML anchors would hide keys and pins from the reader
 	if config.NormalizeV8ConfigAliases(doc.Content[0]) != nil {
-		return nil, nil, nil, nil, errConfigInvalid
+		return nil, nil, nil, nil, h.invalidFile(onDisk.Bytes())
 	}
 	return onDisk, data, doc, archived, nil
 }
@@ -81,6 +81,9 @@ func (h *Handler) updateConfigV8(edit, check func(root *yaml.Node) error) (*conf
 func (h *Handler) updateConfigV8Locked(edit, check func(root *yaml.Node) error) (*configUpdate, error) {
 	onDisk, data, doc, archived, err := h.readConfigV8()
 	if err != nil {
+		return nil, err
+	}
+	if err = h.brokenFile(onDisk.Bytes()); err != nil {
 		return nil, err
 	}
 	root := doc.Content[0]
@@ -138,6 +141,7 @@ func (h *Handler) adoptConfigLocked(next *config.Config, saved *config.ConfigFil
 	}
 	next.SourceHash = saved.SourceHash()
 	h.cfg = next
+	h.keepRunningLocked(saved.Bytes())
 	if secret != next.RemoteManagement.SecretKey {
 		h.authCache.invalidate()
 	}

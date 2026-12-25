@@ -27,6 +27,8 @@ func (s *Server) registerManagementV8Routes() {
 		v8.Handle(method, "/config/*path", s.mgmt.ConfigV8)
 	}
 
+	v8.GET("/config-file", s.mgmt.GetConfigFile)
+	v8.POST("/config-file/put-back", s.mgmt.PutBackConfigFile)
 	v8.GET("/config-versions", s.mgmt.ListConfigVersions)
 	v8.GET("/config-versions/:id", s.mgmt.GetConfigVersion)
 	v8.POST("/config-versions/:id/restore", s.mgmt.RestoreConfigVersion)

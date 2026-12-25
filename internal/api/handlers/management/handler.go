@@ -68,6 +68,7 @@ type Handler struct {
 	pluginLoginSaveMu       sync.Mutex
 	consumers               consumerAdmin
 	versions                configVersions
+	running                 runningConfig
 	people                  personLimits
 }
 
@@ -90,6 +91,7 @@ func NewHandler(cfg *config.Config, configFilePath string, manager *coreauth.Man
 		allowRemoteOverride: envSecret != "",
 		envSecret:           envSecret,
 	}
+	h.keepRunningOf(h.cfg)
 	h.startAttemptCleanup()
 	return h
 }
@@ -143,6 +145,7 @@ func (h *Handler) SetConfig(cfg *config.Config) {
 		log.Debug("management: ignoring config reload parsed from an older config file version")
 		return
 	}
+	h.keepRunningOf(cloned)
 	h.keepIfGood(cloned, h.versions.store)
 	prevSecretHash := ""
 	if h.cfg != nil {

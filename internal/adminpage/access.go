@@ -133,8 +133,11 @@ var rules = map[string]rule{
 	"POST /settings": {any: []need{{adminpeople.Routing, adminpeople.Change}, {adminpeople.Settings, adminpeople.Change}}, ask: askFresh},
 	"POST /plugins":  right(adminpeople.Settings, adminpeople.Change, askFresh),
 
-	"GET /config-versions":     right(adminpeople.Settings, adminpeople.See, askNever),
-	"GET /config-versions/:id": right(adminpeople.Settings, adminpeople.See, askNever),
+	"GET /config-file": right(adminpeople.Settings, adminpeople.See, askNever),
+	// the running settings have the provider keys and the routing too
+	"POST /config-file/put-back": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Providers, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
+	"GET /config-versions":       right(adminpeople.Settings, adminpeople.See, askNever),
+	"GET /config-versions/:id":   right(adminpeople.Settings, adminpeople.See, askNever),
 	// an earlier config has the provider keys and the routing of then
 	"POST /config-versions/:id/restore": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Providers, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
 

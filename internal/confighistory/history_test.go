@@ -163,3 +163,36 @@ func TestABrokenListDoesNotStopTheHistory(t *testing.T) {
 		t.Error("no warning")
 	}
 }
+
+func TestTheLastBrokenFilesAreKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	s := New(path)
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := s.Add("aaaaaaaaaaaaaaaa", []byte("good"), at); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for i := range KeptBroken + 2 {
+		name, err := s.KeepBroken([]byte{byte('a' + i)}, at.Add(time.Duration(i)*time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	for i, name := range names {
+		raw, err := os.ReadFile(filepath.Join(path+".history", name))
+		if gone := i < 2; gone != os.IsNotExist(err) || !gone && string(raw) != string(rune('a'+i)) {
+			t.Errorf("%d: %q %v", i, raw, err)
+		}
+	}
+	// they are no versions, and a new version leaves them alone
+	if err := s.Add("bbbbbbbbbbbbbbbb", []byte("next"), at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.List(); err != nil || len(list) != 2 {
+		t.Errorf("%v %v", list, err)
+	}
+	if _, err := os.Stat(filepath.Join(path+".history", names[len(names)-1])); err != nil {
+		t.Error(err)
+	}
+}

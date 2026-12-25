@@ -278,6 +278,22 @@ var consumerTools = []toolSpec{
 		},
 	},
 	{
+		name: "config_file_check", title: "Check config file", effect: read,
+		description: "Whether the config file on disk can be used. For a broken one: the line or setting that is wrong, and by names only what putting back the running settings would change.",
+		routes:      []string{"GET /v8/management/config-file"},
+		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/config-file", nil, nil)
+		},
+	},
+	{
+		name: "config_file_put_back", title: "Put back the running settings", effect: destructive,
+		description: "Replace a broken config file with the settings the gateway runs on, client keys and rules included. The broken file is kept as a copy next to it. Refused while the file is valid. Look at config_file_check first: edits in the broken file that never ran are lost from the config.",
+		routes:      []string{"POST /v8/management/config-file/put-back"},
+		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPost, v8+"/config-file/put-back", nil, nil)
+		},
+	},
+	{
 		name: "config_versions_list", title: "List config versions", effect: read,
 		description: "The last 10 configs the gateway ran on, newest first, each with its time, the change that made it and the one that replaced it.",
 		routes:      []string{"GET /v8/management/config-versions"},
