@@ -182,6 +182,9 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 | `consumer_usage` | read | `GET /v8/management/observability/usage/consumers` |
 | `usage_stats` | read | `GET /v8/management/observability/usage/stats` |
 | `usage_prices` | read | `GET /v8/management/observability/usage/prices` |
+| `usage_apps` | read | `GET /v8/management/observability/usage/apps` |
+| `app_name_set` | write | `PUT /v8/management/observability/usage/apps/:fingerprint` |
+| `app_name_remove` | write | `DELETE /v8/management/observability/usage/apps/:fingerprint` |
 | `usage_limits` | read | `GET /v8/management/observability/usage/limits` |
 | `admin_audit` | read | `GET /v8/management/observability/audit` |
 | `management_request` | write, destructive | `any /v0/management/* or /v8/management/* route except the blocked ones` |

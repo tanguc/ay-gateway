@@ -185,9 +185,11 @@ retain the corresponding business operation's fields.
 | `/observability/usage/api-keys` | GET | Get API-key usage. |
 | `/observability/usage/queue` | GET | Get queued usage events. |
 | `/observability/usage/consumers` | GET | Get daily totals per consumer and model, see [Consumers](#consumers). |
-| `/observability/usage/stats` | GET | Get usage by consumer, account, model or provider, also over time, see [Usage statistics](#usage-statistics). |
+| `/observability/usage/stats` | GET | Get usage by consumer, account, model, provider or program, also over time, see [Usage statistics](#usage-statistics). |
 | `/observability/usage/live` | GET | Stream the usage of today and the last 5 minutes, see [Live usage](#live-usage). |
 | `/observability/usage/prices` | GET | Get the prices the cost is made of, see [Cost](#cost). |
+| `/observability/usage/apps` | GET | List the programs that use each client key, see [Programs](#programs). |
+| `/observability/usage/apps/<fingerprint>` | PUT, DELETE | Name an unknown program, or reject its name. |
 | `/observability/usage/import` | POST | Add usage from before the gateway counted it, see [Import](#import). |
 | `/observability/usage/limits` | GET | Get how full the limits of each account were, see [Limits history](#limits-history). |
 | `/observability/requests/tries` | GET | Get the accounts tried for failed requests, and refusals, see [Tries](#tries). |
@@ -605,8 +607,8 @@ then new accounts and at last new consumers. A stored day that can't be read is 
 
 | Parameter | Meaning |
 |---|---|
-| `group_by` | Any of `consumer`, `account`, `model` and `provider`, separated by commas. Without it there are totals only. |
-| `consumer`, `account`, `model`, `provider`, `upstream_host` | Count only this value. Can be repeated, up to 50 times each. An account is given by its id, or by `sha256:` and its `account_ref`. |
+| `group_by` | Any of `consumer`, `account`, `model`, `provider`, `app` and `app_kind`, separated by commas. Without it there are totals only. |
+| `consumer`, `account`, `model`, `provider`, `app`, `app_kind`, `upstream_host` | Count only this value. Can be repeated, up to 50 times each. An account is given by its id, or by `sha256:` and its `account_ref`. |
 | `from`, `to` | Days, both included, or RFC 3339 times. The last 7 days when missing, 400 at most. |
 | `bucket` | `minute`, `hour` or `day` adds `buckets` and a `series` with one value per bucket to the totals, each group and the rest. |
 | `activity` | `1` adds `working_seconds` and `sessions`. |
@@ -706,6 +708,100 @@ Fees for tools, audio and faster service levels are not part of the cost.
 
 `source` is `built-in` or `config`. `provider` is there only when providers of a model differ in price.
 
+### Programs
+
+The gateway notes which program made a request: `app` is its name, like `claude-code`, `codex`, `opencode` or
+`openai-python`, and `app_kind` is one of `coding-agent`, `ide`, `desktop`, `chat`, `sdk`, `automation`,
+`script` and `unknown`.
+
+**This is what a client says about itself, and any client can say anything.** It is for display. No rule,
+limit or access depends on it, and none should.
+
+`GET /observability/usage/apps` lists the programs of every consumer, or of one with `consumer=`. Requests,
+tokens and cost are those of `from` to `to`, the last 30 days when missing:
+
+```json
+{"from": "2026-01-01T00:00:00Z", "to": "2026-01-31T00:00:00Z", "timezone": "UTC", "access": "all",
+ "apps": [{"consumer": "bot", "app": "claude-code", "app_kind": "coding-agent", "app_version": "2.1.358",
+           "recognized_by": "header", "modes": ["headless", "interactive"],
+           "first_seen": "2026-01-01T09:00:00Z", "last_seen": "2026-01-30T17:00:00Z", "requests": 5, "...": 0},
+          {"consumer": "bot", "app": "unknown:acme-tool:0a1b2c3d", "app_kind": "unknown", "app_version": "1.2",
+           "modes": ["unknown"], "fingerprints": ["0a1b2c3d"], "...": 0}]}
+```
+
+- `app_version` is the last one seen. `modes` are how the program ran: `interactive`, `headless`, `ci`, or only
+  `unknown` when it never said. These two are in this list only and can't be filtered.
+- `claims` is there when a program presents itself as another, like `claude-code`. `app` is the real one then.
+- `recognized_by` is `header`, `prompt`, `own_rule`, `person` or `guessed`, and missing for an unknown program.
+- `(not recorded)` is usage from before 0.10, from an import or from an older version that ran in between. A minute in
+  which the same key, account and model also has a known program counts as working time of that program only.
+
+How a program is recognized, in this order:
+
+1. Your own rules in `observability.usage.usage-apps`.
+2. The built-in rules for the headers.
+3. The start of the system prompt and the names of the tools, only when the headers name no program or no
+   more than an SDK or an HTTP client. The gateway looks at a session once, and at a client without sessions
+   again after 10 minutes.
+
+```yaml
+observability:
+  usage:
+    usage-apps:
+      - header: "User-Agent"
+        pattern: "^acme-nightly/([0-9.]+)"
+        name: "acme-nightly"
+        kind: "automation"
+```
+
+`pattern` is a regular expression that ignores case, and its first group is the version. The first rule that
+matches wins. A header that holds a key can't be used.
+
+The gateway doesn't store the User-Agent, other header values, the prompt or the tools. An unknown program is
+`unknown:`, its product name from the User-Agent when that is a plain name, and a fingerprint: a hash of the
+product name, the names of the headers and the names of the tools. A key has 20 of them at most, more count as
+`unknown`.
+
+`PUT /observability/usage/apps/<fingerprint>` with `{"name": "acme-tool", "kind": "automation"}` names such a
+program, also in what was counted before. The name of a known program adds it to that one. `DELETE` takes the
+name back. In a shell:
+
+```sh
+ay-gateway usage apps
+ay-gateway usage apps name 0a1b2c3d acme-tool automation
+ay-gateway usage apps reject 0a1b2c3d
+```
+
+#### Asking a model
+
+The gateway can ask a model what an unknown program is. This is off until both settings are there:
+
+```yaml
+observability:
+  usage:
+    app-recognition:
+      model: "acme-small-1"
+      consumer: "app-recognition"
+      per-day: 20
+```
+
+The question is a request with the key of that consumer. Its accounts, rules and limits apply, and it is in the
+usage under its name. It runs beside the requests of clients and never holds one up. Each fingerprint is
+asked about once, one at a time and `per-day` times in 24 hours at most. When the key is refused
+or the model fails, the program stays unknown and is asked about again after a day at the earliest.
+
+This is all that is sent to the model:
+
+- the product name of the User-Agent, without version and the rest
+- the names of the headers, without their values
+- up to 60 names of tools, without those of MCP servers
+- the first 300 characters of the system prompt, without paths, email and web addresses, host names, long
+  numbers and anything that looks like a key. Other words stay, so a name of a person in there is sent too
+
+The model has to answer with a name, a kind and that it is sure, in JSON. Any other answer changes nothing. A
+guessed name shows as `guessed`. The name of a person replaces it, and one that was rejected or named by a person
+is never asked about again.
+
 ### Live usage
 
 `GET /observability/usage/live?tz=Europe/Paris&set=team:<ref>,<ref>` is a stream of server-sent events.
@@ -740,6 +836,7 @@ A client key can ask for usage without the management key:
 |---|---|
 | `GET /v1/usage/stats` | Like `/observability/usage/stats`. |
 | `GET /v1/usage/prices` | Like `/observability/usage/prices`. |
+| `GET /v1/usage/apps` | Like `/observability/usage/apps`. |
 | `GET /v1/usage/live` | Like `/observability/usage/live`. |
 
 A key sees only its own usage and `access` is `own`. A filter for another consumer or for

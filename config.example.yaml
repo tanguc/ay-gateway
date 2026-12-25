@@ -1478,6 +1478,22 @@ observability:
     #       input: "6"
     #       output: "22.5"
 
+    # Your own rules for the programs in the usage statistics, before the built-in ones. The first
+    # that matches wins. pattern is a regular expression, and its first group is the version. This is
+    # what a client says about itself: it is only shown and decides nothing.
+    # usage-apps:
+    #   - header: "User-Agent"
+    #     pattern: "^acme-nightly/([0-9.]+)"
+    #     name: "acme-nightly"
+    #     kind: "automation" # optional: coding-agent, ide, desktop, chat, sdk, automation or script
+
+    # Ask a model what a program is that no rule knows. Off without this. It uses the key of the
+    # consumer, with its accounts and limits. docs/management-api-v8.md says what is sent.
+    # app-recognition:
+    #   model: "acme-small-1"
+    #   consumer: "app-recognition"
+    #   per-day: 20
+
   # Enable pprof HTTP debug server (host:port). Keep it bound to localhost for safety.
   pprof:
     enable: false
