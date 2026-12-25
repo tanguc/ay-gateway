@@ -242,6 +242,8 @@ func TestATriedRequestSaysWhichModelAnswered(t *testing.T) {
 			t.Run(kind+"/"+asked, func(t *testing.T) {
 				s := newStepSetup(t, internalconfig.NextModels{On: true, Models: []string{"other"}}, nil, map[string]int{"big": 429}, false)
 				before := len(stepTries(t))
+				coreusage.SetRefusedHook(func(r coreusage.Refused) { t.Errorf("counted as refused: %+v", r) })
+				t.Cleanup(func() { coreusage.SetRefusedHook(nil) })
 				if got := s.ask(kind, asked, `{"model":"`+asked+`"}`); got.err != nil {
 					t.Fatal(got.err.Error)
 				}
@@ -254,6 +256,18 @@ func TestATriedRequestSaysWhichModelAnswered(t *testing.T) {
 					t.Fatalf("%+v", last)
 				}
 			})
+		}
+	}
+}
+
+func TestARequestNobodyAnswersIsRefusedOnce(t *testing.T) {
+	for _, asked := range []string{"foreign", "nowhere"} {
+		s := newStepSetup(t, internalconfig.NextModels{On: true, Models: []string{"gone", "foreign"}}, nil, nil, false)
+		var refused []string
+		coreusage.SetRefusedHook(func(r coreusage.Refused) { refused = append(refused, r.Model) })
+		t.Cleanup(func() { coreusage.SetRefusedHook(nil) })
+		if got := s.ask("whole", asked, `{"model":"`+asked+`"}`); got.err == nil || !slices.Equal(refused, []string{asked}) {
+			t.Errorf("%s: refused %q, %+v", asked, refused, got)
 		}
 	}
 }

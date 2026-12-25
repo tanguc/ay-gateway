@@ -5,6 +5,7 @@ package usage
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 
 	"github.com/tanguc/ay-gateway/internal/clientapp"
@@ -36,7 +37,57 @@ func PublishRefused(ctx context.Context, model string, known bool) {
 		return
 	}
 	native, _ := IsNativeKeyFromContext(ctx)
-	(*hook)(Refused{APIKey: APIKeyFromContext(ctx), IsNativeKey: native, Model: model, KnownModel: known, App: clientapp.From(ctx)})
+	refused := Refused{APIKey: APIKeyFromContext(ctx), IsNativeKey: native, Model: model, KnownModel: known, App: clientapp.From(ctx)}
+	if hold, _ := ctx.Value(refusedHoldKey{}).(*RefusedHold); hold == nil || !hold.take(refused) {
+		(*hook)(refused)
+	}
+}
+
+type refusedHoldKey struct{}
+
+// RefusedHold keeps back the refusals of a request that can still be answered
+// in another way.
+type RefusedHold struct {
+	mu          sync.Mutex
+	kept        []Refused
+	full, ended bool
+}
+
+// HoldRefused keeps back what PublishRefused reports for the context.
+func HoldRefused(ctx context.Context) (context.Context, *RefusedHold) {
+	hold := &RefusedHold{}
+	return context.WithValue(ctx, refusedHoldKey{}, hold), hold
+}
+
+func (h *RefusedHold) take(r Refused) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.ended && !h.full {
+		h.kept = append(h.kept, r)
+	}
+	return !h.ended
+}
+
+// Enough drops the refusals that come from now on.
+func (h *RefusedHold) Enough() {
+	h.mu.Lock()
+	h.full = true
+	h.mu.Unlock()
+}
+
+// End reports what was kept back, or drops it when the client got an answer.
+func (h *RefusedHold) End(answered bool) {
+	h.mu.Lock()
+	kept := h.kept
+	h.kept, h.ended = nil, true
+	h.mu.Unlock()
+	hook := refusedHook.Load()
+	if answered || hook == nil || *hook == nil {
+		return
+	}
+	for _, r := range kept {
+		(*hook)(r)
+	}
 }
 
 type attemptedKey struct{}

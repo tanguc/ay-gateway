@@ -35,6 +35,8 @@ type modelSteps struct {
 	first      *interfaces.ErrorMessage
 	// unknown is set when no account of the gateway has the asked model
 	unknown bool
+	// refused are the refusals of the asked model, for when nobody answers
+	refused *coreusage.RefusedHold
 	release func()
 }
 
@@ -63,6 +65,7 @@ func (h *BaseAPIHandler) stepsFor(ctx context.Context, model, alt string, body [
 		}
 	}
 	ctx, s.release = tries.Default().Hold(ctx)
+	ctx, s.refused = coreusage.HoldRefused(ctx)
 	return ctx, s
 }
 
@@ -84,6 +87,7 @@ func (s *modelSteps) next(ctx context.Context, model string, errMsg *interfaces.
 			return ""
 		}
 		s.first = errMsg
+		s.refused.Enough()
 	} else if coreauth.EndsRequest(errMsg.Error) {
 		return ""
 	}
@@ -106,12 +110,13 @@ func (s *modelSteps) end(ctx context.Context, errMsg *interfaces.ErrorMessage) *
 	if s == nil {
 		return errMsg
 	}
+	s.refused.End(errMsg == nil)
 	defer s.release()
+	if errMsg != nil && s.unknown {
+		refuseUnknownModel(ctx, s.asked, errMsg.StatusCode)
+	}
 	if errMsg == nil || s.first == nil {
 		return errMsg
-	}
-	if s.unknown {
-		refuseUnknownModel(ctx, s.asked, s.first.StatusCode)
 	}
 	return s.first
 }
