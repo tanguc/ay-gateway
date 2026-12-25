@@ -39,7 +39,9 @@ type ManagedKey struct {
 	Name string `yaml:"name" json:"name"`
 	// Template is the key template the models, the limits and the accounts came
 	// from. It is only a label: what counts is in this entry and in the pin
-	Template  string            `yaml:"template,omitempty" json:"template,omitempty"`
+	Template string `yaml:"template,omitempty" json:"template,omitempty"`
+	// Pool is the pool the accounts come from. It is set in pool-keys only
+	Pool      string            `yaml:"pool,omitempty" json:"pool,omitempty"`
 	Keys      []ManagedKeyValue `yaml:"keys" json:"keys"`
 	Paused    bool              `yaml:"paused,omitempty" json:"paused,omitempty"`
 	ExpiresAt *time.Time        `yaml:"expires-at,omitempty" json:"expires-at,omitempty"`
@@ -68,7 +70,7 @@ const MaxRequestsPerMinute = 100000
 
 // HasRules reports whether the entry says anything an api-keys entry can't.
 func (m ManagedKey) HasRules() bool {
-	return m.Template != "" || m.Paused || m.ExpiresAt != nil || len(m.Models) > 0 || m.Limits != (ManagedKeyLimits{}) ||
+	return m.Template != "" || m.Pool != "" || m.Paused || m.ExpiresAt != nil || len(m.Models) > 0 || m.Limits != (ManagedKeyLimits{}) ||
 		slices.ContainsFunc(m.Keys, func(k ManagedKeyValue) bool { return k.EndsAt != nil })
 }
 
@@ -76,16 +78,27 @@ func (m ManagedKey) HasRules() bool {
 // otherwise be a rule that does not apply. The errors never quote the config,
 // which holds keys here.
 func (m *ManagedKeys) UnmarshalYAML(node *yaml.Node) error {
-	var list []ManagedKey
-	err := strictList(node, "managed-keys", &list, func(i int) int { return len(list[i].Models) })
-	if err == nil {
-		err = validateManagedKeys(list)
-	}
+	list, err := decodeManaged(node, "managed-keys")
 	if err != nil {
 		return err
 	}
+	for i, one := range list {
+		if one.Pool != "" {
+			// an older version would refuse the whole config for it
+			return fmt.Errorf("managed-keys[%d]: a key with a pool belongs in pool-keys", i)
+		}
+	}
 	*m = list
 	return nil
+}
+
+func decodeManaged(node *yaml.Node, name string) ([]ManagedKey, error) {
+	var list []ManagedKey
+	err := strictList(node, name, &list, func(i int) int { return len(list[i].Models) })
+	if err == nil {
+		err = validateManagedKeys(list, name)
+	}
+	return list, err
 }
 
 // strictList reads a list of entries with a models field. models tells how many
@@ -129,10 +142,10 @@ func blankName(names []string) bool {
 	return slices.ContainsFunc(names, func(s string) bool { return s == "" || strings.TrimSpace(s) != s })
 }
 
-func validateManagedKeys(list []ManagedKey) error {
+func validateManagedKeys(list []ManagedKey, name string) error {
 	ids, names, keys := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for i, m := range list {
-		bad := func(what string) error { return fmt.Errorf("managed-keys[%d]: %s", i, what) }
+		bad := func(what string) error { return fmt.Errorf("%s[%d]: %s", name, i, what) }
 		switch {
 		case m.ID == "" || len(m.ID) > 64 || strings.Trim(m.ID, "abcdefghijklmnopqrstuvwxyz0123456789-") != "":
 			return bad("id must be 1 to 64 lower-case letters, digits and dashes")
@@ -144,6 +157,8 @@ func validateManagedKeys(list []ManagedKey) error {
 			return bad("another entry has the same name")
 		case len(m.Keys) == 0:
 			return bad("it has no keys")
+		case strings.TrimSpace(m.Pool) != m.Pool:
+			return bad("pool has spaces around it")
 		case strings.TrimSpace(m.Template) != m.Template:
 			return bad("template has spaces around it")
 		case m.Limits.problem() != "":
@@ -172,13 +187,13 @@ func (c *SDKConfig) ClientKeys() []string {
 	if c == nil {
 		return nil
 	}
-	out := make([]string, 0, len(c.APIKeys)+len(c.ManagedKeys))
+	out := make([]string, 0, len(c.APIKeys)+len(c.ManagedKeys)+len(c.PoolKeys))
 	for _, key := range c.APIKeys {
 		if !IsKeyGuard(key) {
 			out = append(out, key)
 		}
 	}
-	for _, m := range c.ManagedKeys {
+	for _, m := range c.RuledKeys() {
 		for _, k := range m.Keys {
 			out = append(out, k.Key)
 		}
@@ -189,7 +204,7 @@ func (c *SDKConfig) ClientKeys() []string {
 // NeedsClientKey reports whether requests need a client key. Without any entry
 // the gateway is open; with only the guard or only managed keys it is not.
 func (c *SDKConfig) NeedsClientKey() bool {
-	return c != nil && (len(c.ManagedKeys) > 0 ||
+	return c != nil && (len(c.ManagedKeys) > 0 || len(c.PoolKeys) > 0 ||
 		slices.ContainsFunc(c.APIKeys, func(k string) bool { return strings.TrimSpace(k) != "" }))
 }
 
@@ -238,20 +253,20 @@ func guarded(keys []string, managed bool) []string {
 // EnsureKeyGuard puts the guard entry right in a config tree, in the v8 or the
 // old layout. It reports whether it changed anything.
 func EnsureKeyGuard(root *yaml.Node) bool {
-	managed := yamlPath(root, "access.managed-keys")
+	filled := func(path string) bool {
+		n := yamlPath(root, path)
+		return n != nil && n.Kind == yaml.SequenceNode && len(n.Content) > 0
+	}
 	path := "access.api-keys"
-	if managed == nil {
-		if managed = yamlPath(root, "managed-keys"); managed != nil {
-			path = "api-keys"
-		} else if yamlPath(root, path) == nil {
-			path = "api-keys"
-		}
+	if yamlPath(root, "access.managed-keys") == nil && yamlPath(root, "access.pool-keys") == nil &&
+		(yamlPath(root, "managed-keys") != nil || yamlPath(root, "pool-keys") != nil || yamlPath(root, path) == nil) {
+		path = "api-keys"
 	}
 	keys := yamlPath(root, path)
 	if keys != nil && keys.Kind == yaml.MappingNode && path == "api-keys" {
 		keys, path = nil, "access.api-keys" // the provider keys of the v8 layout
 	}
-	has := managed != nil && managed.Kind == yaml.SequenceNode && len(managed.Content) > 0
+	has := filled("access.managed-keys") || filled("access.pool-keys") || filled("managed-keys") || filled("pool-keys")
 	var old []string
 	nodes := map[string]*yaml.Node{}
 	if keys != nil && keys.Kind == yaml.SequenceNode {

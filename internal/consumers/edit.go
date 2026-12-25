@@ -161,6 +161,9 @@ func (s *State) PlanAccounts(name string, ids []string) (*Change, error) {
 	if entry != nil && entry.Template != "" {
 		return nil, templateRefusal()
 	}
+	if entry != nil && entry.Pool != "" {
+		return s.PlanPlace(name, pin, time.Now()) // it leaves the pool
+	}
 	pin.KeySums = old.KeySums
 	return &Change{Name: name, Pin: &pin, Entry: entry}, nil
 }
@@ -471,38 +474,40 @@ func (c *Change) plainAfter(items []*yaml.Node) []*yaml.Node {
 }
 
 func (c *Change) applyEntry(access *yaml.Node) error {
-	list := child(access, "managed-keys")
-	at := -1
-	if !absent(list) {
-		if list.Kind != yaml.SequenceNode {
-			return refuse("unsupported_config", "access.managed-keys is not a list")
-		}
-		at = slices.IndexFunc(list.Content, func(n *yaml.Node) bool {
-			name := child(n, "name")
-			return name != nil && name.Value == c.Name
-		})
-	}
-	if c.Entry == nil {
-		if at >= 0 {
-			list.Content = slices.Delete(list.Content, at, at+1)
-			if len(list.Content) == 0 {
-				remove(access, "managed-keys")
+	for _, field := range []string{"managed-keys", "pool-keys"} {
+		list := child(access, field)
+		at := -1
+		if !absent(list) {
+			if list.Kind != yaml.SequenceNode {
+				return refuse("unsupported_config", "access.%s is not a list", field)
 			}
+			at = slices.IndexFunc(list.Content, func(n *yaml.Node) bool {
+				name := child(n, "name")
+				return name != nil && name.Value == c.Name
+			})
 		}
-		return nil
+		if c.Entry == nil || (c.Entry.Pool != "") != (field == "pool-keys") {
+			if at >= 0 {
+				list.Content = slices.Delete(list.Content, at, at+1)
+				if len(list.Content) == 0 {
+					remove(access, field)
+				}
+			}
+			continue
+		}
+		node := &yaml.Node{}
+		if err := node.Encode(c.Entry); err != nil {
+			return refuse("unsupported_config", "the rules cannot be written")
+		}
+		if at >= 0 {
+			old := list.Content[at]
+			node.HeadComment, node.LineComment, node.FootComment = old.HeadComment, old.LineComment, old.FootComment
+			list.Content[at] = node
+			continue
+		}
+		list = ensure(access, field, yaml.SequenceNode)
+		list.Content = append(list.Content, node)
 	}
-	node := &yaml.Node{}
-	if err := node.Encode(c.Entry); err != nil {
-		return refuse("unsupported_config", "the rules cannot be written")
-	}
-	if at >= 0 {
-		old := list.Content[at]
-		node.HeadComment, node.LineComment, node.FootComment = old.HeadComment, old.LineComment, old.FootComment
-		list.Content[at] = node
-		return nil
-	}
-	list = ensure(access, "managed-keys", yaml.SequenceNode)
-	list.Content = append(list.Content, node)
 	return nil
 }
 
@@ -530,13 +535,24 @@ func (c *Change) managedAfter(list config.ManagedKeys) config.ManagedKeys {
 		return out
 	}
 	at := slices.IndexFunc(out, func(m config.ManagedKey) bool { return m.Name == c.Name })
-	switch {
-	case c.Entry == nil && at >= 0:
-		out = slices.Delete(out, at, at+1)
-	case c.Entry != nil && at >= 0:
+	if c.Entry != nil && at >= 0 && (out[at].Pool == "") == (c.Entry.Pool == "") {
 		out[at] = *c.Entry
-	case c.Entry != nil:
+		return out
+	}
+	if at >= 0 {
+		out = slices.Delete(out, at, at+1)
+	}
+	switch {
+	case c.Entry == nil:
+	case c.Entry.Pool != "":
 		out = append(out, *c.Entry)
+	default:
+		// behind the last one without a pool, which is where the file has it
+		end := slices.IndexFunc(out, func(m config.ManagedKey) bool { return m.Pool != "" })
+		if end < 0 {
+			end = len(out)
+		}
+		out = slices.Insert(out, end, *c.Entry)
 	}
 	return out
 }

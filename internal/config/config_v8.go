@@ -80,6 +80,7 @@ func buildV8Paths() []configPath {
 		{"github-token", "server.github-token"},
 		{"tls", "server.tls"}, {"shutdown-timeout", "server.shutdown-timeout"}, {"commercial-mode", "server.commercial-mode"}, {"discovery", "server.discovery"}, {"kv-store", "server.kv-store"},
 		{"remote-management", "management"}, {"api-keys", "access.api-keys"}, {"managed-keys", "access.managed-keys"}, {"key-templates", "access.key-templates"},
+		{"pools", "access.pools"}, {"pool-keys", "access.pool-keys"},
 		{"credential-concurrency", "credentials.concurrency"}, {"credential-in-flight", "credentials.in-flight"},
 		{"force-model-prefix", "routing.force-model-prefix"},
 		{"request-retry", "routing.retry.request-retry"}, {"max-retry-credentials", "routing.retry.max-retry-credentials"},
@@ -290,6 +291,9 @@ func (cfg *Config) UnmarshalYAML(node *yaml.Node) error {
 	decoded := legacyConfig(*cfg)
 	if err = root.Decode(&decoded); err != nil {
 		return err
+	}
+	if errKeys := decoded.CheckRuledKeys(); errKeys != nil {
+		return errKeys
 	}
 	if errValidate := decoded.Models.Validate(); errValidate != nil {
 		return errValidate

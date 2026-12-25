@@ -22,6 +22,12 @@ type TemplateChange struct {
 	Changes []*Change
 }
 
+// Subject is the name of the template.
+func (tc *TemplateChange) Subject() string { return tc.Name }
+
+// Followers are the consumers whose values change with it.
+func (tc *TemplateChange) Followers() []*Change { return tc.Changes }
+
 func templateRefusal() error {
 	return refuse("uses_template", "the accounts, models and limits of this consumer come from a key template. Change the template, or detach the consumer first")
 }
@@ -61,11 +67,11 @@ func (s *State) FollowsTemplate(name string) bool {
 	}
 	want, err := s.Place(t.Accounts)
 	want.KeySums = pin.KeySums
-	return err == nil && samePlace(want, pin)
+	return err == nil && SamePlace(want, pin)
 }
 
-// samePlace compares pins without regard to the order of their lists.
-func samePlace(a, b Pin) bool {
+// SamePlace compares pins without regard to the order of their lists.
+func SamePlace(a, b Pin) bool {
 	for _, p := range []*Pin{&a, &b} {
 		p.Credentials, p.Shared = slices.Sorted(slices.Values(p.Credentials)), slices.Sorted(slices.Values(p.Shared))
 	}
@@ -102,7 +108,7 @@ func (s *State) EditsLost(next *config.KeyTemplate) []Edits {
 		placed := func(t *config.KeyTemplate) bool {
 			place, err := s.Place(t.Accounts)
 			place.KeySums = pin.KeySums
-			return err == nil && samePlace(place, pin)
+			return err == nil && SamePlace(place, pin)
 		}
 		if !placed(old) && !placed(next) {
 			lost.Accounts = append(slices.Clone(pin.Credentials), pin.Shared...)
@@ -178,10 +184,10 @@ func (s *State) planValues(name string, t *config.KeyTemplate, now time.Time) (*
 	if !slices.ContainsFunc(entry.Keys, func(k config.ManagedKeyValue) bool { return !ended(k, now) }) {
 		return nil, refuse("no_key", "the gateway has no key for this consumer, so there is nothing to set rules for")
 	}
-	entry.Template, entry.Models, entry.Limits = t.Name, slices.Clone(t.Models), t.Limits
+	entry.Pool, entry.Template, entry.Models, entry.Limits = "", t.Name, slices.Clone(t.Models), t.Limits
 	c := s.settle(name, old, entry, now)
 	place.KeySums = old.KeySums
-	if samePlace(place, old) {
+	if SamePlace(place, old) {
 		c.Pin, c.RulesOnly = &old, true
 		return c, nil
 	}
@@ -270,52 +276,15 @@ func (tc *TemplateChange) RulesOnly() bool {
 // consumer gets must not alter another. The state it returns is what the saved
 // config must hold.
 func (tc *TemplateChange) Apply(root *yaml.Node) (*State, error) {
-	state, err := FromRoot(root)
-	if err != nil {
+	if err := applyAll(root, tc.Changes); err != nil {
 		return nil, err
 	}
-	for _, c := range tc.Changes {
-		if err = c.Apply(root); err != nil {
-			return nil, err
-		}
-		config.EnsureKeyGuard(root)
-		after, err := FromRoot(root)
-		if err != nil {
-			return nil, err
-		}
-		if err = c.Check(state, after); err != nil {
-			return nil, err
-		}
-		state = after
+	var entry any
+	if tc.Template != nil {
+		entry = tc.Template
 	}
-	access := ensure(root, "access", yaml.MappingNode)
-	list := child(access, "key-templates")
-	at := -1
-	if !absent(list) {
-		at = slices.IndexFunc(list.Content, func(n *yaml.Node) bool {
-			name := child(n, "name")
-			return name != nil && name.Value == tc.Name
-		})
-	}
-	if tc.Template == nil {
-		if at >= 0 {
-			list.Content = slices.Delete(list.Content, at, at+1)
-			if len(list.Content) == 0 {
-				remove(access, "key-templates")
-			}
-		}
-	} else {
-		node := &yaml.Node{}
-		if list = ensure(access, "key-templates", yaml.SequenceNode); list == nil || node.Encode(tc.Template) != nil {
-			return nil, refuse("unsupported_config", "the config does not have the form this change needs")
-		}
-		if at >= 0 {
-			old := list.Content[at]
-			node.HeadComment, node.LineComment, node.FootComment = old.HeadComment, old.LineComment, old.FootComment
-			list.Content[at] = node
-		} else {
-			list.Content = append(list.Content, node)
-		}
+	if err := putNamed(root, "key-templates", tc.Name, entry); err != nil {
+		return nil, err
 	}
 	return FromRoot(root)
 }
@@ -323,7 +292,7 @@ func (tc *TemplateChange) Apply(root *yaml.Node) (*State, error) {
 // Same reports whether two configs give every client key the same reach and
 // rules.
 func (s *State) Same(o *State) bool {
-	if !slices.Equal(s.Plain, o.Plain) || !sameManaged(s.Managed, o.Managed) || s.Guard != o.Guard ||
+	if !slices.Equal(s.Plain, o.Plain) || !sameManaged(s.Managed, o.Managed) || !samePools(s.Pools, o.Pools) || s.Guard != o.Guard ||
 		s.PluginsEnabled != o.PluginsEnabled || s.Enabled != o.Enabled || s.DefaultScope != o.DefaultScope ||
 		slices.Contains(s.Require, PluginID) != slices.Contains(o.Require, PluginID) ||
 		len(s.Pins) != len(o.Pins) || len(s.Scopes) != len(o.Scopes) {

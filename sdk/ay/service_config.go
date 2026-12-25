@@ -405,6 +405,8 @@ func forceHomeRuntimeConfig(cfg *config.Config) {
 	}
 	cfg.APIKeys = nil
 	cfg.ManagedKeys = nil
+	cfg.Pools = nil
+	cfg.PoolKeys = nil
 	cfg.UsageStatisticsEnabled = true
 	cfg.DisableCooling = true
 	cfg.SaveCooldownStatus = false

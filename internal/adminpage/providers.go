@@ -17,9 +17,8 @@ import (
 	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
-	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/boughtkeys"
 	"github.com/tanguc/ay-gateway/internal/consumers"
-	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
 	"gopkg.in/yaml.v3"
 )
 
@@ -33,13 +32,13 @@ import (
 // change is saved, check compares who reaches what before and after it.
 
 const (
-	compatible = "openai-compatibility"
+	compatible = boughtkeys.Compatible
 	maxKey     = 4096
 	switchOff  = "*" // the exclusion that leaves a key without a model
 )
 
 var (
-	keyProviders = []string{"claude", "codex", "gemini", "xai", "meta", "vertex", "interactions", compatible}
+	keyProviders = boughtkeys.Providers
 	groupName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,62}$`)
 )
 
@@ -188,47 +187,13 @@ func exclusions(group, key *yaml.Node) []string {
 	return strs(at(group, "excluded-models"))
 }
 
-// accountOf asks the gateway's own code which account one key makes, by giving
-// it a config with nothing else in it.
+// accountOf says which account one key makes.
 func accountOf(provider string, group, key *yaml.Node) (id, index string) {
-	one := copied(group)
-	drop(one, "disabled")
-	keys := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-	if key != nil {
-		keys.Content = []*yaml.Node{copied(key)}
-	}
-	put(one, "keys", keys)
-	root := mapping("config-version", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "8"},
-		"api-keys", mapping(provider, &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{one}}))
-	raw, err := yaml.Marshal(root)
-	if err != nil {
-		return "", ""
-	}
-	made, err := accountsIn(raw)
-	if err != nil || len(made) != 1 {
-		return "", ""
-	}
-	for id, index = range made {
-	}
-	return id, index
+	return boughtkeys.AccountOf(provider, group, key)
 }
 
 // accountsIn are the accounts the keys of a config make, with their index.
-func accountsIn(raw []byte) (map[string]string, error) {
-	cfg, err := config.ParseConfigBytes(raw)
-	if err != nil {
-		return nil, err
-	}
-	auths, err := synthesizer.NewConfigSynthesizer().Synthesize(&synthesizer.SynthesisContext{Config: cfg, IDGenerator: synthesizer.NewStableIDGenerator()})
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, a := range auths {
-		out[a.ID] = a.EnsureIndex()
-	}
-	return out, nil
-}
+func accountsIn(raw []byte) (map[string]string, error) { return boughtkeys.AccountsIn(raw) }
 
 // reach is who can use an account besides the pins it is ticked for by hand.
 type reach struct {
@@ -691,6 +656,13 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 	for _, template := range items(at(f.root, "access", "key-templates")) {
 		for _, id := range items(at(template, "accounts")) {
 			if id.Value == before {
+				id.Value = after
+			}
+		}
+	}
+	for _, pool := range items(at(f.root, "access", "pools")) {
+		for _, one := range items(at(pool, "accounts")) {
+			if id := at(one, "id"); id != nil && id.Value == before {
 				id.Value = after
 			}
 		}

@@ -48,6 +48,7 @@ type Handler struct {
 	attemptsMu              sync.Mutex
 	failedAttempts          map[string]*attemptInfo // keyed by client IP
 	authManager             *coreauth.Manager
+	trustedProxy            func(ip string) bool
 	tokenStore              coreauth.Store
 	localPassword           string
 	allowRemoteOverride     bool

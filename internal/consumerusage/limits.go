@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json" // see names.go
 	"errors"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -371,4 +372,30 @@ func sortedKeys(m map[string]string) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// Window is one limit of an account as its provider last reported it.
+type Window struct {
+	Window      string     `json:"window"`
+	UsedPercent float64    `json:"used_percent"`
+	ResetsAt    *time.Time `json:"resets_at"`
+}
+
+// Windows returns the limits of an account now. One that started anew since it
+// was reported is left out: how much of it is used is not known.
+func Windows(a Account, now time.Time) []Window {
+	out := []Window{}
+	windows := limitWindows(a)
+	for _, name := range slices.Sorted(maps.Keys(windows)) {
+		w := Window{Window: name, UsedPercent: windows[name][1]}
+		if reset := windows[name][2]; reset > 0 {
+			at := time.Unix(int64(reset), 0).UTC()
+			if !at.After(now) {
+				continue
+			}
+			w.ResetsAt = &at
+		}
+		out = append(out, w)
+	}
+	return out
 }

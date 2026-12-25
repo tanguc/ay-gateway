@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -209,11 +210,23 @@ func (h *Handler) DeleteKeyTemplate(c *gin.Context) {
 // write, and answers once the gateway runs on it. may runs before plan, which can
 // name consumers in its refusals.
 func (h *Handler) changeTemplate(c *gin.Context, status int, said string, may func(Person, *consumers.State) error, plan func(*consumers.State) (*consumers.TemplateChange, error)) {
+	h.changeShared(c, status, said, may, func(s *consumers.State) (consumers.SharedChange, error) { return plan(s) }, func(want *consumers.State, sc consumers.SharedChange, person Person) gin.H {
+		if tc := sc.(*consumers.TemplateChange); tc.Template != nil {
+			return gin.H{"template": h.templateViewOf(want, tc.Template, person)}
+		}
+		return nil
+	})
+}
+
+// changeShared does the same for anything several consumers follow. view gives
+// what the answer shows of it, and runs once the change is in place.
+func (h *Handler) changeShared(c *gin.Context, status int, said string, may func(Person, *consumers.State) error,
+	plan func(*consumers.State) (consumers.SharedChange, error), view func(*consumers.State, consumers.SharedChange, Person) gin.H) {
 	h.consumers.mu.Lock()
 	defer h.consumers.mu.Unlock()
 	host := h.accountScopeHost()
 	person, _ := personFrom(c.Request.Context())
-	var tc *consumers.TemplateChange
+	var tc consumers.SharedChange
 	var want *consumers.State
 	up, err := h.updateConfigV8(func(root *yaml.Node) error {
 		var err error
@@ -231,7 +244,7 @@ func (h *Handler) changeTemplate(c *gin.Context, status int, said string, may fu
 		if tc, err = plan(before); err != nil {
 			return person.plain(err)
 		}
-		for _, change := range tc.Changes {
+		for _, change := range tc.Followers() {
 			if err = person.mayMake(change); err != nil {
 				return err
 			}
@@ -266,30 +279,28 @@ func (h *Handler) changeTemplate(c *gin.Context, status int, said string, may fu
 	if bytes.Equal(up.before.Bytes(), up.saved.Bytes()) {
 		setAuditSame(c)
 	}
-	if len(tc.Changes) > 0 {
-		said = strings.TrimSpace(fmt.Sprintf("%s consumers=%d", said, len(tc.Changes)))
+	if n := len(tc.Followers()); n > 0 {
+		said = strings.TrimSpace(fmt.Sprintf("%s consumers=%d", said, n))
 	}
 	c.Set(auditDetailKey, said)
 	useConfigServerID(c, up.serverID)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), h.consumerWait())
 	defer cancel()
-	if errApply := h.applyConsumerChange(ctx, host, up.reload, tc.Changes...); errApply != nil {
+	if errApply := h.applyConsumerChange(ctx, host, up.reload, tc.Followers()...); errApply != nil {
 		if !tc.RulesOnly() {
-			refuseConsumer(c, h.goBack(ctx, up, tc.Name, errApply))
+			refuseConsumer(c, h.goBack(ctx, up, tc.Subject(), errApply))
 			return
 		}
-		log.WithError(errApply).WithField("template", tc.Name).Error("consumers: the template is saved but not confirmed by the running gateway")
+		log.WithError(errApply).WithField("name", tc.Subject()).Error("consumers: the change is saved but not confirmed by the running gateway")
 		refuseConsumer(c, &updateError{http.StatusBadGateway, "not_confirmed", "the change is saved, but the running gateway did not confirm it. Restart the gateway to be sure"})
 		return
 	}
 	changed := []string{}
-	for _, change := range tc.Changes {
+	for _, change := range tc.Followers() {
 		changed = append(changed, change.Name)
 	}
-	out := gin.H{"status": "ok", "name": tc.Name, "consumers_changed": changed}
-	if tc.Template != nil {
-		out["template"] = h.templateViewOf(want, tc.Template, person)
-	}
+	out := gin.H{"status": "ok", "name": tc.Subject(), "consumers_changed": changed}
+	maps.Copy(out, view(want, tc, person))
 	c.JSON(status, out)
 }
 

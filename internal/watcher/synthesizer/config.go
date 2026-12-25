@@ -404,8 +404,12 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []*cor
 			}
 			addRequestRetryToMetadata(compat.RequestRetry, metadata)
 			addRequestScopedErrorsToMetadata(compat.RequestScopedErrors, metadata)
-			if compat.Priority != 0 {
-				attrs["priority"] = strconv.Itoa(compat.Priority)
+			priority := compat.Priority
+			if entry.Priority != nil {
+				priority = *entry.Priority
+			}
+			if priority != 0 {
+				attrs["priority"] = strconv.Itoa(priority)
 			}
 			addWeightToAttrs(entry.Weight, attrs)
 			if key != "" {

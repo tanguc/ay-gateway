@@ -165,7 +165,7 @@ func (p *Policy) Set(cfg *config.SDKConfig, pins map[string]string) {
 		}
 	}
 	p.mu.Lock()
-	for _, m := range cfg.ManagedKeys {
+	for _, m := range cfg.RuledKeys() {
 		c := p.counters[m.ID]
 		if c == nil {
 			c = &counter{id: m.ID}

@@ -71,9 +71,10 @@ type State struct {
 	Keys []string
 	// Plain are the keys of access.api-keys, without the guard entry
 	Plain []string
-	// Managed are the keys with rules
+	// Managed are the keys with rules, those that use a pool last
 	Managed   config.ManagedKeys
 	Templates config.KeyTemplates
+	Pools     config.Pools
 	// Guard is set when api-keys holds the guard entry
 	Guard          bool
 	PluginsEnabled bool
@@ -148,6 +149,19 @@ func FromRoot(root *yaml.Node) (*State, error) {
 			return nil, refuse("unsupported_config", "access.key-templates is not in the form the gateway takes")
 		}
 	}
+	if pools := child(root, "access", "pools"); !absent(pools) {
+		if err = pools.Decode(&sdk.Pools); err != nil {
+			return nil, refuse("unsupported_config", "access.pools is not in the form the gateway takes")
+		}
+	}
+	if keys := child(root, "access", "pool-keys"); !absent(keys) {
+		if err = keys.Decode(&sdk.PoolKeys); err != nil {
+			return nil, refuse("unsupported_config", "access.pool-keys is not in the form the gateway takes")
+		}
+	}
+	if sdk.CheckRuledKeys() != nil {
+		return nil, refuse("unsupported_config", "access.pool-keys and access.managed-keys share an entry or a key")
+	}
 	s.readKeys(&sdk)
 	if s.Require, err = stringList(child(root, "plugins", "require")); err != nil {
 		return nil, refuse("unsupported_config", "plugins.require is not a list of plugin ids")
@@ -182,7 +196,7 @@ func FromConfig(cfg *config.Config) *State {
 }
 
 func (s *State) readKeys(cfg *config.SDKConfig) {
-	s.Keys, s.Managed, s.Templates = cfg.ClientKeys(), cfg.ManagedKeys, cfg.KeyTemplates
+	s.Keys, s.Managed, s.Templates, s.Pools = cfg.ClientKeys(), cfg.RuledKeys(), cfg.KeyTemplates, cfg.Pools
 	for _, key := range cfg.APIKeys {
 		if config.IsKeyGuard(key) {
 			s.Guard = true
