@@ -152,6 +152,21 @@ Reading, signing in and out, ending one's own sessions, switching an account on,
 asking an account for its models, what a move to another group would change, and the note and the usage access of a key
 never ask. `/me/password` has the current password in it.
 
+### A new address or proxy
+
+A bought key goes to its account's address through its proxy, with the account's headers. Whoever sets a new address or
+proxy gets the stored keys with the next request, so the right to change accounts is not enough for that.
+
+- `POST /providers/change` with `base_url` or `proxy`: a person sends one key the account has now as `current_key`. Any
+  key of the account will do when it has several. The gateway compares it with the stored ones and never shows them.
+  Without it the answer is 403 `key_needed`, with another one 403 `key_mismatch`, both with the `fingerprints` of the
+  keys that would do. An account that has headers and no key is for owners: 403 `owner_only`.
+- `POST /accounts/settings` with `proxy`: a login has no key to ask for, so its proxy is for owners, 403 `owner_only`.
+
+The admin key and the management API are not asked: that key reads the config file anyway. Going back to an earlier
+config brings back the addresses of then, which someone had set before, and takes the rights for settings, accounts and
+routing together. Replacing a key and adding one to an account send only the new key to the address the account has.
+
 ## Routes
 
 Everything is below `/admin/api`. Errors are `{"error": "<code>", "message": "<text to show>"}`.
@@ -207,7 +222,7 @@ them ask is in [Confirming](#confirming):
 | `GET /accounts` | `accounts` see | `accounts` has [plans and bought keys](management-api-v8.md#accounts), `used_by` only with `keys` see. `list` is the same for older clients. While the config file can't be read, only the plans are there, and `list` is `null` with the code in `list_error`. `?logins=1` answers with the plans in the older form |
 | `POST /accounts/models/refresh` | `accounts` change | asks one account for its models again |
 | `POST /accounts/scope/check`, `POST /accounts/scope` | `accounts` change | [the group of an account](admin-page.md#the-group-of-an-account): what a move changes, and the move. The move asks each time |
-| `POST /providers/change` | `accounts` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key, and `base_url`, `proxy`, `priority`, `weight`, `new_name`. Asks each time with `base_url` or `proxy` |
+| `POST /providers/change` | `accounts` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key, and `base_url`, `proxy`, `priority`, `weight`, `new_name`. Asks each time with `base_url` or `proxy`, and a person sends a key the account has now as `current_key` with them, see [a new address or proxy](#a-new-address-or-proxy) |
 | `GET /key-templates` | `keys` see | the [key templates](management-api-v8.md#key-templates) |
 | `POST /key-templates`, `PATCH /key-templates/<name>` | `keys` change | `{"name", "accounts", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}`. `PATCH` takes no `name`, and `replace_edits` when asked for |
 | `POST /key-templates/<name>/remove` | `keys` remove | `{"detach"}`. Asks each time |

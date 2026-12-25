@@ -333,11 +333,11 @@ func TestWhoMayChangeAccounts(t *testing.T) {
 	// confirmation is for one of them, whatever was confirmed a moment ago
 	ada.sureNo(t, 400, "invalid_body", "POST", "/accounts/sign-in", m{"provider": "nope"})
 	ada.no(t, 403, "confirm_needed", "POST", "/accounts/sign-in", m{"provider": "nope"})
-	ada.sure(t, "POST", "/providers/change", router(m{"base_url": "https://new.example.com/v1"}))
+	ada.sure(t, "POST", "/providers/change", router(m{"base_url": "https://new.example.com/v1", "current_key": upRanked}))
 	has(t, e.file(t), "https://new.example.com/v1")
 	ada.no(t, 403, "confirm_needed", "POST", "/providers/change", router(m{"base_url": "https://newer.example.com/v1"}))
 	ada.no(t, 403, "confirm_needed", "POST", "/providers/change", router(m{"proxy": "direct"}))
-	ada.sure(t, "POST", "/providers/change", router(m{"proxy": "direct"}))
+	ada.sure(t, "POST", "/providers/change", router(m{"proxy": "direct", "current_key": "up-acme-router"}))
 	ada.no(t, 403, "confirm_needed", "POST", "/providers/change", router(m{"proxy": ""}))
 	// the rest of that route is a setting
 	ada.ok(t, "POST", "/providers/change", router(m{"note": "moved"}))
@@ -365,6 +365,52 @@ func TestANewAddressIsConfirmed(t *testing.T) {
 			t.Errorf("%s = %d %s", path, rec.Code, text)
 		}
 		same(t, r.file(t), before)
+	}
+}
+
+// A new address or proxy gets the stored keys, so a person has to show one.
+func TestANewAddressTakesAKeyOfTheAccount(t *testing.T) {
+	r := rankedEnv(t)
+	e := peopleOn(t, r.consumersEnv)
+	ada := e.owner(t)
+	some := ada.sure(t, "POST", "/roles", m{"name": "Changer", "rights": m{"accounts": []string{"see", "change"}}}).ID
+	cleo := e.member(t, ada, "Cleo", some, nil)
+	router := func(more m) m {
+		body := m{"provider": "openai-compatibility", "group": 0, "name": "router"}
+		for k, v := range more {
+			body[k] = v
+		}
+		return body
+	}
+	before := e.file(t)
+	for _, who := range []*user{cleo, ada} {
+		for _, change := range []m{{"base_url": "https://elsewhere.example.com/v1"}, {"proxy": "http://elsewhere.example.com:3128"}} {
+			who.sureNo(t, 403, "key_needed", "POST", "/providers/change", router(change))
+			change["current_key"] = upNew
+			who.sureNo(t, 403, "key_mismatch", "POST", "/providers/change", router(change))
+		}
+	}
+	rec, _ := cleo.try(t, "POST", "/providers/change", router(m{"base_url": "https://elsewhere.example.com/v1"}))
+	wantCode(t, rec, 403, "confirm_needed")
+	cleo.confirm(t, "POST /providers/change")
+	rec, _ = cleo.try(t, "POST", "/providers/change", router(m{"base_url": "https://elsewhere.example.com/v1"}))
+	sum := func(key string) string { return consumers.Short(consumers.Sum(key)) }
+	if raw := rec.Body.String(); !strings.Contains(raw, sum("up-acme-router")) || !strings.Contains(raw, sum(upRanked)) || strings.Contains(raw, upRanked) {
+		t.Errorf("the refusal names %s", raw)
+	}
+	same(t, e.file(t), before)
+	// any key of the account will do, and the rest of the route asks for none
+	cleo.sure(t, "POST", "/providers/change", router(m{"base_url": "https://elsewhere.example.com/v1", "current_key": upRanked}))
+	has(t, e.file(t), "https://elsewhere.example.com/v1")
+	cleo.ok(t, "POST", "/providers/change", router(m{"priority": 2}))
+	// the admin key is the key to everything already
+	r.post(t, "/api/providers/change", `{"provider":"openai-compatibility","group":0,"name":"router",`+confirm+`,"proxy":"direct"}`)
+
+	// a login has no key to ask for, so its proxy is for owners
+	eddy := e.member(t, ada, "Eddy", "admin", nil)
+	eddy.no(t, 403, "owner_only", "POST", "/accounts/settings", m{"name": "claude-dev.json", "proxy": "http://elsewhere.example.com:3128"})
+	if rec, out := ada.try(t, "POST", "/accounts/settings", m{"name": "claude-dev.json", "proxy": "direct"}); out.Error == "owner_only" {
+		t.Errorf("an owner = %d %s", rec.Code, rec.Body)
 	}
 }
 
