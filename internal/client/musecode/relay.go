@@ -63,6 +63,41 @@ type Handler struct {
 	homeModelsLoader HomeModelsLoader
 	modelListWriter  ModelListWriter
 	modelFilter      func(c *gin.Context) func(id string) bool
+	modelOwners      func(c *gin.Context) map[string]string
+}
+
+// SetModelOwners sets where owned_by of a model comes from for a client that
+// does not reach every account: the accounts it does reach.
+func (h *Handler) SetModelOwners(owners func(c *gin.Context) map[string]string) {
+	h.mu.Lock()
+	h.modelOwners = owners
+	h.mu.Unlock()
+}
+
+// ownedFor puts the owner an account of the client has in place of the one
+// the list for all has, which can be the name of an account of somebody else.
+func (h *Handler) ownedFor(c *gin.Context, inputs []ModelInput) {
+	if h == nil {
+		return
+	}
+	h.mu.RLock()
+	owners := h.modelOwners
+	h.mu.RUnlock()
+	if owners == nil {
+		return
+	}
+	known := owners(c)
+	for i := range inputs {
+		owner, ok := known[strings.TrimSpace(inputs[i].ID)]
+		if !ok {
+			continue
+		}
+		inputs[i].OwnedBy = owner
+		// each route has the owner of its account, reached or not
+		for r := range inputs[i].Routes {
+			inputs[i].Routes[r].OwnedBy = owner
+		}
+	}
 }
 
 // SetModelFilter sets which models a client can use, instead of going by the

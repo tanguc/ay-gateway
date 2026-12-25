@@ -281,6 +281,7 @@ func TestNoModelListNamesAnAccountOutsideThePool(t *testing.T) {
 		{"grok list", "/v1/models", []string{"User-Agent", "grok-shell/1.0"}, false},
 		{"gemini list", "/v1beta/models", nil, false},
 		{"gemini detail", "/v1beta/models/listtest-shared", nil, false},
+		{"muse code list", "/muse-code/models", nil, true},
 	} {
 		t.Run(route.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, route.path, nil)

@@ -214,6 +214,9 @@ func (h *Handler) HandleModels(c *gin.Context) {
 	if allowed := h.filterFor(c); allowed != nil {
 		inputs = slices.DeleteFunc(inputs, func(m ModelInput) bool { return !allowed(m.ID) })
 	}
+	if !homeEnabled {
+		h.ownedFor(c, inputs)
+	}
 	payload := BuildModelsResponse(inputs)
 	body, errMarshal := MarshalCompact(payload)
 	if errMarshal != nil {
