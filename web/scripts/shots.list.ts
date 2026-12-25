@@ -11,6 +11,15 @@ export type Shot = {
 };
 
 const button = (name: string) => (page: Page) => page.getByRole("button", { name }).click();
+// opens Ask AI, asks and waits for a text of the answer
+const askFor = (question: string, until: string, then?: (page: Page) => Promise<unknown>) => async (page: Page) => {
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.getByLabel("Your question").fill(question);
+  await page.keyboard.press("Enter");
+  await page.locator(".ai").getByText(until).first().waitFor();
+  await then?.(page);
+};
+const row = (text: string) => (page: Page) => page.locator("button.lgr", { hasText: text }).first().click();
 
 // Add the screens of a page here, one per state of the design
 export const shots: Shot[] = [
@@ -39,6 +48,91 @@ export const shots: Shot[] = [
   { name: "search", path: "", act: (page) => page.keyboard.press("ControlOrMeta+k") },
   { name: "menu", path: "", sizes: ["middle", "phone"], act: (page, size) => page.getByRole("button", { name: size === "phone" ? "More" : "Menu" }).click() },
   { name: "ask", path: "", act: (page) => page.keyboard.press("ControlOrMeta+j") },
+  { name: "ask-change", path: "", act: askFor("Why was photo-tagger refused today?", "Not now") },
+  {
+    name: "ask-done",
+    path: "/logs",
+    act: askFor("Why was photo-tagger refused today?", "Not now", async (page) => {
+      await button("Do it")(page);
+      await page.getByRole("button", { name: "Undo" }).waitFor();
+      await page.getByLabel("Your question").fill("Make a key for my shop bot");
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: "Make the key" }).waitFor();
+    }),
+  },
+  {
+    name: "ask-undone",
+    path: "",
+    sizes: ["wide"],
+    act: askFor("Why was photo-tagger refused today?", "Not now", async (page) => {
+      await button("Do it")(page);
+      await button("Undo")(page);
+      await page.getByText("Undone. Everything is as before.").waitFor();
+    }),
+  },
+  { name: "ask-file", path: "", mock: "bad", act: (page) => button("Ask AI to correct it")(page).then(() => page.getByRole("button", { name: "Put them back" }).waitFor()) },
+  {
+    name: "ask-key",
+    path: "",
+    act: askFor("Make a key for my shop bot", "Make the key", async (page) => {
+      await page.getByLabel("Your password").fill("example-password");
+      await button("Make the key")(page);
+      await page.getByRole("button", { name: "Copy key" }).waitFor();
+      // the panel and the key stay
+      await page.keyboard.press("ControlOrMeta+j");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+      if (!(await page.getByRole("button", { name: "Copy key" }).isVisible())) throw new Error("the key is gone");
+    }),
+  },
+  {
+    name: "ask-wrong",
+    path: "",
+    mock: "adminkey",
+    sizes: ["wide", "phone"],
+    act: askFor("Please revoke nightly-report", "Not now", async (page) => {
+      await page.getByLabel(/^Type/).fill("nightly-report");
+      await page.locator(".ai").getByLabel("Admin key").fill("not this one");
+      await button("Revoke")(page);
+      await page.getByText("That is not the admin key.").waitFor();
+    }),
+  },
+  { name: "ask-text", path: "", act: askFor("What did we use this week?", "The rest is in") },
+  { name: "ask-odd", path: "", act: askFor("something odd", "access:") },
+  { name: "ask-off", path: "", mock: "askoff", act: (page) => page.keyboard.press("ControlOrMeta+j") },
+  { name: "ask-off-viewer", path: "", mock: "askoff,viewer", sizes: ["wide"], act: (page) => page.keyboard.press("ControlOrMeta+j") },
+  { name: "ask-limit", path: "", mock: "asklimit", sizes: ["wide", "phone"], act: (page) => page.keyboard.press("ControlOrMeta+j") },
+  { name: "ask-lost", path: "", mock: "asklost", sizes: ["wide", "phone"], act: askFor("why", "The connection was lost") },
+  { name: "ask-hang", path: "", mock: "askhang", sizes: ["wide", "phone"], act: askFor("why", "GitHub ended") },
+  { name: "ask-fails", path: "", mock: "askfails", sizes: ["wide"], act: askFor("why", "Ask again") },
+  { name: "ask-back", path: "/keys", mock: "asktalk", sizes: ["wide"], act: (page) => page.keyboard.press("ControlOrMeta+j").then(() => page.getByText("GitHub ended").waitFor()) },
+  { name: "logs", path: "/logs" },
+  { name: "logs-refused", path: "/logs?what=refused", sizes: ["wide", "phone"] },
+  { name: "logs-none", path: "/logs?key=phone", sizes: ["wide", "phone"] },
+  { name: "logs-empty", path: "/logs", mock: "nofail", sizes: ["wide", "phone"] },
+  { name: "logs-many", path: "/logs", mock: "many" },
+  { name: "logs-bad", path: "/logs", mock: "bad", sizes: ["wide"] },
+  { name: "logs-loading", path: "/logs", mock: "slow", wait: 1000, sizes: ["wide", "phone"] },
+  { name: "logs-down", path: "/logs", mock: "down", sizes: ["wide", "phone"], wait: 1800 },
+  { name: "logs-refusal", path: "/logs", mock: "manager", sizes: ["wide"] },
+  { name: "log-failed", path: "/logs", act: row("16:18:57") },
+  {
+    name: "log-text",
+    path: "/logs",
+    act: async (page) => {
+      await row("16:18:57")(page);
+      await button("Show it anyway")(page);
+      await page.getByText("blue mug").waitFor();
+      await button("For the person who builds the app")(page);
+    },
+  },
+  { name: "log-refused", path: "/logs?what=refused", act: (page) => row("client-demo")(page).then(() => button("For the person who builds the app")(page)) },
+  { name: "log-signed-out", path: "/logs", sizes: ["wide"], act: row("photo-tagger") },
+  { name: "log-viewer", path: "/logs", mock: "viewer", sizes: ["wide"], act: row("16:18:57") },
+  { name: "log-gone", path: "/logs?request=nothing", sizes: ["wide"] },
+  { name: "logs-gateway", path: "/logs?tab=gateway" },
+  { name: "logs-gateway-many", path: "/logs?tab=gateway", mock: "many", sizes: ["wide", "phone"] },
+  { name: "logs-gateway-off", path: "/logs?tab=gateway", mock: "nolog", sizes: ["wide", "phone"] },
   { name: "not-allowed", path: "/settings", mock: "viewer", sizes: ["wide"] },
   { name: "not-found", path: "/nothing/here/at/all", sizes: ["wide"] },
   { name: "banner", path: "/usage", mock: "bad" },
