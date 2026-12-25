@@ -1,22 +1,31 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium, type Page } from "playwright-core";
+import type { Shot } from "./shots.list";
 
 // Opens the built page on the mock server in the installed Chrome, at the three
 // widths of the design. Fails on an error in the page, on text that runs out of
 // its box and on a page that scrolls sideways. Pictures go to SHOTS.
 //   bun run shots            all
 //   bun run shots keys       those with "keys" in the name
+//   bun run shots =keys-wide that one only
+//   SHOTS_TEXT=1             the words of each screen next to its picture
+//   GATEWAY=http://127.0.0.1:8318 ADMIN_KEY=... bun run shots
+//                            the pages of a gateway of your own, a test one, as real-<page>.
+//                            Signs in with the admin key and only reads
 
 process.env.MOCK_NOW ||= "2026-12-24T16:22:00+01:00";
-const { start } = await import("../mock/server");
-const { shots } = await import("./shots.list");
+const gateway = process.env.GATEWAY?.replace(/\/+$/, "");
+const pages = ["", "/usage", "/usage/live", "/keys", "/access", "/access?tab=roles", "/accounts", "/pools", "/models", "/routing", "/logs", "/logs?tab=gateway", "/history", "/settings"];
+const real: Shot[] = pages.map((path) => ({ name: `real-${path.slice(1).replace(/\?tab=|\//, "-") || "overview"}`, path, sizes: ["wide", "phone"] }));
+const shots: Shot[] = gateway ? real : (await import("./shots.list")).shots;
 
 const out = process.env.SHOTS || "/tmp/bo-shots";
 const widths = { wide: [1440, 1000], middle: [1000, 900], phone: [380, 800] } as const;
 const only = process.argv.slice(2);
 
 mkdirSync(out, { recursive: true });
-const server = start(0);
+const server = gateway ? null : (await import("../mock/server")).start(0);
+const base = gateway ? `${gateway}/` : server!.url;
 // a profile of its own, that goes away with it
 const chrome = await chromium.launch({ channel: "chrome" });
 
@@ -45,23 +54,30 @@ function overflow() {
 }
 
 let bad = 0;
-async function shoot(shot: (typeof shots)[number], size: keyof typeof widths) {
+async function shoot(shot: Shot, size: keyof typeof widths) {
   const name = `${shot.name}-${size}`;
-  if (only.length && !only.some((one) => name.includes(one))) return;
+  if (only.length && !only.some((one) => (one[0] === "=" ? name === one.slice(1) : name.includes(one)))) return;
   const [width, height] = widths[size];
   const own = await chrome.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
-  await own.clock.setFixedTime(new Date(process.env.MOCK_NOW!));
+  if (!gateway) await own.clock.setFixedTime(new Date(process.env.MOCK_NOW!));
   if (shot.mock) await own.addCookies([{ name: "mock", value: encodeURIComponent(shot.mock), domain: "127.0.0.1", path: "/admin" }]);
   const page: Page = await own.newPage();
+  // the page keeps its session in the tab
+  let token = "mock";
+  if (gateway) {
+    const signedIn = await own.request.post(`${base}admin/api/session`, { data: { key: process.env.ADMIN_KEY ?? "" } });
+    if (!signedIn.ok()) throw new Error(`the gateway did not take ADMIN_KEY: ${signedIn.status()} ${await signedIn.text()}`);
+    token = (await signedIn.json()).token;
+  }
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`error: ${e.message}`));
   page.on("console", (m) => {
     // a refusal is an answer the page has to handle, Chrome logs it by itself
     if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`);
   });
-  if (!/out|first|blocked/.test(shot.mock ?? "") && !shot.path.includes("#join")) await page.addInitScript(() => sessionStorage.setItem("ay-admin-tab", "mock"));
+  if (!/out|first|blocked/.test(shot.mock ?? "") && !shot.path.includes("#join")) await page.addInitScript((t) => sessionStorage.setItem("ay-admin-tab", t), token);
   page.setDefaultTimeout(20_000);
-  await page.goto(`${server.url}admin${shot.path}`);
+  await page.goto(`${base}admin${shot.path}`);
   await page.waitForSelector("h1, h2").catch(() => errors.push("no heading came"));
   await shot.act?.(page, size).catch((e: Error) => errors.push(e.message.split("\n")[0]!));
   await page.evaluate(() => document.fonts.ready);
@@ -78,6 +94,8 @@ async function shoot(shot: (typeof shots)[number], size: keyof typeof widths) {
     await page.evaluate((px) => document.querySelector<HTMLElement>(".app")?.style.setProperty("height", `${px}px`), full);
   }
   await page.screenshot({ path: `${out}/${name}.png`, timeout: 60_000 }).catch((e: Error) => errors.push(e.message.split("\n")[0]!));
+  // the words of the screen, to set against those of the design
+  if (process.env.SHOTS_TEXT) writeFileSync(`${out}/${name}.txt`, await page.evaluate(() => document.body.innerText));
   await own.close();
   if (errors.length) bad++;
   console.log(`${errors.length ? "bad " : "ok  "} ${name}${errors.map((e) => `\n       ${e}`).join("")}`);
@@ -89,7 +107,7 @@ try {
   await Promise.all(Array.from({ length: 4 }, async () => { for (let next = all.shift(); next; next = all.shift()) await next(); }));
 } finally {
   await chrome.close();
-  await server.stop(true);
+  await server?.stop(true);
 }
 console.log(bad ? `${bad} with problems` : `all fine, pictures in ${out}`);
 process.exit(bad ? 1 : 0);

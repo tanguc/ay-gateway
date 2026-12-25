@@ -10,6 +10,7 @@ GATEWAY=http://127.0.0.1:8318 bun run dev   # with a gateway of your own, a test
 bun run test                                # helpers, confirm flow, live updates
 bun run build                               # types, build, sizes
 bun run shots                               # every screen at 1440, 1000 and 380, needs Chrome and a build
+GATEWAY=http://127.0.0.1:8318 ADMIN_KEY=... bun run shots   # the main pages of a test gateway, in full height
 bun run check                               # does the committed build fit the source? CI runs it too
 ```
 
@@ -84,11 +85,14 @@ Every page has its folder and its line in `src/routes.tsx` already. `src/pages/o
 
 6. **Phone.** Below 640 px a table becomes a list with `phone={(row) => ...}`, dialogs open from the bottom, and
    `<Page main={<Button variant="primary">...}>` puts the main button above the tab bar. In Tailwind, `narrow:` is
-   up to 1100 px and `phone:` up to 640 px.
+   up to 1100 px and `phone:` up to 640 px. Small buttons, links, switches and tabs get a 40 px touch area there
+   from `styles/parts.css`, without growing.
 
 7. **Mock and pictures.** Add `mock/routes/<name>.ts` (`refuse()` answers with an error, `asks()` wants the
    password) and the screens to `scripts/shots.list.ts`. `bun run shots <name>` fails on page errors and on text
-   that runs out of its box.
+   that runs out of its box; `=<name>` takes that one screen only and `SHOTS_TEXT=1` writes its words next to the
+   picture. What a page changes in the mock belongs to one browser: keep it with `perBrowser()` from
+   `mock/lib.ts`, never in a variable of the module, or one screen changes the picture of another.
 
 `openAsk("question")` from `src/shell/state.ts` opens Ask AI with a first question. `useLive()` has the numbers
 of the event stream.
