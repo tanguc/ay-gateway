@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"net/netip"
 	"slices"
 	"strings"
@@ -48,6 +49,12 @@ func (s *Server) registerAdminPage() {
 		},
 		TrustedProxy: s.trustsProxy,
 		Restarter:    s,
+		AskModels: func(ctx context.Context, q adminpage.ModelQuestion) adminpage.ModelAnswer {
+			if s.askModels != nil {
+				return s.askModels(ctx, q)
+			}
+			return adminpage.AskModels(ctx, q)
+		},
 		OtherLogin: func() bool {
 			return slices.ContainsFunc(s.accessManager.Providers(), func(one sdkaccess.Provider) bool {
 				return one != nil && one.Identifier() != sdkaccess.DefaultAccessProviderName

@@ -68,6 +68,8 @@ type oauthSession struct {
 	AdoptedEpoch    uint64
 	AdoptError      string
 	VerifyError     string
+	AccountID       string
+	AccountNew      bool
 	Committing      bool
 	SIWCCommitting  bool
 	Completed       bool

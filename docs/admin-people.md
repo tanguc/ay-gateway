@@ -201,8 +201,10 @@ them ask is in [Confirming](#confirming):
 | `PUT /consumers/<name>/pool` | `keys` change | `{"pool"}`. For a key made elsewhere also `confirm_name` |
 | `POST /consumers/<name>/undo` | `keys` change | back to the accounts or the pool before the last change |
 | `GET /consumers/<name>/setup?app=` | `keys` see | [what an app needs](management-api-v8.md#setup-of-an-app) |
-| `GET /accounts` | `accounts` see | `list` has [plans and bought keys](management-api-v8.md#accounts), `used_by` only with `keys` see. `accounts` has the plans in the older form. While the config file can't be read, `list` is `null` with the code in `list_error` |
-| `POST /providers/change` | `accounts` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key |
+| `GET /accounts` | `accounts` see | `accounts` has [plans and bought keys](management-api-v8.md#accounts), `used_by` only with `keys` see. `list` is the same for older clients. While the config file can't be read, only the plans are there, and `list` is `null` with the code in `list_error`. `?logins=1` answers with the plans in the older form |
+| `POST /accounts/models/refresh` | `accounts` change | asks one account for its models again |
+| `POST /accounts/scope/check`, `POST /accounts/scope` | `accounts` change | [the group of an account](admin-page.md#the-group-of-an-account): what a move changes, and the move |
+| `POST /providers/change` | `accounts` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key, and `base_url`, `proxy`, `priority`, `weight`, `new_name` |
 | `GET /key-templates` | `keys` see | the [key templates](management-api-v8.md#key-templates) |
 | `POST /key-templates`, `PATCH /key-templates/<name>` | `keys` change | `{"name", "accounts", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}`. `PATCH` takes no `name`, and `replace_edits` when asked for |
 | `POST /key-templates/<name>/remove` | `keys` remove | `{"detach"}`. Asks each time |

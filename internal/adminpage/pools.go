@@ -69,22 +69,27 @@ func (p *Page) savePool(c *gin.Context, s session, method, path string) {
 	}))
 }
 
-// changeBought sets the ranks, the models and the note of a bought key.
+// changeBought changes a bought account: ranks, models, note, and what changeWay
+// is for.
 func (p *Page) changeBought(c *gin.Context, s session) {
-	var req struct {
-		Provider json.RawMessage `json:"provider"`
-		Group    json.RawMessage `json:"group"`
-		Name     json.RawMessage `json:"name"`
-		Ranks    json.RawMessage `json:"ranks"`
-		Models   json.RawMessage `json:"models"`
-		Note     json.RawMessage `json:"note"`
-		AdminKey string          `json:"admin_key"`
+	var req boughtChange
+	if !readBody(c, &req) {
+		return
 	}
-	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
+	confirmed := p.confirmed
+	if req.BaseURL != nil || req.Proxy != nil {
+		// the key goes to the new place
+		confirmed = p.confirmedAnyway
+	}
+	if !confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
+		return
+	}
+	if req.BaseURL != nil || req.Proxy != nil || req.NewName != nil || len(req.Priority)+len(req.Weight) > 0 {
+		p.changeWay(c, s, req)
 		return
 	}
 	status, raw, ok := p.call(c, s, http.MethodPatch, v8+"/bought-keys", nil, sent(map[string]json.RawMessage{
-		"provider": req.Provider, "group": req.Group, "name": req.Name, "ranks": req.Ranks, "models": req.Models, "note": req.Note,
+		"provider": asJSON(req.Provider), "group": asJSON(req.Group), "name": asJSON(req.Name), "ranks": req.Ranks, "models": req.Models, "note": req.Note,
 	}))
 	if !ok {
 		return
@@ -100,6 +105,11 @@ func (p *Page) changeBought(c *gin.Context, s session) {
 	c.JSON(status, out)
 }
 
+func asJSON(v any) json.RawMessage {
+	raw, _ := json.Marshal(v)
+	return raw
+}
+
 func sent(body map[string]json.RawMessage) map[string]json.RawMessage {
 	for name, value := range body {
 		if len(value) == 0 {
@@ -109,24 +119,33 @@ func sent(body map[string]json.RawMessage) map[string]json.RawMessage {
 	return body
 }
 
+// accountList has the rows of the accounts and the groups they can be in, or
+// the code of what is wrong with the config file.
+type accountList struct {
+	rows    []map[string]any
+	groups  json.RawMessage
+	problem string
+}
+
 // allAccounts returns the plans and the bought keys, without what this session
 // may not see. They need the config file. When it is broken the gateway runs on,
-// and the page has to as well: the list is nil then, with the code of the problem.
-func (p *Page) allAccounts(c *gin.Context, s session) ([]map[string]any, string, bool) {
+// and the page has to as well: the rows are nil then, with the code of the problem.
+func (p *Page) allAccounts(c *gin.Context, s session) (accountList, bool) {
 	var out struct {
 		Accounts []map[string]any `json:"accounts"`
+		Groups   json.RawMessage  `json:"groups"`
 		Error    string           `json:"error"`
 	}
 	status, raw, ok := p.call(c, s, http.MethodGet, v8+"/accounts", nil, nil)
 	if !ok {
-		return nil, "", false
+		return accountList{}, false
 	}
 	if err := json.Unmarshal(raw, &out); err != nil || status != http.StatusOK && out.Error == "" {
 		unreadable(c, err, "its own answer")
-		return nil, "", false
+		return accountList{}, false
 	}
 	if status != http.StatusOK {
-		return nil, out.Error, true
+		return accountList{problem: out.Error}, true
 	}
 	list := []map[string]any{}
 	for _, row := range out.Accounts {
@@ -135,7 +154,7 @@ func (p *Page) allAccounts(c *gin.Context, s session) ([]map[string]any, string,
 		}
 		list = append(list, row)
 	}
-	return list, "", true
+	return accountList{list, out.Groups, ""}, true
 }
 
 func withoutUse(row map[string]any) {

@@ -563,7 +563,8 @@ func TestAskToolsHideSecrets(t *testing.T) {
 			t.Errorf("the model got the %s", name)
 		}
 	}
-	has(t, seen, "refused with [hidden]", "dev@example.com", "[hidden]", "acme")
+	// the one list of accounts has no status message, the text around a secret stays
+	has(t, seen, "note [hidden]", "dev@example.com", "acme")
 }
 
 func TestAskToolsUseRoutesOfThePage(t *testing.T) {

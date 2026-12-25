@@ -84,12 +84,13 @@ func usageHost(auth *coreauth.Auth) string {
 	return strings.ToLower(u.Host)
 }
 
-// usageAccountName is the email, label or file name of a login. A provider key
+// usageAccountName is the name people gave a login, or else its email, label or
+// file name. A provider key
 // has the name of its config entry, or else its provider, and a part of its
 // hash where that is not enough to tell it from others.
 func usageAccountName(auth *coreauth.Auth, sameName map[string]int) string {
 	if kind, _ := auth.AccountInfo(); !strings.EqualFold(kind, "api_key") {
-		for _, name := range []string{authEmail(auth), auth.Label} {
+		for _, name := range []string{displayName(auth), authEmail(auth), auth.Label} {
 			if name = strings.TrimSpace(name); name != "" {
 				return name
 			}

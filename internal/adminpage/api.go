@@ -74,6 +74,7 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	p.registerVersions(api)
 	p.registerAccounts(api)
 	p.registerProviders(api)
+	p.registerAccountChanges(api)
 	p.registerSettings(api)
 	p.registerLogs(api)
 	p.registerObserve(api)
@@ -236,20 +237,4 @@ func (p *Page) accounts(c *gin.Context, s session) ([]account, bool) {
 		out.Files[i].CanSignIn = canSignIn(out.Files[i])
 	}
 	return append([]account{}, out.Files...), true
-}
-
-func (p *Page) listAccounts(c *gin.Context, s session) {
-	plans, ok := p.accounts(c, s)
-	if !ok {
-		return
-	}
-	list, problem, ok := p.allAccounts(c, s)
-	if !ok {
-		return
-	}
-	out := gin.H{"accounts": plans, "list": list}
-	if problem != "" {
-		out["list_error"] = problem
-	}
-	c.JSON(http.StatusOK, out)
 }

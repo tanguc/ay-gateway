@@ -62,6 +62,11 @@ type consumerE2E struct {
 
 func (e *consumerE2E) upstream(w http.ResponseWriter, r *http.Request) {
 	group := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 2)[0]
+	if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/models") { // asked before a key is saved
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[{"id":"m"}]}`)
+		return
+	}
 	asked, _ := io.ReadAll(r.Body)
 	answer := "ok"
 	if strings.Contains(string(asked), "You identify the client program") {

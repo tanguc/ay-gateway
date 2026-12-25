@@ -68,6 +68,7 @@ type Handler struct {
 	v8AuthUploadMu          sync.Mutex
 	pluginLoginSaveMu       sync.Mutex
 	consumers               consumerAdmin
+	facts                   AccountFacts
 	versions                configVersions
 	running                 runningConfig
 	people                  personLimits

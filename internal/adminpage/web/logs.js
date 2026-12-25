@@ -7,7 +7,7 @@ import { moment, nameOf, whose } from "./words.js";
 const view = { account: "", consumer: "" };
 
 export async function logs(page) {
-  const [data, known, list] = await Promise.all([page.api("/logs"), page.api("/consumers"), page.api("/accounts")]);
+  const [data, known, list] = await Promise.all([page.api("/logs"), page.api("/consumers"), page.api("/accounts?logins=1")]);
   const byIndex = new Map(list.accounts.map((a) => [a.auth_index, a.id]));
   const names = new Map(known.accounts.map((a) => [a.id, nameOf(a)]));
   const accountName = (id) => names.get(id) || id.replace(/\.json$/, "");

@@ -386,11 +386,14 @@ func TestAddingAProviderKeySaysWhoReachesItFirst(t *testing.T) {
 		"invalid_key":     `"provider":"claude","group":-1,"group_name":"b","key":"two words"`,
 		"invalid_group":   `"provider":"claude","group":-1,"group_name":"` + upNew + `","key":"abc"`,
 		"invalid_address": `"provider":"openai-compatibility","group":-1,"group_name":"b","key":"abc"`,
-		"no_models":       `"provider":"openai-compatibility","group":-1,"group_name":"b","key":"abc","base_url":"https://x.test/v1"`,
 	} {
 		wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers/check", `{`+body+`}`), http.StatusBadRequest, name)
 	}
 	wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers/check", `{"provider":"claude","group":0,"group_name":"spare","key":"abc"}`), http.StatusConflict, "key_moved")
+	// the check is how the page learns the models, so they are only needed after it
+	bare := `{"provider":"openai-compatibility","group":-1,"group_name":"b","key":"abc","base_url":"https://x.test/v1"`
+	m.post(t, "/api/providers/check", bare+`}`)
+	wantCode(t, m.adminBrowser.do(t, "POST", "/api/providers", bare+`,`+confirm+`}`), http.StatusBadRequest, "no_models")
 }
 
 // Without account-scope the groups and pins hold nobody back, and a page that
@@ -673,7 +676,21 @@ func TestAccountSettingsAndRemoval(t *testing.T) {
 	if _, err := os.Stat(file); err != nil {
 		t.Fatal("the login file is gone too early")
 	}
-	m.post(t, "/api/accounts/remove", `{"name":"claude-acme.json","confirm_name":"claude@acme.test",`+confirm+`}`)
+	// a name to show leaves the file and the id alone
+	settings := func(name string) string {
+		return `{"name":"claude-acme.json","new_name":"` + name + `",` + confirm + `}`
+	}
+	for _, name := range []string{strings.Repeat("x", 81), `a\nb`} {
+		m.refused(t, http.StatusBadRequest, "invalid_name", "/api/accounts/settings", settings(name))
+	}
+	for name, shown := range map[string]string{"": "claude@acme.test", "claude-dana": "claude-dana"} {
+		m.post(t, "/api/accounts/settings", settings(name))
+		if got := row(t, m.list(t), "claude-acme.json"); got["name"] != shown || got["email"] != "claude@acme.test" || got["file"] != "claude-acme.json" {
+			t.Errorf("called %q: %v", name, got)
+		}
+	}
+	m.post(t, "/api/accounts/settings", settings("claude-dana"))
+	m.post(t, "/api/accounts/remove", `{"name":"claude-acme.json","confirm_name":"claude-dana",`+confirm+`}`)
 	if _, err := os.Stat(file); !os.IsNotExist(err) || len(manager.List()) != 0 {
 		t.Error("the account is still there")
 	}

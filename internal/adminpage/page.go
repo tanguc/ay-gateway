@@ -12,6 +12,7 @@
 package adminpage
 
 import (
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -100,6 +101,9 @@ type Gateway interface {
 	NoChange(person string, urgent bool)
 	// KeysOf lists the working client keys a person was shown
 	KeysOf(person string) ([]management.HeldKey, error)
+	// MovedBoughtKey takes the note and the usage of a bought account along when
+	// it has another name or its accounts have new ids
+	MovedBoughtKey(provider, from, to string, ids map[string]string)
 }
 
 // Options connects the page to a gateway.
@@ -126,6 +130,8 @@ type Options struct {
 	Version   string
 	// Ask answers questions with a model, nil leaves it out
 	Ask *adminask.Assistant
+	// AskModels asks a service for the models of a key, see AskModels
+	AskModels func(context.Context, ModelQuestion) ModelAnswer
 }
 
 // Page is the back office of one gateway.
@@ -142,6 +148,9 @@ type Page struct {
 func New(opts Options) *Page {
 	if opts.People == nil {
 		opts.People = adminpeople.New("")
+	}
+	if opts.AskModels == nil {
+		opts.AskModels = AskModels
 	}
 	if opts.Confirm == nil {
 		opts.Confirm = func() string { return ConfirmAlways }

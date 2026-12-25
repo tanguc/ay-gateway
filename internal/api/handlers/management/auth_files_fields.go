@@ -1017,9 +1017,10 @@ func (h *Handler) tokenStoreWithBaseDir() coreauth.Store {
 	return store
 }
 
-func (h *Handler) mergeExistingAuthFileMetadata(record *coreauth.Auth) {
+// mergeExistingAuthFileMetadata reports whether there was something to merge.
+func (h *Handler) mergeExistingAuthFileMetadata(record *coreauth.Auth) bool {
 	if h == nil || record == nil {
-		return
+		return false
 	}
 	var existingMap map[string]any
 
@@ -1060,6 +1061,7 @@ func (h *Handler) mergeExistingAuthFileMetadata(record *coreauth.Auth) {
 	if len(existingMap) > 0 {
 		coreauth.MergeExistingAuthMetadata(record, existingMap)
 	}
+	return len(existingMap) > 0
 }
 
 type targetedOAuthSaveContextKey struct{}
@@ -1083,7 +1085,7 @@ func (h *Handler) saveTokenRecord(ctx context.Context, record *coreauth.Auth) (s
 	if record == nil {
 		return "", fmt.Errorf("token record is nil")
 	}
-	h.mergeExistingAuthFileMetadata(record)
+	known := h.mergeExistingAuthFileMetadata(record)
 	store := h.tokenStoreWithBaseDir()
 	if store == nil {
 		return "", fmt.Errorf("token store unavailable")
@@ -1132,6 +1134,9 @@ func (h *Handler) saveTokenRecord(ctx context.Context, record *coreauth.Auth) (s
 	}
 	if adoptXAICredential {
 		adoptLegacyXAIFileName(record, legacyXAICredential)
+	}
+	if !known && legacyClaudeCredential == nil && legacyXAICredential == nil && !isTargetedOAuthSave(ctx) {
+		markNewLogin(ctx, record)
 	}
 	if h.postAuthHook != nil {
 		if err := h.postAuthHook(ctx, record); err != nil {

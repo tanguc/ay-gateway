@@ -130,9 +130,16 @@ changed in between. Comments and order stay; blank lines between entries can go.
   `# replaced, goes with the next one`, and the next replace in that scope takes it out if no account and
   no key has it any more. Ids without that comment are never taken out. When the `account-scope` settings
   would outgrow what the plugin accepts, nothing is saved.
+- **Before it saves a new key** the gateway asks the service for its list of models, which costs nothing.
+  A key the service refuses is not saved. When the service doesn't answer or has no list, it takes
+  `save_anyway`. Addresses on your own network are fine; link-local and cloud metadata addresses are not
+  asked, and the key never follows a redirect to another host.
+- **Change** can also set the name, address, proxy, priority and weight. The first three give the account's keys
+  new ids; pins, pools, templates, the note and the usage follow.
 - **Switch off** excludes every model (`"*"` in the key's `excluded-models`); an `openai-compatibility`
   entry has one switch, `disabled`, for all its keys.
-- **Remove** takes the entry too when it was its last key.
+- **Remove** takes the entry too when it was its last key. Switch and remove without `key` and
+  `fingerprint` are for all keys of the account at once.
 
 YAML anchors anywhere in the config are written out in full by the first change.
 
@@ -180,9 +187,28 @@ The new sign-in goes into the same credential file, so its id, pins, aliases and
 gateway refuses a sign-in of another account and keeps the old one. For a Claude login saved without its
 organization it can only compare the account, so pick the same organization.
 
-Not from here: Kimi, which doesn't say who signed in; Copilot on a company's GitHub; and new accounts.
+Not from here: Kimi, which doesn't say who signed in, and Copilot on a company's GitHub. Add those as
+new accounts.
+
+## Signing in to a new account
+
+`POST /admin/api/accounts/sign-in` with a `provider` (`claude`, `codex`, `copilot` or `kimi`) and without
+a name starts it. `host` is for Copilot on a company's own GitHub, `acme.ghe.com`.
+
+A new account starts switched off. Keys without a list of accounts reach their whole group, and a list
+with a pattern such as `claude-*` matches new files too, so they would have it before anybody looked. The
+answer says who will reach the account. Give it its group, then switch it on. An account that was there
+already is only renewed, and stays as it was.
+
 `ay login` also writes a profile, a key and a command on the machine you work on, which a page of the
 gateway can't do.
+
+## The group of an account
+
+An account can move to another group of `account-scope` while no client key, pool or template names it: a
+key can use its own group and the default one, so it would lose an account that moves away. The check
+lists the keys that would gain or lose it. Not from here: groups that a pattern in the config fills, and
+the last account of a group.
 
 ## Working on it
 

@@ -373,6 +373,19 @@ func (s *State) ScopeOf(id string) (string, bool) {
 	return "", false
 }
 
+// WholeKeys counts the client keys that reach every credential of a scope: those
+// the scope lists, and for the default scope those nobody lists.
+func (s *State) WholeKeys(scope string) int {
+	n := 0
+	for _, key := range s.Keys {
+		switch kind, owner := s.Owner(Sum(key)); {
+		case kind == "scope" && owner == scope, kind == "" && scope == s.DefaultScope:
+			n++
+		}
+	}
+	return n
+}
+
 // Reaches is the plugin's decision for one credential and a key of pin.
 func (s *State) Reaches(pin Pin, id string) bool {
 	scope, ok := s.ScopeOf(id)

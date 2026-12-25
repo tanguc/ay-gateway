@@ -24,6 +24,7 @@ import (
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
+	"github.com/tanguc/ay-gateway/internal/adminpage"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
@@ -234,6 +235,10 @@ func newConsumersEnv(t *testing.T, doc string) *consumersEnv {
 		s.watchRules(nil)
 		ruleswatch.Default().Forget()
 	})
+	// no test asks a real provider
+	s.askModels = func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer {
+		return adminpage.ModelAnswer{Models: []string{"made-up-model"}}
+	}
 	s.engine.Use(originMiddleware())
 	s.managementRoutesEnabled.Store(true)
 	s.registerManagementRoutes()

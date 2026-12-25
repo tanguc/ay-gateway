@@ -30,6 +30,7 @@ type signInEnv struct {
 	dir     string
 	manager *coreauth.Manager
 	engine  *gin.Engine
+	handler *management.Handler
 	cookie  *http.Cookie
 	token   string
 	files   map[string]string
@@ -65,7 +66,12 @@ func newSignInEnv(t *testing.T) *signInEnv {
 	}
 	cfg := &config.Config{AuthDir: e.dir, Port: 8317}
 	cfg.RemoteManagement.SecretKey = string(hash)
-	h := management.NewHandlerWithoutConfigFilePath(cfg, e.manager)
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err = os.WriteFile(path, []byte("config-version: 8\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := management.NewHandler(cfg, path, e.manager)
+	e.handler = h
 	v8 := e.engine.Group("/v8/management", h.Middleware())
 	v8.GET("/credentials", h.ListAuthFiles)
 	v8.GET("/accounts", h.ListAccounts)
@@ -223,7 +229,7 @@ func TestAdminPageSignInRefusals(t *testing.T) {
 	// Kimi does not say who signed in, a company's GitHub has no sign-in here
 	post("/accounts/sign-in", e.body(t, "kimi-1.json"), http.StatusConflict, "sign_in_elsewhere")
 	post("/accounts/sign-in", e.body(t, "copilot-acme-7.json"), http.StatusConflict, "sign_in_elsewhere")
-	rec, _ := e.do(t, "GET", "/accounts", "")
+	rec, _ := e.do(t, "GET", "/accounts?logins=1", "")
 	if n := strings.Count(rec.Body.String(), `"can_sign_in":true`); n != 2 {
 		t.Errorf("%d accounts can be signed in to: %s", n, rec.Body)
 	}

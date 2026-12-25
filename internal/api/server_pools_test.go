@@ -562,7 +562,12 @@ func TestTheAccountsPageWorksWithABrokenConfig(t *testing.T) {
 		Attributes: map[string]string{coreauth.AttributePath: plan}}); err != nil {
 		t.Fatal(err)
 	}
-	plans := len(get()["accounts"].([]any))
+	plans := 0
+	for _, one := range get()["accounts"].([]any) {
+		if one.(map[string]any)["kind"] == "plan" {
+			plans++
+		}
+	}
 	if err := os.WriteFile(m.path, []byte("access: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

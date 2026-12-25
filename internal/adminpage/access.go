@@ -217,6 +217,10 @@ var rules = map[string]rule{
 	"POST /roles":                            right(adminpeople.People, adminpeople.Change, askEach),
 	"PUT /roles/:id":                         right(adminpeople.People, adminpeople.Change, askEach),
 	"POST /roles/:id/remove":                 right(adminpeople.People, adminpeople.Remove, askEach),
+
+	"POST /accounts/models/refresh": right(adminpeople.Accounts, adminpeople.Change, askNever),
+	"POST /accounts/scope/check":    right(adminpeople.Accounts, adminpeople.Change, askNever),
+	"POST /accounts/scope":          right(adminpeople.Accounts, adminpeople.Change, askEach),
 }
 
 func ruleOf(c *gin.Context) (rule, bool) {

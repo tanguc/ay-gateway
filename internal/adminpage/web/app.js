@@ -674,7 +674,7 @@ function usesOf(data) {
 }
 
 async function accounts() {
-  const [list, data] = await Promise.all([api("/accounts"), api("/consumers")]);
+  const [list, data] = await Promise.all([api("/accounts?logins=1"), api("/consumers")]);
   const uses = usesOf(data);
   const waiting = new Map();
 

@@ -42,6 +42,8 @@ func (*fakeGateway) NoChange(string, bool)       {}
 
 func (*fakeGateway) KeysOf(string) ([]management.HeldKey, error) { return nil, nil }
 
+func (*fakeGateway) MovedBoughtKey(string, string, string, map[string]string) {}
+
 func newTestPage(t *testing.T) (*Page, *gin.Engine) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)

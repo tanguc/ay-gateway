@@ -35,7 +35,9 @@ type Key struct {
 	ID string
 	// Rank says in which order the keys are used, 1 first. Equal ranks share
 	Rank int
-	Off  bool
+	// Weight is its share under weighted-round-robin
+	Weight int
+	Off    bool
 }
 
 // Model is one model of a group and whether it can be used.
@@ -116,10 +118,10 @@ func read(provider string, index int, group *yaml.Node) Account {
 	order = slices.Compact(order)
 	for i, key := range keys {
 		a.Keys = append(a.Keys, Key{Index: i, Fingerprint: Fingerprint(key), ID: AccountID(provider, group, key),
-			Rank: slices.Index(order, levels[i]) + 1, Off: Off(provider, group, key)})
+			Rank: slices.Index(order, levels[i]) + 1, Weight: number(at(key, "weight"), 1), Off: Off(provider, group, key)})
 	}
 	if len(keys) == 0 {
-		a.Keys = append(a.Keys, Key{Index: -1, ID: AccountID(provider, group, nil), Rank: 1, Off: Off(provider, group, nil)})
+		a.Keys = append(a.Keys, Key{Index: -1, ID: AccountID(provider, group, nil), Rank: 1, Weight: 1, Off: Off(provider, group, nil)})
 	}
 	return a
 }

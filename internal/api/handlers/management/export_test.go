@@ -15,3 +15,12 @@ func FakeClaudeSignIn() (account func(email, accountUUID, orgUUID string), stop 
 		fake.email, fake.accountUUID, fake.orgUUID = email, accountUUID, orgUUID
 	}, func() { newClaudeOAuthService = real }
 }
+
+// FakeKimiSignIn is a Kimi login that a person confirms at once.
+func FakeKimiSignIn() (stop func()) {
+	real := newKimiOAuthService
+	newKimiOAuthService = func(_ *config.Config, domain string) kimiOAuthService {
+		return &targetedTestKimiOAuthService{domain: domain, accessToken: "made-up", refreshToken: "made-up", deviceID: "dev-9"}
+	}
+	return func() { newKimiOAuthService = real }
+}

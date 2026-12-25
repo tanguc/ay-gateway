@@ -107,6 +107,7 @@ func TestGuessesAreBounded(t *testing.T) {
 // every change that has to be confirmed each time, and none that is not asked for
 func TestWhatIsConfirmed(t *testing.T) {
 	each := `POST /accounts/remove
+POST /accounts/scope
 POST /accounts/sign-in
 POST /config-file/put-back
 POST /config-versions/:id/restore

@@ -571,6 +571,7 @@ func (h *Handler) commitAndCompleteBuiltinOAuthSession(ctx context.Context, stat
 		return "", false
 	}
 	savedPath, errSave := h.saveTokenRecord(ctx, record)
+	oauthSessions.SetAccount(state, record.ID, newLoginFrom(ctx).made)
 	if !alwaysTrackOutcome && !isTargeted {
 		if errSave != nil {
 			log.Errorf("%s: %v", failSaveMessage, errSave)
@@ -1455,6 +1456,9 @@ func (h *Handler) GetAuthStatus(c *gin.Context) {
 
 func (h *Handler) writeCompletedOAuthStatus(c *gin.Context, state string, session oauthSession) {
 	resp := gin.H{"status": "ok"}
+	if session.AccountID != "" {
+		resp[oauthSessionIDField], resp[oauthSessionNewField] = session.AccountID, session.AccountNew
+	}
 	if session.AuthID != "" {
 		resp["auth_id"] = session.AuthID
 		resp["saved"] = session.Saved
@@ -2105,5 +2109,5 @@ func PopulateAuthContext(ctx context.Context, c *gin.Context) context.Context {
 	if person, ok := personFrom(c.Request.Context()); ok {
 		ctx = WithPerson(ctx, person)
 	}
-	return coreauth.WithRequestInfo(ctx, info)
+	return withNewLogin(coreauth.WithRequestInfo(ctx, info), c)
 }

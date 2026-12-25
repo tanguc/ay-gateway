@@ -305,10 +305,25 @@ func (h *Handler) StartOAuthV8(c *gin.Context) {
 				}
 			}
 
+			startOff, isBool := bodyMap[startOffField].(bool)
+			if raw := bodyMap[startOffField]; raw != nil && !isBool {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid " + startOffField})
+				return
+			}
+			c.Set(oauthStartOffKey, startOff)
+			if raw := bodyMap[oauthGitHubHostField]; raw != nil {
+				host, isText := raw.(string)
+				if !isText {
+					c.JSON(http.StatusBadRequest, gin.H{"error": "invalid " + oauthGitHubHostField})
+					return
+				}
+				c.Set(oauthGitHubHostField, host)
+			}
+
 			extraMeta := make(map[string]any)
 			for k, v := range bodyMap {
 				switch k {
-				case "provider", "proxy_url", "proxy-url", "is_webui", "name", "target_auth_id", "auth_id", "auth_index", "verify", "verify_model":
+				case "provider", "proxy_url", "proxy-url", "is_webui", "name", "target_auth_id", "auth_id", "auth_index", "verify", "verify_model", startOffField, oauthGitHubHostField:
 					continue
 				default:
 					extraMeta[k] = v
