@@ -5,26 +5,6 @@ import { api } from "@/api/client";
 // Everything the Accounts pages read and change. A refused optional read hides
 // its part of the page
 
-export type Forecast = {
-  account: string;
-  window: string;
-  used_percent: number;
-  seen_at?: string;
-  resets_at?: string;
-  state: "runs_out" | "lasts" | "used_up" | "unknown";
-  runs_out_at?: string;
-};
-
-/** When limits run out, by account and window */
-export function useForecast(enabled: boolean) {
-  return useQuery({
-    queryKey: ["accounts-forecast"],
-    queryFn: ({ signal }) => api.get<{ forecasts: Forecast[] }>("/usage/forecast", { signal }).then((a) => a.forecasts ?? []),
-    enabled,
-    refetchInterval: 60_000,
-  });
-}
-
 export type LimitHistory = { limits: { account: string; window: string; points: [number, number, number][] }[] };
 
 export function useLimitHistory(account: string, from: string, to: string, enabled: boolean) {
@@ -65,17 +45,6 @@ export function usePlanModels(a: Account | undefined, enabled: boolean) {
     queryKey: ["accounts-models", a?.id],
     queryFn: ({ signal }) => api.get<{ models: PlanModel[] }>("/accounts/models", { query: { id: a!.id }, signal }),
     enabled: enabled && !!a,
-  });
-}
-
-export type AuditEntry = { time: string; person?: string; method: string; route: string; target?: string; detail?: string; status: number; result: string };
-
-export function useAudit(enabled: boolean) {
-  return useQuery({
-    queryKey: ["accounts-audit"],
-    queryFn: ({ signal }) => api.get<{ entries: AuditEntry[] | null }>("/audit", { query: { limit: 1000 }, signal }).then((a) => a.entries ?? []),
-    enabled,
-    staleTime: 60_000,
   });
 }
 

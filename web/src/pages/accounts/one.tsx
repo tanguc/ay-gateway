@@ -23,17 +23,16 @@ import { ms, percent, plural, span, tokens, useNow, useTimes } from "@/lib/forma
 import { toast } from "@/lib/toast";
 import { list as wordList, provider } from "@/lib/words";
 import { Page, useLocked } from "@/shell/page";
+import { useAudit } from "@/api/audit";
+import { type Forecast, useForecast } from "@/api/usage";
 import {
   askModelsAgain,
   type BoughtKey,
   changeBought,
   changePlan,
-  type Forecast,
   type SignInStart,
   signInAgain,
   switchAccount,
-  useAudit,
-  useForecast,
   useLimitHistory,
   usePlanModels,
   useSettings,
@@ -241,7 +240,7 @@ function One({ a, all, stale, signIn }: { a: Account; all: Account[]; stale: boo
               close();
               toast(`${a.name} works again`);
               if (signIn) go(`/accounts/one?id=${part(a.id)}`, { replace: true });
-              void readAgain("accounts", "accounts-models", "accounts-settings", "accounts-forecast", "pools");
+              void readAgain("accounts", "accounts-models", "accounts-settings", "forecast", "pools");
             }}
           />
         </Dialog>

@@ -23,7 +23,9 @@ import { cn } from "@/lib/cn";
 import { addDays, count, dayName, money, ms, percent, plural, tokens, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { app as appWord, keyEnd, list as listed } from "@/lib/words";
-import { type Forecast, type Program, useAudit, useForecast, usePrograms, useSetup } from "./data";
+import { useAudit } from "@/api/audit";
+import { type Forecast, useForecast } from "@/api/usage";
+import { type Program, usePrograms, useSetup } from "./data";
 import { OldKey } from "./dialogs";
 import { TypeName } from "./fields";
 import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
@@ -495,7 +497,7 @@ function Limits({ row, today, list, action }: { row: Row; list: KeyList; today?:
 function History({ row }: { row: Row }) {
   const now = useNow();
   const times = useTimes();
-  const query = useAudit(row.name, true);
+  const query = useAudit(true, (all) => all.filter((e) => e.target === row.name && e.result === "ok"));
   if (isCode(query.error, "no_right")) return null;
   return (
     <Card title="History" action={<TextLink to="/history" className="sec">All changes</TextLink>}>

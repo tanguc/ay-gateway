@@ -13,7 +13,7 @@ import { Status } from "@/components/ui/status";
 import { plural, tokens, useNow, useTimes } from "@/lib/format";
 import { list } from "@/lib/words";
 import { Page } from "@/shell/page";
-import { useForecast } from "../accounts/api";
+import { useForecast } from "@/api/usage";
 import { type Pool, type PoolList, usePools } from "./api";
 import { PoolForm } from "./form";
 import { membersOf, orderOf, statusOf } from "./logic";
@@ -140,7 +140,7 @@ function PoolCard({ pool, accounts, tokens: spent }: { pool: Pool; accounts?: Ac
       <div className="ch items-start">
         <div className="min-w-0 grow">
           <h2 className="[overflow-wrap:anywhere]">
-            <TextLink to={`/pools/${part(pool.name)}`} className="font-bold whitespace-normal">
+            <TextLink to={`/pools/${part(pool.name)}`} className="whitespace-normal">
               {pool.name}
             </TextLink>
           </h2>

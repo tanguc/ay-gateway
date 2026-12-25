@@ -17,7 +17,7 @@ import { type Column, Table } from "@/components/ui/table";
 import { count, percent, tokens, useNow, useTimes } from "@/lib/format";
 import { Page, useLocked } from "@/shell/page";
 import { AddAccount } from "./add";
-import { useForecast } from "./api";
+import { useForecast } from "@/api/usage";
 import { inOrder, kindOf, noLimit, nowOf } from "./logic";
 
 type Show = "all" | "plan" | "bought_key" | "look";
@@ -161,7 +161,7 @@ function Accounts({ all }: { all: Account[] }) {
         {all.length > 15 && <SearchInput label="Find an account" placeholder="Find by name" value={find} onChange={setFind} />}
         <span className="grow" />
         {seen > 0 && (
-          <button type="button" className="lnk sm dim hm font-normal" title="Read them again" onClick={() => void readAgain("accounts", "accounts-forecast")}>
+          <button type="button" className="lnk sm dim hm font-normal" title="Read them again" onClick={() => void readAgain("accounts", "forecast")}>
             Limits seen at {times.moment(seen, now)}
           </button>
         )}

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type Account, accountsOf } from "@/api/accounts";
 import { timesIn } from "@/lib/format";
-import type { Forecast } from "./api";
+import type { Forecast } from "@/api/usage";
 import { changeWords, goesOn, historyOf, inOrder, nowOf, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, wantsKey, without } from "./logic";
 
 const now = new Date("2026-01-10T12:00:00Z");

@@ -2,9 +2,9 @@ import { type Account, leftOf } from "@/api/accounts";
 import type { Tone } from "@/components/ui/status";
 import { percent, span } from "@/lib/format";
 import { list, provider } from "@/lib/words";
-import type { Forecast } from "../accounts/api";
+import type { Forecast } from "@/api/usage";
 import { kindOf, runsOut } from "../accounts/logic";
-import type { Model, Order, Pool, PoolAccount } from "./api";
+import type { Order, Pool, PoolAccount } from "./api";
 
 export const orders: { value: Order; label: string; note: string }[] = [
   { value: "fill-first", label: "Fill the first", note: "The first account answers until it is full, then the next." },
@@ -115,7 +115,7 @@ export function whatNext(pool: Pick<Pool, "order" | "next_models">, members: Mem
 }
 
 /** Models of the accounts in a pool, with who has them */
-export function modelsOf(models: Model[], members: Member[]) {
+export function modelsOf(models: { id: string; name?: string; accounts: { id: string }[] }[], members: Member[]) {
   const owner = new Map(members.flatMap((m) => [m.id, ...m.ids].map((id) => [id, m] as const)));
   return models.flatMap((m) => {
     const who = [...new Set(m.accounts.map((a) => owner.get(a.id)).filter((x) => !!x))];

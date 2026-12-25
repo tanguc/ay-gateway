@@ -1,8 +1,12 @@
-import { type Account, leftOf, limitOf } from "@/api/accounts";
+import { type Account, leftOf, limitOf, runsOut } from "@/api/accounts";
+import type { AuditEntry } from "@/api/audit";
+import type { Forecast } from "@/api/usage";
 import type { Tone } from "@/components/ui/status";
 import { addDays, dayName, span, type Times } from "@/lib/format";
 import { list, provider } from "@/lib/words";
-import type { AuditEntry, Forecast, LimitHistory, PlanModel, Settings } from "./api";
+import type { LimitHistory, PlanModel, Settings } from "./api";
+
+export { runsOut };
 
 const formats: Record<string, string> = { claude: "Claude compatible", gemini: "Gemini compatible", openai: "OpenAI compatible", "openai-responses": "OpenAI compatible" };
 export const speaks = (a: Account) => formats[a.format] ?? provider(a.provider);
@@ -10,19 +14,6 @@ export const speaks = (a: Account) => formats[a.format] ?? provider(a.provider);
 /** "Claude, Max 20x" or "Bought key, OpenAI compatible" */
 export function kindOf(a: Account) {
   return a.kind === "bought_key" ? `Bought key, ${speaks(a)}` : [provider(a.provider), a.plan].filter(Boolean).join(", ");
-}
-
-const isWeek = (window: string) => window !== "5h" && window !== "five_hour";
-
-/** The limit that ends first, null when all last */
-export function runsOut(a: Account, forecasts: Forecast[] = [], now: Date) {
-  let first: { at: number; week: boolean; resets: number } | null = null;
-  for (const f of forecasts) {
-    if (f.account !== a.id || f.state !== "runs_out" || !f.runs_out_at) continue;
-    const at = Date.parse(f.runs_out_at);
-    if (at > now.getTime() && (!first || at < first.at)) first = { at, week: isWeek(f.window), resets: Date.parse(f.resets_at ?? "") };
-  }
-  return first;
 }
 
 export type Now = { tone: Tone; text: string; look: boolean };

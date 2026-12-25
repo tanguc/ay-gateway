@@ -31,28 +31,6 @@ export function useDay(day: string, enabled: boolean) {
   });
 }
 
-export type Forecast = { account: string; window: string; state: "runs_out" | "lasts" | "used_up" | "unknown"; runs_out_at?: string; resets_at?: string };
-
-export function useForecast(enabled: boolean) {
-  return useQuery({
-    queryKey: ["usage", "forecast"],
-    queryFn: ({ signal }) => api.get<{ forecasts: Forecast[] | null }>("/usage/forecast", { signal }).then((a) => a.forecasts ?? []),
-    enabled,
-    staleTime: 60_000,
-  });
-}
-
-export type Model = { id: string; name?: string; other_names?: string[]; accounts: { id: string; enabled: boolean }[] };
-
-export function useModels(enabled: boolean) {
-  return useQuery({
-    queryKey: ["models"],
-    queryFn: ({ signal }) => api.get<{ models: Model[] }>("/models", { signal }).then((a) => a.models),
-    enabled,
-    staleTime: 60_000,
-  });
-}
-
 export type Pool = { name: string; note?: string; order: string; accounts: { id: string; present?: boolean }[]; shared?: boolean };
 
 export function usePools(enabled: boolean) {
@@ -70,16 +48,5 @@ export function useSetup(name: string, app: string, enabled = true) {
     queryKey: ["setup", name, app],
     queryFn: ({ signal }) => api.get<Setup>(`/consumers/${part(name)}/setup`, { query: { app }, signal }),
     enabled,
-  });
-}
-
-export type AuditLine = { time: string; front: string; method: string; route: string; target?: string; result: string; detail?: string; person?: string; with_ai?: boolean };
-
-export function useAudit(name: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ["audit", "key"],
-    queryFn: ({ signal }) => api.get<{ entries: AuditLine[] | null }>("/audit", { query: { limit: 1000 }, signal }).then((a) => a.entries ?? []),
-    enabled,
-    select: (all) => all.filter((e) => e.target === name && e.result === "ok"),
   });
 }

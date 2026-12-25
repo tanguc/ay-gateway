@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { Forecast } from "./usage";
 import { api } from "./client";
 
 export type AccountState = "active" | "off" | "needs_sign_in" | "limit_reached" | "resting" | "error";
@@ -117,4 +118,17 @@ export function namesOf(accounts: Account[] = []): Names {
   }
   // without the list, for a role that may not see accounts: a bought key is "provider:name:mark"
   return (id) => names.get(id) ?? /^[^:]+:(.+):[0-9a-f]{12}$/.exec(id)?.[1] ?? id.replace(/\.json$/, "");
+}
+
+const isWeek = (window: string) => window !== "5h" && window !== "five_hour";
+
+/** The limit that ends first, null when all last */
+export function runsOut(a: Account, forecasts: Forecast[] = [], now: Date) {
+  let first: { at: number; week: boolean; resets: number } | null = null;
+  for (const f of forecasts) {
+    if (f.account !== a.id || f.state !== "runs_out" || !f.runs_out_at) continue;
+    const at = Date.parse(f.runs_out_at);
+    if (at > now.getTime() && (!first || at < first.at)) first = { at, week: isWeek(f.window), resets: Date.parse(f.resets_at ?? "") };
+  }
+  return first;
 }

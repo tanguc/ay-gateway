@@ -3,7 +3,8 @@ import type { Key, KeyList, KeyRules } from "@/api/keys";
 import type { Tone } from "@/components/ui/status";
 import { percent, plural, type Times, tokens } from "@/lib/format";
 import { app as appWord, keyEnd, list, noName, provider } from "@/lib/words";
-import type { AuditLine, Pool, Program, Setup } from "./data";
+import type { AuditEntry } from "@/api/audit";
+import type { Pool, Program, Setup } from "./data";
 
 const day = 24 * 3600_000;
 
@@ -260,7 +261,7 @@ export const poolText = (pool: Pool, choices: Choice[]) => {
 };
 
 /** A line of the history: "Alex paused it" */
-export function auditWords(e: AuditLine, times: Times): string {
+export function auditWords(e: AuditEntry, times: Times): string {
   const who = (e.person || "The admin key") + (e.with_ai ? ", with AI," : "");
   const route = `${e.method} ${e.route.replace(/^.*\/management/, "")}`;
   const detail = e.detail ?? "";

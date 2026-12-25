@@ -5,8 +5,9 @@ import { part } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
 import { askPool, useKeys } from "@/api/keys";
+import { useModels } from "@/api/models";
 import { useCan, useNoOwner } from "@/api/session";
-import { tokensOf, useStats } from "@/api/usage";
+import { tokensOf, useForecast, useStats } from "@/api/usage";
 import { Icon } from "@/components/icon";
 import { Button, ButtonLink, TextLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,8 +24,7 @@ import { tokens, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { app, list } from "@/lib/words";
 import { Page } from "@/shell/page";
-import { useForecast } from "../accounts/api";
-import { type NextModels, type Order, type Pool, type PoolBody, removePool, savePool, useModels, usePools } from "./api";
+import { type NextModels, type Order, type Pool, type PoolBody, removePool, savePool, usePools } from "./api";
 import { PoolForm } from "./form";
 import { bodyOf, type Member, membersOf, modelsOf, move, orderOf, orders, poolWords, statusOf, whatNext } from "./logic";
 import { MemberRow } from "./member";
@@ -56,7 +56,7 @@ function One({ pool, stale }: { pool: Pool; stale: boolean }) {
   const undo = useUndo();
   const accounts = useAccounts(can("accounts"));
   const forecast = useForecast(can("usage") && can("accounts"));
-  const models = useModels(can("accounts"));
+  const models = useModels("", can("accounts"));
   const saving = useConfirmed({ title: `Change ${pool.name}`, button: "Save" });
   const [open, setOpen] = useState<"edit" | "remove" | null>(null);
   const [problem, setProblem] = useState("");
@@ -256,7 +256,7 @@ const places = ["First", "Then", "After that"];
 
 function Models({ pool, members, may, busy, onSave }: ModelsProps) {
   const can = useCan();
-  const models = useModels(can("accounts"));
+  const models = useModels("", can("accounts"));
   const [more, setMore] = useState(false);
   const [find, setFind] = useState("");
   // switched on, but no model is picked yet

@@ -116,3 +116,23 @@ export function useZone(enabled: boolean) {
     staleTime: 3_600_000,
   });
 }
+
+export type Forecast = {
+  account: string;
+  window: string;
+  used_percent?: number;
+  seen_at?: string;
+  resets_at?: string;
+  state: "runs_out" | "lasts" | "used_up" | "unknown";
+  runs_out_at?: string;
+};
+
+/** When limits run out, by account and window */
+export function useForecast(enabled: boolean) {
+  return useQuery({
+    queryKey: ["forecast"],
+    queryFn: ({ signal }) => api.get<{ forecasts: Forecast[] | null }>("/usage/forecast", { signal }).then((a) => a.forecasts ?? []),
+    enabled,
+    refetchInterval: 60_000,
+  });
+}

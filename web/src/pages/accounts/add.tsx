@@ -57,7 +57,7 @@ export function AddAccount({ accounts, onClose }: { accounts: Account[]; onClose
           next="Next"
           onBack={back}
           onDone={(account, reach) => {
-            void readAgain("accounts", "accounts-models", "accounts-forecast");
+            void readAgain("accounts", "accounts-models", "forecast");
             setStep({ at: "name", account, reach });
           }}
         />

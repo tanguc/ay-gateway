@@ -6,7 +6,8 @@ import { Field, Input, SearchInput, Select, TextField } from "@/components/ui/fi
 import { Loaded } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { count, useTimes } from "@/lib/format";
-import { useModels, usePools } from "./data";
+import { useModels } from "@/api/models";
+import { usePools } from "./data";
 import { type Choice, howFull, inDays, notWith, poolText, readAmount, writeAmount } from "./logic";
 
 export type Source = { by: "accounts" | "pool"; ids: string[]; pool: string };
@@ -127,7 +128,7 @@ type ModelsProps = { value: string[] | null; onChange: (models: string[] | null)
 /** null is every model. `reach` are the accounts the key gets */
 export function ModelsField({ value, onChange, reach, mayList, error }: ModelsProps) {
   const [text, setText] = useState("");
-  const models = useModels(mayList && value !== null);
+  const models = useModels("", mayList && value !== null);
   const known = useMemo(
     () => (models.data ?? []).filter((m) => m.accounts.some((a) => a.enabled && reach.includes(a.id))).map((m) => ({ id: m.id, also: m.other_names ?? [] })),
     [models.data, reach],

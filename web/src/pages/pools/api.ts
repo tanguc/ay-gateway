@@ -30,10 +30,3 @@ export const makePool = (body: PoolBody) => api.post<Saved>("/pools", body);
 export const savePool = (name: string, body: PoolBody) => api.patch<Saved>(`/pools/${part(name)}`, body);
 export const removePool = (name: string) => api.post(`/pools/${part(name)}/remove`);
 export const undoPool = (name: string) => api.post<Saved>(`/pools/${part(name)}/undo`);
-
-export type Model = { id: string; name?: string; accounts: { id: string }[] };
-
-/** Every model with the accounts that have it */
-export function useModels(enabled: boolean) {
-  return useQuery({ queryKey: ["pools-models"], queryFn: ({ signal }) => api.get<{ models: Model[] }>("/models", { signal }).then((a) => a.models), enabled });
-}
