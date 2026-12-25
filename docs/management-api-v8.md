@@ -358,6 +358,8 @@ SHA-256.
 - A name that looks like a token is refused with `invalid_name`.
 - `POST /consumers` also takes the fields of [rules](#rules), in the same write: the key is never there without them, and
   with a wrong one (`invalid_rule`) no key is made. With a `template` only `paused` and `expires_at` are taken.
+  A key of a [pool](#pools) takes all of them, as one with accounts does. `accounts`, `pool` and `template` exclude each
+  other.
 - `last4` next to a `fingerprint` is the end of the key, for people. It is missing for a key of fewer than 20 characters and one
   the gateway no longer has.
 - `note` in `POST /consumers`, or `PUT /consumers/<name>/note` with `{"note": "..."}`, keeps one line of up to 200
