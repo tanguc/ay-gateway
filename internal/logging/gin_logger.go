@@ -30,6 +30,16 @@ const (
 	creditsUsedKey = "__antigravity_credits_used__"
 )
 
+// secretQuery says whether the query of a path carries a running sign-in: its
+// state, the code of the provider, or both.
+func secretQuery(path string) bool {
+	switch path {
+	case "/admin/api/accounts/sign-in", "/v0/management/get-auth-status", "/v0/management/oauth-callback", "/v0/management/oauth-session", "/callback":
+		return true
+	}
+	return strings.HasPrefix(path, "/v8/management/oauth/") || strings.HasSuffix(path, "/callback") && strings.Count(path, "/") == 2
+}
+
 // GinLogrusLogger returns a Gin middleware handler that logs HTTP requests and responses
 // using logrus. It captures request details including method, path, status code, latency,
 // client IP, and any error messages. Request ID is only added for AI API requests.
@@ -46,7 +56,7 @@ func GinLogrusLogger() gin.HandlerFunc {
 		raw := util.MaskSensitiveQuery(c.Request.URL.RawQuery)
 		// OAuth state is a callback capability; authorization codes and issued
 		// client IDs must not be included in management access logs either.
-		if strings.HasPrefix(path, "/v8/management/oauth/") {
+		if secretQuery(path) {
 			raw = ""
 		}
 		// before the request runs, so a name it deletes is still known
