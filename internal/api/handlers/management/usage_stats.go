@@ -180,16 +180,21 @@ func (v UsageView) access() string {
 
 // account hides what a view may not show of an account.
 func (v UsageView) account(id, ref, name, host *string, provider string) {
+	if !v.Public {
+		return
+	}
 	if v.Own != "" {
-		// a name is often the email of a person
 		*host = ""
-		if !strings.HasPrefix(*name, "(") {
-			*name = strings.TrimSpace(provider + " " + (*ref)[:8])
+	}
+	// a name is often the email of a person. An account the gateway does not have
+	// any more can have its id for a name
+	if !consumerusage.Placeholder(*id) && (v.Own != "" || *name == *id) {
+		if provider == "" || consumerusage.Placeholder(provider) {
+			provider = "account"
 		}
+		*name = provider + " " + (*ref)[:8]
 	}
-	if v.Public {
-		*id = ""
-	}
+	*id = ""
 }
 
 // usageZone reads tz. ok is false when it answered.
@@ -409,7 +414,7 @@ func ServeUsagePrices(c *gin.Context, view UsageView) {
 	}
 	byModel, providers := map[string][]*usageprices.Price{}, map[string][]string{}
 	for _, g := range res.Groups {
-		if g.Requests > 0 && !strings.HasPrefix(g.Model, "(") {
+		if g.Requests > 0 && !consumerusage.Placeholder(g.Model) {
 			byModel[g.Model] = append(byModel[g.Model], usageprices.Find(g.Provider, g.Model))
 			providers[g.Model] = append(providers[g.Model], g.Provider)
 		}

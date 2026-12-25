@@ -58,6 +58,12 @@ const (
 	UnknownName = "(unknown)"
 )
 
+// Placeholder reports whether a name of an account, model or consumer is one of
+// those above. An account can have brackets in its name too.
+func Placeholder(name string) bool {
+	return name == NoAccount || name == UnknownName || name == overflowName
+}
+
 // Totals are the counters of one row. Requests are attempts at an account,
 // Refused requests that no account took. InputTokens are the
 // ones that did not come from or go to a prompt cache, so the four token

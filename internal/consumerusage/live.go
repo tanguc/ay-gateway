@@ -701,7 +701,7 @@ func (r *Recorder) liveNames(ctx context.Context, v *liveView) *snapshot {
 	fresh := names != nil && now.Sub(r.live.namesAt) < liveNamesAge && !now.Before(r.live.namesAt)
 	if fresh {
 		for id := range v.account {
-			if _, ok := names.accounts[id]; !ok && !strings.HasPrefix(id, "(") {
+			if _, ok := names.accounts[id]; !ok && !Placeholder(id) {
 				fresh = false
 			}
 		}

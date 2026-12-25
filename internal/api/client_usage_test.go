@@ -386,6 +386,38 @@ func TestLiveRefusesBadSets(t *testing.T) {
 	}
 }
 
+// An account can be called like the placeholders look, and one that is gone has
+// no name but its id.
+func TestAccountNamesOfClientKeysHoldNoSecret(t *testing.T) {
+	e := clientUsageEnv(t, consumersDoc)
+	srv := httptest.NewServer(e.server.engine)
+	t.Cleanup(srv.Close)
+	const odd, gone = "(boss)@acme.test.json", "gone@acme.test.json"
+	consumerusage.Default().SetAccounts(func() []consumerusage.Account {
+		return []consumerusage.Account{{ID: odd, Name: "(boss)@acme.test", Provider: "claude", Host: "api.acme.test"}}
+	})
+	useKey(acmeKey, odd, "m")
+	useKey(acmeKey, gone, "m")
+	key := e.must(t, 201, "POST", v8c, `{"name":"bar","accounts":["one.json"]}`)["key"].(string)
+	e.must(t, 200, "PUT", v8c+"/bar/usage-access", `{"access":"all"}`)
+	names := func(key string) (string, string) {
+		_, _, raw := e.as(t, key, "/v1/usage/stats?group_by=account")
+		_, event := openSSE(t, srv.URL+"/v1/usage/live", key).next()
+		return raw, fmt.Sprint(event)
+	}
+	short := func(id string) string { return consumerusage.AccountRef(id)[:8] }
+	for _, text := range func() []string { a, b := names(acmeKey); return []string{a, b} }() {
+		if strings.Contains(text, "boss") || strings.Contains(text, "acme.test") || !strings.Contains(text, "claude "+short(odd)) || !strings.Contains(text, "account "+short(gone)) {
+			t.Errorf("own: %s", text)
+		}
+	}
+	for _, text := range func() []string { a, b := names(key); return []string{a, b} }() {
+		if strings.Contains(text, gone) || !strings.Contains(text, "(boss)@acme.test") || !strings.Contains(text, "account "+short(gone)) {
+			t.Errorf("all: %s", text)
+		}
+	}
+}
+
 // A line that is too long is one line lost, not its batch or the rest of the run.
 func TestImportSkipsLinesThatAreTooLong(t *testing.T) {
 	e := clientUsageEnv(t, consumersDoc)
