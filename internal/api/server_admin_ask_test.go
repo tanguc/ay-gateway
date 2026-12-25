@@ -866,3 +866,67 @@ func TestAskSettings(t *testing.T) {
 	ada.untilAsk(t, "off")
 	ada.no(t, 409, "ask_off", "POST", "/ask", m{"text": "hi"})
 }
+
+// Whoever decides which account answers Ask AI reads everybody's questions.
+func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
+	e, _ := newAskEnv(t, askSetting)
+	ada := e.owner(t)
+	eddy := e.member(t, ada, "Eddy", "admin", nil)
+	ada.ok(t, "POST", "/pools", m{"name": "answers", "accounts": []string{"one.json"}})
+	ada.ok(t, "POST", "/pools", m{"name": "other", "accounts": []string{"two.json"}})
+	ada.ok(t, "POST", "/key-templates", m{"name": "plain", "accounts": []string{"two.json"}})
+	ada.ok(t, "PUT", "/consumers/acme/pool", m{"pool": "answers", "confirm_name": "acme"})
+	ada.ok(t, "PATCH", "/pools/answers", m{"note": "for Ask AI"})
+	before := e.file(t)
+	for _, c := range []struct {
+		method, path string
+		body         m
+		each         bool
+	}{
+		{"PUT", "/consumers/acme/accounts", m{"accounts": []string{"two.json"}}, false},
+		{"PUT", "/consumers/acme/pool", m{"pool": "other"}, false},
+		{"PUT", "/consumers/acme/template", m{"template": "plain"}, false},
+		{"PATCH", "/consumers/acme/rules", m{"paused": true}, false},
+		{"POST", "/consumers/acme/undo", m{}, false},
+		{"POST", "/consumers/acme/overlap/end", m{}, false},
+		{"POST", "/consumers/acme/key", m{"overlap_minutes": 5}, true},
+		{"POST", "/consumers/acme/revoke", m{}, true},
+		{"POST", "/consumers", m{"name": "acme", "accounts": []string{"two.json"}}, false},
+		{"PATCH", "/pools/answers", m{"accounts": []string{"two.json"}}, false},
+		{"PATCH", "/pools/answers", m{"order": "in-turn"}, false},
+		{"PATCH", "/pools/answers", m{"name": "renamed"}, false},
+		{"POST", "/pools/answers/undo", m{}, false},
+	} {
+		if c.each {
+			eddy.confirm(t, c.method+" "+c.path)
+		}
+		rec, out := eddy.try(t, c.method, c.path, c.body)
+		if rec.Code != 409 || out.Error != "ask_key_owner_only" {
+			t.Errorf("%s %s = %d %s", c.method, c.path, rec.Code, rec.Body)
+		}
+		same(t, e.file(t), before)
+	}
+	// the rest of the keys, and a note on this one, stay with the role
+	eddy.ok(t, "PUT", "/consumers/acme/note", m{"note": "answers Ask AI"})
+	eddy.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	eddy.ok(t, "PUT", "/consumers/bot/pool", m{"pool": "other"})
+	eddy.ok(t, "PATCH", "/pools/other", m{"note": "x"})
+	rec, _ := eddy.try(t, "GET", "/consumers", nil)
+	var list struct {
+		Consumers []struct {
+			Name  string
+			AskAI bool `json:"ask_ai"`
+		}
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range list.Consumers {
+		if one.AskAI != (one.Name == "acme") {
+			t.Errorf("ask_ai of %s = %t", one.Name, one.AskAI)
+		}
+	}
+	ada.ok(t, "PATCH", "/pools/answers", m{"accounts": []string{"one.json", "two.json"}})
+	ada.ok(t, "PATCH", "/consumers/acme/rules", m{"requests_per_minute": 30, "confirm_name": "acme"})
+	e.keyUser(t).ok(t, "PATCH", "/consumers/acme/rules", m{"requests_per_minute": 60, "confirm_name": "acme", "admin_key": mcpTestKey})
+}

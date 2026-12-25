@@ -167,6 +167,11 @@ The admin key and the management API are not asked: that key reads the config fi
 config brings back the addresses of then, which someone had set before, and takes the rights for settings, accounts and
 routing together. Replacing a key and adding one to an account send only the new key to the address the account has.
 
+### The key of Ask AI
+
+The client key [Ask AI](ask-ai.md) answers with, and the pool or template it follows, change for owners and the admin key
+only: 409 `ask_key_owner_only` for everybody else, whatever their role may do with keys. Its note is the exception.
+
 ## Routes
 
 Everything is below `/admin/api`. Errors are `{"error": "<code>", "message": "<text to show>"}`.

@@ -16,6 +16,12 @@ The setting applies without a restart. Questions are ordinary requests of that c
 count, and the usage shows them under its name with the program `ay-back-office`. Give it a key of its own to see and
 limit what it costs. The model needs tool calls. The gateway translates them for every provider.
 
+**That key is for owners.** Whatever answers behind it reads the questions of everybody and what the tools return. So
+only an owner and the admin key can change the key itself (its accounts, pool, template, rules and pause, a new key, the
+end of an overlap, taking a change back, revoking it, making one of that name again) and the pool or key template its
+accounts come from. Everybody else with the right for keys gets 409 `ask_key_owner_only` and can still change its note.
+`GET /consumers` marks the key with `"ask_ai": true`. Pausing all keys stops it like the others and stays with the role.
+
 ## What it can do
 
 - **It has the rights of the person who asks.** Each tool calls a route of the back office with that person's session, so the

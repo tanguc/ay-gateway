@@ -99,6 +99,16 @@ func (h *Handler) pausedNow() *config.KeysPaused {
 	return h.cfg.KeysPaused
 }
 
+// askConsumerNow is the name of the client key Ask AI answers with.
+func (h *Handler) askConsumerNow() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cfg == nil {
+		return ""
+	}
+	return strings.TrimSpace(h.cfg.RemoteManagement.AskAI.Consumer)
+}
+
 // reloading runs the reload of a saved config and ends the channel after it.
 func (h *Handler) reloading(ctx context.Context, reload configReloadSnapshot) <-chan struct{} {
 	done := make(chan struct{})
@@ -289,7 +299,7 @@ func (h *Handler) PutConsumerNote(c *gin.Context) {
 		refuseConsumer(c, err)
 		return
 	}
-	req := consumerRequest{Name: c.Param("name"), Force: true, rules: true}
+	req := consumerRequest{Name: c.Param("name"), Force: true, rules: true, note: true}
 	h.changeConsumer(c, http.StatusOK, req, func(s *consumers.State) (*consumers.Change, error) {
 		return s.PlanNote(req.Name, strings.TrimSpace(*body.Note))
 	})

@@ -356,6 +356,8 @@ SHA-256.
   the config is saved but the running gateway didn't confirm it: the key may still work until a
   restart.
 - A name that looks like a token is refused with `invalid_name`.
+- `GET /consumers` marks the key that [Ask AI](ask-ai.md) answers with: `"ask_ai": true`. People of the back office who
+  are no owners can't change it, see there. The management key can.
 - `POST /consumers` also takes the fields of [rules](#rules), in the same write: the key is never there without them, and
   with a wrong one (`invalid_rule`) no key is made. With a `template` only `paused` and `expires_at` are taken.
   A key of a [pool](#pools) takes all of them, as one with accounts does. `accounts`, `pool` and `template` exclude each
