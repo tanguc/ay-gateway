@@ -24,6 +24,9 @@ ay-gateway usage import --fill-cost usage/*.jsonl
   the update is complete.
 - Coming from 0.6 to 0.8, `--fill-cost` gives the days those versions counted their cost and working time.
 - It can be repeated: a record counts once.
+- Imported with 0.9.0? It counted cached tokens of OpenAI-style providers twice. With 0.9.1, run
+  `ay-gateway usage import --replace` once with all the files, without `--fill-cost`. See
+  [import](management-api-v8.md#import).
 
 ## Going back
 

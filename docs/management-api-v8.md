@@ -780,13 +780,25 @@ asks for it, and `--url` is the address when it isn't `http://127.0.0.1:8317`.
   stay as they are, and a request gets the cost of one record of the same account and model. When
   several consumers used both on the same day, the cost is split by their tokens and the
   working time counts for the consumer `(unknown)`.
+- Tokens are split like those the gateway counts: input without cache, and output with reasoning. The provider
+  of a record says how. Copilot and plugins can answer in more than one format, so there a record
+  counts as Claude's when its model is a Claude one or it has more cache than input.
+- `--replace` puts the files in place of everything imported before, to correct an import made with 0.9.0,
+  which counted the cached tokens of OpenAI-style providers twice. Give it all the files again, and
+  `--keep-unknown` if it was used. What the gateway counted itself stays. The change is
+  written in one step at the end, so a run that stops changes nothing and can be repeated. A day
+  of which earlier records are missing in the files stays as it was, and the command names it. Costs from an earlier
+  `--fill-cost` are corrected too, exactly when the prices are the same as then.
 - Records of accounts the gateway doesn't know are left out and counted. `--keep-unknown` imports them
   with the account `(unknown)`.
 - Imported usage has the prices of today and the consumer `(unknown)`, as the files don't say which key
   was used. Records from the last 8 days also count for hours.
 
 The command sends `POST /observability/usage/import` with one JSON record per line, 50000 lines or 32 MB
-at a time, with `unknown_accounts=keep` and `fill_cost=1` for the options.
+at a time, with `unknown_accounts=keep` and `fill_cost=1` for the options. A replacement begins with
+`replace=start`. The answer has an id in `replace`, the next requests send it as `replace=<id>`, and the last one,
+which can be empty, adds `finish=1`. The gateway keeps the parts in memory for 30 minutes after the last request. When it
+doesn't know the id any more, the answer is 409 `not_replaced`.
 
 ### Going back to an older version
 
