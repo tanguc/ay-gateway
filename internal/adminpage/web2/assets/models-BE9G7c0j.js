@@ -1,0 +1,1 @@
+import{B as e}from"./shell-CLMGp10Y.js";import{k as t}from"./index-fktLR8IV.js";function n(n=``,r=!0){return e({queryKey:[`models`,n],queryFn:({signal:e})=>t.get(`/models`,{query:{consumer:n},signal:e}).then(e=>e.models),enabled:r})}var r=(e,n)=>t.get(`/accounts/settings`,{query:{name:e},signal:n});export{n,r as t};
