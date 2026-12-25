@@ -207,11 +207,11 @@ For people with the rights for `people`, and the management key. All but the lis
 | `POST /people/first` | the first owner, management key only: `{"name", "password"}`. Answers like a sign-in |
 | `POST /invites` | `{"name", "role", "accounts", "hours", "origin"}` |
 | `POST /invites/<id>/cancel` | take a link back |
-| `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts` |
+| `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts`. Another role or other accounts for someone who may do as much as the one who asks: 403 `equal_rights`, for all but owners |
 | `POST /people/<id>/remove` | `{"confirm_name"}`. Answers with `client_keys` |
 | `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself it is good for 15 minutes at most. For someone who may do as much as the one who asks, only an owner makes it: 403 `equal_rights` |
 | `POST /people/<id>/sessions/end`, `.../sessions/<id>/end` | sign them out |
-| `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}` |
+| `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}`. `PUT` on one's own role, or on the role of someone who may do as much: 403 `equal_role`, for all but owners |
 | `POST /people/start-over` | put a damaged file aside, see below |
 
 For keys, logs and settings, besides what the page uses already. The right is what a person needs. Which of
@@ -376,6 +376,10 @@ These four are fixed. Others are made with `POST /roles`:
   people who may do less than they do, and for themselves. For an equal, one with the same rights or the same role, only
   an owner and the management key make it (`equal_rights`). Signing an equal out, switching them off and removing them
   stay possible.
+- The same goes for the rights of an equal, or the link rule could be got around by giving them less first. Only an
+  owner and the management key give an equal another role or other accounts (`equal_rights`), and only they change a
+  role that an equal has or that one has oneself (`equal_role`). A new name is no right and stays possible. Someone
+  removed and invited again under the same name is a new person, with no more than the one who invites may give.
 - The last owner can't be removed, switched off or given another role, and neither can the last one with a
   password (`last_owner`).
 - A role with nothing but `keys` can be limited to accounts, and `key-manager` has to be. Such a person sees and

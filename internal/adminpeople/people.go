@@ -88,6 +88,13 @@ func (d *document) reachable(by Actor, id string) (*Person, error) {
 	return p, nil
 }
 
+// equal says whether a person may do as much as the actor: somebody else, who
+// is no owner. Their rights are not the actor's to change, and neither is who
+// they are.
+func (d *document) equal(by Actor, p *Person) bool {
+	return !by.Access.Owner && by.ID != p.ID && d.accessOf(p).Covers(by.Access)
+}
+
 // act runs a change of one person by someone.
 func (s *Store) act(by Actor, id string, fn func(d *document, by Actor, p *Person) error) (Person, error) {
 	var out Person
@@ -128,7 +135,8 @@ type Edit struct {
 }
 
 // Edit changes a person. Switching one off ends their sessions and takes back
-// the links they made.
+// the links they made. Only an owner gives another role or other accounts to
+// somebody who may do as much as the actor.
 func (s *Store) Edit(by Actor, id string, e Edit) (Person, error) {
 	return s.act(by, id, func(d *document, by Actor, p *Person) error {
 		before := *p
@@ -147,7 +155,13 @@ func (s *Store) Edit(by Actor, id string, e Edit) (Person, error) {
 			if err != nil {
 				return err
 			}
-			p.Role, p.Limited, p.Accounts = g.Role, g.Limited, g.Accounts
+			if g.Role != p.Role || g.Limited != p.Limited || !slices.Equal(g.Accounts, p.Accounts) {
+				// lowering an equal first would get around the rule for their link
+				if d.equal(by, p) {
+					return ErrEqual
+				}
+				p.Role, p.Limited, p.Accounts = g.Role, g.Limited, g.Accounts
+			}
 		}
 		if e.Off != nil {
 			if p.Off = *e.Off; p.Off {
@@ -266,7 +280,7 @@ func (s *Store) PasswordLink(by Actor, id string, life time.Duration) (i Invite,
 		}
 		// an equal can be switched off, not become: what they did, their links and
 		// the keys they were shown would be the actor's under another name
-		if !by.Access.Owner && by.ID != p.ID && d.accessOf(p).Covers(by.Access) {
+		if d.equal(by, p) {
 			return ErrEqual
 		}
 		d.Invites = slices.DeleteFunc(d.Invites, func(o *Invite) bool { return o.Known && o.Person == p.ID })
@@ -345,7 +359,8 @@ func (s *Store) OpenInvite(token string) (Invite, bool) {
 }
 
 // SaveRole adds a role, or changes the one with id. Nobody can put a right in
-// it, or keep one in it, that they do not have.
+// it, or keep one in it, that they do not have. Only an owner changes a role
+// that somebody has who may do as much as the actor, the actor included.
 func (s *Store) SaveRole(by Actor, id, name string, rights Rights) (out Role, err error) {
 	if name, err = cleanName(name); err != nil {
 		return out, err
@@ -385,6 +400,11 @@ func (s *Store) SaveRole(by Actor, id, name string, rights Rights) (out Role, er
 		}
 		if out = (Role{id, name, rights}); reflect.DeepEqual(out, *d.Roles[at]) {
 			return ErrSame
+		}
+		// the role of an equal is their rights, and one's own is not one's own to
+		// change: a role gets its rights from somebody who may do more
+		if !by.Access.Owner && slices.ContainsFunc(d.People, func(p *Person) bool { return p.Role == id && d.accessOf(p).Covers(by.Access) }) {
+			return ErrEqualRole
 		}
 		d.Roles[at] = &out
 		return nil

@@ -246,7 +246,8 @@ func (a Access) Covers(o Access) bool {
 var (
 	ErrRights     = errors.New("these rights do not exist, or one lets change what cannot be seen")
 	ErrBeyond     = errors.New("nobody can give or change a right they do not have")
-	ErrEqual      = errors.New("only an owner makes a password link for someone with the same rights")
+	ErrEqual      = errors.New("only an owner changes the rights of someone with the same rights, or makes a password link for them")
+	ErrEqualRole  = errors.New("only an owner changes a role that someone with the same rights has")
 	ErrLastOwner  = errors.New("the last owner has to stay")
 	ErrName       = errors.New("this name does not fit")
 	ErrNameInUse  = errors.New("this name is in use")
