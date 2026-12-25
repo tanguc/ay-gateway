@@ -1,4 +1,4 @@
-import { accountList, keyList } from "../data";
+import { keyList } from "../data";
 import { ago, asks, refuse, type Routes } from "../lib";
 
 export const routes: Routes = {
@@ -9,11 +9,6 @@ export const routes: Routes = {
     if (flags.has("off")) return { ...list, active: false, limits: "closed" };
     if (flags.has("fine")) return { ...list, consumers: list.consumers.filter((k) => k.name !== "nightly-report"), unnamed_list: list.unnamed_list.slice(0, 1) };
     return list;
-  },
-  "GET /accounts": ({ flags }) => {
-    if (flags.has("empty")) return { accounts: [] };
-    const all = accountList();
-    return { accounts: flags.has("fine") ? all.filter((a) => !["copilot-work", "claude-client"].includes(a.name)) : all };
   },
   "GET /config-file": ({ flags }) =>
     flags.has("bad")
