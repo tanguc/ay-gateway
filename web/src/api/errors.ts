@@ -35,7 +35,7 @@ const words: Record<string, string> = {
   key_missing: "Type the admin key.",
   invalid_password: "At least 12 characters, and 256 at most. A sentence is fine.",
   link_over: "This link has ended.",
-  slow_down: "Too many tries. Wait a minute, then open the link again.",
+  slow_down: "Too many tries. Wait 10 minutes, then open the link again.",
 
   invalid_name: "Use lower-case letters, digits, dashes and underscores. Start with a letter or a digit. It can't look like a key.",
   name_in_use: "This name is taken. Pick another one.",

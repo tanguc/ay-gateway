@@ -82,7 +82,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
     if (badName(name)) return setWrong(badName(name));
     if (now?.own) return setWrong(`${name} is a model itself.`);
     // on a bought key the name is part of the provider's settings
-    if (now && now.model.accounts.every((a) => accountFor(accounts, a.id)?.kind !== "plan")) return setWrong(`${name} already means ${now.model.name}, and can't be moved from here.`);
+    if (now && now.model.accounts.every((a) => accountFor(accounts, a.id)?.kind !== "plan")) return setWrong(`${name} already means ${now.model.name || now.model.id}, and can't be moved from here.`);
     if ([...names, ...add].some((one) => one.toLowerCase() === name.toLowerCase())) return setWrong("It has this name already.");
     if (remove.includes(name)) setRemove(remove.filter((one) => one !== name));
     else setAdd([...add, name]);
@@ -223,7 +223,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
           )}
           {moves.map((one) => (
             <p key={one.name} className="sm warn" role="status">
-              {one.name} already means {one.model.name}. Adding it here moves it.
+              {one.name} already means {one.model.name || one.model.id}. Adding it here moves it.
             </p>
           ))}
         </div>

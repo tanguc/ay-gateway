@@ -51,7 +51,7 @@ export function OneRequest({ one, keeps, name, mine, accounts, onOlder, onNewer,
     (one.count && one.count > 1 ? `${count(one.count)} times${one.first_time ? `, first ${day(one.first_time)}, last ${day(one.time)}` : `, last ${day(one.time)}`}` : day(one.time));
   const told = tell(one, name, mine, accounts);
   return (
-    <Sheet title={refused ? "Refused by the gateway" : `Failed: ${why(one).toLowerCase()}`} sub={<span className="[overflow-wrap:anywhere]">{sub}</span>} onClose={onClose}>
+    <Sheet title={refused ? "Refused by the gateway" : one.result === "worked" ? "Answered after another try" : `Failed: ${why(one).toLowerCase()}`} sub={<span className="[overflow-wrap:anywhere]">{sub}</span>} onClose={onClose}>
       <DialogBody className="grow">
         <div>
           <p className="text-[17px]/[25px] [overflow-wrap:anywhere]">{told.text}</p>

@@ -8,6 +8,8 @@ export type ConfigFile = {
   problem?: ConfigProblem | null;
   /** what putting back would change. null when the file can't be read at all */
   changes?: unknown[] | null;
+  /** why the running settings can't be put back, when they can't */
+  refused?: { code: string; message: string } | null;
   etag: string;
 };
 
@@ -26,7 +28,7 @@ export function useConfigFile() {
 }
 
 /** Writes the running settings over the broken file. Ask through useConfirmed */
-export const putBack = (etag: string) => api.post<{ status: string; kept_as?: string }>("/config-file/put-back", { etag });
+export const putBack = (etag: string) => api.post<{ status: string; kept_as?: string | null }>("/config-file/put-back", { etag });
 
 /** "Typing mistake: line 42." or "Wrong value: access.api-keys." */
 export function whereBroken(problem: ConfigProblem | null | undefined) {

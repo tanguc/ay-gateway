@@ -110,7 +110,7 @@ function ForAll() {
       )}
       {limits === "unlimited" && (
         <Note onPage tone="out" role="alert" title="Every key reaches every account" action={<ButtonLink small to="/">See why</ButtonLink>}>
-          The access rules have stopped, so the accounts, models and limits below don't count right now.
+          The access rules don't run, so the accounts, models and limits below don't count right now.
         </Note>
       )}
       {(limits === "closed" || limits === "refused") && (

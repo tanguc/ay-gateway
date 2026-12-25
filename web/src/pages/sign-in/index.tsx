@@ -63,7 +63,7 @@ function Door({ ended }: { ended: boolean }) {
     );
   }
   if (!entry) return null;
-  if (first) return <Owner answer={first} />;
+  if (first) return <Owner answer={first} onBack={() => (setFirst(null), setEntry(null), read())} />;
   if (!entry.people && !entry.damaged) return <FirstStart onKey={setFirst} />;
   if (view === "forgot") return <Forgot onBack={() => setView("in")} />;
   return <Form entry={entry} ended={ended} onForgot={() => setView("forgot")} />;
@@ -240,16 +240,29 @@ function FirstStart({ onKey }: { onKey: (answer: SignInAnswer) => void }) {
   );
 }
 
-function Owner({ answer }: { answer: SignInAnswer }) {
+const ownerWords = { invalid_name: "Use a name of up to 64 characters." };
+
+function Owner({ answer, onBack }: { answer: SignInAnswer; onBack: () => void }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const confirmed = useConfirmed({ title: "The admin key once more" });
-  const { busy, wrong, submit } = useSubmit(async () => {
+  const { busy, wrong, setWrong, submit } = useSubmit(async () => {
+    // the gateway asks for the admin key before it looks at the password
+    if (!name.trim()) return setWrong("Choose a user name.");
+    if ([...password].length < 12) return setWrong("At least 12 characters, and 256 at most. A sentence is fine.");
     // the session of the admin key makes the first owner, whose session takes its place
     hold(answer);
-    const owner = await confirmed.run(() => makeFirstOwner(name.trim(), password));
-    if (owner) begin(owner);
-  });
+    try {
+      const owner = await confirmed.run(() => makeFirstOwner(name.trim(), password));
+      if (owner) begin(owner);
+    } catch (e) {
+      // a gateway that keeps no people only has the admin key
+      if (isCode(e, "people_off")) return begin(answer);
+      // someone else was first, or the admin key was replaced meanwhile
+      if (isCode(e, "people_there", "signed_out")) return (end(false, false), onBack());
+      throw e;
+    }
+  }, ownerWords);
   return (
     <form className="contents" onSubmit={submit}>
       <Head>You are the owner</Head>

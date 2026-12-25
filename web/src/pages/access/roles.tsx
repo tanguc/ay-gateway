@@ -195,7 +195,7 @@ function Holders({ role, people }: { role: Role; people: People }) {
 
 const words = {
   invalid_rights: "Give the role at least one right.",
-  invalid_name: "Use letters, digits, spaces, dots and dashes, 64 at most.",
+  invalid_name: "Use a name of up to 64 characters.",
   name_in_use: "There is a role with this name already. Pick another one.",
   beyond_rights: "You can't give rights you don't have yourself.",
   built_in: "This role comes with the gateway, so it can't be changed.",

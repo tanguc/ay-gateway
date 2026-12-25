@@ -6,7 +6,7 @@ import { useKeys } from "@/api/keys";
 import { useModels } from "@/api/models";
 import { useCan } from "@/api/session";
 import { Card } from "@/components/ui/card";
-import { Field, Select } from "@/components/ui/field";
+import { Field, Select, TextField } from "@/components/ui/field";
 import { Loaded } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { useNow, useTimes } from "@/lib/format";
@@ -31,7 +31,8 @@ export function WhoAnswers({ accounts, shares, unsaved }: { accounts?: Account[]
   const key = query.get("key") || names[0] || "";
   // all models, so one that this key can't have is there too
   const everything = can("accounts");
-  const models = useModels(everything ? "" : key, everything || !!key);
+  // the gateway lists models only with the right to see accounts. Without it the name is typed
+  const models = useModels("", everything);
   const model = query.get("model") || models.data?.[0]?.id || "";
   const answer = useQuery({
     queryKey: ["routing", key, model],
@@ -51,21 +52,28 @@ export function WhoAnswers({ accounts, shares, unsaved }: { accounts?: Account[]
       <p className="sec mt-0.5 mb-3">Nothing is sent. It shows what would happen right now.{unsaved && " Your changes count once they are saved."}</p>
       {keys.data && !names.length ? (
         <p className="sec">No key yet.</p>
-      ) : models.data && !models.data.length && !model ? (
+      ) : everything && models.data && !models.data.length && !model ? (
         <p className="sec">No models yet. They come with the first account.</p>
       ) : (
         <>
           <Loaded what="The keys" query={keys}>
-            {() => (
-              <Loaded what="The models" query={models}>
-                {() => (
-                  <div className="mb-[18px] grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5">
-                    <Field label="Key">{({ id }) => <Select id={id} value={key} options={keyOptions} onChange={(to) => change("key", to)} />}</Field>
-                    <Field label="Model">{({ id }) => <Select id={id} value={model} options={modelOptions} onChange={(to) => change("model", to)} />}</Field>
-                  </div>
-                )}
-              </Loaded>
-            )}
+            {() =>
+              everything ? (
+                <Loaded what="The models" query={models}>
+                  {() => (
+                    <div className="mb-[18px] grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5">
+                      <Field label="Key">{({ id }) => <Select id={id} value={key} options={keyOptions} onChange={(to) => change("key", to)} />}</Field>
+                      <Field label="Model">{({ id }) => <Select id={id} value={model} options={modelOptions} onChange={(to) => change("model", to)} />}</Field>
+                    </div>
+                  )}
+                </Loaded>
+              ) : (
+                <div className="mb-[18px] grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5">
+                  <Field label="Key">{({ id }) => <Select id={id} value={key} options={keyOptions} onChange={(to) => change("key", to)} />}</Field>
+                  <TextField label="Model" hint="The name a request asks for" value={model} onChange={(to) => change("model", to.trim())} autoCapitalize="none" spellCheck={false} />
+                </div>
+              )
+            }
           </Loaded>
           {key && model && (
             <Loaded what="The answer" query={answer}>

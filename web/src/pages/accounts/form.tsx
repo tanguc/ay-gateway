@@ -60,6 +60,7 @@ export function whoReaches(reach: Reach | undefined) {
   if (!reach) return "";
   if (reach.anyone) return "The gateway takes requests without a key now, so anybody can use this account.";
   if (reach.limits === "unlimited") return "The access rules are not running, so every key can use it at once.";
+  if (reach.limits === "closed" || reach.limits === "refused") return "The access rules don't run, so every request is refused. Nobody can use it until they do.";
   const parts = [reach.named?.length ? list(reach.named) : "", reach.whole ? plural(reach.whole, "key without a list", "keys without a list") : ""].filter(Boolean);
   return parts.length ? `${parts.join(" and ")} can use it at once.` : "";
 }

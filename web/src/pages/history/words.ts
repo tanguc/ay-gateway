@@ -25,7 +25,13 @@ type Said = [topic: Topic, text: string | ((what: string, detail: string) => str
 const small = (text: string) => text[0]!.toLowerCase() + text.slice(1);
 const flip = (what: string, detail: string) => (detail === "disabled" ? `switched off ${what}` : detail === "enabled" ? `switched on ${what}` : `switched ${what} on or off`);
 const after = (detail: string, name: string) => new RegExp(`(?:^| )${name}=(\\S+)`).exec(detail)?.[1];
-const with1 = (text: string) => (what: string) => (what ? `${text} ${what}` : text);
+
+// changes of the settings that the back office names itself
+const named: Record<string, string> = {
+  "open to other devices": "opened the gateway to other devices",
+  "closed to other devices": "closed the gateway to other devices",
+  "ask-ai": "changed Ask AI",
+};
 
 // $ stands for what was changed. Below /v8/management, or /admin/api for people
 const deeds: Record<string, Said> = {
@@ -39,9 +45,10 @@ const deeds: Record<string, Said> = {
   "PUT /consumers/:name/usage-access": ["keys", "changed what $ may see of the usage"],
   "POST /consumers/:name/undo": ["keys", "took back the last change of $"],
   "POST /consumers/:name/key": ["keys", "renewed $"],
+  "DELETE /consumers/:name/overlap": ["keys", "ended the old key of $ early"],
   "DELETE /consumers/:name": ["keys", "revoked $"],
   "POST /unnamed-keys/:fingerprint/consumer": ["keys", "named the key $"],
-  "PUT /unnamed-keys/:fingerprint/usage": ["keys", "changed what the key $ may see of its usage"],
+  "PUT /unnamed-keys/:fingerprint/usage-access": ["keys", "changed what the key $ may see of its usage"],
   "DELETE /unnamed-keys/:fingerprint": ["keys", "revoked the key without a name $"],
   "POST /key-templates": ["keys", "made the template $"],
   "PATCH /key-templates/:name": ["keys", "changed the template $"],
@@ -66,21 +73,23 @@ const deeds: Record<string, Said> = {
   "DELETE /oauth/session": ["accounts", "cancelled a sign-in"],
   "PATCH /bought-keys": ["accounts", "changed the bought key $"],
   "POST /routing/cooldown/reset": ["accounts", "let an account that rested go on"],
+  "POST /accounts/models/refresh": ["accounts", "asked $ for its models again"],
+  "POST /models/refresh": ["accounts", "asked $ for its models again"],
+  // what is $: "request" and its id
+  "GET /logs/requests/text": ["rules", "read the text of $"],
 
-  "PATCH /config": ["rules", (what) => (pathName(what) === what ? `changed the setting ${what}` : `changed ${small(pathName(what))}`)],
+  "PATCH /config": ["rules", (what) => (Object.hasOwn(named, what) ? named[what]! : what.startsWith("plugin ") ? `changed the ${what}` : pathName(what) === what ? `changed the setting ${what}` : `changed ${small(pathName(what))}`)],
   "PUT /config.yaml": ["rules", (what) => (what ? `changed ${what} in the settings` : "replaced the settings")],
   "POST /config-file/put-back": ["rules", "put back the running settings"],
   "POST /config-versions/:id/restore": ["rules", "went back to earlier settings"],
-  "PUT /ask/settings": ["rules", "changed who pays for Ask AI"],
-  "POST /settings/other-devices/open": ["rules", "opened the gateway to other devices"],
-  "POST /settings/other-devices/close": ["rules", "closed the gateway to other devices"],
   "POST /settings/admin-key/replace": ["rules", "replaced the admin key"],
-  "POST /plugins": ["rules", with1("changed the plugin")],
+  "POST /settings/restart": ["rules", "restarted the gateway"],
 
   "POST /sign-in": ["people", "signed in"],
   "POST /session": ["people", "signed in"],
   "POST /confirm": ["people", "confirmed a change"],
   "POST /join/finish": ["people", "opened a one-time link"],
+  "POST /join": ["people", "opened a one-time link"],
   "POST /people/first": ["people", "became the first owner"],
   "POST /people/start-over": ["people", "put the damaged list of people aside"],
   "POST /invites": ["people", (what, detail) => `invited ${what}${role(detail)}`],

@@ -358,7 +358,7 @@ function Models({ pool, members, may, busy, onSave }: ModelsProps) {
 function Remove({ pool, onClose }: { pool: Pool; onClose: () => void }) {
   const [, go] = useLocation();
   const readAgain = useReadAgain();
-  const confirmed = useConfirmed({ action: `POST /pools/${part(pool.name)}/remove` });
+  const confirmed = useConfirmed({ action: `POST /pools/${pool.name}/remove` });
   const [problem, setProblem] = useState("");
   const used = pool.used_by;
   const remove = async () => {

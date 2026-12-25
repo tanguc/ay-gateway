@@ -25,7 +25,7 @@ const least = ["viewer", manager, "admin", "owner"];
 const rank = (id: string) => (least.includes(id) ? least.indexOf(id) : 1.5);
 
 const words = {
-  invalid_name: "Use letters, digits, spaces, dots and dashes, 64 at most.",
+  invalid_name: "Use a name of up to 64 characters.",
   name_in_use: "Someone here has this name already. Pick another one.",
   beyond_rights: "You can't give rights you don't have yourself.",
   no_accounts: "Pick at least one account this person may give out.",

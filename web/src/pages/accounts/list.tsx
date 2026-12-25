@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
-import { type Account, leftOf, useAccounts } from "@/api/accounts";
+import { Note } from "@/components/ui/note";
+import { type Account, leftOf, useAccounts, useAccountsPartly } from "@/api/accounts";
 import { part } from "@/api/client";
 import { useReadAgain } from "@/api/gateway";
 import { useCan } from "@/api/session";
@@ -29,6 +30,7 @@ export function AccountList() {
   const [, go] = useLocation();
   const adding = new URLSearchParams(useSearch()).has("add");
   const accounts = useAccounts(can("accounts"));
+  const partly = useAccountsPartly(can("accounts"));
   const may = can("accounts", "change");
   const add = (
     <Button variant="primary" icon="plus" onClick={() => go("/accounts?add")}>
@@ -42,6 +44,11 @@ export function AccountList() {
       main={may && add}
       locks
     >
+      {partly && (
+        <Note tone="look" role="status" onPage title="The keys you bought are not in this list">
+          The config file can't be read, and they are kept in it. The plans you sign in to are all here.
+        </Note>
+      )}
       {can("accounts") ? (
         <Card label="Accounts">
           <Loaded what="The accounts" query={accounts}>

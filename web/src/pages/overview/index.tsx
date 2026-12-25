@@ -155,6 +155,7 @@ function RuleButtons({ start, pause }: { start: string; pause?: boolean }) {
   const gateway = useGateway();
   const starting = useConfirmed({ title: "Start the access rules?", button: "Start them" });
   const pausing = useConfirmed({ title: "Pause all keys? Every request is refused until you let them work again.", button: "Pause all keys" });
+  const resuming = useConfirmed({ title: "Let all keys work again?", button: "Let them work" });
   const [problem, setProblem] = useState("");
   const rules = gateway.data?.rules;
   const paused = gateway.data?.paused;
@@ -194,7 +195,7 @@ function RuleButtons({ start, pause }: { start: string; pause?: boolean }) {
           mayPause &&
           rules &&
           (paused ? (
-            <Button busy={pausing.busy} onClick={() => void run(pausing, resumeAllKeys, "All keys work again")}>
+            <Button busy={resuming.busy} onClick={() => void run(resuming, resumeAllKeys, "All keys work again")}>
               Let the keys work again
             </Button>
           ) : (
@@ -209,13 +210,19 @@ function RuleButtons({ start, pause }: { start: string; pause?: boolean }) {
 }
 
 function RulesStopped() {
-  const paused = useGateway().data?.paused;
+  const { paused, rules } = useGateway().data ?? {};
+  // not_set_up: they are off and the config has no rule that they would enforce
+  const never = rules?.state === "not_set_up";
   return (
     <section className="card rl" role="alert">
       <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-2.5">
-        <h2 className="big warn">{paused ? "The access rules have stopped" : "Every key reaches every account"}</h2>
+        <h2 className="big warn">{paused ? (never ? "The access rules are not set up" : "The access rules have stopped") : "Every key reaches every account"}</h2>
         <p className="max-w-[560px] text-[15px]/[22px]">
-          {paused ? "All keys are paused, so no request gets through right now. Without the pause, nothing would limit a key." : "The access rules have stopped. Requests still work, but nothing limits a key any more."}
+          {paused
+            ? "All keys are paused, so no request gets through right now. Without the pause, nothing would limit a key."
+            : never
+              ? "The access rules are not set up. Requests work, but nothing limits a key."
+              : "The access rules have stopped. Requests still work, but nothing limits a key any more."}
         </p>
         <Since />
         <RuleButtons start="Start the rules" pause />

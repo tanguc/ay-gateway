@@ -78,7 +78,7 @@ function Editor({ data }: { data: AskSettings }) {
   const flip = (next: boolean) => {
     setOn(next);
     // off is one step, on needs a key and a model first
-    if (!next && isOn) void send({ consumer: "", model: "", per_day: 0 });
+    if (!next && isOn) void send({ consumer: "", model: "", per_day: data.per_day });
   };
 
   return (

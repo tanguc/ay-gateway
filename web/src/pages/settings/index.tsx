@@ -38,6 +38,7 @@ export default function SettingsPage() {
   const [version, setVersion] = useState<Version | null>(null);
   const [damaged, setDamaged] = useState<string[]>([]);
   const devices = useOtherDevices();
+  const can = useCan();
 
   // /settings#earlier, once the cards are there
   const ready = !!query.data;
@@ -72,9 +73,11 @@ export default function SettingsPage() {
           tone="look"
           role="status"
           action={
-            <Button small onClick={() => setBox("restart")}>
-              Restart
-            </Button>
+            can("settings", "change") && (
+              <Button small onClick={() => setBox("restart")}>
+                Restart
+              </Button>
+            )
           }
         >
           A change waits for a restart.
@@ -276,7 +279,7 @@ function EarlierCard({ damaged, onLook }: { damaged: string[]; onLook: (version:
                 <div className="set" key={one.id}>
                   <div className="[overflow-wrap:anywhere]">
                     <span className="b">{versionName(one.time, times, now)}</span>
-                    <p className="sm sec">{bad ? "This version can not be read, so you can not go back to it" : changedBy(one.changed_by)}</p>
+                    <p className="sm sec">{bad ? "This version can not be read, so you can not go back to it" : one.changed_by === undefined ? "" : changedBy(one.changed_by)}</p>
                   </div>
                   {one.current ? (
                     <span className="sm dim">In use now</span>
@@ -424,6 +427,7 @@ function VersionCard({ startedAt, onRestart, onUpdate }: { startedAt?: string; o
   const me = useMe();
   const now = useNow();
   const locked = useLocked();
+  const can = useCan();
   const runs = startedAt ? Math.max(0, (now.getTime() - Date.parse(startedAt)) / 1000) : null;
   return (
     <Card title="Version" id="version">
@@ -432,9 +436,11 @@ function VersionCard({ startedAt, onRestart, onUpdate }: { startedAt?: string; o
           <span className="b">ay-gateway {me?.version}</span>
           {runs !== null && <p className="sm sec">Running for {longSpan(runs)}</p>}
         </div>
-        <Button small disabled={locked} onClick={onRestart}>
-          Restart
-        </Button>
+        {can("settings", "change") && (
+          <Button small disabled={locked} onClick={onRestart}>
+            Restart
+          </Button>
+        )}
       </div>
       <div className="set">
         <div>

@@ -34,7 +34,8 @@ export default function ModelsPage() {
   const everything = can("accounts");
   const key = query.get("key") || (everything ? "" : (names[0] ?? ""));
   const all = useModels("", everything);
-  const some = useModels(key, !!key);
+  // the gateway gives the models only with the right to see accounts, also those of one key
+  const some = useModels(key, !!key && everything);
   const shown = key ? some : all;
   const today = times.dayKey(useNow());
   const usage = useStats({ group_by: "model", from: today, to: today, top: 200 }, { enabled: can("usage") && times.ready, fresh: 60_000 });

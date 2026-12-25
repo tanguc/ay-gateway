@@ -59,7 +59,9 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
         say(e, {
           account_lost_its_group: "An account in there would lose its group, and keys could then reach more than they should. Nothing was changed.",
           not_applied: "The gateway did not take these settings, so it keeps the ones it has. Its log says why.",
-          no_history: "This version is gone. The gateway keeps the last 10.",
+          not_found: "This version is gone. The gateway keeps the last 10.",
+          no_history: "This gateway keeps no earlier settings.",
+          nothing_to_change: "The settings in use are the same as these already.",
         }),
       );
     }

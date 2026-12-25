@@ -50,7 +50,8 @@ export function useRequests({ what, key, account }: Filter) {
 export function useOneRequest(id: string, enabled: boolean) {
   return useQuery({
     queryKey: ["logs", "one", id],
-    queryFn: ({ signal }) => api.get<{ requests: Entry[] | null }>("/tries", { query: { request_id: id }, signal }).then((all) => all.requests?.[0] ?? null),
+    // the gateway's messages have the last 8 characters of an id, and the gateway takes both
+    queryFn: ({ signal }) => api.get<{ requests: Entry[] | null }>("/logs/requests", { query: { request_id: id }, signal }).then((all) => all.requests?.[0] ?? null),
     enabled,
   });
 }
@@ -107,6 +108,7 @@ const faults: Record<string, string> = {
 /** Why, in two or three words */
 export function why(one: Entry): string {
   if (one.result === "canceled") return "Cut off";
+  if (one.result === "worked") return "Answered";
   const { kind = "", code = "" } = one.error ?? {};
   if (kind === "key_rule" && Object.hasOwn(refusals, code)) return refusals[code]!;
   return Object.hasOwn(faults, kind) ? faults[kind]! : "Another fault";
@@ -220,6 +222,13 @@ export function tell(one: Entry, name: Names, key: Key | undefined, accounts: Ac
   }
 
   if (one.result === "canceled") return { text: `${who} closed the connection before the answer was complete. That happens when someone presses stop.` };
+
+  // only reached from a message of the gateway: the lists have no request that worked
+  if (one.result === "worked") {
+    const by = one.tries.findLast((t) => !t.error);
+    const failed = one.tries.filter((t) => t.error).length + (one.tries_left_out ?? 0);
+    return { text: `${by ? (of(by.account)?.name ?? name(by.account)) : "An account"} answered it, after ${plural(failed, "try", "tries")} that failed. The app did not notice.` };
+  }
 
   const last = one.tries.findLast((t) => t.error) ?? one.tries.at(-1);
   const account = of(last?.account);

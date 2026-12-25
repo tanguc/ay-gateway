@@ -4,7 +4,7 @@ import type { KeyList } from "@/api/keys";
 import type { UsageGroup } from "@/api/usage";
 import type { Tone } from "@/components/ui/status";
 import { plural, type Times } from "@/lib/format";
-import { list } from "@/lib/words";
+import { keyEnd, list, noName } from "@/lib/words";
 
 export type Need = { id: string; tone: Tone; title: string; text: string; button: string; to: string; main?: boolean };
 
@@ -64,7 +64,7 @@ export function needsYou({ accounts = [], keys, refused = [], times, now }: Inpu
       id: `open:${k.fingerprint}`,
       tone: "look",
       title: `A key without a name reaches all of ${k.scope || "main"}`,
-      text: `Key ${k.fingerprint.slice(0, 4)} ${k.last_used_at ? `was used ${times.ago(k.last_used_at, now)}` : "was never used"}, and nobody knows whose it is.`,
+      text: `${noName} ${keyEnd(k)} ${k.last_used_at ? `was used ${times.ago(k.last_used_at, now)}` : "was never used"}, and nobody knows whose it is.`,
       button: "Look at it",
       to: "/keys",
     });

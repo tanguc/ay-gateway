@@ -256,7 +256,7 @@ export function NameSheet({ row, list, choices, onClose, onNamed }: { row: Row; 
   return (
     <FormSheet title="Give it a name" sub="The key stays the same, and its programs go on working." foot={sourceText(source, choices)} bad={tried && !!missing} problem={problem} busy={busy} onSave={save} onClose={onClose}>
       <TextField label="Name" value={name} onChange={(text) => setName(text.toLowerCase().replace(/\s+/g, "-"))} placeholder="shop-bot" error={tried ? wrong || undefined : undefined} autoFocus spellCheck={false} autoCapitalize="none" maxLength={63} />
-      <SourceField value={source} onChange={setSource} choices={choices} main={list?.default_scope ?? "main"} />
+      <SourceField value={source} onChange={setSource} choices={choices} main={list?.default_scope ?? "main"} noPool={row.own} />
       <Note tone="look" title="From then on it reaches only these accounts">
         Now it reaches everything in {row.group}, also accounts you add later.
       </Note>

@@ -209,7 +209,7 @@ export function LimitsField({ value, onChange, noStore, keep }: { value: Limits;
       <span className="lb">
         Limits <span className="dim font-normal">optional</span>
       </span>
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-3 gap-2.5 phone:grid-cols-1">
         {one("day", "Tokens a day", noStore)}
         {one("month", "Tokens a month", noStore)}
         {one("minute", "Requests a minute")}

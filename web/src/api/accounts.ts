@@ -56,7 +56,8 @@ export type Account = {
 export type AccountGroup = { name: string; default: boolean; keys: number };
 
 type SignInRow = { id: string; name?: string; email?: string; auth_index?: string; can_sign_in?: boolean };
-export type AccountsAnswer = { accounts: (Account | SignInRow)[]; list?: Account[]; groups?: AccountGroup[] };
+/** list is null, with the code in list_error, while the config file can't be read. Then only the plans are there */
+export type AccountsAnswer = { accounts: (Account | SignInRow)[]; list?: Account[] | null; list_error?: string; groups?: AccountGroup[] };
 
 /** An older gateway sends the rows of the sign-ins as accounts, and this list beside them */
 export function accountsOf({ accounts, list }: AccountsAnswer): Account[] {
@@ -75,6 +76,13 @@ const accountsQuery = {
 
 export function useAccounts(enabled = true) {
   return useQuery({ ...accountsQuery, select: accountsOf, enabled });
+}
+
+const partOf = (answer: AccountsAnswer) => !!answer.list_error;
+
+/** True while the bought keys are missing from the list, because the config file can't be read */
+export function useAccountsPartly(enabled = true) {
+  return useQuery({ ...accountsQuery, select: partOf, enabled }).data ?? false;
 }
 
 const groupsOf = (answer: AccountsAnswer) => answer.groups ?? [];
@@ -107,5 +115,6 @@ export function namesOf(accounts: Account[] = []): Names {
     if ((one.keys?.length ?? 0) > 1) one.keys!.forEach((key, i) => names.set(key.id, `${one.name}, ${places[i] ?? `${i + 1}th`} key`));
     names.set(one.id, one.name);
   }
-  return (id) => names.get(id) ?? id.replace(/\.json$/, "");
+  // without the list, for a role that may not see accounts: a bought key is "provider:name:mark"
+  return (id) => names.get(id) ?? /^[^:]+:(.+):[0-9a-f]{12}$/.exec(id)?.[1] ?? id.replace(/\.json$/, "");
 }

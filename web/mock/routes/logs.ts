@@ -98,9 +98,14 @@ function pageOf<T>(all: T[], query: URLSearchParams, usual: number) {
 export const routes: Routes = {
   "GET /tries": ({ flags, query }) => ({ kept: 500, requests: list(flags).filter((one) => !query.get("request_id") || ("request_id" in one && one.request_id === query.get("request_id"))) }),
   "GET /logs/requests": ({ flags, query }) => {
-    const [results, consumer, account] = [query.getAll("result"), query.get("consumer"), query.get("account")];
+    const [results, consumer, account, id] = [query.getAll("result"), query.get("consumer"), query.get("account"), query.get("request_id")];
     const all = list(flags).filter(
-      (one) => (!results.length || results.includes(one.result)) && (!consumer || one.consumer === consumer) && (!account || (one.tries as { account: string }[]).some((t) => t.account === account)),
+      (one) =>
+        (!results.length || results.includes(one.result)) &&
+        (!consumer || one.consumer === consumer) &&
+        (!account || (one.tries as { account: string }[]).some((t) => t.account === account)) &&
+        // the whole id or its last 8 characters, as the gateway does
+        (!id || ("request_id" in one && (one.request_id === id || one.request_id.slice(-8) === id))),
     );
     const { some, next } = pageOf(all, query, 50);
     return { requests: some, total: all.length, next, kept: 500, keeps_text: !flags.has("notext") };

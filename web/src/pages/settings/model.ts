@@ -28,7 +28,7 @@ export type Settings = {
 };
 
 export type Change = { front: string; person?: string; person_id?: string; with_ai?: boolean; method: string; route: string; target?: string };
-export type Version = { id: string; time: string; current: boolean; changed_by: Change | null; replaced_by?: Change | null; replaced_at?: string | null };
+export type Version = { id: string; time: string; current: boolean; /** missing when the role may not read the history */ changed_by?: Change | null; replaced_by?: Change | null; replaced_at?: string | null };
 export type Versions = { versions: Version[]; kept: number };
 export type Difference = { path: string; change: "added" | "removed" | "changed"; count?: number };
 export type Preview = { id: string; changes: Difference[]; not_shown?: number; widens: string[]; refused: { code: string; message: string } | null; etag: string };

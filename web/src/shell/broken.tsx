@@ -34,6 +34,8 @@ export function BrokenBanner({ locked }: { locked: boolean }) {
   const file = useConfigFile();
   const may = useMayPutBack();
   const check = useCheckAgain();
+  // the gateway was started without a file it could keep
+  const cant = file.data?.refused?.code === "not_kept";
   return (
     <>
       <Note
@@ -43,7 +45,7 @@ export function BrokenBanner({ locked }: { locked: boolean }) {
         title={locked ? "You can look here, but not change anything" : "The config file is broken"}
         action={
           <span className="flex flex-wrap gap-2">
-            {may && (
+            {may && !cant && (
               <Button small variant="primary" onClick={() => setOpen(true)}>
                 Put back the running settings
               </Button>
@@ -55,6 +57,7 @@ export function BrokenBanner({ locked }: { locked: boolean }) {
         }
       >
         {whereBroken(file.data?.problem)} Your keys keep working. The gateway runs on the settings from before this edit.
+        {cant && " It can't put them back into the file, so correct the file by hand."}
       </Note>
       {open && <PutBackDialog onClose={() => setOpen(false)} />}
     </>
@@ -72,10 +75,14 @@ export function PutBackDialog({ onClose }: { onClose: () => void }) {
       const done = await confirmed.run(() => putBack(file.data?.etag ?? ""));
       if (!done) return;
       onClose();
-      toast("The running settings are back in the file");
+      toast(done.kept_as ? "The running settings are back in the file" : "The running settings are back in the file. There was no file to keep a copy of.");
       await readAgain();
     } catch (e) {
-      setProblem(say(e, { config_changed: "The file changed since you looked. Nothing was written. Try once more.", config_valid: "The file is right again. There is nothing to put back." }));
+      setProblem(say(e, { config_changed: "The file changed since you looked. Nothing was written. Try once more.", config_valid: "The file is right again. There is nothing to put back.",
+          not_kept: "The gateway can't write the settings it runs on as a file. Correct the file by hand.",
+          copy_failed: "The gateway could not keep a copy of the broken file, so nothing was changed.",
+        }),
+      );
       void file.refetch();
     }
   };

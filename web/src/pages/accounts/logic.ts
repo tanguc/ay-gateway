@@ -181,15 +181,21 @@ export function modelNote(m: ModelRow) {
 
 /** Lines of the history about one account, in words */
 export function historyOf(entries: AuditEntry[], a: Account) {
-  const names = new Set([a.id, a.file, a.name, a.email].filter((n): n is string => !!n));
+  // a bought key stands in the history as "provider/name", or "provider / name" for a change of its settings
+  const bought = a.kind === "bought_key" ? [`${a.provider}/${a.name}`, `${a.provider} / ${a.name}`] : [];
+  const names = new Set([a.id, a.file, a.name, a.email, ...bought].filter((n): n is string => !!n));
   const out: { time: string; text: string }[] = [];
   for (const e of entries) {
     if (e.result !== "ok" || !e.target?.split(", ").some((t) => names.has(t))) continue;
-    const did = verb(e);
+    // a change of a bought key is a change of the config, and says what changed after the name
+    const rest = e.target.split(", ").slice(1).join(", ");
+    const did = /config(\.yaml)?$/.test(e.route) && rest ? (inConfig[rest] ?? `changed it: ${rest}`) : verb(e);
     if (did) out.push({ time: e.time, text: `${e.person || "Admin key"} ${did}` });
   }
   return out;
 }
+
+const inConfig: Record<string, string> = { "switched on": "turned it on", "switched off": "turned it off", "key added": "added a key", "key replaced": "replaced a key", "key removed": "removed a key" };
 
 function verb({ route, detail, method }: AuditEntry) {
   if (/consumers|pools/.test(route)) return "";
