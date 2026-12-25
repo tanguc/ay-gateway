@@ -55,6 +55,8 @@ type Request struct {
 	Error    *Error    `json:"error,omitempty"`
 	Tries    []Try     `json:"tries"`
 	LeftOut  int       `json:"tries_left_out,omitempty"`
+	// WentOnWith is the model that answered instead of Model
+	WentOnWith string `json:"went_on_with,omitempty"`
 	// First and Count are for refusals
 	First     *time.Time `json:"first_time,omitempty"`
 	Count     int        `json:"count,omitempty"`
@@ -84,6 +86,8 @@ type record struct {
 	// held keeps the record open between runs, ended is how the last one ended
 	held  bool
 	ended *ending
+	// asked and next are set once the request goes on with another model
+	asked, next string
 }
 
 type ending struct {
@@ -99,6 +103,9 @@ type (
 // Hold makes all requests started with the context one, for a caller that may
 // start its request again. Its record ends with release.
 func (s *Store) Hold(ctx context.Context) (_ context.Context, release func()) {
+	if r, _ := ctx.Value(holdKey{}).(*record); r != nil { // the caller holds it
+		return ctx, func() {}
+	}
 	r := &record{store: s, held: true}
 	return context.WithValue(ctx, holdKey{}, r), r.release
 }
@@ -109,6 +116,15 @@ func (r *record) release() {
 	r.held = false
 	if r.ended != nil { // else the stream still runs, and ends it
 		r.endLocked(r.ended.err, r.ended.canceled)
+	}
+}
+
+// GoOn notes that a held request goes on with another model.
+func GoOn(ctx context.Context, asked, next string) {
+	if r, _ := ctx.Value(holdKey{}).(*record); r != nil {
+		r.mu.Lock()
+		r.asked, r.next = asked, next
+		r.mu.Unlock()
 	}
 }
 
@@ -183,7 +199,7 @@ func (c *Collector) Answer(account, provider, model string) {
 		return
 	}
 	defer c.mu.Unlock()
-	if len(c.req.Tries) > 0 { // most requests work at once and need no record
+	if len(c.req.Tries) > 0 || c.next != "" { // most requests work at once and need no record
 		c.answer = &Try{Account: account, Provider: provider, Model: model, Started: c.began}
 	}
 }
@@ -217,7 +233,10 @@ func (c *record) endLocked(err *Error, canceled bool) {
 		err, canceled = c.final, false
 	}
 	r := &c.req
-	if len(r.Tries) == 0 {
+	if c.next != "" {
+		r.Model = c.asked
+	}
+	if len(r.Tries) == 0 && (c.answer == nil || err != nil) {
 		if err != nil {
 			c.store.Refused(c.key, "", r.Model, Error{Kind: "no_account", Status: err.Status, Code: err.Code})
 		}
@@ -232,7 +251,7 @@ func (c *record) endLocked(err *Error, canceled bool) {
 			err = r.Tries[len(r.Tries)-1].Error
 		}
 	default:
-		r.Result = Worked
+		r.Result, r.WentOnWith = Worked, c.next
 	}
 	r.Error, r.Millis = err, time.Since(r.Time).Milliseconds()
 	if c.answer != nil && r.Result != Failed {

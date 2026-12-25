@@ -322,6 +322,13 @@ func (p *Policy) Would(key, model string) *Refusal {
 	return p.limits(r, true, false)
 }
 
+// MayGoOn reports whether a request that was let in can go on with another
+// model. It takes no place in the rate and leaves no trace.
+func (p *Policy) MayGoOn(key, model string) bool {
+	r, refused := p.usable(key)
+	return refused == nil && (r == nil || r.allows(model) && p.limits(r, false, false) == nil)
+}
+
 // AdmitAnyModel is Admit for a request that names no model.
 func (p *Policy) AdmitAnyModel(key string, count bool) *Refusal {
 	r, refused := p.usable(key)

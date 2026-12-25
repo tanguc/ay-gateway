@@ -11,7 +11,6 @@ import (
 	"github.com/tanguc/ay-gateway/internal/clienterror"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
-	"github.com/tanguc/ay-gateway/internal/tries"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
@@ -57,7 +56,9 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
 		return nil, nil, errMsg
 	}
 	ctx, meter := meterRequest(ctx, rawJSON, execOptions)
-	body, headers, errMsg := h.runWithAuthManagerFormats(ctx, entryProtocol, exitProtocol, modelName, rawJSON, alt, allowImageModel, execOptions)
+	body, headers, errMsg := h.runSteps(ctx, modelName, alt, rawJSON, execOptions, func(ctx context.Context, model string, body []byte, options modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
+		return h.runWithAuthManagerFormats(ctx, entryProtocol, exitProtocol, model, body, alt, allowImageModel, options)
+	})
 	if meter != nil {
 		meter.Sent(body)
 		meter.End(requestOutcome(ctx, errMsg != nil))
@@ -82,8 +83,11 @@ func (h *BaseAPIHandler) runWithAuthManagerFormats(ctx context.Context, entryPro
 	}
 	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions)
 	if errMsg != nil {
-		coreusage.PublishRefused(ctx, modelName, false)
-		tries.Default().Refused(coreusage.APIKeyFromContext(ctx), "", modelName, tries.Error{Kind: "unknown_model", Status: errMsg.StatusCode})
+		if execOptions.steps != nil {
+			execOptions.steps.unknownModel(modelName)
+		} else {
+			refuseUnknownModel(ctx, modelName, errMsg.StatusCode)
+		}
 		return nil, nil, errMsg
 	}
 	providers = adjustExecutionProvidersForEntryProtocol(entryProtocol, providers)
@@ -174,6 +178,12 @@ func (h *BaseAPIHandler) executeCountWithAuthManager(ctx context.Context, handle
 	if errMsg := h.admitClientKey(ctx, modelName, execOptions); errMsg != nil {
 		return nil, nil, errMsg
 	}
+	return h.runSteps(ctx, modelName, alt, rawJSON, execOptions, func(ctx context.Context, model string, body []byte, options modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
+		return h.runCountWithAuthManager(ctx, handlerType, model, body, alt, options)
+	})
+}
+
+func (h *BaseAPIHandler) runCountWithAuthManager(ctx context.Context, handlerType, modelName string, rawJSON []byte, alt string, execOptions modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
 	originalRequestedModel := modelName
 	var routeDecision modelRouteDecision
 	if !h.isHomeLocalExecutorModel(modelName) {
@@ -184,6 +194,7 @@ func (h *BaseAPIHandler) executeCountWithAuthManager(ctx context.Context, handle
 	}
 	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, false, routeDecision, execOptions)
 	if errMsg != nil {
+		execOptions.steps.unknownModel(modelName)
 		return nil, nil, errMsg
 	}
 	providers = adjustExecutionProvidersForEntryProtocol(handlerType, providers)

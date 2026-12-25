@@ -1466,12 +1466,12 @@ func (m *Manager) findAllAntigravityCreditsCandidateAuths(ctx context.Context, r
 	selectionModel := authSelectionModelFromOptions(opts, routeModel)
 	selectionModelKey := canonicalModelKey(selectionModel)
 	routeModelKey := canonicalModelKey(routeModel)
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 	registryRef := registry.GetGlobalRegistry()
 	now := time.Now()
 	var candidates []creditsCandidateEntry
 	m.mu.RLock()
-	if affinity, ok := m.selector.(*SessionAffinitySelector); ok && affinity != nil && affinity.rebindOnNever {
+	if affinity, ok := selectorOf(eligibility.pool, m.selector).(*SessionAffinitySelector); ok && affinity != nil && affinity.rebindOnNever {
 		if boundAuthID, okBound := affinity.boundAuthForRequest([]string{"antigravity"}, selectionModel, opts); okBound {
 			if pinnedAuthID != "" && pinnedAuthID != boundAuthID {
 				m.mu.RUnlock()

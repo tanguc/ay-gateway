@@ -363,7 +363,9 @@ func (h *BaseAPIHandler) executeStreamWithAuthManagerFormats(ctx context.Context
 		return nil, nil, errChan
 	}
 	ctx, meter := meterRequest(ctx, rawJSON, execOptions)
-	data, headers, errs := h.runStreamWithAuthManagerFormats(ctx, entryProtocol, exitProtocol, modelName, rawJSON, alt, allowImageModel, execOptions)
+	data, headers, errs := h.streamSteps(ctx, modelName, alt, rawJSON, execOptions, func(ctx context.Context, model string, body []byte, options modelExecutionOptions) (<-chan []byte, http.Header, <-chan *interfaces.ErrorMessage) {
+		return h.runStreamWithAuthManagerFormats(ctx, entryProtocol, exitProtocol, model, body, alt, allowImageModel, options)
+	})
 	data, errs = meterStream(ctx, meter, data, errs)
 	return data, headers, errs
 }
@@ -392,8 +394,11 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 	}
 	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions)
 	if errMsg != nil {
-		coreusage.PublishRefused(ctx, modelName, false)
-		tries.Default().Refused(coreusage.APIKeyFromContext(ctx), "", modelName, tries.Error{Kind: "unknown_model", Status: errMsg.StatusCode})
+		if execOptions.steps != nil {
+			execOptions.steps.unknownModel(modelName)
+		} else {
+			refuseUnknownModel(ctx, modelName, errMsg.StatusCode)
+		}
 		errChan := make(chan *interfaces.ErrorMessage, 1)
 		errChan <- errMsg
 		close(errChan)
@@ -726,6 +731,9 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 	}
 	dataChan := make(chan []byte)
 	errChan := make(chan *interfaces.ErrorMessage, 1)
+	if execOptions.failed != nil {
+		*execOptions.failed = bootstrapErr
+	}
 
 	streaming = true
 	go func() {

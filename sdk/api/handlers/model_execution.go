@@ -31,6 +31,10 @@ type modelExecutionOptions struct {
 	CallerScope             string
 	AllowSpeechModel        bool
 	homeLocalExecutor       *homeLocalExecution
+	// steps are the other models of the request, nil when it has none
+	steps *modelSteps
+	// failed takes the error of a stream that ends before its first byte
+	failed **interfaces.ErrorMessage
 }
 
 // ProtocolExecutionRequest describes a route-level model execution request with explicit protocols.

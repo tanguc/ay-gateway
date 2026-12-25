@@ -43,8 +43,10 @@ type scheduledGenerationMeta struct {
 
 // authScheduler keeps the incremental provider/model scheduling state used by Manager.
 type authScheduler struct {
-	mu                  sync.Mutex
-	strategy            schedulerStrategy
+	mu       sync.Mutex
+	strategy schedulerStrategy
+	// poolOf is the pool of the client key behind a request, see Manager.eligibility
+	poolOf              func(context.Context, map[string]any) *keyPool
 	weightedSelector    *WeightedRoundRobinSelector
 	providers           map[string]*providerScheduler
 	authProviders       map[string]string
@@ -152,6 +154,14 @@ func restoreReadyViewCursors(view *readyView, state readyViewCursorState) {
 	}
 	view.weightedState.current = current
 	view.weightedState.weights = weights
+}
+
+func (s *authScheduler) eligibility(ctx context.Context, opts ayexecutor.Options) authSelectionEligibility {
+	e := authSelectionEligibilityForRequest(ctx, opts)
+	if s.poolOf != nil {
+		e.pool = s.poolOf(ctx, opts.Metadata)
+	}
+	return e
 }
 
 // newAuthScheduler constructs an empty scheduler configured for the supplied selector strategy.
@@ -471,7 +481,7 @@ func (s *authScheduler) pickSingleWithStrategy(ctx context.Context, provider, mo
 	providerKey := canonicalSchedulingProvider(provider)
 	modelKey := canonicalModelLookupKey(model)
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := s.eligibility(ctx, opts)
 	preferWebsocket := ayexecutor.DownstreamWebsocket(ctx) && providerPrefersWebsocketTransport(providerKey) && pinnedAuthID == ""
 
 	s.mu.Lock()
@@ -565,7 +575,7 @@ func (s *authScheduler) pickMixedWithStrategy(ctx context.Context, providers []s
 		return picked, providerKey, nil
 	}
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := s.eligibility(ctx, opts)
 	modelKey := canonicalModelLookupKey(model)
 
 	s.mu.Lock()

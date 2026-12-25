@@ -311,7 +311,7 @@ func (m *Manager) normalizeSessionAffinityNeverTerminalError(err error, provider
 	if errors.As(err, &cooldownErr) && cooldownErr != nil {
 		return err
 	}
-	affinity, ok := m.Selector().(*SessionAffinitySelector)
+	affinity, ok := selectorOf(m.poolFor(context.Background(), opts.Metadata), m.Selector()).(*SessionAffinitySelector)
 	if !ok || affinity == nil || !affinity.rebindOnNever {
 		return err
 	}
@@ -447,7 +447,7 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req ayexecuto
 		}
 		lastErr = keepPreferredCandidateError(lastErr, errExec)
 		if upstreamAttempted && m.isCodexAttemptFailure(errExec, roundAttempted) {
-			eligibility := authSelectionEligibilityForRequest(ctx, opts)
+			eligibility := m.eligibility(ctx, opts)
 			pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 			if _, okContinuity := m.canRunCodexContinuity(ctx, normalized); okContinuity &&
 				isPositiveQuotaRejectionError(errExec) {
@@ -766,7 +766,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req aye
 		terminalRoundRejectedByScheduler = hasRoundEndedBySchedulerReject(errStream)
 		lastErr = keepPreferredCandidateError(lastErr, errStream)
 		if upstreamAttempted && m.isCodexAttemptFailure(errStream, roundAttempted) {
-			eligibility := authSelectionEligibilityForRequest(ctx, opts)
+			eligibility := m.eligibility(ctx, opts)
 			pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 			if _, okContinuity := m.canRunCodexContinuity(ctx, normalized); okContinuity &&
 				isPositiveQuotaRejectionError(errStream) {

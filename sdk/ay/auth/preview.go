@@ -34,6 +34,8 @@ const (
 	OutPlugin        OutReason = "not_for_this_key"
 	OutNoWeight      OutReason = "weight_zero"
 	OutLowerPriority OutReason = "lower_priority"
+	// OutNotInPool is for an account the pool of the client key does not have
+	OutNotInPool OutReason = "not_in_pool"
 )
 
 // PickPreview is what a pick would come to now.
@@ -134,6 +136,9 @@ func (m *Manager) skipReasonLocked(ref *registry.ModelRegistry, auth *Auth, elig
 		}
 		return OutDisabled
 	}
+	if eligibility.pool != nil && !eligibility.pool.has(auth.ID) {
+		return OutNotInPool
+	}
 	if !eligibility.allows(auth) {
 		return OutNotEligible
 	}
@@ -213,7 +218,7 @@ func (m *Manager) PreviewPick(ctx context.Context, plugin string, providers []st
 	_, _, _, p.Err = m.pickNextMixedTraced(ctx, providers, model, opts, nil, trace)
 	p.OtherPlugins = trace.others
 	m.nameLeftOut(p.Out, model)
-	defer m.nameRest(&p)
+	defer m.nameRest(&p, m.eligibility(ctx, opts))
 	if p.Err != nil {
 		return p
 	}
@@ -260,16 +265,16 @@ func (m *Manager) PreviewPick(ctx context.Context, plugin string, providers []st
 
 // nameRest gives a reason to credentials that were free but had no weight or
 // stood behind the others.
-func (m *Manager) nameRest(p *PickPreview) {
+func (m *Manager) nameRest(p *PickPreview, eligibility authSelectionEligibility) {
 	m.mu.RLock()
-	weighted := UnwrapWeightedRoundRobinSelector(m.selector) != nil
+	weighted := UnwrapWeightedRoundRobinSelector(selectorOf(eligibility.pool, m.selector)) != nil
 	m.mu.RUnlock()
 	for _, auth := range m.List() {
 		if _, out := p.Out[auth.ID]; out || slices.Contains(p.Answers, auth.ID) {
 			continue
 		}
 		reason := OutLowerPriority
-		if weighted && authWeight(auth) <= 0 {
+		if weighted && eligibility.weight(auth) <= 0 {
 			reason = OutNoWeight
 		}
 		p.Out[auth.ID] = Out{Reason: reason}

@@ -111,6 +111,8 @@ type authSelectionEligibility struct {
 	requiredKind     string
 	credentialPolicy string
 	disallowFreeAuth bool
+	// pool holds the client key to the accounts of its pool
+	pool *keyPool
 }
 
 func withRequiredAuthKind(ctx context.Context, requiredKind string) context.Context {
@@ -139,7 +141,7 @@ func authSelectionEligibilityForRequest(ctx context.Context, opts ayexecutor.Opt
 }
 
 func (e authSelectionEligibility) allows(auth *Auth) bool {
-	if auth == nil {
+	if auth == nil || e.pool != nil && !e.pool.has(auth.ID) {
 		return false
 	}
 	if e.requiredKind != "" && auth.AuthKind() != e.requiredKind {
@@ -1968,9 +1970,9 @@ func (m *Manager) shouldRetryAfterErrorWithAttempted(ctx context.Context, opts a
 		}
 		return *retryAfter, true
 	}
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
-	if affinity, ok := m.Selector().(*SessionAffinitySelector); ok && affinity != nil && affinity.rebindOnNever {
+	if affinity, ok := selectorOf(eligibility.pool, m.Selector()).(*SessionAffinitySelector); ok && affinity != nil && affinity.rebindOnNever {
 		var authErr *Error
 		if errors.As(err, &authErr) && authErr != nil && authErr.Code == "session_auth_unavailable" {
 			return 0, false
@@ -2485,6 +2487,15 @@ func (m *Manager) requiredPluginsError() error {
 }
 
 func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, error) {
+	for {
+		auth, executor, err := m.pickNextLegacyOnce(ctx, provider, model, opts, tried)
+		if err == nil || !m.poolFor(ctx, opts.Metadata).settle(ctx, tried, err) {
+			return auth, executor, err
+		}
+	}
+}
+
+func (m *Manager) pickNextLegacyOnce(ctx context.Context, provider, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, error) {
 	if errRequired := m.requiredPluginsError(); errRequired != nil {
 		return nil, nil, errRequired
 	}
@@ -2499,11 +2510,11 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 	opts.Metadata[ayexecutor.SessionAffinityProviderMetadataKey] = provider
 
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 	pluginScheduler, schedulerAcross := m.snapshotPluginScheduler()
 
 	m.mu.RLock()
-	selector := m.selector
+	selector := selectorOf(eligibility.pool, m.selector)
 	opts.Metadata[ayexecutor.SessionAffinityModelMetadataKey] = selectionArgForSelector(selector, model)
 	executor, okExecutor := m.executorLocked(provider)
 	if !okExecutor {
@@ -2561,6 +2572,9 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 		}
 		candidates = append(candidates, candidate)
 	}
+	candidates = m.arrangeLocked(ctx, eligibility.pool, candidates, model, opts.Headers)
+	accountingCandidates = m.arrangeLocked(ctx, eligibility.pool, accountingCandidates, model, opts.Headers)
+	affinityCandidates = m.arrangeLocked(ctx, eligibility.pool, affinityCandidates, model, opts.Headers)
 	canInspectUnavailableAffinity := hasAffinity && affinitySelector != nil && affinitySelector.rebindOnNever && pluginScheduler == nil
 	if len(candidates) == 0 && !canInspectUnavailableAffinity {
 		m.mu.RUnlock()
@@ -2650,7 +2664,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 			return nil, nil, errPick
 		}
 	}
-	if selected == nil {
+	if selected = m.realAuth(eligibility.pool, selected); selected == nil {
 		return nil, nil, &Error{Code: "auth_not_found", Message: "selector returned no auth"}
 	}
 	authCopy := selected.Clone()
@@ -2857,10 +2871,10 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts aye
 	opts.Metadata[ayexecutor.SessionAffinityProviderMetadataKey] = provider
 	opts.Metadata[ayexecutor.SessionAffinityModelMetadataKey] = model
 
-	if m.hasPluginScheduler() || !m.useSchedulerFastPath() {
+	if m.hasPluginScheduler() || !m.useSchedulerFastPath() || m.poolFor(ctx, opts.Metadata) != nil {
 		return m.pickNextLegacy(ctx, provider, model, opts, tried)
 	}
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 	targetKey := canonicalSchedulingProvider(provider)
 	if strings.TrimSpace(model) != "" || targetKey == "codex" {
 		m.mu.RLock()
@@ -2935,7 +2949,7 @@ func (m *Manager) HasAlternativeTargetForModel(ctx context.Context, providers []
 	if len(providerSet) == 0 {
 		return false
 	}
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 	modelKey := canonicalModelKey(model)
 	registryRef := registry.GetGlobalRegistry()
 
@@ -2971,12 +2985,17 @@ func (m *Manager) HasAlternativeTargetForModel(ctx context.Context, providers []
 	if len(candidates) == 0 {
 		return false
 	}
-	available, _, errAvailable := m.availableAuthsForSelector(ctx, m.selector, candidates, "mixed", model, time.Now(), false, opts.Headers)
+	available, _, errAvailable := m.availableAuthsForSelector(ctx, selectorOf(eligibility.pool, m.selector), m.arrangeLocked(ctx, eligibility.pool, candidates, model, opts.Headers), "mixed", model, time.Now(), false, opts.Headers)
 	return errAvailable == nil && len(available) > 0
 }
 
 func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, string, error) {
-	return m.pickNextMixedTraced(ctx, providers, model, opts, tried, nil)
+	for {
+		auth, executor, provider, err := m.pickNextMixedTraced(ctx, providers, model, opts, tried, nil)
+		if err == nil || !m.poolFor(ctx, opts.Metadata).settle(ctx, tried, err) {
+			return auth, executor, provider, err
+		}
+	}
 }
 
 // pickNextMixedTraced picks the credential of a request. With a trace it stops
@@ -2993,7 +3012,7 @@ func (m *Manager) pickNextMixedTraced(ctx context.Context, providers []string, m
 	opts.Metadata[ayexecutor.SessionAffinityProviderMetadataKey] = "mixed"
 
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 
 	providerSet := make(map[string]struct{}, len(providers))
 	for _, provider := range providers {
@@ -3012,7 +3031,7 @@ func (m *Manager) pickNextMixedTraced(ctx context.Context, providers []string, m
 	}
 
 	m.mu.RLock()
-	selector := m.selector
+	selector := selectorOf(eligibility.pool, m.selector)
 	opts.Metadata[ayexecutor.SessionAffinityModelMetadataKey] = selectionArgForSelector(selector, model)
 	candidates := make([]*Auth, 0, len(m.auths))
 	modelKey := strings.TrimSpace(model)
@@ -3060,6 +3079,9 @@ func (m *Manager) pickNextMixedTraced(ctx context.Context, providers []string, m
 		candidates = append(candidates, candidate)
 	}
 	trace.blocked(ctx, m, candidates, model, opts.Headers)
+	candidates = m.arrangeLocked(ctx, eligibility.pool, candidates, model, opts.Headers)
+	accountingCandidates = m.arrangeLocked(ctx, eligibility.pool, accountingCandidates, model, opts.Headers)
+	affinityCandidates = m.arrangeLocked(ctx, eligibility.pool, affinityCandidates, model, opts.Headers)
 	canInspectUnavailableAffinity := hasAffinity && affinitySelector != nil && affinitySelector.rebindOnNever && pluginScheduler == nil
 	if len(candidates) == 0 && !canInspectUnavailableAffinity {
 		m.mu.RUnlock()
@@ -3181,7 +3203,7 @@ func (m *Manager) pickNextMixedTraced(ctx context.Context, providers []string, m
 		trace.pool, trace.selector = []*Auth{selected}, &FillFirstSelector{}
 		return nil, nil, "", nil
 	}
-	if selected == nil {
+	if selected = m.realAuth(eligibility.pool, selected); selected == nil {
 		return nil, nil, "", &Error{Code: "auth_not_found", Message: "selector returned no auth"}
 	}
 	providerKey := canonicalSchedulingProvider(executorKeyFromAuth(selected))
@@ -3204,7 +3226,7 @@ func (m *Manager) pickNextMixedTraced(ctx context.Context, providers []string, m
 // fastPathProviders returns the providers the scheduler picks from, and false
 // when a request needs the slower path that looks at every credential.
 func (m *Manager) fastPathProviders(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}) ([]string, bool) {
-	if m.hasPluginScheduler() || !m.useSchedulerFastPath() {
+	if m.hasPluginScheduler() || !m.useSchedulerFastPath() || m.poolFor(ctx, opts.Metadata) != nil {
 		return nil, false
 	}
 	eligibleProviders := make([]string, 0, len(providers))
@@ -3226,7 +3248,7 @@ func (m *Manager) fastPathProviders(ctx context.Context, providers []string, mod
 	if len(eligibleProviders) == 0 {
 		return nil, true
 	}
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 	providerSet := make(map[string]struct{}, len(eligibleProviders))
 	for _, providerKey := range eligibleProviders {
 		providerSet[providerKey] = struct{}{}
@@ -3372,10 +3394,10 @@ func (m *Manager) earliestPoolCooldownForModelAt(ctx context.Context, providers 
 	if m == nil {
 		return time.Time{}, false, false
 	}
-	excludeZeroWeight := selectorExcludesZeroWeight(m.Selector())
+	eligibility := m.eligibility(ctx, opts)
+	excludeZeroWeight := selectorExcludesZeroWeight(selectorOf(eligibility.pool, m.Selector()))
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 	providerSet := make(map[string]struct{}, len(providers))
 	for _, p := range providers {
@@ -3392,7 +3414,7 @@ func (m *Manager) earliestPoolCooldownForModelAt(ctx context.Context, providers 
 		if isAuthDisabled(candidate) {
 			continue
 		}
-		if excludeZeroWeight && authWeight(candidate) <= 0 {
+		if excludeZeroWeight && eligibility.weight(candidate) <= 0 {
 			continue
 		}
 		rawProvider := executorKeyFromAuth(candidate)
@@ -3497,7 +3519,7 @@ func (m *Manager) warnLogAuthUnavailable(ctx context.Context, providers []string
 	now := time.Now()
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 	providerSet := make(map[string]struct{}, len(providers))
 	for _, p := range providers {

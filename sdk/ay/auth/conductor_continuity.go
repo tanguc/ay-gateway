@@ -695,7 +695,7 @@ func (m *Manager) buildCodexContinuityCandidates(
 	if !providersIncludeCodex(providers) {
 		return nil
 	}
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 	excludedIDs := homeExcludedAuthIDsFromMetadata(opts.Metadata)
 	var excludedSet map[string]struct{}
@@ -719,7 +719,7 @@ func (m *Manager) buildCodexContinuityCandidates(
 	if _, ok := m.executorLocked("codex"); !ok {
 		return nil
 	}
-	weightedSelection := UnwrapWeightedRoundRobinSelector(m.selector) != nil
+	weightedSelection := UnwrapWeightedRoundRobinSelector(selectorOf(eligibility.pool, m.selector)) != nil
 
 	out := make([]pluginapi.SchedulerContinuityCandidate, 0, len(m.auths))
 	for _, candidate := range m.auths {
@@ -740,7 +740,7 @@ func (m *Manager) buildCodexContinuityCandidates(
 		if !eligibility.allows(candidate) {
 			continue
 		}
-		if weightedSelection && authWeight(candidate) <= 0 {
+		if weightedSelection && eligibility.weight(candidate) <= 0 {
 			continue
 		}
 		if applyRetryRoundExclusions && retryRound > 0 && effectiveRequestRetryLimit(candidate, defaultRequestRetry) < retryRound {
@@ -912,7 +912,7 @@ func (m *Manager) evaluatePreOutputStreamQuotaGate(
 		return false, markContinuityTerminatedError(err)
 	}
 	retryModel := authSelectionModelFromOptions(opts, model)
-	eligibility := authSelectionEligibilityForRequest(ctx, opts)
+	eligibility := m.eligibility(ctx, opts)
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 	defaultRequestRetry, _, _ := m.retrySettings()
 	// Home applies its authoritative per-credential retry limits to observation candidates.

@@ -134,7 +134,11 @@ func (h *Handler) PreviewConsumerAnswer(c *gin.Context) {
 			}
 			a.Reasons = append(a.Reasons, outReason{Reason: reason})
 		}
-		if out, isOut := p.Pick.Out[a.ID]; isOut && out.Reason != coreauth.OutPlugin && (a.Reachable || out.Reason != coreauth.OutLowerPriority) {
+		if p.Pick.Out[a.ID].Reason == coreauth.OutNotInPool && a.Reachable {
+			a.Reachable = false
+			a.Reasons = append(a.Reasons, outReason{Reason: outNotInAccounts})
+		}
+		if out, isOut := p.Pick.Out[a.ID]; isOut && out.Reason != coreauth.OutNotInPool && out.Reason != coreauth.OutPlugin && (a.Reachable || out.Reason != coreauth.OutLowerPriority) {
 			r := outReason{Reason: string(out.Reason)}
 			if !out.Until.IsZero() {
 				r.Until = &out.Until
@@ -150,7 +154,14 @@ func (h *Handler) PreviewConsumerAnswer(c *gin.Context) {
 		}
 	}
 
-	body := gin.H{"consumer": name, "model": model, "answers": answers, "accounts": list}
+	pool, _ := state.PoolOf(name)
+	body := gin.H{"consumer": name, "model": model, "answers": answers, "accounts": list, "pool": pool}
+	if p.GoesOnWith != "" {
+		body["goes_on_with"] = p.GoesOnWith
+		body["next_answers"] = slices.DeleteFunc(slices.Clone(p.Next), func(id string) bool {
+			return person.Limited && !slices.Contains(person.Accounts, id)
+		})
+	}
 	if p.Model != "" && p.Model != model {
 		body["resolved_model"] = p.Model
 	}
