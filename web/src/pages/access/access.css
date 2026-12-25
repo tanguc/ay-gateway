@@ -1,0 +1,252 @@
+/* from access.css of the design. `ro` there is `role` here, the shell has a .ro of its own */
+@layer components {
+  .pick {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    text-align: left;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    cursor: pointer;
+    min-width: 0;
+  }
+  .pick:hover {
+    background: var(--hover);
+  }
+  .pick .pi {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--secondary-foreground);
+  }
+  .pick .sm {
+    color: var(--secondary-foreground);
+  }
+  .pick[aria-pressed="true"] {
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  .pick[aria-pressed="true"] .pi {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .pt tbody td,
+  .pt tbody th {
+    height: 60px;
+  }
+  .gt tbody td,
+  .gt tbody th {
+    height: 50px;
+  }
+  .rl2 {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .role {
+    width: 100%;
+    border: 0;
+    background: none;
+    border-radius: 7px;
+    padding: 9px 12px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    color: var(--secondary-foreground);
+    overflow-wrap: anywhere;
+  }
+  .role .b {
+    color: var(--foreground);
+  }
+  .role:hover {
+    background: var(--hover);
+  }
+  .role[aria-pressed="true"] {
+    background: var(--accent);
+  }
+  .mxw {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px;
+    align-items: start;
+  }
+  .mx {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    padding: 0 12px 14px;
+  }
+  .mx th,
+  .mx td {
+    padding: 0;
+    font-weight: 400;
+  }
+  .mx thead th {
+    height: 116px;
+    vertical-align: bottom;
+    text-align: left;
+    width: 62px;
+    min-width: 38px;
+  }
+  .mx thead th:first-child {
+    width: auto;
+  }
+  .rot {
+    display: block;
+    width: 20px;
+    margin-left: 21px;
+    white-space: nowrap;
+    transform: rotate(-52deg);
+    transform-origin: 0 100%;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--secondary-foreground);
+  }
+  .hi .rot {
+    color: var(--foreground);
+    font-weight: 700;
+  }
+  .mx tbody th {
+    text-align: left;
+    height: 38px;
+    padding-left: 8px;
+    padding-right: 8px;
+    white-space: nowrap;
+    border-radius: 6px 0 0 6px;
+  }
+  .mx tbody .hi {
+    background: var(--hover);
+  }
+  .mx td {
+    text-align: center;
+  }
+  .ce {
+    width: 34px;
+    height: 26px;
+    border-radius: 5px;
+    border: 0;
+    background: var(--secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    padding: 0;
+  }
+  .ce.y,
+  .sw.y {
+    background: var(--foreground);
+  }
+  .ce.y.x,
+  .sw.y.x {
+    background: #331a1c;
+    box-shadow: inset 0 0 0 1.5px var(--destructive);
+    color: var(--destructive);
+  }
+  .ce:hover {
+    box-shadow: inset 0 0 0 2px var(--chart-2);
+  }
+  .ce.s {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .sw {
+    width: 18px;
+    height: 14px;
+    border-radius: 3px;
+    background: var(--secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ch2 li {
+    position: relative;
+    padding: 0 0 18px 30px;
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+  }
+  .ch2 li::before {
+    content: "";
+    position: absolute;
+    left: 8px;
+    top: 14px;
+    bottom: -4px;
+    width: 4px;
+    background: var(--foreground);
+  }
+  .ch2 li:last-child::before {
+    display: none;
+  }
+  .ch2 .nd {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    background: var(--foreground);
+  }
+  .ch2 li:first-child .nd {
+    border-radius: 5px;
+    background: var(--primary);
+  }
+  .ch2 li.cut::before {
+    background: repeating-linear-gradient(var(--input) 0 4px, transparent 4px 9px);
+  }
+  .ch2 li.dead .nd {
+    background: #000;
+    border: 4px solid var(--input);
+  }
+  .ch2 li.err .nd {
+    background: #000;
+    border: 4px solid var(--destructive);
+  }
+  @media (max-width: 1100px) {
+    .rl2,
+    .mxw {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 640px) {
+    .mx thead th {
+      width: 33px;
+      min-width: 33px;
+      height: 124px;
+    }
+    .rot {
+      transform: translateX(24px) rotate(-90deg);
+      margin-left: 0;
+    }
+    .mx tbody th {
+      font-size: 13px;
+      line-height: 14px;
+      padding-left: 6px;
+      padding-right: 4px;
+    }
+    .mx tbody th .num {
+      display: block;
+      font-size: 11px !important;
+      line-height: 12px;
+    }
+    .ce {
+      width: 29px;
+      height: 29px;
+    }
+    .mx {
+      padding: 0 6px 10px;
+    }
+    .pick {
+      padding: 12px;
+    }
+  }
+}
