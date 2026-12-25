@@ -122,6 +122,8 @@ func (s *Store) Add(sourceHash string, content []byte, now time.Time) error {
 	v := Version{ID: now.Format("20060102T150405.000") + "-" + sourceHash[:8], Time: now, SourceHash: sourceHash, Sum: sumOf(content)}
 	if by, ok := s.causes[sourceHash]; ok {
 		v.By = &by
+		// once: the same content can come back with another change
+		s.forget(sourceHash)
 	}
 	if err = s.folder(); err != nil {
 		return err
@@ -182,6 +184,19 @@ func (s *Store) KeepBroken(content []byte, now time.Time) (string, error) {
 func (s *Store) Caused(sourceHash string, by Change) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	list, err := s.read()
+	if err != nil {
+		return err
+	}
+	// only the last one: an older version with the same content had its own cause
+	if n := len(list); n > 0 && list[n-1].SourceHash == sourceHash {
+		s.forget(sourceHash)
+		if list[n-1].By != nil {
+			return nil
+		}
+		list[n-1].By = &by
+		return s.writeIndex(list)
+	}
 	if _, ok := s.causes[sourceHash]; !ok {
 		s.order = append(s.order, sourceHash)
 	}
@@ -190,16 +205,12 @@ func (s *Store) Caused(sourceHash string, by Change) error {
 		delete(s.causes, s.order[0])
 		s.order = s.order[1:]
 	}
-	list, err := s.read()
-	if err != nil {
-		return err
-	}
-	// only the last one: an older version with the same content had its own cause
-	if n := len(list); n > 0 && list[n-1].SourceHash == sourceHash && list[n-1].By == nil {
-		list[n-1].By = &by
-		return s.writeIndex(list)
-	}
 	return nil
+}
+
+func (s *Store) forget(sourceHash string) {
+	delete(s.causes, sourceHash)
+	s.order = slices.DeleteFunc(s.order, func(one string) bool { return one == sourceHash })
 }
 
 // List returns the versions, oldest first.

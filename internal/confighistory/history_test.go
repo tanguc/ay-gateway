@@ -18,6 +18,40 @@ import (
 
 func hash(i int) string { return fmt.Sprintf("%064x", i+1) }
 
+func TestAConfigThatComesBackIsNotByItsFirstChange(t *testing.T) {
+	s := New(filepath.Join(t.TempDir(), "config.yaml"))
+	now := time.Now()
+	steps := []struct {
+		hash   int
+		method string
+		first  bool // the change is noted before its version is kept
+	}{{1, "POST", true}, {2, "PUT", true}, {1, "DELETE", false}, {2, "PATCH", false}, {1, "PUT", true}}
+	for i, step := range steps {
+		if step.first {
+			if err := s.Caused(hash(step.hash), Change{Method: step.method}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.Add(hash(step.hash), []byte(fmt.Sprint(i)), now.Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if !step.first {
+			if err := s.Caused(hash(step.hash), Change{Method: step.method}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	list, err := s.List()
+	if err != nil || len(list) != len(steps) {
+		t.Fatal(list, err)
+	}
+	for i, v := range list {
+		if v.By == nil || v.By.Method != steps[i].method {
+			t.Errorf("version %d is by %+v, want %s", i, v.By, steps[i].method)
+		}
+	}
+}
+
 func TestTheLastVersionsAreKeptPrivately(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	s := New(path)
