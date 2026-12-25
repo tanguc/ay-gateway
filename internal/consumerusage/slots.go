@@ -9,6 +9,7 @@ import (
 	"encoding/json" // see names.go
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tanguc/ay-gateway/internal/kvstore"
@@ -522,6 +523,7 @@ func (d *slotData) visit(f func(rowID, *Totals)) error {
 // It is read and decoded without holding up the counting.
 type snapshot struct {
 	persistent bool
+	zone       *time.Location // of the stored days
 	slots      []slotData
 	holders    map[string]int
 	names      map[string]string
@@ -529,6 +531,16 @@ type snapshot struct {
 	hoursSince time.Time
 	appNames   map[string]AppName
 	appKinds   map[string]string
+}
+
+// slotStart is the first moment of a stored day or hour.
+func (s *snapshot) slotStart(slot string) time.Time {
+	if text, ok := strings.CutPrefix(slot, hourPrefix); ok {
+		at, _ := time.Parse(hourLayout, text)
+		return at
+	}
+	at, _ := ParseDay(strings.TrimPrefix(slot, dayPrefix), s.zone)
+	return at
 }
 
 // clone copies a row that goes on changing. Its minutes are only needed for the
@@ -621,6 +633,7 @@ func (r *Recorder) about(ctx context.Context) *snapshot {
 		now = list()
 	}
 	_, s.persistent = r.client()
+	s.zone = r.now().Location()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.loadMetaLocked(ctx)

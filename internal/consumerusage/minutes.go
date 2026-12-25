@@ -13,7 +13,8 @@ const (
 	MinutesKept = 3 * time.Hour
 	// some more, for a question that was asked a moment ago
 	keptMinutes = 185
-	// maxMinuteRows bounds the memory, about 10 MB
+	// maxMinuteRows bounds the memory, about 10 MB, and
+	// half as much again for the rows with an app
 	maxMinuteRows = 30000
 )
 
@@ -24,6 +25,7 @@ type minutes struct {
 	since time.Time
 	byMin map[int64]slotRows
 	rows  int
+	split int // the ones with an app
 }
 
 func (m *minutes) count(id rowID, e *event) {
@@ -36,18 +38,25 @@ func (m *minutes) count(id rowID, e *event) {
 		for old, gone := range m.byMin {
 			if old <= minute-keptMinutes {
 				m.rows -= len(gone)
+				for id := range gone {
+					if id.app != "" {
+						m.split--
+					}
+				}
 				delete(m.byMin, old)
 			}
 		}
 		rows = slotRows{}
 		m.byMin[minute] = rows
 	}
-	if rows[id] == nil && m.rows >= maxMinuteRows {
-		id.model = overflowName
+	id = rows.fold(id, m.rows, m.split, maxMinuteRows)
+	if rows[id] == nil {
+		m.rows++
+		if id.app != "" {
+			m.split++
+		}
 	}
-	before := len(rows)
 	rows.add(id, &e.cell)
-	m.rows += len(rows) - before
 }
 
 // MinutesFrom is the first minute that can be asked for, and MinutesSince the

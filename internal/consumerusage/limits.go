@@ -88,7 +88,7 @@ func (r *Recorder) observeAccounts(out batch) {
 			r.mu.Lock()
 			r.limits.scheduled = false
 			r.mu.Unlock()
-			_ = r.Flush(context.Background()) // what fails stays pending
+			_ = r.flush(context.Background(), false) // what fails stays pending
 		})
 	}
 	unnamed := false

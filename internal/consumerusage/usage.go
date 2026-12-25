@@ -42,7 +42,8 @@ const (
 
 	flushDelay = 10 * time.Second
 	retryDelay = time.Minute
-	// maxRows bounds the memory of totals that wait for the store
+	// maxRows bounds the memory of totals that wait for the store. Rows with an
+	// app can be half as many again
 	maxRows = 40000
 	// a stored day or hour is read and written whole, so its rows are bounded.
 	// Past maxSlotRows a new model counts as (other), past maxSlotModels a new
@@ -166,6 +167,7 @@ type batch struct {
 	number uint64
 	slots  map[string]slotRows
 	rows   int
+	split  int // the ones of rows with an app
 }
 
 // Recorder collects usage records and implements the usage plugin interface.
@@ -402,17 +404,31 @@ func (r *Recorder) applyLocked(e *event) {
 	r.scheduleLocked(flushDelay)
 }
 
+// fold is where a request counts when many rows are in memory. The app goes
+// first, and does not take the room of the others: the model only goes when
+// there would be too many rows without apps as well.
+func (s slotRows) fold(id rowID, rows, split, limit int) rowID {
+	if id.app != "" && s[id] == nil && split >= limit/2 {
+		id.app = ""
+	}
+	if id.app == "" && s[id] == nil && rows-split >= limit {
+		id.model = overflowName
+	}
+	return id
+}
+
 func (b *batch) add(slot string, id rowID, c *cell, limit int) {
 	rows := b.slots[slot]
 	if rows == nil {
 		rows = slotRows{}
 		b.slots[slot] = rows
 	}
-	if rows[id] == nil && b.rows >= limit {
-		id.model = overflowName
-	}
+	id = rows.fold(id, b.rows, b.split, limit)
 	if rows[id] == nil {
 		b.rows++
+		if id.app != "" {
+			b.split++
+		}
 	}
 	rows.add(id, c)
 }
@@ -450,18 +466,23 @@ func (r *Recorder) scheduleLocked(d time.Duration) {
 		r.mu.Lock()
 		r.scheduled = false
 		r.mu.Unlock()
-		if err := r.Flush(context.Background()); err != nil {
+		if err := r.flush(context.Background(), false); err != nil {
 			log.WithError(err).Warn("consumer usage: totals not saved, trying again")
 			r.mu.Lock()
 			r.scheduleLocked(retryDelay)
 			r.mu.Unlock()
 		}
+		r.scheduleSeen()
 	})
 }
 
 // Flush writes what is pending to the store, all of it or nothing. What cannot
 // be written stays pending. Without a store it does nothing.
-func (r *Recorder) Flush(ctx context.Context) error {
+func (r *Recorder) Flush(ctx context.Context) error { return r.flush(ctx, true) }
+
+// flush leaves the list of seen apps for later when it was written lately and
+// all is not set.
+func (r *Recorder) flush(ctx context.Context, all bool) error {
 	r.storeMu.Lock()
 	defer r.storeMu.Unlock()
 	client, ok := r.client()
@@ -517,7 +538,7 @@ func (r *Recorder) Flush(ctx context.Context) error {
 		}
 	}
 	// first when the counting began: totals without it could be imported again
-	failed := cmp.Or(r.saveMeta(ctx, client), r.saveSeen(ctx, client))
+	failed := cmp.Or(r.saveMeta(ctx, client), r.saveSeen(ctx, client, all))
 	if failed == nil && len(items) > 0 {
 		failed = setAll(ctx, client, append(items, kvstore.KVItem{Key: numberKey, Value: r.numberValue(out.number)}))
 	}

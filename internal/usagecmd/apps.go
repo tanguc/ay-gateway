@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
@@ -45,7 +46,7 @@ func (c *usageClient) apps(args []string, stdout io.Writer) error {
 	_, _ = fmt.Fprintln(out, "CONSUMER\tAPP\tKIND\tVERSION\tREQUESTS\tINPUT\tOUTPUT\tCACHE READ\tCACHE WRITE\tCOST\tLAST SEEN\tRECOGNIZED BY\tFINGERPRINT")
 	for _, one := range list.Apps {
 		_, _ = fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t$%s\t%s\t%s\t%s\n", one.Consumer, one.App, one.Kind, dash(one.Version), one.Requests, one.InputTokens, one.OutputTokens,
-			one.CacheReadTokens, one.CacheWriteTokens, one.CostUSD, one.Last.Local().Format("2006-01-02 15:04"), dash(one.By), dash(strings.Join(one.Fingerprints, ",")))
+			one.CacheReadTokens, one.CacheWriteTokens, one.CostUSD, lastSeen(one.Last), dash(one.By), dash(strings.Join(one.Fingerprints, ",")))
 	}
 	return out.Flush()
 }
@@ -81,4 +82,11 @@ func (c *usageClient) nameApp(args []string, stdout io.Writer) error {
 		_, _ = fmt.Fprintln(stdout, "warning:", out.Warning)
 	}
 	return nil
+}
+
+func lastSeen(at time.Time) string {
+	if at.IsZero() {
+		return "-"
+	}
+	return at.Local().Format("2006-01-02 15:04")
 }

@@ -32,6 +32,8 @@ type filledSlot struct {
 type fillRow struct {
 	id rowID
 	c  *cell
+	// byApp is the part that was counted with an app, and so with its cost
+	byApp Totals
 }
 
 type fillRecord struct {
@@ -56,7 +58,8 @@ func (r *Recorder) loadFilled(ctx context.Context, client kvstore.KVClient, slot
 		keys = append(keys, fillIDsPrefix+name, rightIDsPrefix+name)
 	}
 	raw, _, err := client.KVMGet(ctx, keys...)
-	if err = errors.Join(append(errs, err)...); err != nil {
+	apps, errApps := loadApps(ctx, client, names)
+	if err = errors.Join(append(errs, err, errApps)...); err != nil {
 		return err
 	}
 	for i, name := range names {
@@ -67,10 +70,22 @@ func (r *Recorder) loadFilled(ctx context.Context, client kvstore.KVClient, slot
 		if f.right, err = idsOf(raw[2*i+1]); err != nil {
 			return err
 		}
+		byApp := map[rowID]*Totals{}
+		for id, c := range apps[i] {
+			id.app = ""
+			if byApp[id] == nil {
+				byApp[id] = &Totals{}
+			}
+			byApp[id].Add(c.Totals)
+		}
 		for id, c := range f.rows {
-			if c.Requests > 0 {
+			row := fillRow{id: id, c: c}
+			if t := byApp[id]; t != nil {
+				row.byApp = *t
+			}
+			if c.Requests > row.byApp.Requests { // others need nothing
 				key := [2]string{id.account, id.model}
-				f.byModel[key] = append(f.byModel[key], fillRow{id, c})
+				f.byModel[key] = append(f.byModel[key], row)
 			}
 		}
 		for _, list := range f.byModel {
@@ -125,7 +140,8 @@ func (s *importedSlot) fillIn(f *fillRecord) (filled, known bool) {
 }
 
 // shareCost splits the cost of a record over the consumers of its account and
-// model, by what the tokens of each cost at the list price. With one consumer
+// model, by what the tokens of each that came without an app cost at the list
+// price. With one consumer
 // that is exact, and the sum always is.
 func shareCost(list []fillRow, f *fillRecord) {
 	if len(list) == 1 {
@@ -135,8 +151,8 @@ func shareCost(list []fillRow, f *fillRecord) {
 	}
 	weights, sum := make([]int64, len(list)), int64(0)
 	for i, row := range list {
-		cost, _, _ := usageprices.Cost(f.provider, f.row.model, usageprices.Tokens{Input: row.c.InputTokens, Output: row.c.OutputTokens,
-			CacheRead: row.c.CacheReadTokens, CacheWrite: row.c.CacheWriteTokens, Other: row.c.OtherTokens})
+		cost, _, _ := usageprices.Cost(f.provider, f.row.model, usageprices.Tokens{Input: row.c.InputTokens - row.byApp.InputTokens, Output: row.c.OutputTokens - row.byApp.OutputTokens,
+			CacheRead: row.c.CacheReadTokens - row.byApp.CacheReadTokens, CacheWrite: row.c.CacheWriteTokens - row.byApp.CacheWriteTokens, Other: row.c.OtherTokens - row.byApp.OtherTokens})
 		weights[i] = cost / 1000 // the sum must not overflow
 		sum += weights[i]
 	}

@@ -20,18 +20,22 @@ import (
 const (
 	seenKey     = "consumer-usage:v5:seen"
 	appNamesKey = "consumer-usage:v5:names"
+	askedKey    = "consumer-usage:v5:asked"
 
 	// a client can send any name, so a consumer has a number of unknown apps at
 	// most, and all of them together too. More count as unknown without a name
 	maxUnknownApps = 20
 	maxSeenApps    = 5000
 	maxAppNames    = 1000
+
+	seenDelay = time.Minute
 )
 
 var (
 	// ErrNoSuchApp is a fingerprint that no request had.
 	ErrNoSuchApp    = errors.New("no unknown app has this fingerprint")
 	ErrTooManyNames = errors.New("too many apps have a name")
+	errAsked        = errors.New("a model was asked about this app")
 )
 
 // ByPerson is the source of a name that somebody gave, and how an app with such
@@ -73,6 +77,12 @@ type appState struct {
 	names map[string]AppName
 	kinds map[string]string
 	dirty bool
+	// added is set when dirty is for more than a time or a version
+	added bool
+	// saved is when the list of seen apps was written, and later is set while a
+	// timer will write it
+	saved time.Time
+	later bool
 	// from is the store that both were read from. A part that is damaged there
 	// is never written
 	from                  kvstore.KVClient
@@ -109,7 +119,7 @@ func (s *appState) seenLocked(consumer string, app clientapp.App, at time.Time) 
 	}
 	known.Modes = withModes(known.Modes, app.Mode)
 	s.put(consumer, id, known)
-	s.dirty = true
+	s.dirty, s.added = true, s.added || !ok
 	return id
 }
 
@@ -183,10 +193,33 @@ func (r *Recorder) loadAppsLocked(ctx context.Context, client kvstore.KVClient) 
 	return true
 }
 
-// saveSeen writes the apps when they changed. The caller holds storeMu.
-func (r *Recorder) saveSeen(ctx context.Context, client kvstore.KVClient) error {
+// scheduleSeen writes the list of seen apps later, when that was put off.
+func (r *Recorder) scheduleSeen() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := &r.apps
+	if !s.dirty || s.later || s.brokenSeen || r.after == nil {
+		return
+	}
+	s.later = true
+	r.after(max(time.Second, s.saved.Add(seenDelay).Sub(r.now())), func() {
+		r.mu.Lock()
+		s.later = false
+		r.scheduleLocked(0)
+		r.mu.Unlock()
+	})
+}
+
+// saveSeen writes the apps when they changed. The whole list is one value, so it
+// is written once a minute at most, unless it has a new app or now is set. A
+// crash loses only when an app was last seen. The caller holds storeMu.
+func (r *Recorder) saveSeen(ctx context.Context, client kvstore.KVClient, now bool) error {
 	r.mu.Lock()
 	s := &r.apps
+	if since := r.now().Sub(s.saved); !now && !s.added && since >= 0 && since < seenDelay {
+		r.mu.Unlock()
+		return nil
+	}
 	if !s.dirty || s.from != client || s.brokenSeen {
 		r.mu.Unlock()
 		return nil
@@ -204,14 +237,15 @@ func (r *Recorder) saveSeen(ctx context.Context, client kvstore.KVClient) error 
 		}
 	}
 	raw, err := json.Marshal(s.seen)
-	s.dirty = false
+	added := s.added
+	s.dirty, s.added, s.saved = false, false, r.now()
 	r.mu.Unlock()
 	if err == nil {
 		err = setAll(ctx, client, []kvstore.KVItem{{Key: seenKey, Value: raw}})
 	}
 	if err != nil {
 		r.mu.Lock()
-		s.dirty = true
+		s.dirty, s.added = true, added || s.added
 		r.mu.Unlock()
 		return errors.New("write the apps to the local store")
 	}
@@ -285,6 +319,78 @@ func (r *Recorder) SetAppName(ctx context.Context, fingerprint string, name AppN
 	return err
 }
 
+// questions is how many times a model was asked on a day.
+type questions struct {
+	Day    string `json:"day"`
+	Number int    `json:"number"`
+}
+
+// AskAboutApp notes that a model is asked now what an unknown app is, before it
+// is asked, so that neither an error nor a restart asks twice. It says why not:
+// ErrNoSuchApp for one that has no usage under its own id, ErrTooManyNames when
+// it was asked perDay times today, errAsked when there is an answer.
+func (r *Recorder) AskAboutApp(ctx context.Context, fingerprint string, perDay int) error {
+	r.storeMu.Lock()
+	defer r.storeMu.Unlock()
+	client, ok := r.client()
+	if !ok {
+		return errors.New("the local store is off")
+	}
+	var asked questions
+	raw, found, err := client.KVGet(ctx, askedKey)
+	if err != nil {
+		return errStoreRead
+	}
+	if found && json.Unmarshal(raw, &asked) != nil {
+		return errStoreRead
+	}
+	r.mu.Lock()
+	r.loadMetaLocked(ctx)
+	r.drainLocked()
+	s := &r.apps
+	now := r.now()
+	if day := now.Format(DayLayout); asked.Day != day {
+		asked = questions{Day: day}
+	}
+	next := maps.Clone(s.names)
+	before, known := next[fingerprint]
+	switch {
+	case s.from != client || s.brokeName:
+		err = errStoreRead
+	case known && (!before.Pending || now.Sub(before.At) < 24*time.Hour):
+		err = errAsked
+	case !s.has(fingerprint):
+		err = ErrNoSuchApp
+	case asked.Number >= perDay, !known && s.fullLocked(next):
+		err = ErrTooManyNames
+	default:
+		if next == nil {
+			next = map[string]AppName{}
+		}
+		asked.Number++
+		next[fingerprint] = AppName{Source: ByGuess, Pending: true, At: now.UTC().Truncate(time.Second)}
+	}
+	r.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	names, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	count, err := json.Marshal(asked)
+	if err != nil {
+		return err
+	}
+	if err = setAll(ctx, client, []kvstore.KVItem{{Key: appNamesKey, Value: names}, {Key: askedKey, Value: count}}); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	s.names = next
+	r.mu.Unlock()
+	return nil
+}
+
 // fullLocked makes room by dropping what stands for apps that are gone.
 func (s *appState) fullLocked(names map[string]AppName) bool {
 	if len(names) >= maxAppNames {
@@ -339,6 +445,17 @@ func (s *snapshot) shownApp(id string) (name, kind string) {
 	return id, orUnknown(kind)
 }
 
+// kindOfName is the kind of an app by the name that is shown.
+func (s *snapshot) kindOfName(name string) string {
+	kind := clientapp.KindOf(name)
+	for _, given := range s.appNames {
+		if kind == "" && given.Name == name {
+			kind = given.Kind
+		}
+	}
+	return orUnknown(kind)
+}
+
 func orUnknown(kind string) string {
 	if kind == "" {
 		return clientapp.Unknown
@@ -363,7 +480,7 @@ type AppUse struct {
 	// Fingerprints are those of the unknown apps in it
 	Fingerprints []string  `json:"fingerprints,omitempty"`
 	First        time.Time `json:"first_seen,omitzero"`
-	Last         time.Time `json:"last_seen"`
+	Last         time.Time `json:"last_seen,omitzero"`
 	Sum
 }
 
@@ -378,6 +495,7 @@ func (r *Recorder) Apps(ctx context.Context, from, to time.Time, consumer string
 	s := r.about(ctx)
 	type key struct{ consumer, app string }
 	at := map[key]int{}
+	var versionAt []time.Time
 	r.mu.Lock()
 	for stored, apps := range r.apps.seen {
 		who := s.shown(stored)
@@ -391,13 +509,14 @@ func (r *Recorder) Apps(ctx context.Context, from, to time.Time, consumer string
 				i = len(list)
 				at[key{who, name}] = i
 				list = append(list, AppUse{Consumer: who, App: name, Kind: kind, First: seen.First, Last: seen.Last, Sum: sumOf(Totals{})})
+				versionAt = append(versionAt, time.Time{})
 			}
 			one := &list[i]
 			if seen.First.Before(one.First) {
 				one.First = seen.First
 			}
-			if !seen.Last.Before(one.Last) || one.Version == "" {
-				one.Version = seen.Version
+			if seen.Version != "" && !seen.Last.Before(versionAt[i]) {
+				one.Version, versionAt[i] = seen.Version, seen.Last
 			}
 			if !seen.Last.Before(one.Last) {
 				one.Last, one.By, one.Claims = seen.Last, seen.By, seen.Claims
@@ -416,11 +535,15 @@ func (r *Recorder) Apps(ctx context.Context, from, to time.Time, consumer string
 		if i, ok := at[key{g.Consumer, g.App}]; ok {
 			list[i].Sum = g.Sum
 		} else {
-			kind := NotRecorded
-			if g.App != NotRecorded { // (other)
-				kind = clientapp.Unknown
+			// (not recorded), (other), and an app that a crash kept from the list
+			use := AppUse{Consumer: g.Consumer, App: g.App, Kind: NotRecorded, Last: g.LastAt, Sum: g.Sum}
+			if g.App != NotRecorded {
+				use.Kind = s.kindOfName(g.App)
 			}
-			list = append(list, AppUse{Consumer: g.Consumer, App: g.App, Kind: kind, Last: g.LastAt, Sum: g.Sum})
+			if f := clientapp.Fingerprint(g.App); f != "" {
+				use.Fingerprints = []string{f}
+			}
+			list = append(list, use)
 		}
 	}
 	for i := range list {

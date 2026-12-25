@@ -369,10 +369,11 @@ type part struct {
 // is without what a row of a slot starts with, see readBase.
 type coveredRow struct {
 	tally
-	act    activity
-	priced int64
-	// whole is set when no request of the row is without an app
-	whole bool
+	act activity
+	// rest is what the row has besides, which was counted without an app
+	rest tally
+	// found is set by the row itself, and done when its rest is counted
+	found, done bool
 }
 
 func (p *part) reset() {
@@ -511,6 +512,9 @@ func (p *part) pass() bool {
 	for i := p.from; i < p.to; i++ {
 		d := &p.snap.slots[i]
 		p.covered = nil
+		if d.base == nil || d.extra == nil {
+			d.apps = nil // they can only split what is readable
+		}
 		if p.apps && d.apps != nil && !p.readApps(i, d.apps) {
 			d.apps, d.bad = nil, true
 			return false
@@ -533,6 +537,11 @@ func (p *part) pass() bool {
 			if *blob != nil && !p.readExtra(i, *blob) {
 				*blob, d.bad = nil, true
 				return false
+			}
+		}
+		for key, c := range covered {
+			if c.found && !c.done {
+				p.addRest(i, key, c, tally{})
 			}
 		}
 		one := func(id rowID, t tally, act activity) {
@@ -613,7 +622,7 @@ func (p *part) readApps(slot int, raw []byte) bool {
 			t[i] = r.varint()
 		}
 		t[colLast], t[colCost], t[colSavings], t[colUnpriced] = r.varint(), r.varint(), r.varint(), r.varint()
-		priced := r.varint()
+		r.varint() // the priced ones, only for saving
 		ids := p.row(&numbers, at)
 		if ids[0] < 0 || ids[1] < 0 || ids[2] < 0 {
 			r.skipActivity()
@@ -632,7 +641,6 @@ func (p *part) readApps(slot int, raw []byte) bool {
 		group := p.group(ids)
 		if cover != nil {
 			cover.add(&t)
-			cover.priced += priced
 		}
 		if p.Activity && p.lines == nil {
 			r.activity(func(h hourBits) {
@@ -671,20 +679,13 @@ func (p *part) readBase(slot int, raw []byte) bool {
 			return false
 		}
 		ids := p.row(&numbers, at)
-		// until the extra of the row says that they were priced
-		unpriced := t[3]|t[4]|t[5]|t[6]|t[7] != 0
-		if p.covered != nil {
-			if c := p.covered[[3]int32(ids[:])]; c != nil {
-				for i := range baseColumns {
-					t[i] -= c.tally[i]
-				}
-				if c.whole = t == (tally{colLast: t[colLast]}); c.whole {
-					continue
-				}
-			}
-		}
-		if unpriced {
+		if t[3]|t[4]|t[5]|t[6]|t[7] != 0 {
+			// until the extra of the row says that they were priced
 			t[colUnpriced] = t[0] - t[1]
+		}
+		if c := p.covered[[3]int32(ids[:])]; c != nil {
+			c.rest, c.found = t, true
+			continue
 		}
 		if group := p.group(ids); group >= 0 {
 			p.add(slot, group, &t)
@@ -704,26 +705,16 @@ func (p *part) readExtra(slot int, raw []byte) bool {
 		}
 		var t tally
 		t[colCost], t[colSavings], t[colUnpriced] = r.varint(), r.varint(), r.varint()
-		priced := r.varint()
+		t[colUnpriced] -= max(0, r.varint())
 		ids := p.row(&numbers, at)
 		var act activity
-		if p.covered != nil {
-			if c := p.covered[[3]int32(ids[:])]; c != nil {
-				if c.whole {
-					r.skipActivity()
-					continue
-				}
-				t[colCost] -= c.tally[colCost]
-				t[colSavings] -= c.tally[colSavings]
-				t[colUnpriced] -= c.tally[colUnpriced]
-				if priced > 0 {
-					priced = max(0, priced-c.priced)
-				}
-				act = c.act
-			}
+		var group int32
+		c := p.covered[[3]int32(ids[:])]
+		if c != nil && c.found {
+			act, group = c.act, p.addRest(slot, [3]int32(ids[:]), c, t)
+		} else {
+			c, group = nil, p.group(ids)
 		}
-		t[colUnpriced] -= max(0, priced)
-		group := p.group(ids)
 		if p.Activity && p.lines == nil && group >= 0 {
 			r.activity(func(h hourBits) {
 				h.bits &^= act.at(h.hour)
@@ -735,11 +726,39 @@ func (p *part) readExtra(slot int, raw []byte) bool {
 		if r.bad {
 			return false
 		}
-		if group >= 0 {
+		if group >= 0 && c == nil {
 			p.add(slot, group, &t)
 		}
 	}
 	return !r.bad && r.left() == 0
+}
+
+// addRest counts what a row has more than its apps, exactly, so that the groups
+// always add up to the row. It returns the group, or -1 when there is no more.
+func (p *part) addRest(slot int, key [3]int32, c *coveredRow, extra tally) int32 {
+	c.done = true
+	last := c.rest[colLast]
+	t := c.rest
+	t.add(&extra)
+	for i := range colLast {
+		t[i] -= c.tally[i]
+	}
+	t[colLast] = 0
+	if t == (tally{}) {
+		return -1
+	}
+	switch {
+	case last > c.tally[colLast]:
+		t[colLast] = last
+	case t[0]|t[2] != 0:
+		// the last one had an app, so all that is known is the day or the hour
+		t[colLast] = p.snap.slotStart(p.slots[slot]).Unix()
+	}
+	group := p.group([rowDims]int32{key[0], key[1], key[2], p.number(rowApp, nil)})
+	if group >= 0 {
+		p.add(slot, group, &t)
+	}
+	return group
 }
 
 func (r *reader) skipActivity() {

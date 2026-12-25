@@ -513,7 +513,7 @@ func TestMinutes(t *testing.T) {
 	for i := range maxMinuteRows + 500 {
 		r.HandleUsage(context.Background(), record("bot-key", fmt.Sprint("m", i), now))
 	}
-	if r.MinutesSince(); r.Query(context.Background(), q).Totals.Requests == 0 || r.minutes.rows > maxMinuteRows+50 {
+	if r.MinutesSince(); r.Query(context.Background(), q).Totals.Requests == 0 || r.minutes.rows > maxMinuteRows*3/2+50 {
 		t.Fatalf("%d rows in memory", r.minutes.rows)
 	}
 }
