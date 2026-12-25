@@ -137,6 +137,8 @@ export function keyList() {
       { index: 1, fingerprint: "1f4e77d0", first: false, scope: "main", usage_name: "unnamed:1f4e77d0", usage_access: "own" },
     ],
     scope_list: [],
+    accounts: [...plans.map((p) => ({ id: p.id, provider: p.provider, disabled: false, scope: ["claude-work", "claude-client"].includes(p.name) ? p.name.slice(7) : "main" })), { id: bought, provider: "openai-compatibility", disabled: false, scope: "main" }],
+    default_scope: "main",
     active: true,
     refused: false,
     limits: "limited",

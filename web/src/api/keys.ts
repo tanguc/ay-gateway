@@ -46,6 +46,7 @@ export type KeyList = {
   scope_list?: { fingerprint: string; scope: string; index?: number; usage_name?: string }[];
   /** what a key can be given. A key takes accounts of one group, and of the default group besides */
   accounts?: { id: string; provider: string; label?: string; disabled: boolean; scope: string }[];
+  /** the group a key without a name reaches */
   default_scope?: string;
   /** false: no token limits, their counts have no store */
   limits_available?: boolean;

@@ -37,9 +37,10 @@ export type Confirmed = ReturnType<typeof useConfirmed>;
  *   if (!done) return; // left the box, or a wrong password in the field
  *
  * For a dialog of the design that has the password field inside, name the
- * action and put <ConfirmField c={confirmed} /> in it.
+ * action and put <ConfirmField c={confirmed} /> in it. When one button sends
+ * several requests, name all their actions: the password is typed once.
  */
-export function useConfirmed({ action = "", ...words }: { action?: string } & Words = {}) {
+export function useConfirmed({ action = [], ...words }: { action?: string | string[] } & Words = {}) {
   const by: With = useMe()?.person ? "password" : "admin_key";
   const [secret, setSecret] = useState("");
   const [wrong, setWrong] = useState("");
@@ -49,17 +50,17 @@ export function useConfirmed({ action = "", ...words }: { action?: string } & Wo
   now.current = { action, by, secret, words };
 
   const run = useCallback(async <T,>(request: () => Promise<T>): Promise<T | undefined> => {
-    const { action, by, secret, words } = now.current;
-    const need = { action, with: by };
+    const { by, secret, words } = now.current;
+    const actions = [now.current.action].flat().filter(Boolean);
     setBusy(true);
     try {
-      if (inline.current && action) {
+      if (inline.current && actions.length) {
         if (!secret) {
           setWrong(missing(by));
           return undefined;
         }
         try {
-          await confirm(need, secret);
+          for (const action of actions) await confirm({ action, with: by }, secret);
         } catch (e) {
           setWrong(whyNot(e, by));
           return undefined;
