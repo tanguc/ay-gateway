@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -132,6 +133,14 @@ func (w *Watcher) refreshConfigFileWatch() bool {
 	}
 	if w.watchedConfigFile != "" && w.watchedConfigInfo != nil && os.SameFile(w.watchedConfigInfo, curInfo) {
 		w.watchedConfigIsSymlink = curIsSymlink
+		// the same file can have been away: macOS ends the watch of a file that is
+		// renamed, and edits after it came back would go unseen
+		watching := func(path string) bool { return w.sameNormalizedAuthPath(path, w.configPath) }
+		if !slices.ContainsFunc(w.watcher.WatchList(), watching) {
+			if errAdd := w.watcher.Add(w.configPath); errAdd != nil {
+				log.Debugf("failed to re-watch config file %s: %v", w.configPath, errAdd)
+			}
+		}
 		return true
 	}
 	w.removeConfigFileWatchLocked()

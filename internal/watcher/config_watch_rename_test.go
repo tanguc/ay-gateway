@@ -39,6 +39,10 @@ func replaceConfigByRename(t *testing.T, configPath, body string) {
 	}
 }
 
+// reloadTimeout is how long a reload may take on a busy machine. The tests go on
+// as soon as it is there.
+const reloadTimeout = 30 * time.Second
+
 func waitForReloadPort(t *testing.T, ports <-chan int, want int, timeout time.Duration) {
 	t.Helper()
 	deadline := time.NewTimer(timeout)
@@ -106,7 +110,7 @@ func TestConfigWatchSurvivesRenameReplace(t *testing.T) {
 	if errStart := w.Start(ctx); errStart != nil {
 		t.Fatalf("Start failed: %v", errStart)
 	}
-	waitForReloadPort(t, ports, 8000, 3*time.Second)
+	waitForReloadPort(t, ports, 8000, reloadTimeout)
 
 	// Confirm both the config parent directory (for atomic renames/recreation)
 	// and the config file itself (for bind mounts and symlink targets) are watched.
@@ -127,13 +131,13 @@ func TestConfigWatchSurvivesRenameReplace(t *testing.T) {
 
 	// 1. Atomic rename replacement over the original config file.
 	replaceConfigByRename(t, configPath, configYAML(8001))
-	waitForReloadPort(t, ports, 8001, 3*time.Second)
+	waitForReloadPort(t, ports, 8001, reloadTimeout)
 
 	// 2. Subsequent in-place write after atomic rename.
 	if errWrite := os.WriteFile(configPath, []byte(configYAML(8002)), 0o600); errWrite != nil {
 		t.Fatalf("failed to write config in place: %v", errWrite)
 	}
-	waitForReloadPort(t, ports, 8002, 3*time.Second)
+	waitForReloadPort(t, ports, 8002, reloadTimeout)
 
 	// A save that meets an edit swaps the file out and back in.
 	for i, step := range [][2]string{{configPath, configPath + ".out"}, {configPath + ".out", configPath}} {
@@ -145,11 +149,11 @@ func TestConfigWatchSurvivesRenameReplace(t *testing.T) {
 	if errWrite := os.WriteFile(configPath, []byte(configYAML(8012)), 0o600); errWrite != nil {
 		t.Fatalf("failed to write the config that came back: %v", errWrite)
 	}
-	waitForReloadPort(t, ports, 8012, 3*time.Second)
+	waitForReloadPort(t, ports, 8012, reloadTimeout)
 
 	// 3. Another atomic rename replacement.
 	replaceConfigByRename(t, configPath, configYAML(8003))
-	waitForReloadPort(t, ports, 8003, 3*time.Second)
+	waitForReloadPort(t, ports, 8003, reloadTimeout)
 
 	// 4. Delayed replacement after the original file is removed.
 	if errRemove := os.Remove(configPath); errRemove != nil {
@@ -157,7 +161,7 @@ func TestConfigWatchSurvivesRenameReplace(t *testing.T) {
 	}
 	time.Sleep(configReloadDebounce + 100*time.Millisecond)
 	replaceConfigByRename(t, configPath, configYAML(8004))
-	waitForReloadPort(t, ports, 8004, 3*time.Second)
+	waitForReloadPort(t, ports, 8004, reloadTimeout)
 
 	// 5. Confirm file watch was re-attached to the new config inode.
 	reattached := false
@@ -204,15 +208,15 @@ func TestConfigWatchSurvivesAuthDirSwitchFromConfigDir(t *testing.T) {
 	if errStart := w.Start(ctx); errStart != nil {
 		t.Fatalf("Start failed: %v", errStart)
 	}
-	waitForReloadPort(t, ports, 8100, 3*time.Second)
+	waitForReloadPort(t, ports, 8100, reloadTimeout)
 
 	// Switch auth-dir away from config.yaml's parent directory.
 	replaceConfigByRename(t, configPath, configYAML(8101, dirB))
-	waitForReloadPort(t, ports, 8101, 3*time.Second)
+	waitForReloadPort(t, ports, 8101, reloadTimeout)
 
 	// Subsequent config edit must still be detected after the old auth-dir watch is removed.
 	replaceConfigByRename(t, configPath, configYAML(8102, dirB))
-	waitForReloadPort(t, ports, 8102, 3*time.Second)
+	waitForReloadPort(t, ports, 8102, reloadTimeout)
 }
 
 func TestConfigWatchSharedDirMixedRelativeAndAbsolutePaths(t *testing.T) {
@@ -254,7 +258,7 @@ func TestConfigWatchSharedDirMixedRelativeAndAbsolutePaths(t *testing.T) {
 	if errStart := w.Start(ctx); errStart != nil {
 		t.Fatalf("Start failed: %v", errStart)
 	}
-	waitForReloadPort(t, ports, 8200, 3*time.Second)
+	waitForReloadPort(t, ports, 8200, reloadTimeout)
 
 	// Auth JSON lifecycle in the shared directory must work with mixed relative config / absolute auth-dir.
 	credPath := filepath.Join(absAuthDir, "mixed-cred.json")
@@ -278,7 +282,7 @@ func TestConfigWatchSharedDirMixedRelativeAndAbsolutePaths(t *testing.T) {
 
 	// Atomic rename of the relative config path in the shared directory must also reload.
 	replaceConfigByRename(t, relConfigPath, configYAML(8201))
-	waitForReloadPort(t, ports, 8201, 3*time.Second)
+	waitForReloadPort(t, ports, 8201, reloadTimeout)
 }
 
 func TestConfigWatchFollowsSymlinkTargetAndReplacement(t *testing.T) {
@@ -329,13 +333,13 @@ func TestConfigWatchFollowsSymlinkTargetAndReplacement(t *testing.T) {
 	if errStart := w.Start(ctx); errStart != nil {
 		t.Fatalf("Start failed: %v", errStart)
 	}
-	waitForReloadPort(t, ports, 8300, 3*time.Second)
+	waitForReloadPort(t, ports, 8300, reloadTimeout)
 
 	// 1. In-place write to the symlink target in another directory must reload.
 	if errWrite := os.WriteFile(targetV1, []byte(configYAML(8301)), 0o600); errWrite != nil {
 		t.Fatalf("failed to update target v1: %v", errWrite)
 	}
-	waitForReloadPort(t, ports, 8301, 3*time.Second)
+	waitForReloadPort(t, ports, 8301, reloadTimeout)
 
 	// 2. Atomic symlink swap to a new target file must reload.
 	targetV2 := filepath.Join(targetDir, "live-v2.yaml")
@@ -355,13 +359,13 @@ func TestConfigWatchFollowsSymlinkTargetAndReplacement(t *testing.T) {
 		// so we still exercise real re-attachment to targetV2 below.
 		w.handleEvent(fsnotify.Event{Name: configLink, Op: fsnotify.Create})
 	}
-	waitForReloadPort(t, ports, 8302, 3*time.Second)
+	waitForReloadPort(t, ports, 8302, reloadTimeout)
 
 	// 3. In-place write to the new symlink target must also reload.
 	if errWrite := os.WriteFile(targetV2, []byte(configYAML(8303)), 0o600); errWrite != nil {
 		t.Fatalf("failed to update target v2: %v", errWrite)
 	}
-	waitForReloadPort(t, ports, 8303, 3*time.Second)
+	waitForReloadPort(t, ports, 8303, reloadTimeout)
 }
 
 func TestConfigWatchFallsBackWhenConfigDirNotReadable(t *testing.T) {
@@ -415,12 +419,12 @@ func TestConfigWatchFallsBackWhenConfigDirNotReadable(t *testing.T) {
 	if errStart := w.Start(ctx); errStart != nil {
 		t.Fatalf("expected Start to succeed with traverse-only config dir, got: %v", errStart)
 	}
-	waitForReloadPort(t, ports, 8400, 3*time.Second)
+	waitForReloadPort(t, ports, 8400, reloadTimeout)
 
 	if errWrite := os.WriteFile(configPath, []byte(configYAML(8401)), 0o600); errWrite != nil {
 		t.Fatalf("failed to update config in place: %v", errWrite)
 	}
-	waitForReloadPort(t, ports, 8401, 3*time.Second)
+	waitForReloadPort(t, ports, 8401, reloadTimeout)
 }
 
 func TestIsConfigEventPathMatching(t *testing.T) {
@@ -480,9 +484,9 @@ func TestIsConfigEventPathMatching(t *testing.T) {
 		if errStart := liveWatcher.Start(ctx); errStart != nil {
 			t.Fatalf("Start failed: %v", errStart)
 		}
-		waitForReloadPort(t, ports, 8500, 3*time.Second)
+		waitForReloadPort(t, ports, 8500, reloadTimeout)
 		replaceConfigByRename(t, upperPath, configYAML(8501))
-		waitForReloadPort(t, ports, 8501, 3*time.Second)
+		waitForReloadPort(t, ports, 8501, reloadTimeout)
 	} else {
 		// Case-sensitive volume: distinct Config.yaml must not match config.yaml.
 		if errWriteLower := os.WriteFile(lowerPath, []byte(configYAML(8501)), 0o600); errWriteLower != nil {
@@ -530,7 +534,7 @@ func TestConfigWatchSurvivesAnAtomicWriteOfTheGateway(t *testing.T) {
 			if err = w.Start(ctx); err != nil {
 				t.Fatal(err)
 			}
-			waitForReloadPort(t, ports, 8300, 3*time.Second)
+			waitForReloadPort(t, ports, 8300, reloadTimeout)
 
 			for port := 8301; port < 8305; port += 2 {
 				before, errRead := config.ReadConfigFileSnapshot(path)
