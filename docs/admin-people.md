@@ -189,7 +189,7 @@ management key every change takes `admin_key`:
 | `PUT /consumers/<name>/pool` | `keys` change | `{"pool"}`. For a key made elsewhere also `confirm_name` |
 | `POST /consumers/<name>/undo` | `keys` change | back to the accounts or the pool before the last change |
 | `GET /consumers/<name>/setup?app=` | `keys` see | [what an app needs](management-api-v8.md#setup-of-an-app) |
-| `GET /accounts` | `accounts` see or `providers` see | `list` has [plans and bought keys](management-api-v8.md#accounts), each only with its right, and `used_by` only with `keys` see. `accounts` has the plans in the older form |
+| `GET /accounts` | `accounts` see or `providers` see | `list` has [plans and bought keys](management-api-v8.md#accounts), each only with its right, and `used_by` only with `keys` see. `accounts` has the plans in the older form. While the config file can't be read, `list` is `null` with the code in `list_error` |
 | `POST /providers/change` | `providers` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key |
 | `GET /key-templates` | `keys` see | the [key templates](management-api-v8.md#key-templates) |
 | `POST /key-templates`, `PATCH /key-templates/<name>` | `keys` change | `{"name", "accounts", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}`. `PATCH` takes no `name`, and `replace_edits` when asked for |

@@ -240,7 +240,13 @@ func (p *Page) listAccounts(c *gin.Context, s session) {
 			return
 		}
 	}
-	if list, ok := p.allAccounts(c, s); ok {
-		c.JSON(http.StatusOK, gin.H{"accounts": plans, "list": list})
+	list, problem, ok := p.allAccounts(c, s)
+	if !ok {
+		return
 	}
+	out := gin.H{"accounts": plans, "list": list}
+	if problem != "" {
+		out["list_error"] = problem
+	}
+	c.JSON(http.StatusOK, out)
 }

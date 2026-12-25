@@ -68,6 +68,7 @@ func newSignInEnv(t *testing.T) *signInEnv {
 	h := management.NewHandlerWithoutConfigFilePath(cfg, e.manager)
 	v8 := e.engine.Group("/v8/management", h.Middleware())
 	v8.GET("/credentials", h.ListAuthFiles)
+	v8.GET("/accounts", h.ListAccounts)
 	v8.POST("/oauth/auth-url", h.StartOAuthV8)
 	v8.GET("/oauth/status", h.GetAuthStatus)
 	v8.DELETE("/oauth/session", h.CancelAuthSession)

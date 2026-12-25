@@ -110,13 +110,23 @@ func sent(body map[string]json.RawMessage) map[string]json.RawMessage {
 }
 
 // allAccounts returns the plans and the bought keys, without what this session
-// may not see.
-func (p *Page) allAccounts(c *gin.Context, s session) ([]map[string]any, bool) {
+// may not see. They need the config file. When it is broken the gateway runs on,
+// and the page has to as well: the list is nil then, with the code of the problem.
+func (p *Page) allAccounts(c *gin.Context, s session) ([]map[string]any, string, bool) {
 	var out struct {
 		Accounts []map[string]any `json:"accounts"`
+		Error    string           `json:"error"`
 	}
-	if !p.read(c, s, v8+"/accounts", nil, &out) {
-		return nil, false
+	status, raw, ok := p.call(c, s, http.MethodGet, v8+"/accounts", nil, nil)
+	if !ok {
+		return nil, "", false
+	}
+	if err := json.Unmarshal(raw, &out); err != nil || status != http.StatusOK && out.Error == "" {
+		unreadable(c, err, "its own answer")
+		return nil, "", false
+	}
+	if status != http.StatusOK {
+		return nil, out.Error, true
 	}
 	list := []map[string]any{}
 	for _, row := range out.Accounts {
@@ -132,7 +142,7 @@ func (p *Page) allAccounts(c *gin.Context, s session) ([]map[string]any, bool) {
 		}
 		list = append(list, row)
 	}
-	return list, true
+	return list, "", true
 }
 
 func withoutUse(row map[string]any) {

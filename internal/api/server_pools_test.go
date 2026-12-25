@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -537,5 +538,34 @@ func TestTheListOfAccountsKeepsToTheRights(t *testing.T) {
 				t.Errorf("%s sees %s: %s", name, word, rec.Body)
 			}
 		}
+	}
+}
+
+// The gateway runs on with the settings it has, and the plans are still shown.
+func TestTheAccountsPageWorksWithABrokenConfig(t *testing.T) {
+	m := newManageEnv(t)
+	get := func() map[string]any {
+		t.Helper()
+		rec := m.adminBrowser.do(t, "GET", "/api/accounts", "")
+		out := map[string]any{}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		return out
+	}
+	plan := filepath.Join(t.TempDir(), "claude-dana.json")
+	if err := os.WriteFile(plan, []byte(`{"type":"claude"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.manager.Register(coreauth.WithSkipPersist(context.Background()), &coreauth.Auth{ID: "claude-dana.json", FileName: "claude-dana.json", Provider: "claude",
+		Attributes: map[string]string{coreauth.AttributePath: plan}}); err != nil {
+		t.Fatal(err)
+	}
+	plans := len(get()["accounts"].([]any))
+	if err := os.WriteFile(m.path, []byte("access: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := get(); plans == 0 || len(out["accounts"].([]any)) != plans || out["list"] != nil || out["list_error"] == nil {
+		t.Errorf("%d plans before, with a broken file: %v", plans, out)
 	}
 }
