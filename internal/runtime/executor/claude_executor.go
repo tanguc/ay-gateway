@@ -143,7 +143,9 @@ func sanitizeClaudeMessagesForClaudeUpstreamDoc(doc *ojson.Doc, targetModel stri
 			partPath := fmt.Sprintf("messages.%d.content.%d", i, j)
 			partType := part.Get("type").String()
 			if partType == "tool_use" {
-				if stripClaudeToolUseProvenanceFieldsDoc(doc, partPath) {
+				// a lookup in doc walks the body up to the part, so with many tool
+				// calls the part itself has to say whether there is work
+				if claudeToolUseHasProvenanceFields(part) && stripClaudeToolUseProvenanceFieldsDoc(doc, partPath) {
 					modified = true
 					report.DroppedSignatures++
 				}
@@ -213,6 +215,17 @@ func sanitizeClaudeMessagesForClaudeUpstreamDoc(doc *ojson.Doc, targetModel stri
 		_ = doc.Delete(fmt.Sprintf("messages.%d", droppedMessages[k]))
 	}
 	return report, modified
+}
+
+// claudeToolUseHasProvenanceFields reports whether a tool_use part holds a field
+// stripClaudeToolUseProvenanceFieldsDoc looks at.
+func claudeToolUseHasProvenanceFields(part ojson.Result) bool {
+	for _, field := range []string{"signature", "thoughtSignature", "thought_signature", "extra_content", "model"} {
+		if part.Get(field).Exists() {
+			return true
+		}
+	}
+	return false
 }
 
 func stripClaudeToolUseProvenanceFieldsDoc(doc *ojson.Doc, partPath string) bool {
