@@ -63,7 +63,7 @@ export type PlanModel = { id: string; display_name?: string };
 export function usePlanModels(a: Account | undefined, enabled: boolean) {
   return useQuery({
     queryKey: ["accounts-models", a?.id],
-    queryFn: ({ signal }) => api.get<{ models: PlanModel[]; asked_at?: string }>("/accounts/models", { query: { id: a!.id }, signal }),
+    queryFn: ({ signal }) => api.get<{ models: PlanModel[] }>("/accounts/models", { query: { id: a!.id }, signal }),
     enabled: enabled && !!a,
   });
 }

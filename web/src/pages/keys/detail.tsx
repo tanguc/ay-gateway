@@ -25,6 +25,8 @@ import { toast } from "@/lib/toast";
 import { app as appWord, keyEnd, list as listed } from "@/lib/words";
 import { type Forecast, type Program, useAudit, useForecast, usePrograms, useSetup } from "./data";
 import { OldKey } from "./dialogs";
+import { TypeName } from "./fields";
+import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
 import { appOf, auditWords, type Choice, endsIn, howFull, mainProgram, noteOf, type Row, setupPrompt, stateOf, warningOf, works } from "./logic";
 
 export type Ask = "renew" | "pause" | "revoke" | "access" | "edit" | "sees" | "name";
@@ -85,10 +87,16 @@ function Undo({ row }: { row: Row }) {
   const confirmed = useConfirmed();
   const undo = row.key?.undo;
   const [kept, setKept] = useState("");
+  // a key made outside of the back office changes only with its name typed
+  const typing = !!row.key?.protected;
+  const [asking, setAsking] = useState(false);
+  const [typed, setTyped] = useState("");
   if (!undo || kept === undo.at || now.getTime() - Date.parse(undo.at) > 24 * 3600_000) return null;
   const back = async () => {
+    if (typing && typed !== row.name) return setAsking(true);
     try {
-      if (!(await confirmed.run(() => api.post(`/consumers/${part(row.name)}/undo`)))) return;
+      if (!(await confirmed.run(() => api.post(`/consumers/${part(row.name)}/undo`, typing ? { confirm_name: typed } : undefined)))) return;
+      setAsking(false);
       toast(undo.pool ? `${row.name} uses the pool ${undo.pool} again` : `${row.name} has its accounts from before again`);
       void readAgain("keys", "accounts", "pools", "models", "audit");
     } catch (e) {
@@ -110,6 +118,29 @@ function Undo({ row }: { row: Row }) {
       <Button small variant="ghost" onClick={() => setKept(undo.at)}>
         Keep it
       </Button>
+      {asking && (
+        <Dialog title={`Take back the change of ${row.name}?`} onClose={() => setAsking(false)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void back();
+            }}
+          >
+            <DialogBody>
+              <p className="sec">This key was made outside of the back office, so type its name.</p>
+              <TypeName word={row.name} value={typed} onChange={setTyped} />
+            </DialogBody>
+            <DialogFoot>
+              <Button variant="ghost" onClick={() => setAsking(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" type="submit" busy={confirmed.busy} disabled={typed !== row.name}>
+                Undo
+              </Button>
+            </DialogFoot>
+          </form>
+        </Dialog>
+      )}
     </div>
   );
 }

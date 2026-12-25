@@ -320,9 +320,10 @@ function Weeks({ a }: { a: Account }) {
   const times = useTimes();
   const now = useNow();
   const today = times.dayKey(now);
-  // the days of this answer are in UTC, so one more on each side
-  const from = times.dayKey(new Date(now.getTime() - 35 * 24 * 3600_000));
-  const to = times.dayKey(new Date(now.getTime() + 24 * 3600_000));
+  // the gateway reads from and to as days in UTC. One more on each side covers every time zone
+  const utcDay = (ms: number) => new Date(Math.floor(ms / 86_400_000) * 86_400_000).toISOString().slice(0, 10);
+  const from = utcDay(now.getTime() - 35 * 86_400_000);
+  const to = utcDay(now.getTime() + 86_400_000);
   const { data } = useLimitHistory(a.id, from, to, true);
   const bars = weekBars(data, a.id, today, times.dayKey);
   if (!bars) return null;
@@ -447,8 +448,6 @@ function UsedBy({ a, after }: { a: Account; after: After[] }) {
 function Models({ a, may }: { a: Account; may: boolean }) {
   const plan = a.kind === "plan";
   const listed = !plan && !!a.models?.length;
-  const now = useNow();
-  const times = useTimes();
   const readAgain = useReadAgain();
   // a bought key without a list of its own has all models of the provider
   const known = usePlanModels(plan ? a : { ...a, id: a.account_ids[0] ?? a.id }, !listed);
@@ -494,13 +493,11 @@ function Models({ a, may }: { a: Account; may: boolean }) {
   const text = find.trim().toLowerCase();
   const found = rows.filter((m) => !text || `${m.title} ${m.id} ${m.names.join(" ")}`.toLowerCase().includes(text));
   const shown = more || text ? found : found.slice(0, 12);
-  const asked = known.data?.asked_at;
   return (
     <Card
       title="Models"
       action={
         <>
-          {asked && <span className="sm dim">Its own list, asked at {times.moment(asked, now)}</span>}
           {may && (
             <Button small busy={asking.busy} onClick={again}>
               Ask again

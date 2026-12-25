@@ -17,7 +17,7 @@ import { useHistory } from "../history/data";
 import { linesOf } from "../history/words";
 import { useOwnPerson, usePeople, usePerson, useReachables, useRoles } from "./data";
 import type { Sent } from "./link";
-import { a, canLimit, lastSeen, type Link, manager, nameIn, onlyOwner, roleNote, type Role, type Someone } from "./model";
+import { a, canLimit, type Invite, lastSeen, type Link, manager, nameIn, onlyOwner, roleNote, type Role, type Someone } from "./model";
 import { PasswordDialog } from "./password";
 import { PickAccounts, PickRole, Problem } from "./parts";
 
@@ -68,10 +68,14 @@ export function PersonPanel({ id, onClose, onSent, onRemoved }: Props) {
   if (step.on === "reset") return <ResetDialog person={person} onClose={back} onSent={onSent} />;
   if (step.on === "remove") return <RemoveDialog person={person} onClose={back} onRemoved={onRemoved} />;
   if (step.on === "role") return <RoleDialog person={person} to={step.to} mine={mine} onClose={back} />;
-  return <PersonSheet person={person} mine={mine} everybody={people.data?.people} onClose={onClose} onStep={setStep} />;
+  // an open link for a new password. The list has it by the name of the person
+  const link = people.data?.invites.find((one) => one.kind === "password" && one.name === person.name);
+  return <PersonSheet person={person} mine={mine} everybody={people.data?.people} link={link} onClose={onClose} onStep={setStep} />;
 }
 
-function PersonSheet({ person, mine, everybody, onClose, onStep }: { person: Someone; mine: boolean; everybody?: Someone[]; onClose: () => void; onStep: (step: Step) => void }) {
+type SheetProps = { person: Someone; mine: boolean; everybody?: Someone[]; link?: Invite; onClose: () => void; onStep: (step: Step) => void };
+
+function PersonSheet({ person, mine, everybody, link, onClose, onStep }: SheetProps) {
   const can = useCan();
   const times = useTimes();
   const now = useNow();
@@ -80,6 +84,8 @@ function PersonSheet({ person, mine, everybody, onClose, onStep }: { person: Som
   const readAgain = useReadAgain();
   const confirmed = useConfirmed({ title: `Sign ${mine ? "you" : person.name} out?`, button: "Sign out" });
   const switched = useConfirmed({ title: `Let ${person.name} in again?`, button: "Switch on" });
+  const off = useConfirmed({ title: `Switch off ${person.name}?`, button: "Switch off" });
+  const taken = useConfirmed({ title: `Take back the link of ${person.name}?`, button: "Take it back" });
   const change = can("people", "change");
   const last = !!everybody && onlyOwner(person, everybody);
   const role = roles.data?.roles.find((one) => one.id === person.role);
@@ -108,6 +114,27 @@ function PersonSheet({ person, mine, everybody, onClose, onStep }: { person: Som
     try {
       if (!(await switched.run(() => api.patch(`/people/${part(person.id)}`, { off: false })))) return;
       toast(`${person.name} can sign in again`);
+      void readAgain("people", "history");
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const keepOut = async () => {
+    if (off.busy) return;
+    try {
+      if (!(await off.run(() => api.patch(`/people/${part(person.id)}`, { off: true })))) return;
+      toast(`${person.name} is switched off`);
+      void readAgain("people", "history");
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const takeBack = async () => {
+    if (!link || taken.busy) return;
+    try {
+      if (!(await taken.run(() => api.post(`/invites/${part(link.id)}/cancel`)))) return;
+      toast("The link does not work any more");
       void readAgain("people", "history");
     } catch (e) {
       fail(e);
@@ -178,6 +205,16 @@ function PersonSheet({ person, mine, everybody, onClose, onStep }: { person: Som
               )
             )}
           </Note>
+          {link && Date.parse(link.expires) > now.getTime() && (
+            <Note className="items-center">
+              <span className="sm sec min-w-0 grow">A link for a new password is open until {times.moment(link.expires, now)}.</span>
+              {can("people", "remove") && (
+                <Button small busy={taken.busy} onClick={takeBack}>
+                  Take it back
+                </Button>
+              )}
+            </Note>
+          )}
         </div>
         <div className="fld">
           <span className="lb">Signed in on</span>
@@ -228,6 +265,11 @@ function PersonSheet({ person, mine, everybody, onClose, onStep }: { person: Som
         {!mine && !last && can("people", "remove") && (
           <Button variant="danger" onClick={() => onStep({ on: "remove" })}>
             Remove from back office
+          </Button>
+        )}
+        {!mine && !last && change && person.state === "active" && (
+          <Button busy={off.busy} onClick={keepOut}>
+            Switch off
           </Button>
         )}
         <span className="grow" />

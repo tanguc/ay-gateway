@@ -50,6 +50,8 @@ export type KeyList = {
   accounts?: { id: string; provider: string; label?: string; disabled: boolean; scope: string }[];
   /** the group a key without a name reaches */
   default_scope?: string;
+  /** names with rules in the config file but no pin: every request of theirs is refused */
+  rules_without_pin?: string[];
   /** false: no token limits, their counts have no store */
   limits_available?: boolean;
   /** names of bought keys by account id */

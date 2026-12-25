@@ -1,0 +1,1 @@
+import{B as e}from"./shell-CE5cAQGC.js";import{$ as t,k as n}from"./index-C4Tbupin.js";import{s as r}from"./words-DhcjzYoP.js";function i(i=!0){return e({queryKey:[`keys`],queryFn:async({signal:e})=>{let i=await n.get(`/consumers`,{signal:e});return t(void 0,i.time_zone),r(i),i},enabled:i})}export{i as t};

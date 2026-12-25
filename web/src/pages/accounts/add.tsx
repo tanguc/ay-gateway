@@ -163,7 +163,8 @@ function NameIt({ what, account, reach: first, accounts, onClose }: NameProps) {
     if (busy) return;
     if (!account || old) {
       onClose();
-      toast(`${now} works again`);
+      // without an account the gateway did not say which one signed in
+      toast(old ? `${now} works again` : "Signed in. The account is in the list.");
       return;
     }
     const next = name.trim();

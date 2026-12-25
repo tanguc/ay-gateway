@@ -175,13 +175,15 @@ export function EditSheet({ row, list, onClose }: { row: Row; list?: KeyList; on
   return (
     <FormSheet title={`Edit ${row.name}`} problem={problem} busy={busy} onSave={save} onClose={onClose}>
       <TextField label={<>Note <span className="dim font-normal">optional</span></>} hint="What it is for, and whose it is. For an app the gateway doesn't know, the list shows this as its name." value={note} onChange={setNote} placeholder="Shop bot, Alex" maxLength={200} />
-      {!key.template && (
+      {key.template ? (
+        <p className="sm sec">Its models and limits come from the template {key.template} in the config file, so they change there.</p>
+      ) : (
         <>
           <ModelsField value={models} onChange={setModels} reach={key.accounts.map((a) => a.id)} mayList={can("accounts")} error={tried ? noModel : ""} />
           <LimitsField value={limits} onChange={setLimits} noStore={list?.limits_available === false} />
-          <ExpiryField value={expiry} onChange={setExpiry} now={key.rules?.expires_at} />
         </>
       )}
+      <ExpiryField value={expiry} onChange={setExpiry} now={key.rules?.expires_at} />
       {key.protected && <TypeName word={row.name} value={typed} onChange={setTyped} error={tried && typed !== row.name ? "This key was made outside of the back office. Type its name to change it." : undefined} />}
     </FormSheet>
   );

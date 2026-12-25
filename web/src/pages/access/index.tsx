@@ -11,7 +11,7 @@ import { Loaded, State } from "@/components/ui/states";
 import { Tag } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
 import { plural, span, useNow, useTimes } from "@/lib/format";
-import { api } from "@/api/client";
+import { api, part } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
 import { useConfirmed } from "@/confirm";
@@ -149,6 +149,8 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
   const times = useTimes();
   const now = useNow();
   const roles = useRoles().data?.roles;
+  const readAgain = useReadAgain();
+  const cancelled = useConfirmed({ title: "Cancel this invite? Its link stops working.", button: "Cancel the invite" });
   if (data.state === "damaged") return <Damaged />;
   if (data.state === "off") {
     return (
@@ -175,6 +177,17 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
     ...data.people.map((person) => ({ id: person.id, name: person.name, role: person.role_name, may: mayDo(person, roles), person })),
     ...invites.map((invite) => ({ id: invite.id, name: invite.name, role: invite.role_name, may: "", invite })),
   ];
+  const cancel = async (invite: Invite) => {
+    if (cancelled.busy) return;
+    try {
+      if (!(await cancelled.run(() => api.post(`/invites/${part(invite.id)}/cancel`)))) return;
+      toast(`The invite of ${invite.name} is cancelled`);
+    } catch (e) {
+      toast({ text: say(e), tone: "warn" });
+    } finally {
+      void readAgain("people", "history");
+    }
+  };
   const left = (invite: Invite) => {
     const seconds = (Date.parse(invite.expires) - now.getTime()) / 1000;
     if (seconds <= 0) return "Invited, but the link has ended";
@@ -233,11 +246,17 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
             Open
           </Button>
         ) : (
-          can("people", "change") &&
           can("people", "remove") && (
-            <Button small variant="ghost" aria-label={`New link for ${name}`} onClick={() => onNewLink(invite!)}>
-              New link
-            </Button>
+            <span className="inline-flex flex-wrap justify-end gap-1">
+              {can("people", "change") && (
+                <Button small variant="ghost" aria-label={`New link for ${name}`} onClick={() => onNewLink(invite!)}>
+                  New link
+                </Button>
+              )}
+              <Button small variant="ghost" busy={cancelled.busy} aria-label={`Cancel the invite of ${name}`} onClick={() => void cancel(invite!)}>
+                Cancel
+              </Button>
+            </span>
           )
         ),
     },

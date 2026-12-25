@@ -29,7 +29,8 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
   const confirmed = useConfirmed({ action: `POST /consumers/${row.name}/key` });
   const rules = useConfirmed();
   const [grace, setGrace] = useState<Grace>("10080");
-  const [expiry, setExpiry] = useState<Expiry>(endsIn(row.key, new Date()) === null ? "never" : "90");
+  // a key of a template keeps its end unless someone picks another one
+  const [expiry, setExpiry] = useState<Expiry>(row.key?.template ? (row.key.rules?.expires_at ? "keep" : "never") : endsIn(row.key, new Date()) === null ? "never" : "90");
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -87,7 +88,7 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
       const answer = await confirmed.run(() => api.post<{ key: string }>(`/consumers/${part(row.name)}/key`, { overlap_minutes: Number(grace), ...(typing && { confirm_name: typed }) }));
       if (!answer) return;
       let why = "";
-      const same = expiry === "never" && !row.key?.rules?.expires_at;
+      const same = expiry === "keep" || (expiry === "never" && !row.key?.rules?.expires_at);
       if (!own && !same) {
         try {
           if (!(await setEnd())) why = "You left the box.";
@@ -186,7 +187,7 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
               {!own && <span>{expiry === "never" ? "No end" : "Expiry"}</span>}
             </span>
           </div>
-          {!own && !row.key?.template && <ExpiryField label="New key expires" value={expiry} onChange={setExpiry} />}
+          {!own && <ExpiryField label="New key expires" value={expiry} onChange={setExpiry} now={row.key?.template ? row.key.rules?.expires_at : undefined} />}
           {typing && <TypeName word={row.name} value={typed} onChange={setTyped} error={tried && typed !== row.name ? `Type ${row.name}.` : undefined} />}
           <ConfirmField c={confirmed} note="Asked every time you replace a key." />
           <Problem text={problem} />

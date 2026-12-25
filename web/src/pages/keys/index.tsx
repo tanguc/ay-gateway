@@ -13,9 +13,9 @@ import { Card } from "@/components/ui/card";
 import { Note } from "@/components/ui/note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Loaded, State } from "@/components/ui/states";
-import { useNow, useTimes } from "@/lib/format";
+import { plural, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { noName } from "@/lib/words";
+import { list, noName } from "@/lib/words";
 import { Page, useLocked } from "@/shell/page";
 import { AccessSheet, EditSheet, LimitsSheet, NameSheet } from "./access";
 import { type Ask, KeyDetail, Mark, useRowData } from "./detail";
@@ -138,7 +138,11 @@ function List() {
   const down = isCode(keys.error, "unreachable");
   const start = (what: Bulk, names: string[]) => {
     if (locked) return;
-    const rows = keys.data ? rowsOf(keys.data, accounts.data).filter((r) => names.includes(r.id)) : [];
+    const all = keys.data ? rowsOf(keys.data, accounts.data).filter((r) => names.includes(r.id)) : [];
+    // a key made outside of the back office changes only with its name typed, so one at a time
+    const rows = all.length > 1 ? all.filter((r) => !r.key?.protected) : all;
+    const out = all.length - rows.length;
+    if (out) toast(`${plural(out, "key was", "keys were")} made outside of the back office and ${out === 1 ? "is" : "are"} left out. Change ${out === 1 ? "it" : "each"} on its own page.`);
     if (rows.length) setBulk({ what, rows });
   };
   const close = () => setBulk(null);
@@ -155,6 +159,11 @@ function List() {
         ) : (
           <>
             <ForAll />
+            {!!keys.data?.rules_without_pin?.length && (
+              <Note onPage tone="look" role="status" title={`${plural(keys.data.rules_without_pin.length, "key has", "keys have")} rules but no accounts, so every request is refused`}>
+                <span className="[overflow-wrap:anywhere]">{list(keys.data.rules_without_pin)}</span>. The config file has rules for {keys.data.rules_without_pin.length === 1 ? "this name" : "these names"} under access, and no pin that gives accounts. Add the pin there, or revoke the key by its name.
+              </Note>
+            )}
             <Keys picked={picked} onPick={setPicked} onBulk={start} onNew={mayChange ? () => !locked && setMaking(true) : undefined} mayChange={mayChange} />
           </>
         )}
@@ -252,7 +261,8 @@ function Detail({ id }: { id: string }) {
 function Actions({ row, mayRenew, locked, onAsk }: { row: Row; mayRenew: boolean; locked: boolean; onAsk: (what: Ask) => void }) {
   const can = useCan();
   const pause = usePause(row);
-  const named = row.kind === "named" && !row.own && !row.key?.template;
+  // a key of a template can be paused too, only its accounts, models and limits are fixed
+  const named = row.kind === "named" && !row.own;
   return (
     <>
       {mayRenew && (
