@@ -24,8 +24,10 @@ template its accounts come from. Everybody else with the right for keys gets 409
 
 **Asking is a right of the role**, `ask` with the act `use`. Owners, admins and key managers have it, viewers do not,
 and a role of your own has it when it was given: `{"rights": {"keys": ["see"], "ask": ["use"]}}`. `GET /ask` says
-`"may_ask"`. Without the right `POST /ask` and accepting a card answer 403 `no_right`. Reading a conversation and
-refusing a card stay possible. The [roles](admin-people.md#roles) say what roles from before this right get.
+`"may_ask"`. Without the right it says `{"may_ask": false}` and nothing else, and every other route of Ask AI answers
+403 `no_right`: asking, accepting or refusing a card, reading or deleting a conversation. The conversations of a
+person who lost the right are dropped on all their devices at the next such request, so they don't come back with
+the right. The [roles](admin-people.md#roles) say what roles from before this right get.
 
 ## What it can do
 

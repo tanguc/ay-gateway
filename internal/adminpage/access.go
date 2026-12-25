@@ -102,6 +102,7 @@ var rules = map[string]rule{
 	"POST /me/password":         {own: true, counts: true, urgent: true}, // has the password in it
 
 	// each tool of the assistant is checked by the route it calls
+	// the handlers of the ones that are everybody's own ask for the right
 	"GET /ask":                      {own: true},
 	"POST /ask":                     right(adminpeople.Ask, adminpeople.Use, askNever),
 	"GET /ask/conversations/:id":    {own: true},

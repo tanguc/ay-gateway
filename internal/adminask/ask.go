@@ -359,6 +359,19 @@ func (a *Assistant) End(session string) {
 	}
 }
 
+// Leave drops all conversations of a person, on every device. It is for someone
+// who may no longer ask: what they read with the right must not stay readable
+// without it, or come back with it.
+func (a *Assistant) Leave(person string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, t := range a.talks {
+		if t.person == person {
+			a.drop(t)
+		}
+	}
+}
+
 func (a *Assistant) drop(t *talk) {
 	delete(a.talks, t.id)
 	for id, one := range a.cards {

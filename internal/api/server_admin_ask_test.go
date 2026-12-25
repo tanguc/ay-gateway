@@ -346,11 +346,18 @@ func TestAskingTakesARight(t *testing.T) {
 		}
 		who := e.member(t, ada, "Person "+role, role, accounts)
 		rec, _ := who.try(t, "GET", "/ask", nil)
-		has(t, rec.Body.String(), fmt.Sprintf(`"may_ask":%v`, may), `"state":"ready"`)
 		if !may {
+			// nothing about Ask AI but that it is not for them
+			if got := strings.TrimSpace(rec.Body.String()); got != `{"may_ask":false}` {
+				t.Errorf("%s: GET /ask = %s", role, got)
+			}
 			who.no(t, 403, "no_right", "POST", "/ask", m{"text": "hi"})
+			who.no(t, 403, "no_right", "GET", "/ask/conversations/c-1", nil)
+			who.no(t, 403, "no_right", "DELETE", "/ask/conversations/c-1", nil)
+			who.no(t, 403, "no_right", "POST", "/ask/cards/k-1/dismiss", m{"conversation": "c-1"})
 			continue
 		}
+		has(t, rec.Body.String(), `"may_ask":true`, `"state":"ready"`)
 		f.next(step{say: "Hello."})
 		if out := who.ask(t, m{"text": "hi"}); out.reason != "end" {
 			t.Errorf("%s: %s", role, out.raw)
@@ -362,6 +369,15 @@ func TestAskingTakesARight(t *testing.T) {
 	ada.sure(t, "PATCH", "/people/"+bob.id, m{"role": silent, "accounts": []string{"one.json"}})
 	path, body := acceptOf(out.conversation, card, m{"confirm_name": "acme"})
 	bob.no(t, 403, "no_right", "POST", path, body)
+	// what was asked with the right is not read without it, and does not come back with it
+	bob.no(t, 403, "no_right", "GET", "/ask/conversations/"+out.conversation, nil)
+	bob.no(t, 403, "no_right", "POST", strings.Replace(path, "/accept", "/dismiss", 1), m{"conversation": out.conversation})
+	bob.no(t, 403, "no_right", "DELETE", "/ask/conversations/"+out.conversation, nil)
+	ada.sure(t, "PATCH", "/people/"+bob.id, m{"role": "key-manager", "accounts": []string{"one.json"}})
+	bob.no(t, 404, "conversation_gone", "GET", "/ask/conversations/"+out.conversation, nil)
+	if again, _ := bob.try(t, "GET", "/ask", nil); !strings.Contains(again.Body.String(), `"conversations":[]`) {
+		t.Errorf("a conversation came back with the right: %s", again.Body)
+	}
 	rec, _ := e.keyUser(t).try(t, "GET", "/ask", nil)
 	has(t, rec.Body.String(), `"may_ask":true`)
 }
