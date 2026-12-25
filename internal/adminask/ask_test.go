@@ -440,6 +440,26 @@ func TestACardShowsAllOfAName(t *testing.T) {
 	}
 }
 
+// The person who accepts reads the name of a role. Its id says nothing.
+func TestACardNamesARole(t *testing.T) {
+	b, ada := newBench(), person("s1", "ada")
+	b.pages["GET /people"] = `{"people":[{"id":"p1","name":"Bob","role":"r-1a2b","role_name":"On call","state":"active"}]}`
+	b.pages["GET /roles"] = `{"roles":[{"id":"viewer","name":"Viewer"},{"id":"r-1a2b","name":"On call"},{"id":"r-3c4d","name":"Night shift"}]}`
+	b.model = turns(uses("person_change", `{"id":"p1","role":"r-3c4d"}`), says("ok"))
+	raw, card := b.ask(t, ada, "", "give Bob the night shift")
+	if card == nil || !slices.Contains(card.Changes, Change{Label: "Role", Before: "On call", After: "Night shift"}) || !strings.Contains(string(card.Operation.Body), `"role":"r-3c4d"`) {
+		t.Fatalf("got %s", raw)
+	}
+	b.model = turns(uses("invite_create", `{"name":"Eve","role":"r-3c4d"}`), says("ok"))
+	if raw, card = b.ask(t, ada, "", "invite Eve"); card == nil || !slices.Contains(card.Changes, Change{Label: "Role", After: "Night shift"}) {
+		t.Fatalf("got %s", raw)
+	}
+	b.model = turns(uses("person_change", `{"id":"p1","role":"Night shift"}`), says("ok"))
+	if raw, card = b.ask(t, ada, "", "again"); card != nil || !strings.Contains(b.seen[len(b.seen)-1], "roles_list") {
+		t.Errorf("a role that is not there gives %s", raw)
+	}
+}
+
 func TestGoingBackShowsWhatItOpens(t *testing.T) {
 	b, ada := newBench(), person("s1", "ada")
 	b.pages["GET /config-versions/v1"] = `{"etag":"e1","changes":[{"path":"routing.strategy","change":"changed"}],"widens":["bot reaches two.json again"],"refused":null}`

@@ -325,8 +325,12 @@ var tools = []*tool{
 			if hours == nil {
 				hours = "24"
 			}
+			role, err := p.roleName(p.str("role"))
+			if err != nil {
+				return err
+			}
 			p.say("Invite "+quoted(p.str("name")), "Whoever opens the link gets this role. It is shown once, after you accept.")
-			p.change("Role", nil, p.str("role"))
+			p.change("Role", nil, role)
 			p.change("Accounts", nil, orAll(p.args["accounts"]))
 			p.change("The link works for", nil, shown(hours)+" hours")
 			return nil
@@ -712,8 +716,29 @@ type personView struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Role     string   `json:"role"`
+	RoleName string   `json:"role_name"`
 	Accounts []string `json:"accounts"`
 	State    string   `json:"state"`
+}
+
+// roleName finds the name a role has for people. A card shows that, an id
+// like r-3f2a says nothing to the person who accepts.
+func (p *plan) roleName(id string) (string, error) {
+	var now struct {
+		Roles []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"roles"`
+	}
+	if err := p.read("/roles", "/roles", nil, &now); err != nil {
+		return "", err
+	}
+	for _, one := range now.Roles {
+		if one.ID == id {
+			return one.Name, nil
+		}
+	}
+	return "", fmt.Errorf("there is no role with the id %s, take one from roles_list", quoted(id))
 }
 
 type peopleView struct {
@@ -753,7 +778,15 @@ func planPerson(p *plan) error {
 		if one.Accounts != nil {
 			before = one.Accounts
 		}
-		p.change("Role", one.Role, role)
+		name, err := p.roleName(role)
+		if err != nil {
+			return err
+		}
+		was := one.RoleName
+		if was == "" {
+			was = one.Role
+		}
+		p.change("Role", was, name)
 		p.change("Accounts", before, orAll(p.args["accounts"]))
 	}
 	if off, given := p.args["off"].(bool); given {
