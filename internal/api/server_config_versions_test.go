@@ -28,6 +28,8 @@ func newVersionsEnv(t *testing.T, doc string) *consumersEnv {
 	t.Helper()
 	e := newConsumersEnv(t, doc)
 	e.server.mgmt.KeepConfigVersions()
+	// before its folder is removed: a version can still be being written
+	t.Cleanup(e.server.mgmt.StopConfigVersions)
 	e.waitVersions(t, 1)
 	return e
 }
