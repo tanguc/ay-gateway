@@ -31,6 +31,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/managementasset"
 	"github.com/tanguc/ay-gateway/internal/pluginhost"
 	"github.com/tanguc/ay-gateway/internal/redisqueue"
+	"github.com/tanguc/ay-gateway/internal/supervisor"
 	"github.com/tanguc/ay-gateway/internal/wstunnel"
 	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
@@ -117,6 +118,8 @@ type Server struct {
 	// managementRoutesEnabled controls whether management endpoints serve real handlers.
 	managementRoutesEnabled atomic.Bool
 
+	restarter restarter
+
 	// trustedProxies are the ones the engine was started with
 	trustedProxies []string
 
@@ -195,6 +198,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		wsRoutes:                     make(map[string]struct{}),
 		pluginHost:                   optionState.pluginHost,
 		exampleAPIKeySafeModeEnabled: optionState.exampleAPIKeySafeMode,
+		restarter:                    restarter{leave: optionState.restart, find: supervisor.Find},
 	}
 
 	s.guesser.handler, s.guesser.now, s.guesser.apps = engine, time.Now, consumerusage.Default()
@@ -474,7 +478,8 @@ func (s *Server) Start() error {
 // When server.shutdown-timeout is a positive number of seconds, Stop first lets
 // in-flight requests finish within that budget (http.Server.Shutdown), then
 // forcibly closes whatever remains. The default 0 closes immediately, preserving
-// the behavior introduced to prevent hanging on active requests (#6094).
+// the behavior introduced to prevent hanging on active requests (#6094). A restart
+// from the back office waits in any case, see restartWait.
 //
 // Parameters:
 //   - ctx: Context bounding the whole stop operation.
@@ -521,6 +526,9 @@ func (s *Server) Stop(ctx context.Context) error {
 		drainTimeout := 0
 		if cfg := s.getConfig(); cfg != nil {
 			drainTimeout = cfg.ShutdownTimeoutSeconds
+		}
+		if s.restarter.begun.Load() {
+			drainTimeout = int(s.restartWait() / time.Second)
 		}
 		if drainTimeout > 0 {
 			// Bound the drain by the configured timeout even when the caller's

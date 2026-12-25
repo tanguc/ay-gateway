@@ -33,6 +33,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/safemode"
 	"github.com/tanguc/ay-gateway/internal/store"
+	"github.com/tanguc/ay-gateway/internal/supervisor"
 	_ "github.com/tanguc/ay-gateway/internal/translator"
 	"github.com/tanguc/ay-gateway/internal/tui"
 	"github.com/tanguc/ay-gateway/internal/usagecmd"
@@ -827,7 +828,9 @@ func run() (exitStatus int) {
 			// Start the main proxy service
 			managementasset.StartAutoUpdater(context.Background(), configFilePath)
 			registry.SetLocalModelCatalogs(localModel)
-			if errStart := cmd.StartServiceWithPluginHost(cfg, configFilePath, password, pluginHost, serverOptions...); errStart != nil {
+			if errStart := cmd.StartServiceWithPluginHost(cfg, configFilePath, password, pluginHost, serverOptions...); errors.Is(errStart, cmd.ErrRestart) {
+				return supervisor.ExitCode
+			} else if errStart != nil {
 				if log.StandardLogger().Out != os.Stderr {
 					_, _ = fmt.Fprintf(os.Stderr, "proxy service error: %v\n", errStart)
 				}

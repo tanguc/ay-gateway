@@ -70,6 +70,12 @@ server:
   # released by their own connection managers after the drain window.
   shutdown-timeout: 0
 
+  # Set this to true when something starts the gateway again after it exits with a
+  # failure, such as "restart: unless-stopped" of a container. The back office then
+  # offers to restart it. Services of launchd and systemd are recognised without it.
+  # Without anything that starts it again, a restart leaves the gateway stopped.
+  # supervised: true
+
   # TLS settings for HTTPS. When enabled, the server listens with the provided certificate and key.
   tls:
     enable: false

@@ -27,7 +27,7 @@ The API behind it also knows [people with roles and passwords](admin-people.md).
 | `off`, or anything else | nowhere, `/admin` answers 404 |
 
 The API can [open and close it](admin-people.md#open-to-other-devices) and [replace the management
-key](admin-people.md#replace-the-admin-key). The setting applies without a restart. Without a management key there is no page, and
+key](admin-people.md#replace-the-admin-key), and [restart the gateway](admin-people.md#restart). The setting applies without a restart. Without a management key there is no page, and
 `disable-control-panel` has no effect on it.
 
 **Behind a proxy.** A request counts as coming from this machine when its connection does and no proxy

@@ -46,6 +46,7 @@ func (s *Server) registerAdminPage() {
 			return adminpage.Where{Host: cfg.Host, Bound: bound, Address: people.Address, Local: people.LocalAddress, Port: cfg.Port, TLS: cfg.TLS.Enable, Proxies: len(s.trustedProxies) > 0}
 		},
 		TrustedProxy: s.trustsProxy,
+		Restarter:    s,
 		OtherLogin: func() bool {
 			return slices.ContainsFunc(s.accessManager.Providers(), func(one sdkaccess.Provider) bool {
 				return one != nil && one.Identifier() != sdkaccess.DefaultAccessProviderName

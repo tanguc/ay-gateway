@@ -144,6 +144,10 @@ var rules = map[string]rule{
 	"GET /settings/admin-key":            right(adminpeople.Settings, adminpeople.See, askNever),
 	"POST /settings/admin-key/replace":   {any: []need{{adminpeople.Settings, adminpeople.Change}}, owner: true, ask: askEach, counts: true},
 
+	// nothing is lost by it, so it asks nothing
+	"GET /settings/restart":  right(adminpeople.Settings, adminpeople.See, askNever),
+	"POST /settings/restart": {any: []need{{adminpeople.Settings, adminpeople.Change}}, ask: askNever, counts: true},
+
 	// the running settings have the provider keys and the routing too
 	"POST /config-file/put-back": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Accounts, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
 	"GET /config-versions":       right(adminpeople.Settings, adminpeople.See, askNever),

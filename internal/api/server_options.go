@@ -28,6 +28,7 @@ type serverOptionConfig struct {
 	pluginHost            *pluginhost.Host
 	configReloadHook      func(context.Context, *config.Config)
 	exampleAPIKeySafeMode bool
+	restart               func()
 }
 
 // ServerOption customises HTTP server construction.
@@ -146,4 +147,10 @@ func WithExampleAPIKeySafeMode() ServerOption {
 	return func(cfg *serverOptionConfig) {
 		cfg.exampleAPIKeySafeMode = true
 	}
+}
+
+// WithRestart lets the back office restart the gateway. The function starts the
+// shutdown and returns at once; the process has to exit with a failure after it.
+func WithRestart(restart func()) ServerOption {
+	return func(cfg *serverOptionConfig) { cfg.restart = restart }
 }

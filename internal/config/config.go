@@ -45,6 +45,11 @@ type Config struct {
 	// Values are in seconds.
 	ShutdownTimeoutSeconds int `yaml:"shutdown-timeout" json:"shutdown-timeout"`
 
+	// Supervised says that something starts the gateway again whenever it exits with
+	// a failure, a container's restart policy for example. launchd and systemd are
+	// recognised without it.
+	Supervised bool `yaml:"supervised,omitempty" json:"supervised,omitempty"`
+
 	// Home config is runtime-only and is populated from -home-jwt.
 	Home HomeConfig `yaml:"-" json:"-"`
 

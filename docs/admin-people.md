@@ -269,6 +269,28 @@ These need the new key by hand:
 - the file the installer wrote the first admin key to
 - whatever makes the config file, when a template, a secret store or a deployment does. Otherwise the old key is back with the next one it writes
 
+## Restart
+
+`GET /settings/restart`
+```json
+{"can_restart": false, "why_not": {"code": "not_supervised", "message": "..."}, "running_requests": 3, "wait_seconds": 25}
+```
+`why_not` is null when it can. Codes:
+- `not_supervised`: the gateway doesn't know of anything that would start it again. Say "restart it on the gateway's machine".
+- `config_broken`: it wouldn't start again with this config file. `GET /config-file` says what is wrong.
+- `restarting`: a restart has begun.
+
+`POST /settings/restart` `{}` → `{"status": "ok", "running_requests": 3, "wait_seconds": 25}`. For roles that may change settings. It never asks for the password, not even with `confirm-changes: always`. The codes above come as 409.
+
+It writes the history and answers first. Then it takes no new requests, lets the running ones finish for at most `wait_seconds`, and exits with code 75. `wait_seconds` is `server.shutdown-timeout` when that is set, 25 at most. WebSocket connections aren't waited for. New requests get no connection until it is back, they don't wait in a queue, so clients have to try again.
+
+People stay signed in. The sessions of the admin key end with the process.
+
+When the gateway offers it:
+- launchd: the job of this very process has `KeepAlive`, always or after failures.
+- systemd: the unit whose main process this is has `Restart=always` or `on-failure`, and no exit codes of its own that could get in the way.
+- anything else, containers too: `server.supervised: true` in the config file says that something starts it again after a failure. Without such a thing the gateway stays stopped.
+
 ## Roles
 
 A role has rights per area: `see`, `change` and `remove`. Changing and removing need seeing.

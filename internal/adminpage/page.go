@@ -119,7 +119,9 @@ type Options struct {
 	People       *adminpeople.Store
 	Where        func() Where
 	TrustedProxy func(ip string) bool
-	Version      string
+	// Restarter is nil when the gateway cannot be restarted from here
+	Restarter Restarter
+	Version   string
 }
 
 // Page is the back office of one gateway.
@@ -166,6 +168,7 @@ func (p *Page) Register(engine *gin.Engine) {
 	p.registerAPI(api)
 	p.registerPeople(api)
 	p.registerOpen(api)
+	p.registerRestart(api)
 }
 
 // gate sets the headers of every answer and refuses clients the page is not
