@@ -1,0 +1,66 @@
+import { expect, test } from "bun:test";
+import { csv, deed, detailOf, type Entry, linesOf, outcome, triedTo, whoOf } from "./words";
+
+const entry = (more: Partial<Entry>): Entry => ({ time: "2026-01-02T10:00:00Z", front: "web", method: "POST", route: "/v8/management/consumers", target: "laptop", status: 200, result: "ok", ...more });
+
+test("says what was done", () => {
+  expect(deed(entry({}))).toEqual({ topic: "keys", text: "made the key laptop" });
+  expect(deed(entry({ method: "PATCH", route: "/v8/management/credentials/status", target: "acme.json", detail: "disabled" }))).toEqual({ topic: "accounts", text: "switched off acme" });
+  expect(deed(entry({ method: "PATCH", route: "/v0/management/auth-files/status", target: "acme.json", detail: "enabled" })).text).toBe("switched on acme");
+  expect(deed(entry({ route: "/admin/api/invites", target: "Lee", detail: "invited, role viewer" })).text).toBe("invited Lee as Viewer");
+  expect(deed(entry({ method: "PATCH", route: "/admin/api/people/:id", target: "Sam", detail: "role key-manager for 2 accounts" })).text).toBe("changed the role of Sam, now Key manager");
+  expect(deed(entry({ method: "PATCH", route: "/admin/api/people/:id", target: "Sam", detail: "role r-12ab" })).text).toBe("changed Sam");
+  expect(deed(entry({ method: "PUT", route: "/v8/management/consumers/:name/pool", detail: "pool=work" })).text).toBe("gave laptop the pool work");
+});
+
+test("a setting has a name", () => {
+  const change = { method: "PATCH", route: "/v8/management/config" };
+  expect(deed(entry({ ...change, target: "routing.strategy" })).text).toBe("changed how accounts take turns");
+  expect(deed(entry({ ...change, target: "something.new" })).text).toBe("changed the setting something.new");
+  expect(deed(entry({ ...change, target: "" })).text).toBe("changed the setting");
+});
+
+test("a route the page doesn't know keeps its own name", () => {
+  expect(deed(entry({ route: "/v8/management/something/new", target: "" }))).toEqual({ topic: "rules", text: "used POST /something/new" });
+  expect(deed(entry({ route: "/v8/management/pools/:name/later", target: "x" })).topic).toBe("keys");
+});
+
+test("a name is never read as a pattern", () => {
+  expect(deed(entry({ target: "$& $1" })).text).toBe("made the key $& $1");
+});
+
+test("who and how it ended", () => {
+  expect(whoOf({ person: "Ada", with_ai: true })).toBe("Ada, with AI");
+  expect(whoOf({})).toBe("Admin key");
+  expect(whoOf({ detail: "password refused from 192.0.2.7" })).toBe("Somebody");
+  expect(outcome({ status: 403, result: "failed", detail: "admin key refused from 192.0.2.7" })).toBe("Refused");
+  expect(outcome({ status: 403, result: "failed" })).toBe("Not allowed");
+  expect(outcome({ status: 409, result: "failed" })).toBe("Failed");
+  expect(outcome({ status: 200, result: "ok" })).toBe("");
+});
+
+test("what was not done reads so", () => {
+  expect(triedTo("gave laptop the pool work")).toBe("tried to give laptop the pool work");
+  expect(triedTo("tried a wrong password")).toBe("tried a wrong password");
+});
+
+test("details in words", () => {
+  expect(detailOf("enabled")).toBe("");
+  expect(detailOf("invited, role key-manager for 2 accounts")).toBe("Invited, role Key manager for 2 accounts");
+  expect(detailOf("ranks=2 models=1")).toBe("Order of the keys: 2, models: 1");
+});
+
+test("the same refusal is one line, newest first", () => {
+  const no = { detail: "admin key refused from 192.0.2.7", status: 403, result: "failed", route: "/admin/api/session", target: "" };
+  const lines = linesOf([entry({ time: "2026-01-02T09:00:00Z" }), entry({ ...no, time: "2026-01-02T10:00:00Z" }), entry({ ...no, time: "2026-01-02T10:01:00Z" }), entry({ time: "2026-01-02T09:00:00Z" })]);
+  expect(lines.map((l) => [l.text, l.times])).toEqual([
+    ["tried a wrong admin key", 2],
+    ["made the key laptop", 1],
+    ["made the key laptop", 1],
+  ]);
+  expect(new Set(lines.map((l) => l.id)).size).toBe(3);
+});
+
+test("a file that a spreadsheet opens safely", () => {
+  expect(csv([["a", 'say "hi", you'], ["=1+1", "-x"]])).toBe('a,"say ""hi"", you"\r\n\'=1+1,\'-x\r\n');
+});
