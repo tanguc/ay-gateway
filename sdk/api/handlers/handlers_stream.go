@@ -481,7 +481,7 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 	}()
 	streamResult, err := h.AuthManager.ExecuteStream(ctx, providers, req, opts)
 	if err != nil {
-		err = enrichAuthSelectionError(err, providers, normalizedModel)
+		err = h.selectionError(ctx, err, providers, normalizedModel, originalRequestedModel)
 		errMsg := executionErrorMessage(err)
 		lifecycle.completeError(ctx, errMsg)
 		errChan := make(chan *interfaces.ErrorMessage, 1)
@@ -698,7 +698,7 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 			if isAuthSelectionUnavailable(retryErr) && originalBootstrapErr.StatusCode >= http.StatusInternalServerError {
 				bootstrapErr = originalBootstrapErr
 			} else {
-				bootstrapErr = executionErrorMessage(enrichAuthSelectionError(retryErr, providers, normalizedModel))
+				bootstrapErr = executionErrorMessage(h.selectionError(ctx, retryErr, providers, normalizedModel, originalRequestedModel))
 			}
 			break
 		}

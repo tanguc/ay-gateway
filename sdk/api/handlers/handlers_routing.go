@@ -214,14 +214,9 @@ func (h *BaseAPIHandler) getRequestDetailsWithOptions(modelName string, allowIma
 		// Logged as well, the access log only has the status. The name is quoted and
 		// cut because the client chose it.
 		log.Warnf("unknown provider for model %.120q", modelName)
-		body := `{"error":{"message":"","type":"invalid_request_error","code":"model_not_found","param":"model"}}`
-		body, errSet := ojson.Set(body, "error.message", "unknown provider for model "+modelName)
-		if errSet != nil {
-			body = `{"error":{"message":"unknown provider for model","type":"invalid_request_error","code":"model_not_found","param":"model"}}`
-		}
 		return nil, "", &interfaces.ErrorMessage{
 			StatusCode: http.StatusBadRequest,
-			Error:      errors.New(body),
+			Error:      errors.New(unknownModelBody(modelName)),
 		}
 	}
 
@@ -229,6 +224,23 @@ func (h *BaseAPIHandler) getRequestDetailsWithOptions(modelName string, allowIma
 	// metadata-based configuration passing is needed.
 	return providers, resolvedModelName, nil
 }
+
+func unknownModelBody(modelName string) string {
+	body := `{"error":{"message":"","type":"invalid_request_error","code":"model_not_found","param":"model"}}`
+	body, errSet := ojson.Set(body, "error.message", "unknown provider for model "+modelName)
+	if errSet != nil {
+		body = `{"error":{"message":"unknown provider for model","type":"invalid_request_error","code":"model_not_found","param":"model"}}`
+	}
+	return body
+}
+
+// modelOutOfReach is the answer for a model that only accounts have which
+// the client's key does not reach. It is the answer for a model nobody has,
+// so a key can't find out what the accounts of others offer.
+type modelOutOfReach struct{ body string }
+
+func (e modelOutOfReach) Error() string   { return e.body }
+func (e modelOutOfReach) StatusCode() int { return http.StatusBadRequest }
 
 // RegisteredModelProviders resolves a model and its suffix-free base against
 // the registry. Exact Copilot routes take precedence over base-model inference.

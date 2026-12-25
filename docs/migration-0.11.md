@@ -44,7 +44,12 @@ that host.
 For clients that read error texts: **an error no longer says where the request went**. When a provider can't be
 reached, the client gets the reason (`dial tcp: ...: connection refused`) without the method and the address in front
 of it. The whole error is in the gateway's log as `request to a provider failed`, with a login and the values of a
-query blanked.
+query blanked. The 503 `auth_not_found` and `auth_unavailable` keep status and type and name the model only:
+`no auth available (model=...)`. The providers, which are account names for bought keys, are in the log.
+
+With `account-scope`: **a model that only accounts outside the reach of a key have is an unknown model for that
+key**, in every format, like in its model list: 400 `unknown provider for model ...` where it was 503
+`auth_not_found`. A model of the key's own accounts that none of them takes right now stays a 503.
 
 ## What is new
 

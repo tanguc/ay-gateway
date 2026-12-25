@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
@@ -71,6 +72,27 @@ func (s *Server) modelsForClient(c *gin.Context) map[string]bool {
 		return nil
 	}
 	return registry.GetGlobalRegistry().ModelsOfClients(serves)
+}
+
+// modelOutOfReach says whether the client's key is limited to accounts of
+// which none has the model under one of the given names. It is false while
+// no rules are applied, and while the gateway refuses all requests: those
+// have answers of their own.
+func (s *Server) modelOutOfReach(c *gin.Context, models ...string) bool {
+	if s.rulesState(c.Request.Context()) != ruleswatch.Running {
+		return false
+	}
+	serves, all := s.accountsForClient(c)
+	if all {
+		return false
+	}
+	has := registry.GetGlobalRegistry().ModelsOfClients(serves)
+	for _, model := range models {
+		if has[strings.TrimSpace(model)] {
+			return false
+		}
+	}
+	return true
 }
 
 // accountsForClient returns which accounts answer the client's key, as for a

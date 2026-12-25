@@ -259,14 +259,15 @@ func TestEnrichAuthSelectionError_DefaultsTo503WithContext(t *testing.T) {
 	if got.StatusCode() != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", got.StatusCode(), http.StatusServiceUnavailable)
 	}
-	if !strings.Contains(got.Message, "providers=claude") {
-		t.Fatalf("message missing provider context: %q", got.Message)
+	// providers are account names for bought keys: for the log, not the client
+	if strings.Contains(got.Message, "providers=") || strings.Contains(got.Message, "claude,") {
+		t.Fatalf("message names the providers: %q", got.Message)
 	}
 	if !strings.Contains(got.Message, "model=claude-sonnet-4-6") {
 		t.Fatalf("message missing model context: %q", got.Message)
 	}
-	if !strings.Contains(got.Message, "/v0/management/auth-files") {
-		t.Fatalf("message missing management hint: %q", got.Message)
+	if strings.Contains(got.Message, "/v0/management/auth-files") {
+		t.Fatalf("message has the hint for the operator: %q", got.Message)
 	}
 }
 
@@ -305,8 +306,8 @@ func TestEnrichAuthSelectionError_IncludesUpstreamErrorFromCause(t *testing.T) {
 	if got.StatusCode() != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", got.StatusCode(), http.StatusServiceUnavailable)
 	}
-	if !strings.Contains(got.Message, "providers=codex") {
-		t.Fatalf("message missing provider context: %q", got.Message)
+	if strings.Contains(got.Message, "providers=") {
+		t.Fatalf("message names the providers: %q", got.Message)
 	}
 	if !strings.Contains(got.Message, "model=gpt-5.6-sol") {
 		t.Fatalf("message missing model context: %q", got.Message)
