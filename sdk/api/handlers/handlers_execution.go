@@ -489,6 +489,7 @@ func stripOverlappingHeaders(addon, primary http.Header) http.Header {
 }
 
 func executionErrorMessage(err error) *interfaces.ErrorMessage {
+	err = withoutAddress(err)
 	var addon http.Header
 	var he interface{ Headers() http.Header }
 	if errors.As(err, &he) && he != nil {

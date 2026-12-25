@@ -28,6 +28,13 @@ var secretShapes = []*regexp.Regexp{
 	regexp.MustCompile(`(type=api_key value=)\S+`),
 }
 
+// An address with a query, and the values in the query. A service can take
+// its key under any name there, so every value goes.
+var (
+	withQuery  = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'\\<>?]*\?[^\s"'\\<>]*`)
+	queryValue = regexp.MustCompile(`=[^&#]*`)
+)
+
 var secretHeader = regexp.MustCompile(`(?im)^([a-z0-9_-]*(?:authorization|key|token|secret|cookie|credential|password)[a-z0-9_-]*:[ \t]*)\S.*$`)
 
 // hideSecrets blanks the given secrets and everything that looks like one.
@@ -40,6 +47,10 @@ func hideSecrets(text string, known ...string) string {
 			text = strings.ReplaceAll(text, secret, hidden)
 		}
 	}
+	text = withQuery.ReplaceAllStringFunc(text, func(address string) string {
+		at := strings.Index(address, "?")
+		return address[:at] + queryValue.ReplaceAllString(address[at:], "="+hidden)
+	})
 	for i, shape := range secretShapes {
 		switch {
 		case shape.NumSubexp() == 0:

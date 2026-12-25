@@ -41,6 +41,11 @@ first request. Redirects on the same host, port and scheme work as before. So a 
 sends everything on to `https://` has to be written with `https://`, and one that sends on to another host has to name
 that host.
 
+For clients that read error texts: **an error no longer says where the request went**. When a provider can't be
+reached, the client gets the reason (`dial tcp: ...: connection refused`) without the method and the address in front
+of it. The whole error is in the gateway's log as `request to a provider failed`, with a login and the values of a
+query blanked.
+
 ## What is new
 
 - [Pools](management-api-v8.md#pools): named sets of accounts that several client keys use, with an order of their

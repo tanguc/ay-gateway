@@ -147,6 +147,8 @@ func (h *BaseAPIHandler) WriteErrorResponse(c *gin.Context, msg *interfaces.Erro
 
 	errText := http.StatusText(status)
 	if msg != nil && msg.Error != nil {
+		// for the messages no executionErrorMessage made
+		msg.Error = withoutAddress(msg.Error)
 		if v := strings.TrimSpace(msg.Error.Error()); v != "" {
 			errText = v
 		}
