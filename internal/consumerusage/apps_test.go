@@ -377,6 +377,39 @@ func TestTheListOfAppsIsWrittenOnceAMinute(t *testing.T) {
 	}
 }
 
+// Without a store there is nothing to write later, so no timer goes on for good.
+func TestNoTimerForTheListOfAppsWithoutAStore(t *testing.T) {
+	now := noon
+	r := acmeRecorder(openBolt(t), &now)
+	r.client = func() (kvstore.KVClient, bool) { return nil, false }
+	r.SetAccounts(nil)
+	var timers []func()
+	r.after = func(d time.Duration, f func()) { timers = append(timers, func() { now = now.Add(d); f() }) }
+	usedBy(r, "bot-key", clientapp.App{ID: "codex", Kind: "coding-agent"}, now)
+	r.mu.Lock()
+	r.drainLocked()
+	r.mu.Unlock()
+	for n := 0; len(timers) > 0; n++ {
+		if n > 5 {
+			t.Fatal("it does not end")
+		}
+		timers[0]()
+		timers = timers[1:]
+	}
+}
+
+func TestADamagedCountOfQuestionsStopsThem(t *testing.T) {
+	now := noon
+	store := openBolt(t)
+	r := acmeRecorder(store, &now)
+	if _, err := store.KVSet(context.Background(), askedKey, []byte("{"), kvstore.KVSetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AskAboutApp(context.Background(), "abc", 20); !errors.Is(err, ErrAskedCount) {
+		t.Errorf("err = %v", err)
+	}
+}
+
 // What was put off is written without another request.
 func TestTheListOfAppsIsWrittenLater(t *testing.T) {
 	now := noon

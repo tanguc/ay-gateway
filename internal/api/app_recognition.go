@@ -41,6 +41,8 @@ type appGuesser struct {
 	busy bool
 	// offered is when a fingerprint was taken last
 	offered map[string]time.Time
+
+	warnCount sync.Once
 }
 
 const (
@@ -113,6 +115,9 @@ func (g *appGuesser) work() {
 				g.mu.Lock()
 				g.offered[s.Fingerprint] = g.now().Add(offerSoon - offerAgain)
 				g.mu.Unlock()
+			}
+			if errors.Is(err, consumerusage.ErrAskedCount) {
+				g.warnCount.Do(func() { log.WithError(err).Warn("app recognition: no program is asked about") })
 			}
 			continue
 		}

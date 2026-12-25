@@ -195,6 +195,9 @@ func (r *Recorder) loadAppsLocked(ctx context.Context, client kvstore.KVClient) 
 
 // scheduleSeen writes the list of seen apps later, when that was put off.
 func (r *Recorder) scheduleSeen() {
+	if _, ok := r.client(); !ok {
+		return // it would try again every second for good
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := &r.apps
@@ -325,6 +328,10 @@ type questions struct {
 	Number int    `json:"number"`
 }
 
+// ErrAskedCount is a day's count of questions that can't be read. No more are
+// asked then, or a limit would be lost.
+var ErrAskedCount = errors.New("the count of today's questions can't be read")
+
 // AskAboutApp notes that a model is asked now what an unknown app is, before it
 // is asked, so that neither an error nor a restart asks twice. It says why not:
 // ErrNoSuchApp for one that has no usage under its own id, ErrTooManyNames when
@@ -342,7 +349,7 @@ func (r *Recorder) AskAboutApp(ctx context.Context, fingerprint string, perDay i
 		return errStoreRead
 	}
 	if found && json.Unmarshal(raw, &asked) != nil {
-		return errStoreRead
+		return ErrAskedCount
 	}
 	r.mu.Lock()
 	r.loadMetaLocked(ctx)
