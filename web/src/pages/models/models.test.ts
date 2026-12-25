@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Account } from "@/api/accounts";
 import type { Model } from "@/api/models";
-import { badName, leftOut, matches, meaning, offering, renamed, switched } from "./logic";
+import { badName, leftOut, matches, meaning, offering, renamed, switched, switches } from "./logic";
 
 const model = (id: string, other: string[] = [], accounts: string[] = []): Model => ({ id, name: id.toUpperCase(), other_names: other, accounts: accounts.map((a) => ({ id: a, name: a, provider: "x", enabled: true })) });
 
@@ -45,4 +45,10 @@ test("says what a name means already", () => {
 test("two keys of one bought account are one line", () => {
   const bought = { id: "acme/0", kind: "bought_key", name: "acme", account_ids: ["k1", "k2"] } as Account;
   expect(offering(model("m", [], ["k1", "k2", "z"]), [bought]).map((a) => a.name)).toEqual(["acme", "z"]);
+});
+
+test("a bought key is switched by the names it knows, all of them", () => {
+  const account = { models: [{ name: "gpt-6-luna", alias: "luna", on: true }, { name: "gpt-6-luna", on: true }, { name: "other", on: true }] } as Account;
+  expect(switches(account, "gpt-6-luna", false)).toEqual([{ name: "luna", on: false }, { name: "gpt-6-luna", on: false }]);
+  expect(switches(account, "luna", true)).toEqual([{ name: "luna", on: true }]);
 });

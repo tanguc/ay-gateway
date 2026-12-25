@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Account, useAccounts } from "@/api/accounts";
+import { type Account, useAccounts, useShares } from "@/api/accounts";
 import { api } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
@@ -31,18 +31,22 @@ export default function RoutingPage() {
   const confirmed = useConfirmed();
   const [draft, setDraft] = useState(nothing);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const settings = useQuery({
     queryKey: ["settings", "routing"],
     queryFn: ({ signal }) => api.get<{ settings: Setting[] }>("/settings", { signal }).then((a) => a.settings.filter((one) => one.path.startsWith("routing."))),
   });
   const accounts = useAccounts(can("accounts") || can("providers"));
+  const saved = settings.data?.find((one) => one.path === paths.strategy)?.value;
+  const strategy = String(draft.settings[paths.strategy] ?? saved ?? "");
+  const shares = useShares(can("accounts") && [saved, strategy].includes(byShare));
 
   // a value typed back to what it was is no change
   const now = new Map(settings.data?.map((one) => [one.path, one]));
   const changed = Object.entries(draft.settings).filter(([path, value]) => String(now.get(path)?.value) !== String(value));
   const touched = (accounts.data ?? []).filter((a) => draft.ranks[a.id] !== undefined || draft.shares[a.id] !== undefined).flatMap((a) => {
     const rank = draft.ranks[a.id] !== undefined && Number(draft.ranks[a.id]) !== a.priority ? { priority: Number(draft.ranks[a.id]) } : {};
-    const share = draft.shares[a.id] !== undefined && draft.shares[a.id]!.trim() !== String(a.weight ?? 1) ? { weight: Number(draft.shares[a.id]) } : {};
+    const share = draft.shares[a.id] !== undefined && draft.shares[a.id]!.trim() !== String(shares.data?.get(a.id)) ? { weight: Number(draft.shares[a.id]) } : {};
     const body = { ...rank, ...share };
     return Object.keys(body).length ? [{ account: a, body }] : [];
   });
@@ -56,37 +60,46 @@ export default function RoutingPage() {
     setError("");
   };
   const save = async () => {
+    if (saving) return;
     setError("");
     if (wrong) return setError("One of the numbers does not fit. Nothing was saved.");
+    setSaving(true);
     let done = 0;
     let at = "";
-    let sent = false;
+    // one confirmation counts for a few minutes. Where it doesn't, the box comes again
+    const send = async (path: string, body: object) => {
+      const sent = await confirmed.run(() => api.post(path, body));
+      if (sent) done++;
+      return !!sent;
+    };
+    const all = async () => {
+      if (changed.length && !(await send("/settings", { values: Object.fromEntries(changed.map(([path, value]) => [path, now.get(path)?.kind === "int" ? Number(value) : value])) }))) return false;
+      for (const { account, body } of touched) {
+        at = account.name;
+        const { provider, group, name } = account;
+        const sent = account.kind === "plan" ? send("/accounts/settings", { name: account.file ?? account.id, ...body }) : send("/providers/change", { provider, group, name, ...body });
+        if (!(await sent)) return false;
+      }
+      return true;
+    };
     try {
-      const gone = await confirmed.run(async () => {
-        if (changed.length && !sent) {
-          await api.post("/settings", { values: Object.fromEntries(changed.map(([path, value]) => [path, now.get(path)?.kind === "int" ? Number(value) : value])) });
-          sent = true;
-        }
-        // the confirmation repeats this from the start, so the ones that are done are passed over
-        for (const { account, body } of touched.slice(done)) {
-          at = account.name;
-          await api.post("/accounts/settings", { name: account.file ?? account.id, ...body });
-          done++;
-        }
-        return true;
-      });
-      if (!gone) return;
+      if (!(await all())) {
+        if (done) setError("You left before the end. The changes before it are saved.");
+        if (done) void readAgain("settings", "accounts", "routing");
+        return;
+      }
       toast("Saved. It works from the next request on.");
       // the new values first, or the old ones show for a moment
       await readAgain("settings", "accounts", "routing");
       setDraft(nothing);
     } catch (e) {
-      setError(`${at ? `${at}: ` : ""}${say(e)}${sent || done ? " The changes before it are saved." : ""}`);
+      setError(`${at ? `${at}: ` : ""}${say(e)}${done ? " The changes before it are saved." : ""}`);
       void readAgain("settings", "accounts", "routing");
+    } finally {
+      setSaving(false);
     }
   };
 
-  const strategy = String(draft.settings[paths.strategy] ?? now.get(paths.strategy)?.value ?? "");
   const mayChange = can("routing", "change");
   return (
     <Page
@@ -96,10 +109,10 @@ export default function RoutingPage() {
       main={
         dirty && (
           <>
-            <Button variant="ghost" onClick={undo} disabled={confirmed.busy}>
+            <Button variant="ghost" onClick={undo} disabled={saving}>
               Undo
             </Button>
-            <Button variant="primary" onClick={save} busy={confirmed.busy}>
+            <Button variant="primary" onClick={save} busy={saving}>
               Save
             </Button>
           </>
@@ -141,8 +154,8 @@ export default function RoutingPage() {
                 {(all) => (
                   <Ranks
                     accounts={all}
-                    shares={strategy === "weighted-round-robin"}
-                    mayChange={can("accounts", "change") && !locked}
+                    shares={strategy === byShare ? shares : undefined}
+                    mayChange={(a) => can(a.kind === "plan" ? "accounts" : "providers", "change") && !locked}
                     draft={draft}
                     onRank={(id, value) => setDraft({ ...draft, ranks: { ...draft.ranks, [id]: value } })}
                     onShare={(id, value) => setDraft({ ...draft, shares: { ...draft.shares, [id]: value } })}
@@ -159,7 +172,7 @@ export default function RoutingPage() {
         </div>
         {can("keys") && (
           <aside className="stk" aria-label="Who answers?">
-            <WhoAnswers accounts={accounts.data} unsaved={dirty} />
+            <WhoAnswers accounts={accounts.data} shares={shares.data} unsaved={dirty} />
           </aside>
         )}
       </div>
@@ -169,8 +182,9 @@ export default function RoutingPage() {
 
 const wrongShare = (text: string) => wrongNumber(text, 0, 1_000_000);
 const most = 50;
+const byShare = "weighted-round-robin";
 
-type RankProps = { accounts: Account[]; shares: boolean; mayChange: boolean; draft: Draft; onRank: (id: string, value: string) => void; onShare: (id: string, value: string) => void };
+type RankProps = { accounts: Account[]; shares?: ReturnType<typeof useShares>; mayChange: (a: Account) => boolean; draft: Draft; onRank: (id: string, value: string) => void; onShare: (id: string, value: string) => void };
 
 function Ranks({ accounts, shares, mayChange, draft, onRank, onShare }: RankProps) {
   const [all, setAll] = useState(false);
@@ -179,42 +193,46 @@ function Ranks({ accounts, shares, mayChange, draft, onRank, onShare }: RankProp
   const sorted = [...accounts].sort((a, b) => b.priority - a.priority);
   return (
     <>
+      {shares?.isError && !shares.data && (
+        <p className="sm warn border-t border-border px-card py-3" role="alert">
+          The shares could not be read. {say(shares.error)}
+        </p>
+      )}
       {(all ? sorted : sorted.slice(0, most)).map((a) => {
         const { text, tone } = standing(a);
         const rank = draft.ranks[a.id] ?? String(a.priority);
-        const share = draft.shares[a.id] ?? String(a.weight ?? 1);
-        const wrong = wrongShare(share);
-        // the gateway has no way yet to set these for a key somebody bought
-        const plan = a.kind === "plan" && mayChange;
+        const own = shares?.data?.get(a.id);
+        const share = draft.shares[a.id] ?? String(own ?? "");
+        const may = mayChange(a);
+        // a key somebody bought has a rank, but no share
+        const shared = own !== undefined && a.kind === "plan" && may;
+        const wrong = shared && wrongShare(share);
         return (
-          <div key={a.id} className={cn("rk", shares && plan && "sh")}>
-            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <div key={a.id} className={cn("rk", shared && "sh")}>
+            <div className={cn("min-w-0 flex-1 [overflow-wrap:anywhere]", shared && "phone:basis-full")}>
               <span className="b">{a.name}</span>
               <br />
               <span className={cn("sm", tone)}>{text}</span>
-              {shares && plan && wrong && (
+              {wrong && (
                 <span className="sm bad block" role="alert">
                   {wrong}
                 </span>
               )}
             </div>
-            {shares && plan && (
+            {shared && (
               <label className="flex items-center gap-2">
                 <span className="sm sec">Share</span>
                 <Input className="num w-[58px]! text-right" inputMode="numeric" aria-label={`Share of ${a.name}`} aria-invalid={!!wrong} value={share} onChange={(e) => onShare(a.id, e.target.value)} />
               </label>
             )}
-            {plan ? (
+            {may ? (
               <Select className="w-[112px]!" label={`Rank of ${a.name}`} value={rank} options={rankOptions(a.priority)} onChange={(to) => onRank(a.id, to)} />
             ) : (
-              <span className="sec w-[112px] text-right" title={a.kind === "plan" ? undefined : "Set in the config file"}>
-                {rankName(a.priority)}
-              </span>
+              <span className="sec w-[112px] text-right">{rankName(a.priority)}</span>
             )}
           </div>
         );
       })}
-      {mayChange && accounts.some((a) => a.kind !== "plan") && <p className="sm sec border-t border-border px-card py-3">The rank of an account with a key of your own is set in the config file.</p>}
       {accounts.length > most && !all && (
         <div className="border-t border-border px-card py-3">
           <Button small onClick={() => setAll(true)}>

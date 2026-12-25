@@ -1,6 +1,12 @@
 import type { Account } from "@/api/accounts";
 import type { AccountSettings, Model } from "@/api/models";
 
+/** The lines of a bought key that are this model. It can be there under more than one name */
+export const linesOf = (account: Account | undefined, id: string) => account?.models?.filter((m) => m.name === id || m.alias === id) ?? [];
+
+/** Switches them. The gateway knows a line by its alias when it has one */
+export const switches = (account: Account, id: string, on: boolean) => linesOf(account, id).map((m) => ({ name: m.alias || m.name, on }));
+
 type Alias = AccountSettings["aliases"][number];
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 

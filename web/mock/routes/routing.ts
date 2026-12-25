@@ -1,4 +1,4 @@
-import { accountList } from "../data";
+import { accountList, bought, boughtModels, routed } from "../data";
 import { ahead, asks, refuse, type Routes } from "../lib";
 import { accountsOfKey, offers, poolOf, settings } from "./models";
 
@@ -58,6 +58,16 @@ function answers(key: string, model: string) {
 
 export const routes: Routes = {
   "GET /settings": () => ({ settings: Object.entries(rules).map(([path, value]) => ({ path, kind: typeof value === "boolean" ? "bool" : "choice", ...kinds[path], value })) }),
+  "POST /providers/change": asks(({ body }) => {
+    if (body.group !== 0 || body.name !== "acme-ai") return refuse(409, "key_moved", "The list has changed. Read it again.");
+    for (const { name, on } of body.models ?? []) {
+      const line = boughtModels.find((m) => (m.alias || m.name) === name);
+      if (!line) return refuse(400, "unknown_model", "The account has no model of this name.");
+      line.on = on;
+    }
+    if (body.priority !== undefined) routed[bought] = { priority: body.priority };
+    return { status: "ok", applied: true };
+  }),
   "POST /settings": asks(({ body }) => {
     for (const [path, value] of Object.entries(body.values ?? {})) {
       if (!(path in rules)) return refuse(400, "unknown_setting", "This setting can't be changed here.");

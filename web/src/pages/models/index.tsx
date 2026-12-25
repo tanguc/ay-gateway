@@ -165,8 +165,8 @@ function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
         const keys = everywhere.get(m.id) ?? m.keys;
         return (
           <>
-            {withKeys && <span className="b">{keys ? count(keys.length) : "-"}</span>}
-            <span className="mo sm dim whitespace-nowrap">{plural(offering(m, accounts).length, "account")}</span>
+            {withKeys && <span className="b font-sans">{keys ? count(keys.length) : "-"}</span>}
+            <span className="mo sm dim font-sans whitespace-nowrap">{plural(offering(m, accounts).length, "account")}</span>
           </>
         );
       },

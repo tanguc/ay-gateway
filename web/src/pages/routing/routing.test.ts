@@ -6,7 +6,7 @@ import { type Answer, headline, lengthOptions, namer, rankName, rankOptions, sec
 const account = (id: string, more: Partial<Account> = {}): Account => ({ id, kind: "plan", name: id, account_ids: [id], priority: 0, enabled: true, state: "active", limits: [], ...more }) as Account;
 const line = (id: string, reasons: string[] = [], more = {}) => ({ id, name: id, provider: "x", answers: !reasons.length, reachable: true, reasons: reasons.map((reason) => ({ reason })), ...more });
 const answer = (more: Partial<Answer>): Answer => ({ result: "nobody", answers: [], accounts: [], ...more });
-const way = (a: Answer, accounts: Account[]) => steps({ answer: a, model: "Luna", key: "laptop", accounts, times: timesIn("UTC"), now: new Date("2026-12-24T12:00:00Z") });
+const way = (a: Answer, accounts: Account[], shares?: Map<string, number>) => steps({ shares, answer: a, model: "Luna", key: "laptop", accounts, times: timesIn("UTC"), now: new Date("2026-12-24T12:00:00Z") });
 
 test("a rank from the config file stays what it is", () => {
   expect(rankOptions(0).map((one) => one.label)).toEqual(["High", "Normal", "Low"]);
@@ -36,9 +36,9 @@ test("says who answers", () => {
 
 test("by share it says how many requests each gets", () => {
   const a = answer({ result: "one_of", answers: ["a", "b"], strategy: "weighted-round-robin", accounts: [line("a"), line("b")] });
-  expect(way(a, [account("a", { weight: 2 }), account("b")]).slice(1).map((one) => one.text)).toEqual(["Gets 2 of 3 requests", "Gets 1 of 3 requests"]);
+  expect(way(a, [account("a"), account("b")], new Map([["a", 2], ["b", 1]])).slice(1).map((one) => one.text)).toEqual(["Gets 2 of 3 requests", "Gets 1 of 3 requests"]);
   // the share of a bought key is not known, so nothing is made up
-  expect(way(a, [account("a", { weight: 2 }), account("b", { kind: "bought_key" })])[1]!.text).toBe("May answer");
+  expect(way(a, [account("a"), account("b", { kind: "bought_key" })], new Map([["a", 2]]))[1]!.text).toBe("May answer");
 });
 
 test("tells the next one, the ones in trouble and the ones without access apart", () => {

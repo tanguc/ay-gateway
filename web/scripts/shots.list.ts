@@ -140,11 +140,16 @@ export const shots: Shot[] = [
       await page.getByRole("button", { name: "Save" }).click();
       await page.getByLabel("Your password").fill("example-password");
       await page.getByRole("button", { name: "Confirm" }).click();
+      // the mock takes one confirmation for one request
+      await page.getByText("codex-work").first().waitFor();
+      await page.waitForFunction(() => document.querySelector<HTMLInputElement>("input[type=password]")?.value === "");
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Confirm" }).click();
       await page.getByRole("alert").filter({ hasText: "codex-personal" }).waitFor();
     },
   },
-  { name: "routing-turn", path: "/routing" },
-  { name: "routing-share", path: "/routing", act: (page) => page.getByRole("radio", { name: "By share" }).click() },
+  { name: "routing-turn", path: "/routing?model=gpt-6-luna" },
+  { name: "routing-share", path: "/routing?model=gpt-6-luna", act: (page) => page.getByRole("radio", { name: "By share" }).click() },
   { name: "routing-refused", path: "/routing?key=photo-tagger&model=claude-sonnet-5-6", sizes: ["wide", "phone"] },
   {
     name: "routing-wrong",

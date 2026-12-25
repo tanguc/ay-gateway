@@ -40,7 +40,7 @@ import { PeriodPick } from "./period";
 
 const colors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"];
 const restColor = "var(--chart-5)";
-const oldColor = "var(--input)";
+const oldColor = "var(--border)";
 const others: By[] = ["key", "account", "model", "app"];
 
 /** Tokens and requests: four numbers, the days or hours, and who it was */

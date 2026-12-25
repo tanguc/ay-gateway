@@ -2,7 +2,7 @@ import type { Account } from "@/api/accounts";
 import { leftOf } from "@/api/accounts";
 import type { KeyList } from "@/api/keys";
 import { count, percent, type Times } from "@/lib/format";
-import { keyName, list } from "@/lib/words";
+import { keyName } from "@/lib/words";
 
 export type Setting = { path: string; kind: string; min: number; max: number; choices?: string[]; value: unknown };
 
@@ -87,7 +87,7 @@ export type Step = { id: string; kind: "key" | "yes" | "no" | "skip"; title: str
 const closed = ["not_in_accounts", "not_in_pool", "other_group", "not_for_this_key"];
 const most = 12;
 
-type Input = { answer: Answer; model: string; key: string; keys?: KeyList; accounts?: Account[]; times: Times; now: Date };
+type Input = { answer: Answer; model: string; key: string; keys?: KeyList; accounts?: Account[]; shares?: Map<string, number>; times: Times; now: Date };
 
 /** The big line: who it will be */
 export function headline(answer: Answer, name: (id: string) => string) {
@@ -103,13 +103,13 @@ export const namer = (answer: Answer, accounts?: Account[]) => (id: string) => {
 };
 
 /** The way of a request, from its key to an account or a refusal */
-export function steps({ answer, model, key, keys, accounts, times, now }: Input): Step[] {
+export function steps({ answer, model, key, keys, accounts, shares: known, times, now }: Input): Step[] {
   const name = namer(answer, accounts);
   const of = (id: string) => accounts?.find((a) => a.account_ids.includes(id));
   const out: Step[] = [{ id: "key", kind: "key", title: keyName(key), text: keyText(key, answer, keys) }];
   const who = answer.answers ?? [];
-  // what a share is worth among those that answer. Bought keys don't tell theirs
-  const shares = who.map((id) => (of(id)?.kind === "plan" ? (of(id)!.weight ?? 1) : Number.NaN));
+  // what a share is worth among those that answer. Nothing is said when one is not known, as for bought keys
+  const shares = who.map((id) => (known?.get(of(id)?.id ?? "") ?? Number.NaN));
   const all = shares.reduce((a, n) => a + n, 0);
   const week = (id: string) => {
     const left = of(id) ? leftOf(of(id)!, "week") : null;
@@ -143,7 +143,7 @@ export function steps({ answer, model, key, keys, accounts, times, now }: Input)
 
   const shut = rest.filter((a) => !reach.includes(a));
   if (shut.length) {
-    out.push({ id: "no access", kind: "skip", title: `${count(shut.length)} other ${shut.length === 1 ? "account" : "accounts"}`, text: `No access: ${list(shut.map((a) => name(a.id)), 7)}` });
+    out.push({ id: "no access", kind: "skip", title: `${count(shut.length)} other ${shut.length === 1 ? "account" : "accounts"}`, text: `No access: ${some(shut.map((a) => name(a.id)))}` });
   }
   if (!who.length) {
     out.push(
@@ -154,6 +154,8 @@ export function steps({ answer, model, key, keys, accounts, times, now }: Input)
   }
   return out;
 }
+
+const some = (names: string[]) => (names.length > 7 ? `${names.slice(0, 6).join(", ")} and ${count(names.length - 6)} more` : names.join(", "));
 
 function keyText(key: string, answer: Answer, keys?: KeyList) {
   if (keys?.limits === "unlimited") return "Reaches every account, the access rules are off";

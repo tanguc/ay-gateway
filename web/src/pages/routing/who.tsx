@@ -14,7 +14,7 @@ import { keyName } from "@/lib/words";
 import { type Answer, headline, namer, type Step, steps } from "./logic";
 
 /** The dry run: which account a key would get for a model, and why not the others */
-export function WhoAnswers({ accounts, unsaved }: { accounts?: Account[]; unsaved: boolean }) {
+export function WhoAnswers({ accounts, shares, unsaved }: { accounts?: Account[]; shares?: Map<string, number>; unsaved: boolean }) {
   const can = useCan();
   const [query, setQuery] = useSearchParams();
   const change = (name: string, value: string) =>
@@ -69,7 +69,7 @@ export function WhoAnswers({ accounts, unsaved }: { accounts?: Account[]; unsave
           </Loaded>
           {key && model && (
             <Loaded what="The answer" query={answer}>
-              {(data) => <Way answer={data} model={label} keyId={key} keys={keys.data} accounts={accounts} />}
+              {(data) => <Way answer={data} model={label} keyId={key} keys={keys.data} accounts={accounts} shares={shares} />}
             </Loaded>
           )}
         </>
@@ -80,7 +80,7 @@ export function WhoAnswers({ accounts, unsaved }: { accounts?: Account[]; unsave
 
 const dots: Record<Step["kind"], string> = { key: "or", yes: "", no: "no", skip: "sk1" };
 
-function Way({ answer, model, keyId, keys, accounts }: { answer: Answer; model: string; keyId: string; keys: ReturnType<typeof useKeys>["data"]; accounts?: Account[] }) {
+function Way({ answer, model, keyId, keys, accounts, shares }: { answer: Answer; model: string; keyId: string; keys: ReturnType<typeof useKeys>["data"]; accounts?: Account[]; shares?: Map<string, number> }) {
   const times = useTimes();
   const now = useNow();
   return (
@@ -89,7 +89,7 @@ function Way({ answer, model, keyId, keys, accounts }: { answer: Answer; model: 
         {headline(answer, namer(answer, accounts))}
       </p>
       <ol className="stp">
-        {steps({ answer, model, key: keyId, keys, accounts, times, now }).map((one) => (
+        {steps({ answer, model, key: keyId, keys, accounts, shares, times, now }).map((one) => (
           <li key={one.id}>
             <span className={cn("dot1", dots[one.kind])} />
             <div className="[overflow-wrap:anywhere]">

@@ -1,4 +1,4 @@
-import { accountList, bought, keys, pools } from "../data";
+import { accountList, bought, keys, pools, routed } from "../data";
 import { asks, refuse, type Routes } from "../lib";
 
 type Settings = { priority: number | null; weight: number | null; note: string; prefix: string; proxy: string; excluded_models: string[]; odd_aliases: boolean; aliases: { name: string; alias: string; fork: boolean }[] };
@@ -18,8 +18,8 @@ const catalog = [
 ];
 
 const fresh = (id: string): Settings => ({
-  priority: id === "claude-work.json" ? 10 : null,
-  weight: ["claude-work.json", "codex-work.json"].includes(id) ? 2 : null,
+  priority: routed[id]?.priority ?? null,
+  weight: routed[id]?.weight ?? null,
   note: "",
   prefix: "",
   proxy: "",
@@ -87,6 +87,7 @@ export const routes: Routes = {
     const { name: _, admin_key: __, ...fields } = body;
     if (!Object.keys(fields).length) return refuse(400, "nothing_changed");
     Object.assign(now, fields);
+    routed[body.name] = { priority: now.priority, weight: now.weight };
     return { status: "ok" };
   }),
 };

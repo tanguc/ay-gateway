@@ -2,7 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { type Account, leftOf } from "@/api/accounts";
 import { api } from "@/api/client";
-import { isCode, say } from "@/api/errors";
+import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
 import { type AccountSettings, type Model, readSettings } from "@/api/models";
 import { useCan } from "@/api/session";
@@ -14,11 +14,11 @@ import { Input } from "@/components/ui/field";
 import { Note } from "@/components/ui/note";
 import { Status, Tag, type Tone } from "@/components/ui/status";
 import { useConfirmed } from "@/confirm";
-import { count, percent } from "@/lib/format";
+import { count, percent, plural } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { keyName } from "@/lib/words";
 import { useLocked } from "@/shell/page";
-import { accountFor, aliasesOf, badName, leftOut, meaning, offering, renamed, switched } from "./logic";
+import { accountFor, aliasesOf, badName, leftOut, linesOf, meaning, offering, renamed, switched, switches } from "./logic";
 
 /** Each account is one more question to the gateway */
 const mostAccounts = 30;
@@ -41,6 +41,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
   const [typed, setTyped] = useState("");
   const [wrong, setWrong] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   // the ones that offer it, and those of the same provider that may leave it out
   const { shown, more } = useMemo(() => {
@@ -67,10 +68,10 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
     const out = own ? leftOut(own.excluded_models, model.id) : "";
     // an account of the same provider that just doesn't have this model
     if (!offers.has(one.id) && !out) return [];
-    const bought = one.account?.models?.find((m) => m.name === model.id || m.alias === model.id);
-    const before = offers.has(one.id) && bought?.on !== false;
+    const bought = one.account?.kind === "bought_key";
+    const before = offers.has(one.id) && !isOff(one.account, model.id);
     const on = flips[one.id] ?? before;
-    const mayFlip = bought ? can("providers", "change") && !locked : changeable && !!own && typeof out !== "object";
+    const mayFlip = bought ? can("providers", "change") && !locked && linesOf(one.account, model.id).length > 0 : changeable && !!own && typeof out !== "object";
     return [
       {
         id: one.id,
@@ -85,7 +86,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
   });
 
   const mine = [...new Set([...known.values()].flatMap((own) => (own ? aliasesOf(own, model.id) : [])))];
-  const names = [...new Set([...model.other_names, ...mine])].filter((name) => !remove.includes(name));
+  const names = [...new Set([...model.other_names, ...mine])].filter((name) => !remove.includes(name) && !add.includes(name));
   const mayName = changeable && lines.some((one) => one.account?.kind === "plan");
   const moves = add.flatMap((name) => {
     const now = meaning(name, model.id, models);
@@ -111,43 +112,44 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
   };
 
   const save = async () => {
+    if (saving) return;
+    setSaving(true);
     setError("");
     const done: string[] = [];
     let at = "";
+    // one confirmation counts for a few minutes. Where it doesn't, the box comes again
+    const send = async (path: string, body: object) => {
+      if (!(await confirmed.run(() => api.post(path, body)))) throw new Left();
+    };
     try {
-      const gone = await confirmed.run(async () => {
-        for (const one of flipped) {
-          if (one.account?.kind !== "bought_key" || done.includes(one.id)) continue;
-          at = one.name;
-          const { provider, group, name, models = [] } = one.account;
-          const line = models.find((m) => m.name === model.id || m.alias === model.id)!;
-          await api.post("/providers/change", { provider, group, name, models: [{ name: line.name, on: one.on }] });
-          done.push(one.id);
-        }
-        // a name moves away from every account that has it
-        const from = moves.flatMap((one) => offering(one.model, accounts).flatMap((a) => a.account ?? []));
-        const touched = new Map<string, Account>();
-        for (const one of flipped) if (one.account?.kind === "plan") touched.set(one.id, one.account);
-        if (add.length || remove.length) for (const a of [...lines.flatMap((one) => one.account ?? []), ...from]) if (a.kind === "plan") touched.set(a.id, a);
-        for (const a of touched.values()) {
-          if (done.includes(a.id)) continue;
-          at = a.name;
-          // as it is now, someone else may have changed it meanwhile
-          const now = await readSettings(fileOf(a));
-          const body = patch(now, model.id, { add, remove, here: lines.some((one) => one.id === a.id && one.on), on: flipped.find((one) => one.id === a.id)?.on });
-          if (body) await api.post("/accounts/settings", { name: fileOf(a), ...body });
-          done.push(a.id);
-        }
-        return true;
-      });
-      if (!gone) return;
+      for (const one of flipped) {
+        if (one.account?.kind !== "bought_key") continue;
+        at = one.name;
+        const { provider, group, name, } = one.account;
+        await send("/providers/change", { provider, group, name, models: switches(one.account, model.id, one.on) });
+        done.push(one.id);
+      }
+      // a name moves away from every account that has it
+      const from = moves.flatMap((one) => offering(one.model, accounts).flatMap((a) => a.account ?? []));
+      const touched = new Map<string, Account>();
+      for (const one of flipped) if (one.account?.kind === "plan") touched.set(one.id, one.account);
+      if (add.length || remove.length) for (const a of [...lines.flatMap((one) => one.account ?? []), ...from]) if (a.kind === "plan") touched.set(a.id, a);
+      for (const a of touched.values()) {
+        at = a.name;
+        // as it is now, someone else may have changed it meanwhile
+        const now = await readSettings(fileOf(a));
+        const body = patch(now, model.id, { add, remove, here: lines.some((one) => one.id === a.id && one.on), on: flipped.find((one) => one.id === a.id)?.on });
+        if (body) await send("/accounts/settings", { name: fileOf(a), ...body });
+        done.push(a.id);
+      }
       toast("Saved. It works at once.");
       onClose();
     } catch (e) {
-      const saved = done.length ? ` ${count(done.length)} of the accounts are saved already.` : "";
-      setError(`${at ? `${at}: ` : ""}${say(e)}${saved}`);
-      if (isCode(e, "unreachable")) return;
+      const saved = done.length ? ` ${plural(done.length, "account is", "accounts are")} saved already.` : "";
+      if (!(e instanceof Left)) setError(`${at ? `${at}: ` : ""}${say(e)}${saved}`);
+      else if (saved) setError(`You left before the end.${saved}`);
     } finally {
+      setSaving(false);
       void readAgain("models", "accounts");
     }
   };
@@ -164,7 +166,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
                 <div key={one.id} className="flex flex-wrap items-center gap-x-3">
                   <span className="b min-w-0 flex-1 [overflow-wrap:anywhere]">{one.name}</span>
                   <Status tone={one.status.tone}>{one.status.text}</Status>
-                  {(one.can || changeable) && <Switch on={one.on} label={one.name} disabled={!one.can || confirmed.busy} onChange={(on) => setFlips({ ...flips, [one.id]: on })} />}
+                  {(one.can || changeable) && <Switch on={one.on} label={one.name} disabled={!one.can || saving} onChange={(on) => setFlips({ ...flips, [one.id]: on })} />}
                   {one.why && <span className="sm sec basis-full [overflow-wrap:anywhere]">{one.why}</span>}
                 </div>
               ))}
@@ -172,7 +174,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
           )}
           {more > 0 && <span className="sm sec">And {count(more)} more.</span>}
           {settings.some((q) => q.isError) && <span className="sm warn">Some accounts could not be read, so they can't be changed here right now.</span>}
-          <span className="sm sec">{lines.some((one) => one.can) ? "Switch it off to leave this model out on one account." : "Your role can look at this, but not change it."}</span>
+          <span className="sm sec">{lines.some((one) => one.can) ? "Switch it off to leave this model out on one account." : changeable ? "None of these can be changed here." : "Your role can look at this, but not change it."}</span>
         </div>
         {model.keys && (
           <div className="fld" role="group" aria-label="Keys that may use it">
@@ -213,7 +215,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
           {mayName && (
             <form className="flex gap-2" onSubmit={addName}>
               <Input
-                className="num flex-1"
+                className="num flex-1 placeholder:font-sans"
                 aria-label="New name"
                 placeholder="For example cheap"
                 value={typed}
@@ -249,7 +251,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
           {mayName || lines.some((one) => one.can) ? "Cancel" : "Close"}
         </Button>
         {(mayName || lines.some((one) => one.can)) && (
-          <Button variant="primary" disabled={!dirty} busy={confirmed.busy} onClick={save}>
+          <Button variant="primary" disabled={!dirty} busy={saving} onClick={save}>
             Save
           </Button>
         )}
@@ -258,7 +260,10 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
   );
 }
 
-const isOff = (a: Account | undefined, id: string) => a?.models?.find((m) => m.name === id || m.alias === id)?.on === false;
+/** The person closed the box */
+class Left extends Error {}
+
+const isOff = (a: Account | undefined, id: string) => linesOf(a, id).length > 0 && linesOf(a, id).every((m) => !m.on);
 
 /** What to send for one account, null when nothing changes on it */
 function patch(now: AccountSettings, id: string, want: { add: string[]; remove: string[]; here: boolean; on?: boolean }) {

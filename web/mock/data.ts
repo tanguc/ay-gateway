@@ -62,6 +62,17 @@ export const usersOf = (id: string) => ({
   pools: pools.filter((p) => p.accounts.includes(id)).map((p) => p.name),
 });
 
+export const boughtModels = [
+  { name: "vendor/acme-chat", alias: "acme-chat", on: true },
+  { name: "acme-embed", on: true },
+];
+
+/** what a login file holds of the routing, changed by the page */
+export const routed: Record<string, { priority?: number | null; weight?: number | null }> = {
+  "claude-work.json": { priority: 10, weight: 2 },
+  "codex-work.json": { weight: 2 },
+};
+
 export function accountList() {
   return [
     ...plans.map((p) => ({
@@ -77,7 +88,8 @@ export function accountList() {
       until: null,
       billing: "plan",
       limits: [...limit("5h", p.five, p.fiveIn), ...limit("7d", p.week, p.weekIn)],
-      priority: 0,
+      priority: routed[p.id]?.priority ?? 0,
+      weight: routed[p.id]?.weight ?? undefined,
       account_ids: [p.id],
       used_by: usersOf(p.id),
     })),
@@ -95,10 +107,10 @@ export function accountList() {
       until: null,
       billing: "pay_by_use",
       limits: [],
-      priority: 0,
+      priority: routed[bought]?.priority ?? 0,
       account_ids: [bought],
       keys: [{ key: 0, fingerprint: "1a2b3c4d", id: bought, rank: 1, enabled: true, state: "active", until: null, used_by: usersOf(bought) }],
-      models: [{ name: "gpt-6-luna", alias: "luna", on: true }],
+      models: boughtModels,
       used_by: usersOf(bought),
     },
   ];
