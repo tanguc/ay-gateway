@@ -36,6 +36,18 @@ type KVClient interface {
 	KVMSet(ctx context.Context, pairs map[string][]byte) error
 }
 
+// KVItem is one write of KVSetMany. A TTL of 0 keeps it forever.
+type KVItem struct {
+	Key   string
+	Value []byte
+	TTL   time.Duration
+}
+
+// ManySetter is a store that writes several items at once, all or none.
+type ManySetter interface {
+	KVSetMany(ctx context.Context, items []KVItem) error
+}
+
 // BuildSetArgs validates KVSet arguments and builds the canonical Redis-style argument list.
 func BuildSetArgs(key string, value []byte, opts KVSetOptions) ([]any, error) {
 	key = strings.TrimSpace(key)

@@ -760,3 +760,28 @@ func TestBoltStore_InTransactionTimeSamplingAndTTLOverflowGuard(t *testing.T) {
 		t.Fatal("KVExpire(ttl=MaxInt64) error = nil, want overflow error")
 	}
 }
+
+func TestBoltStore_SetManyIsAllOrNothing(t *testing.T) {
+	store, err := OpenBoltStore(filepath.Join(t.TempDir(), "kv.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	ctx := context.Background()
+	if err = store.KVSetMany(ctx, []KVItem{{Key: "b", Value: []byte("2")}, {Key: "a", Value: []byte("1"), TTL: time.Hour}, {Key: "b", Value: []byte("3")}}); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := store.KVMGet(ctx, "a", "b")
+	if err != nil || string(got[0]) != "1" || string(got[1]) != "3" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if left, _, _ := store.KVTTL(ctx, "a"); left <= 59*time.Minute || left > time.Hour {
+		t.Errorf("ttl = %v", left)
+	}
+	if err = store.KVSetMany(ctx, []KVItem{{Key: "a", Value: []byte("9")}, {Key: " "}}); err == nil {
+		t.Error("an empty key was taken")
+	}
+	if raw, _, _ := store.KVGet(ctx, "a"); string(raw) != "1" {
+		t.Errorf("a part was written: %q", raw)
+	}
+}

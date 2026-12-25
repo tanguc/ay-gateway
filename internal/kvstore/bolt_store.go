@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -714,6 +715,46 @@ func (s *BoltStore) KVMSet(ctx context.Context, pairs map[string][]byte) error {
 		for _, rawKey := range keys {
 			key := strings.TrimSpace(rawKey)
 			if errPut := b.Put([]byte(key), encodeEnvelope(pairs[rawKey], 0)); errPut != nil {
+				return errPut
+			}
+		}
+		return nil
+	})
+}
+
+// KVSetMany writes the items in one transaction, all or none.
+func (s *BoltStore) KVSetMany(ctx context.Context, items []KVItem) error {
+	if errCtx := checkContext(ctx); errCtx != nil {
+		return errCtx
+	}
+	if s == nil || s.db == nil {
+		return errStoreClosed
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	items = slices.Clone(items)
+	for i := range items {
+		if items[i].Key = strings.TrimSpace(items[i].Key); items[i].Key == "" {
+			return fmt.Errorf("home kv: key is empty")
+		}
+	}
+	// in the order of the keys, which bbolt writes fastest
+	slices.SortStableFunc(items, func(a, b KVItem) int { return strings.Compare(a.Key, b.Key) })
+	return s.update(func(tx *bbolt.Tx, now time.Time) error {
+		b := tx.Bucket(boltKVBucket)
+		if b == nil {
+			return fmt.Errorf("kvstore: bucket not found")
+		}
+		for _, item := range items {
+			var expiresAt int64
+			if item.TTL > 0 {
+				var errExp error
+				if expiresAt, errExp = computeExpiresAtUnixNano(now, item.TTL); errExp != nil {
+					return errExp
+				}
+			}
+			if errPut := b.Put([]byte(item.Key), encodeEnvelope(item.Value, expiresAt)); errPut != nil {
 				return errPut
 			}
 		}
