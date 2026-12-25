@@ -73,7 +73,11 @@ func (h *Handler) putUsageAccess(c *gin.Context, find func(*consumers.State, *in
 		sums, err = find(state, body.Index)
 	}
 	if err == nil {
-		err = personStill(c.Request.Context())
+		var person Person
+		person, _ = personFrom(c.Request.Context())
+		if person, err = person.now(); err == nil && body.Access == usageaccess.All && !person.seesAll() {
+			err = &updateError{http.StatusForbidden, "no_right", "only someone who sees the usage of everyone can give that to a key"}
+		}
 	}
 	if err != nil {
 		refuseConsumer(c, err)

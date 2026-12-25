@@ -459,3 +459,51 @@ func TestUsageCommands(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+// A new key keeps what its consumer sees. So whoever may not see all usage
+// cannot make one for a consumer that does.
+func TestOnlyWhoSeesAllUsageReplacesAKeyThatDoes(t *testing.T) {
+	doc := strings.Replace(consumersDoc, `secret-key: "SECRET"`, `secret-key: "SECRET"`+peopleSetting, 1)
+	e := peopleOn(t, clientUsageEnv(t, doc))
+	ada := e.owner(t)
+	limited := e.member(t, ada, "Bob", "key-manager", []string{"one.json"})
+	both := []string{"see", "change"}
+	keys := ada.sure(t, "POST", "/roles", m{"name": "Keys", "rights": m{"keys": both}}).ID
+	everywhere := e.member(t, ada, "Carol", keys, nil)
+	analyst := ada.sure(t, "POST", "/roles", m{"name": "Keys and usage", "rights": m{"keys": both, "usage": []string{"see"}}}).ID
+	wide := e.member(t, ada, "Erin", analyst, nil)
+
+	old := e.must(t, 201, "POST", v8c, `{"name":"bar","accounts":["one.json"]}`)["key"].(string)
+	access := func(key string) any {
+		_, out, _ := e.as(t, key, "/v1/usage/stats")
+		return out["access"]
+	}
+	for name, u := range map[string]*user{"limited": limited, "without usage": everywhere} {
+		// with access of its own a key is replaced as before
+		u.sure(t, "POST", "/consumers/bar/key", m{})
+		e.must(t, 200, "PUT", v8c+"/bar/usage-access", `{"access":"all"}`)
+		before := e.file(t)
+		u.sureNo(t, http.StatusConflict, "sees_all_usage", "POST", "/consumers/bar/key", m{})
+		if e.file(t) != before {
+			t.Fatalf("%s: refused, and still changed", name)
+		}
+		e.must(t, 200, "PUT", v8c+"/bar/usage-access", `{"access":"own"}`)
+	}
+	// an old key within its overlap counts too
+	e.must(t, 200, "PUT", v8c+"/bar/usage-access", `{"access":"all"}`)
+	e.must(t, 200, "POST", v8c+"/bar/key", `{"overlap_minutes":60}`)
+	limited.sureNo(t, http.StatusConflict, "sees_all_usage", "POST", "/consumers/bar/key", m{})
+
+	wide.sure(t, "POST", "/consumers/bar/key", m{})
+	// taking the key away works, and the name starts anew
+	limited.sure(t, "POST", "/consumers/bar/revoke", m{})
+	limited.sure(t, "POST", "/consumers", m{"name": "bar", "accounts": []string{"one.json"}})
+	for _, one := range e.must(t, 200, "GET", v8c, "")["consumers"].([]any) {
+		if c := one.(map[string]any); c["name"] == "bar" && c["usage_access"] != "own" {
+			t.Errorf("%v", c)
+		}
+	}
+	if access(old) != nil {
+		t.Error("the first key still works")
+	}
+}

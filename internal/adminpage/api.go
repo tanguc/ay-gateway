@@ -104,7 +104,8 @@ func (p *Page) call(c *gin.Context, s session, method, path string, query url.Va
 // it writes: it may have waited for others until then.
 func (p *Page) person(s session) management.Person {
 	of := func(who adminpeople.Current) management.Person {
-		return management.Person{ID: who.Person.ID, Name: who.Person.Name, Limited: who.Access.Limited && !s.wide, Accounts: who.Access.Accounts}
+		return management.Person{ID: who.Person.ID, Name: who.Person.Name, Limited: who.Access.Limited && !s.wide, Accounts: who.Access.Accounts,
+			AllUsage: who.Access.May(adminpeople.Usage, adminpeople.See)}
 	}
 	out := of(*s.who)
 	out.Still = func() (management.Person, bool) {

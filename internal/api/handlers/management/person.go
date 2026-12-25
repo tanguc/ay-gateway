@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
+	"github.com/tanguc/ay-gateway/internal/usageaccess"
 )
 
 // Person is someone who signed in to the back office with their own passkey.
@@ -21,6 +22,8 @@ type Person struct {
 	// Limited people reach only the consumers within Accounts
 	Limited  bool
 	Accounts []string
+	// AllUsage is set for someone whose role sees the usage of everyone
+	AllUsage bool
 	// Still looks the person up again. It is false when they are signed out or
 	// have lost the right the request takes
 	Still func() (Person, bool)
@@ -117,6 +120,23 @@ func (p Person) mayTouch(before *consumers.State, req consumerRequest) error {
 // sees says whether a key template is within the person's accounts.
 func (p Person) sees(t *config.KeyTemplate) bool {
 	return !p.Limited || t != nil && !slices.ContainsFunc(t.Accounts, func(id string) bool { return !slices.Contains(p.Accounts, id) })
+}
+
+// seesAll is true for the management key, and for a person whose role sees the
+// usage of everyone.
+func (p Person) seesAll() bool { return p.ID == "" || p.AllUsage && !p.Limited }
+
+// mayRenew refuses a new key for a consumer that sees all usage: the key sees
+// it too, and whoever makes a key gets to know it.
+func (p Person) mayRenew(before *consumers.State, change *consumers.Change) error {
+	if p.seesAll() || change.AddKey == "" || change.New || change.Pin == nil {
+		return nil
+	}
+	sums := slices.Concat(before.Pins[change.Name].KeySums, change.Pin.KeySums, change.DropSums)
+	if usageAccessOf(sums...) != usageaccess.All {
+		return nil
+	}
+	return &updateError{http.StatusConflict, "sees_all_usage", "this consumer sees the usage of everyone, and a new key would too. An owner has to replace the key, or set its usage access to own first. Revoking it works"}
 }
 
 // others says whether a consumer outside the person's accounts uses a template.

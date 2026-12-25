@@ -595,6 +595,9 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		if err = person.mayMake(change); err != nil {
 			return err
 		}
+		if err = person.mayRenew(before, change); err != nil {
+			return err
+		}
 		if !req.Force && !req.create && !req.unpinned { // those two have no pin to protect
 			if err = h.protected(before, req.Name); err != nil {
 				return err
