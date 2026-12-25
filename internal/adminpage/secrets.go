@@ -59,6 +59,39 @@ func hideHeaders(text string) string {
 	return secretHeader.ReplaceAllString(text, "${1}"+hidden)
 }
 
+// What the gateway sends to a provider says nothing private under these names.
+var plainHeader = map[string]bool{
+	"accept": true, "accept-encoding": true, "accept-language": true, "anthropic-beta": true, "anthropic-version": true,
+	"cache-control": true, "connection": true, "content-encoding": true, "content-length": true, "content-type": true,
+	"openai-beta": true, "user-agent": true, "x-app": true, "x-goog-api-client": true, "x-stainless-arch": true,
+	"x-stainless-lang": true, "x-stainless-os": true, "x-stainless-package-version": true, "x-stainless-retry-count": true,
+	"x-stainless-runtime": true, "x-stainless-runtime-version": true, "x-stainless-timeout": true,
+}
+
+var headerLine = regexp.MustCompile(`^([A-Za-z0-9!#$%&'*+.^_|~-]+):[ \t]*(\S.*)$`)
+
+// plainHeaders blanks every header the gateway sent to a provider but the
+// ones known to be plain. A config can put a key under any name, so a list of
+// names that look secret is not enough here.
+func plainHeaders(part string) string {
+	start := strings.Index(part, "\nHeaders:\n")
+	if start < 0 {
+		return part
+	}
+	start += len("\nHeaders:\n")
+	end := len(part)
+	if body := strings.Index(part[start:], "\nBody:\n"); body >= 0 {
+		end = start + body
+	}
+	lines := strings.Split(part[start:end], "\n")
+	for i, one := range lines {
+		if m := headerLine.FindStringSubmatch(strings.TrimRight(one, "\r")); m != nil && !plainHeader[strings.ToLower(m[1])] {
+			lines[i] = m[1] + ": " + hidden
+		}
+	}
+	return part[:start] + strings.Join(lines, "\n") + part[end:]
+}
+
 // plainProxy is a proxy without its login and its query: both can be secret.
 // Where a login was, the mark stays, so nobody takes what is shown for the
 // whole address.

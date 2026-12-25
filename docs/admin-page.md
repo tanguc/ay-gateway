@@ -201,7 +201,9 @@ also in the moment before the gateway has read it.
 The log needs `observability.logs.logging-to-file`, the failed requests `error-request-logs`. Those files
 hold whole prompts. The list shows time, status, route, model, error, account and consumer; the request
 itself opens on a click. Client keys, provider keys, tokens and passwords are blanked by what they look
-like, so something private in the text of a prompt still shows. The consumer comes from the shortened key in the
+like, so something private in the text of a prompt still shows. The values of the `headers` a provider
+group or key has in the config are blanked wherever they stand, and of the headers the gateway sent to the
+provider only plain ones like `Content-Type`, `Accept`, `User-Agent` and `Anthropic-Version` keep their value. The consumer comes from the shortened key in the
 file and is left out when two keys look the same. A request of more than 16 MB is listed, but doesn't
 open here. With `request-log`, which keeps every request, the failed ones have no files of their own and don't open either.
 

@@ -74,6 +74,9 @@ type callers struct {
 // them in what is shown.
 func (p *Page) clientKeys(c *gin.Context, s session) (callers, bool) {
 	out := callers{names: map[string]string{}, secrets: []string{s.key}}
+	if p.opts.SentHeaders != nil {
+		out.secrets = append(out.secrets, p.opts.SentHeaders()...)
+	}
 	status, raw, ok := p.call(c, s, http.MethodGet, v8+"/config/access/api-keys", nil, nil)
 	if !ok {
 		return out, false
@@ -436,6 +439,9 @@ func (p *Page) openKept(c *gin.Context, s session, id string, is func(keptFile) 
 		one := &list[i]
 		// masked before it is cut, so no secret is cut in half and missed
 		one.Text = hideHeaders(hideSecrets(one.Text, who.secrets...))
+		if strings.HasPrefix(one.Title, "API REQUEST") {
+			one.Text = plainHeaders(one.Text)
+		}
 		if one.Cut = len(one.Text) > maxPart; one.Cut {
 			one.Text = short(one.Text, maxPart)
 		}
