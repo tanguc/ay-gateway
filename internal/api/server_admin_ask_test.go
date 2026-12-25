@@ -913,11 +913,13 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 	ada.ok(t, "PUT", "/consumers/acme/pool", m{"pool": "answers", "confirm_name": "acme"})
 	ada.ok(t, "PATCH", "/pools/answers", m{"note": "for Ask AI"})
 	before := e.file(t)
-	for _, c := range []struct {
+	table := []struct {
 		method, path string
 		body         m
 		each         bool
 	}{
+		{"PUT", "/consumers/acme/note", m{"note": "answers Ask AI"}, false},
+		{"POST", "/consumers/acme/template/remove", m{}, false},
 		{"PUT", "/consumers/acme/accounts", m{"accounts": []string{"two.json"}}, false},
 		{"PUT", "/consumers/acme/pool", m{"pool": "other"}, false},
 		{"PUT", "/consumers/acme/template", m{"template": "plain"}, false},
@@ -931,7 +933,29 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 		{"PATCH", "/pools/answers", m{"order": "in-turn"}, false},
 		{"PATCH", "/pools/answers", m{"name": "renamed"}, false},
 		{"POST", "/pools/answers/undo", m{}, false},
-	} {
+	}
+	// every route that changes one key is in the table, or is for owners anyway
+	for _, r := range e.server.engine.Routes() {
+		short, page := strings.CutPrefix(r.Path, "/admin/api/consumers/:name")
+		if !page || r.Method == "GET" {
+			continue
+		}
+		path := "/consumers/acme" + short
+		if short == "/usage-access" {
+			eddy.no(t, 403, "no_right", r.Method, path, m{"access": "all"})
+			continue
+		}
+		if !slices.ContainsFunc(table, func(c struct {
+			method, path string
+			body         m
+			each         bool
+		}) bool {
+			return c.method == r.Method && c.path == path
+		}) {
+			t.Errorf("%s %s is not tried on the key of Ask AI", r.Method, path)
+		}
+	}
+	for _, c := range table {
 		if c.each {
 			eddy.confirm(t, c.method+" "+c.path)
 		}
@@ -941,9 +965,10 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 		}
 		same(t, e.file(t), before)
 	}
-	// the rest of the keys, and a note on this one, stay with the role
-	eddy.ok(t, "PUT", "/consumers/acme/note", m{"note": "answers Ask AI"})
+	// the rest of the keys stay with the role
 	eddy.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	eddy.ok(t, "PUT", "/consumers/bot/note", m{"note": "not for Ask AI"})
+	ada.ok(t, "PUT", "/consumers/acme/note", m{"note": "answers Ask AI"})
 	eddy.ok(t, "PUT", "/consumers/bot/pool", m{"pool": "other"})
 	eddy.ok(t, "PATCH", "/pools/other", m{"note": "x"})
 	rec, _ := eddy.try(t, "GET", "/consumers", nil)

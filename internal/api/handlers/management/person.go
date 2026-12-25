@@ -94,11 +94,11 @@ func askConsumer(root *yaml.Node) string {
 
 // keepsAsk refuses a change of the key Ask AI answers with to everybody but
 // owners and the management key: whoever decides which account answers there
-// gets the questions of all. A note changes nothing for the key. change is nil
-// before the plan is made.
+// gets the questions of all. Its note is theirs too: it says to everybody what
+// the key is for. change is nil before the plan is made.
 func (p Person) keepsAsk(root *yaml.Node, before *consumers.State, req consumerRequest, change *consumers.Change) error {
 	ask := askConsumer(root)
-	if p.ID == "" || p.Owner || ask == "" || req.note {
+	if p.ID == "" || p.Owner || ask == "" {
 		return nil
 	}
 	if req.Name == ask || change != nil && change.Name == ask {

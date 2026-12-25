@@ -173,7 +173,7 @@ routing together. Replacing a key and adding one to an account send only the new
 ### The key of Ask AI
 
 The client key [Ask AI](ask-ai.md) answers with, and the pool or template it follows, change for owners and the admin key
-only: 409 `ask_key_owner_only` for everybody else, whatever their role may do with keys. Its note is the exception.
+only: 409 `ask_key_owner_only` for everybody else, whatever their role may do with keys. Its note is no exception.
 
 ## Routes
 
