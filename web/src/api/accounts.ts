@@ -21,6 +21,8 @@ export type Account = {
   plan?: string;
   limits: Limit[];
   priority: number;
+  /** the share, 1 when missing. Only a plan has one */
+  weight?: number;
   account_ids: string[];
   /** missing without the right to see keys */
   used_by?: { consumers: string[]; pools: string[] };
@@ -39,10 +41,19 @@ export type Account = {
   models?: { name: string; alias?: string; on: boolean }[];
 };
 
+/** `list` has plans and bought keys. `accounts` is the earlier form with the plans alone, which knows the shares */
+export type AccountAnswer = { list?: Account[]; accounts?: (Partial<Account> & { id: string })[] };
+
+export function accountsOf({ list, accounts = [] }: AccountAnswer): Account[] {
+  if (!list) return accounts as Account[];
+  const weights = new Map(accounts.map((a) => [a.id, a.weight]));
+  return list.map((a) => ({ ...a, weight: a.weight ?? weights.get(a.id) }));
+}
+
 export function useAccounts(enabled = true) {
   return useQuery({
     queryKey: ["accounts"],
-    queryFn: ({ signal }) => api.get<{ accounts: Account[] }>("/accounts", { signal }).then((a) => a.accounts),
+    queryFn: ({ signal }) => api.get<AccountAnswer>("/accounts", { signal }).then(accountsOf),
     enabled,
   });
 }
