@@ -117,6 +117,12 @@ const (
 	// sockets per upstream host than the standard library default.
 	proxyPoolDefaultMaxIdleConnsPerHost = 2
 
+	// singleUseIdleConnTimeout closes the connection of a transport that serves
+	// one client only. No later request can find it, so with the 90s of net/http
+	// each request left a connection and two goroutines behind for that long. It
+	// is not zero because one client can send a few requests in a row.
+	singleUseIdleConnTimeout = time.Second
+
 	// proxyPoolKeepAlivePeriod is the TCP keepalive interval stamped on every
 	// dialed upstream connection. Keepalive is what turns a silently dead peer
 	// (NAT timeout, killed proxy, dropped mobile link) into an error in tens of
@@ -221,7 +227,11 @@ func pooledProxyTransport(proxyURL string, cfg *config.Config, auth *ayauth.Auth
 	// deliberately no global switch: pooling one api key must never change the
 	// transport lifecycle of another provider or OAuth identity. Without the
 	// block every request keeps the historical behavior of a fresh transport.
-	return buildProxyTransport(proxyURL)
+	tr = buildProxyTransport(proxyURL)
+	if tr != nil {
+		tr.IdleConnTimeout = singleUseIdleConnTimeout
+	}
+	return tr
 }
 
 // pooledTransport resolves one credential's pool for a transport kind. pooled is
