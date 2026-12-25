@@ -32,6 +32,7 @@ func StartService(cfg *config.Config, configPath string, localPassword string) e
 // StartServiceWithPluginHost builds and runs the proxy service with a shared plugin host.
 // Startup and runtime failures are returned after cleanup; cancellation is a normal shutdown.
 func StartServiceWithPluginHost(cfg *config.Config, configPath string, localPassword string, host *pluginhost.Host, serverOptions ...api.ServerOption) error {
+	config.RemoveConfigLeftovers(configPath)
 	builder := ay.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath(configPath).
@@ -78,6 +79,7 @@ func StartServiceBackground(cfg *config.Config, configPath string, localPassword
 
 // StartServiceBackgroundWithPluginHost starts the proxy service with a shared plugin host.
 func StartServiceBackgroundWithPluginHost(cfg *config.Config, configPath string, localPassword string, host *pluginhost.Host, serverOptions ...api.ServerOption) (cancel func(), done <-chan struct{}) {
+	config.RemoveConfigLeftovers(configPath)
 	builder := ay.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath(configPath).

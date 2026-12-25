@@ -7,6 +7,7 @@ package config
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -40,7 +41,7 @@ func (f *lockedConfigFile) swap(data []byte) (info os.FileInfo, err error) {
 	if !ok || old.Nlink != 1 {
 		return nil, nil
 	}
-	file, errTemp := os.CreateTemp(filepath.Dir(target), ".config-*")
+	file, errTemp := CreateConfigTemp(filepath.Dir(target))
 	if errTemp != nil {
 		return nil, nil
 	}
@@ -123,6 +124,10 @@ func putBack(temp, target string, ours os.FileInfo, data []byte) (keep bool, err
 		err = exchange(temp, target)
 	}
 	if err != nil {
+		// under another name, or the next start would take it for a leftover
+		if kept := target + ".edit-" + rand.Text(); os.Rename(temp, kept) == nil {
+			temp = kept
+		}
 		return true, fmt.Errorf("%w, and the edit could not be put back, it is in %s: %w", ErrConfigFileChanged, temp, err)
 	}
 	return false, nil
@@ -186,4 +191,12 @@ func xattrs(read func([]byte) (int, error)) ([]byte, error) {
 		return nil, err
 	}
 	return buf[:n], nil
+}
+
+// writtenByUs reports whether a file has the owner of this process or that of
+// the config, which a new config file gets.
+func writtenByUs(file, config os.FileInfo) bool {
+	one, ok := file.Sys().(*syscall.Stat_t)
+	other, okConfig := config.Sys().(*syscall.Stat_t)
+	return ok && okConfig && (int(one.Uid) == os.Geteuid() || one.Uid == other.Uid)
 }

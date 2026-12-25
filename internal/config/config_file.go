@@ -289,7 +289,7 @@ func (l configFileLocation) open(mode configFileMode) (*os.File, error) {
 
 func (l configFileLocation) createTemp() (*os.File, string, error) {
 	if l.root == nil {
-		file, err := os.CreateTemp(filepath.Dir(l.path), ".config-*")
+		file, err := CreateConfigTemp(filepath.Dir(l.path))
 		if err != nil {
 			return nil, "", err
 		}
@@ -298,7 +298,7 @@ func (l configFileLocation) createTemp() (*os.File, string, error) {
 	if errParents := l.parents(false); errParents != nil {
 		return nil, "", errParents
 	}
-	name := filepath.Join(filepath.Dir(l.path), ".config-"+rand.Text())
+	name := filepath.Join(filepath.Dir(l.path), tempPrefix+rand.Text())
 	file, err := l.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	return file, name, err
 }
