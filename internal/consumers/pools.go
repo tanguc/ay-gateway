@@ -63,6 +63,26 @@ func (s *State) PoolOf(name string) (string, *config.Pool) {
 	return entry.Pool, s.Pools.Pool(entry.Pool)
 }
 
+// Serves returns which accounts answer the key with this hash: those it
+// reaches, and of them only the ones of its pool when it uses one. The pool
+// counts on its own because a pin can be from before an edit by hand.
+func (s *State) Serves(sum string) func(id string) bool {
+	reach := s.Reach(sum)
+	kind, name := s.Owner(sum)
+	if kind != "pin" {
+		return reach
+	}
+	entry := s.Entry(name)
+	if entry == nil || entry.Pool == "" {
+		return reach
+	}
+	var ids []string
+	if pool := s.Pools.Pool(entry.Pool); pool != nil {
+		ids = pool.IDs()
+	}
+	return func(id string) bool { return slices.Contains(ids, id) && reach(id) }
+}
+
 // FollowsPool reports whether the pin of a consumer has the accounts of its
 // pool. Only an edit of the config file by hand makes them differ, and the key
 // reaches what both have then.

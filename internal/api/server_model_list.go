@@ -80,5 +80,5 @@ func (s *Server) modelsForClient(c *gin.Context) map[string]bool {
 	if state == nil {
 		return map[string]bool{}
 	}
-	return registry.GetGlobalRegistry().ModelsOfClients(state.Reach(consumers.Sum(c.GetString("userApiKey"))))
+	return registry.GetGlobalRegistry().ModelsOfClients(state.Serves(consumers.Sum(c.GetString("userApiKey"))))
 }
