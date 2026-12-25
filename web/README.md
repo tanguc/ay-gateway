@@ -1,0 +1,119 @@
+# The back office
+
+The page at `/admin`: React, TypeScript, Tailwind and shadcn/ui on Base UI, built with Vite and Bun.
+The build goes to `internal/adminpage/web2` and is committed, so `go build` needs no Bun.
+
+```sh
+bun install
+bun run dev                                 # http://localhost:5183/admin/ with the mock server
+GATEWAY=http://127.0.0.1:8318 bun run dev   # with a gateway of your own, a test one
+bun run test                                # helpers, confirm flow, live updates
+bun run build                               # types, build, sizes
+bun run shots                               # every screen at 1440, 1000 and 380, needs Chrome and a build
+bun run check                               # does the committed build fit the source? CI runs it too
+```
+
+The mock signs in with `example-password` or the admin key `example-admin-key`. Add `?mock=bad`,
+`?mock=empty` or `?mock=viewer` to an address to see that state, all of them are listed in `mock/server.ts`.
+`?mock=` goes back to normal.
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `src/routes.tsx` | the one list of pages: address, sidebar, rights, code splitting |
+| `src/pages/<name>/` | one folder per page, all its files in it. `pages/ask` is the Ask AI panel |
+| `src/shell/` | sidebar, search, banner for a broken config file, and `Page`, the frame of every page |
+| `src/components/ui/` | the common parts. `icon.tsx` and `drawings.tsx` are one level up |
+| `src/api/` | client, session and rights, error words, and the data more than one page uses |
+| `src/confirm/` | the box that asks for the password or the admin key |
+| `src/lib/format.ts` | numbers, money and times. `src/lib/words.ts` has names of providers and apps |
+| `src/styles/` | `app.css` has the colours and sizes, `parts.css` the classes of the design |
+| `mock/routes/`, `mock/data.ts` | the made-up gateway, one file of routes per page |
+
+## Add a page
+
+Every page has its folder and its line in `src/routes.tsx` already. `src/pages/overview` is the example to copy.
+
+1. **Page.** Export a default component from `src/pages/<name>/index.tsx` and put everything into `<Page>`:
+
+   ```tsx
+   export default function Keys() {
+     return (
+       <Switch>
+         <Route path="/keys/:name">{({ name }) => <OneKey name={name} />}</Route>
+         <Route><KeyList /></Route>
+       </Switch>
+     );
+   }
+   ```
+
+   Everything below `/keys` belongs to the page (`Switch`, `Route` and `Link` are from `wouter`). An id that can
+   hold a slash goes into the query: `/accounts/one?id=...`, made with `part(id)`. CSS of one page sits next to
+   it, inside `@layer components {}`.
+
+2. **Data.** One hook per question, in the folder of the page, or in `src/api` when a second page needs it:
+
+   ```tsx
+   const pools = useQuery({ queryKey: ["pools"], queryFn: ({ signal }) => api.get<Pools>("/pools", { signal }) });
+   <Loaded what="The pools" query={pools}>{(data) => <PoolTable pools={data.pools} />}</Loaded>
+   ```
+
+   `Loaded` draws the skeleton, the refusal and "try again". After a change call `useReadAgain()("pools", "keys")`
+   with the first word of each query key that is old now.
+
+3. **Changes.** Every change goes through `useConfirmed()`, also when it asks nothing today. The gateway decides:
+
+   ```tsx
+   const confirmed = useConfirmed();
+   const done = await confirmed.run(() => api.post("/pools", body));
+   if (!done) return; // the person closed the box
+   toast({ text: "Pool made", undo: () => api.post("/pools/work/remove") });
+   ```
+
+   Where the design has the password field inside the dialog, pass the route it is for,
+   `useConfirmed({ action: "POST /pools/:name/remove" })`, and draw `<ConfirmField c={confirmed} />`. See
+   `PutBackDialog` in `src/shell/broken.tsx`. Show a refusal with `say(error)`; `say(error, { pool_in_use: "..." })`
+   gives a code words of its own.
+
+4. **Rights.** `const can = useCan()`, then `can("keys", "change") && <Button>New key</Button>`. Hide what would be
+   refused. The gateway checks again.
+
+5. **States.** Build each one: loading, empty (`Empty`), nothing found (`NothingFound`), refused (`Loaded` does it),
+   and a broken config file: `<Page locks>` shows the banner and stops every button of a page that writes settings.
+
+6. **Phone.** Below 640 px a table becomes a list with `phone={(row) => ...}`, dialogs open from the bottom, and
+   `<Page main={<Button variant="primary">...}>` puts the main button above the tab bar. In Tailwind, `narrow:` is
+   up to 1100 px and `phone:` up to 640 px.
+
+7. **Mock and pictures.** Add `mock/routes/<name>.ts` (`refuse()` answers with an error, `asks()` wants the
+   password) and the screens to `scripts/shots.list.ts`. `bun run shots <name>` fails on page errors and on text
+   that runs out of its box.
+
+`openAsk("question")` from `src/shell/state.ts` opens Ask AI with a first question. `useLive()` has the numbers
+of the event stream.
+
+## Rules
+
+- Numbers, sums and prices come from the gateway. The page never works them out, and shows them through `format.ts`.
+- Times are those of the gateway: `useTimes()`, never `toLocaleString()`. Usage by the hour has its hours in UTC.
+- Keys, passwords and one-time links live in component state only. Never in `localStorage`, an address, a log or a
+  query cache. Show a new key with `SecretBox`.
+- Everything from the API is text. No `dangerouslySetInnerHTML`.
+- The content policy allows no inline script, no `<style>` element and nothing from another host. The `style` prop
+  of React is fine.
+- Real buttons, links and labels. A status is a shape and a word (`Status`), never a colour alone. One orange button
+  per screen. Always dark, no animations.
+- Pin exact versions. Ask before adding a package.
+- Commit `internal/adminpage/web2` once, when branches come together, or each branch conflicts with the next.
+
+## Two pages for now
+
+`newPage` in `internal/adminpage/web2.go` is the switch. With `true`, `/admin` is this page and `/admin/old` the
+earlier one. With `false`, `/admin` is the earlier one. Both share one cookie, so signing in to one ends the session
+of the other.
+
+## Missing in the gateway
+
+The page leaves out what the gateway doesn't say. `latest_version` in `/admin/api/gateway` is never there: the gateway asks
+nobody for new releases.

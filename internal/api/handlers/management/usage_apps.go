@@ -52,8 +52,12 @@ func ServeUsageApps(c *gin.Context, view UsageView) {
 	recorder := consumerusage.Default()
 	apps, persistent := recorder.Apps(c.Request.Context(), from, to, consumer)
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, gin.H{"from": from.Format(time.RFC3339), "to": to.Format(time.RFC3339), "timezone": now.Format("MST"),
-		"apps": append([]consumerusage.AppUse{}, apps...), "recording": recorder.Active(), "persistent": persistent, "access": view.access(), "cost_basis": "api_list_price"})
+	out := gin.H{"from": from.Format(time.RFC3339), "to": to.Format(time.RFC3339), "timezone": now.Format("MST"),
+		"apps": append([]consumerusage.AppUse{}, apps...), "recording": recorder.Active(), "persistent": persistent, "access": view.access(), "cost_basis": "api_list_price"}
+	if since := recorder.AppsSince(c.Request.Context(), view.Own); !since.IsZero() {
+		out["recorded_since"] = since.UTC().Format(time.RFC3339)
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 // PutAppName names the unknown programs with a fingerprint.

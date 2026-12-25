@@ -81,6 +81,7 @@ func buildV8Paths() []configPath {
 		{"tls", "server.tls"}, {"shutdown-timeout", "server.shutdown-timeout"}, {"supervised", "server.supervised"}, {"commercial-mode", "server.commercial-mode"}, {"discovery", "server.discovery"}, {"kv-store", "server.kv-store"},
 		{"remote-management", "management"}, {"api-keys", "access.api-keys"}, {"managed-keys", "access.managed-keys"}, {"key-templates", "access.key-templates"},
 		{"pools", "access.pools"}, {"pool-keys", "access.pool-keys"},
+		{"keys-paused", "access.keys-paused"}, {"key-notes", "access.key-notes"},
 		{"credential-concurrency", "credentials.concurrency"}, {"credential-in-flight", "credentials.in-flight"},
 		{"force-model-prefix", "routing.force-model-prefix"},
 		{"request-retry", "routing.retry.request-retry"}, {"max-retry-credentials", "routing.retry.max-retry-credentials"},

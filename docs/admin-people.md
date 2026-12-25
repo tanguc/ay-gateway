@@ -210,6 +210,20 @@ them ask is in [Confirming](#confirming):
 | `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
 | `POST /consumers` | `keys` change | takes `pool` or `template` in place of `accounts` |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit` |
+| `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules), and makes no key when one is wrong |
+| `POST /consumers/<name>/key` | `keys` change | takes `overlap_minutes`. For the gateway's own key: owners only (`owner_only`), with `confirm_name` and an overlap (`overlap_needed`). Asks each time |
+| `POST /consumers/<name>/overlap/end` | `keys` change | the old key stops now |
+| `PUT /consumers/<name>/usage-access` | `keys` change, and `usage` see for `all` | `{"access": "own"}` or `all`. Never asks. Not for people limited to accounts |
+| `POST /keys/pause-all`, `POST /keys/resume-all` | `keys` change | [refuse every client key](management-api-v8.md#state-of-the-gateway), and end that. The first asks each time. Not for people limited to accounts |
+| `POST /rules/start` | `settings` change | switches `account-scope` on, without a restart |
+| `GET /gateway` | everyone | the [state of the gateway](management-api-v8.md#state-of-the-gateway) with its `address`. `rules`, `paused` and `keys` with `keys` see, `accounts` with `accounts` see |
+| `GET /usage/stats`, `/usage/apps`, `/usage/prices`, `/usage/limits`, `/usage/forecast` | `usage` see | as in the management API. Not for people limited to accounts |
+| `GET /usage/live` | `usage` see | the [event stream](management-api-v8.md#live-usage). It ends with `signed_out` or `no_right` when the session or the right does, and doesn't count as use of the session |
+| `GET /models` | `accounts` see | the [models](management-api-v8.md#models-a-key-can-use), with `keys` and `consumer` only with `keys` see |
+| `GET /routing/answers?consumer=&model=` | `routing` and `keys` see | the same as `/consumers/<name>/answers` |
+| `GET /logs/requests` | `logs` see | failed and refused requests: `result`, `consumer`, `account`, `model`, `kind`, `from`, `to`, `limit`, `before`. `has_text` says whether the request can be opened |
+| `GET /logs/requests/text?id=` | `texts` see | the request itself, with secrets blanked. Written to the history |
+| `GET /logs/messages` | `logs` see | what the gateway logs: `level`, `q`, `request`, `limit`, `before`. Without `texts` see a message ends at its first quote |
 | `GET /config-versions`, `GET /config-versions/<id>` | `settings` see | [earlier configs](management-api-v8.md#config-versions). The list has `changed_by` and `replaced_by` only with `history` see. The second says what going back would change, and has an `etag` |
 | `POST /config-versions/<id>/restore` | `settings`, `accounts` and `routing` change | `{"etag"}` from the route above. When the config changed since then it is refused with `config_changed`. Asks each time |
 | `GET /config-file` | `settings` see | whether the [config file is broken](management-api-v8.md#a-broken-config-file), and where. Has an `etag` |

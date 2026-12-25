@@ -210,21 +210,8 @@ func slotKey(slot int) string { return fmt.Sprintf("%s%03d", keyPrefix, slot) }
 
 // List returns the requests that match, newest first, at most limit.
 func (s *Store) List(ctx context.Context, limit int, match func(Request) bool) ([]Request, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.loadLocked(ctx); err != nil {
-		return nil, err
-	}
-	out := []Request{}
-	for _, r := range slices.Backward(s.list) {
-		if len(out) == limit {
-			break
-		}
-		if match(*r) {
-			out = append(out, *r)
-		}
-	}
-	return out, nil
+	out, _, _, err := s.Page(ctx, limit, "", match)
+	return out, err
 }
 
 func (s *Store) scheduleLocked(d time.Duration) {

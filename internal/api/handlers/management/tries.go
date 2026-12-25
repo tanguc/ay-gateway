@@ -4,8 +4,11 @@
 package management
 
 import (
+	"errors"
 	"net/http"
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
@@ -17,39 +20,60 @@ const defaultTries = 100
 // GetTries returns the accounts tried for the last requests that failed, or that
 // worked only after another account had failed.
 func (h *Handler) GetTries(c *gin.Context) {
+	bad := func(code, message string) {
+		refuseConsumer(c, &updateError{http.StatusBadRequest, code, message})
+	}
 	limit := defaultTries
 	if raw := c.Query("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > tries.Kept {
-			refuseConsumer(c, &updateError{http.StatusBadRequest, "invalid_limit", "limit must be a number from 1 to " + strconv.Itoa(tries.Kept)})
+			bad("invalid_limit", "limit must be a number from 1 to "+strconv.Itoa(tries.Kept))
 			return
 		}
 		limit = n
 	}
-	want := c.Query("result")
-	switch want {
-	case "", tries.Failed, tries.Worked, tries.Canceled, tries.Refused:
-	default:
-		refuseConsumer(c, &updateError{http.StatusBadRequest, "invalid_result", "result must be failed, worked, canceled or refused"})
-		return
+	results := slices.DeleteFunc(c.QueryArray("result"), func(v string) bool { return v == "" })
+	for _, want := range results {
+		if !slices.Contains([]string{tries.Failed, tries.Worked, tries.Canceled, tries.Refused}, want) {
+			bad("invalid_result", "result must be failed, worked, canceled or refused")
+			return
+		}
+	}
+	var from, to time.Time
+	for name, into := range map[string]*time.Time{"from": &from, "to": &to} {
+		if raw := c.Query(name); raw != "" {
+			at, err := time.Parse(time.RFC3339, raw)
+			if err != nil {
+				bad("invalid_period", name+" must be a time like 2026-01-02T15:04:05Z")
+				return
+			}
+			*into = at
+		}
 	}
 	consumer, account, id := c.Query("consumer"), c.Query("account"), c.Query("request_id")
-	list, err := tries.Default().List(c.Request.Context(), limit, func(r tries.Request) bool {
-		if want != "" && r.Result != want || consumer != "" && r.Consumer != consumer || id != "" && r.ID != id {
-			return false
-		}
-		for _, t := range r.Tries {
-			if t.Account == account {
-				return true
-			}
-		}
-		return account == ""
+	model, kind := c.Query("model"), c.Query("kind")
+	tried := func(r tries.Request, is func(tries.Try) bool) bool { return slices.ContainsFunc(r.Tries, is) }
+	list, total, next, err := tries.Default().Page(c.Request.Context(), limit, c.Query("before"), func(r tries.Request) bool {
+		return (len(results) == 0 || slices.Contains(results, r.Result)) &&
+			(consumer == "" || r.Consumer == consumer) && (id == "" || r.ID == id) &&
+			(from.IsZero() || !r.Time.Before(from)) && (to.IsZero() || r.Time.Before(to)) &&
+			(account == "" || tried(r, func(t tries.Try) bool { return t.Account == account })) &&
+			(model == "" || r.Model == model || tried(r, func(t tries.Try) bool { return t.Model == model })) &&
+			(kind == "" || r.Error != nil && r.Error.Kind == kind || tried(r, func(t tries.Try) bool { return t.Error != nil && t.Error.Kind == kind }))
 	})
+	if errors.Is(err, tries.ErrCursor) {
+		bad("invalid_before", "before must be the next of an earlier answer")
+		return
+	}
 	if err != nil {
 		log.WithError(err).Error("tries: the kept requests cannot be read")
 		refuseConsumer(c, &updateError{http.StatusInternalServerError, "read_failed", "the kept requests cannot be read, see the gateway log"})
 		return
 	}
+	out := gin.H{"requests": list, "total": total, "kept": tries.Kept}
+	if next != "" {
+		out["next"] = next
+	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, gin.H{"requests": list, "kept": tries.Kept})
+	c.JSON(http.StatusOK, out)
 }

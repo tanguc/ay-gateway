@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tanguc/ay-gateway/internal/config"
@@ -101,6 +102,8 @@ type Policy struct {
 	plain  map[string]struct{}
 	// pins maps key hashes to consumer names, nil while they are not known
 	pins map[string]string
+	// allPaused stops every key, whatever its own rules say
+	allPaused bool
 	// dropped are the keys with rules that left the config, by hash
 	dropped map[string]droppedKey
 	// counters outlive a reload; the key is the entry id
@@ -115,6 +118,8 @@ type Policy struct {
 
 	// onRefused hears of each request a rule refuses, nil for nobody
 	onRefused func(consumer, model string, r *Refusal)
+	// onAdmitted hears of each request the rules let through
+	onAdmitted atomic.Pointer[func()]
 
 	flushMu   sync.Mutex
 	schedMu   sync.Mutex
@@ -140,11 +145,45 @@ func init() {
 
 // told passes a refusal on to who keeps them. Every way to refuse a request
 // ends here once, a question about a key does not.
-func (p *Policy) told(r *rules, model string, refused *Refusal) *Refusal {
-	if refused != nil && r != nil && p.onRefused != nil {
-		p.onRefused(r.Name, model, refused)
+func (p *Policy) told(key string, r *rules, model string, refused *Refusal) *Refusal {
+	if refused != nil && p.onRefused != nil {
+		if r != nil {
+			p.onRefused(r.Name, model, refused)
+		} else if name := p.nameOf(key); name != "" {
+			p.onRefused(name, model, refused)
+		}
 	}
 	return refused
+}
+
+func (p *Policy) nameOf(key string) string {
+	if key = strings.TrimSpace(key); key == "" {
+		return ""
+	}
+	sum := consumers.Sum(key)
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if name := p.pins[sum]; name != "" {
+		return name
+	}
+	return consumers.UnnamedName(sum)
+}
+
+// OnAdmitted sets what hears of each model request that the rules of the keys
+// let through, with rules or without. It must be fast.
+func (p *Policy) OnAdmitted(f func()) { p.onAdmitted.Store(&f) }
+
+func (p *Policy) admitted(refused *Refusal, count bool) {
+	if f := p.onAdmitted.Load(); f != nil && refused == nil && count {
+		(*f)()
+	}
+}
+
+// AllPaused reports whether the running config pauses every key.
+func (p *Policy) AllPaused() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.allPaused
 }
 
 // Default is the gateway's policy.
@@ -178,7 +217,7 @@ func (p *Policy) Set(cfg *config.SDKConfig, pins map[string]string) {
 		}
 	}
 	p.keepDroppedLocked(byKey, plain, forget)
-	p.byKey, p.byName, p.plain = byKey, byName, plain
+	p.byKey, p.byName, p.plain, p.allPaused = byKey, byName, plain, cfg.KeysPaused != nil
 	if pins != nil {
 		p.pins = pins
 	}
@@ -269,7 +308,7 @@ func (p *Policy) find(key string) (*rules, *time.Time, *Refusal) {
 // Check says whether a key can be used at all now.
 func (p *Policy) Check(key string) *Refusal {
 	r, refused := p.usable(key)
-	return p.told(r, "", refused)
+	return p.told(key, r, "", refused)
 }
 
 // Usable is Check for a question of the gateway itself: a refusal is not noted
@@ -281,8 +320,11 @@ func (p *Policy) Usable(key string) *Refusal {
 
 func (p *Policy) usable(key string) (*rules, *Refusal) {
 	r, endsAt, refused := p.find(key)
-	if r == nil || refused != nil {
+	if refused != nil {
 		return r, refused
+	}
+	if r == nil {
+		return nil, p.pausedForAll()
 	}
 	now := p.now()
 	switch {
@@ -293,7 +335,14 @@ func (p *Policy) usable(key string) (*rules, *Refusal) {
 	case r.Paused:
 		return r, &Refusal{Status: http.StatusForbidden, Code: CodePaused, Message: "this client key is paused"}
 	}
-	return r, nil
+	return r, p.pausedForAll()
+}
+
+func (p *Policy) pausedForAll() *Refusal {
+	if !p.AllPaused() {
+		return nil
+	}
+	return &Refusal{Status: http.StatusForbidden, Code: CodePaused, Message: "all client keys are paused"}
 }
 
 // Admit decides on one request for a model. count is false for a repeat of a
@@ -306,7 +355,8 @@ func (p *Policy) Admit(key, model string, count bool) *Refusal {
 			refused = p.limits(r, count, count)
 		}
 	}
-	return p.told(r, model, refused)
+	p.admitted(refused, count)
+	return p.told(key, r, model, refused)
 }
 
 // Would says what Admit would answer now, and counts nothing. An empty model
@@ -335,7 +385,8 @@ func (p *Policy) AdmitAnyModel(key string, count bool) *Refusal {
 	if r != nil && refused == nil {
 		refused = p.limits(r, count, count)
 	}
-	return p.told(r, "", refused)
+	p.admitted(refused, count)
+	return p.told(key, r, "", refused)
 }
 
 // AdmitLive is Admit for a live voice session. Its tokens cannot be counted,
@@ -351,7 +402,8 @@ func (p *Policy) AdmitLive(key, model string) *Refusal {
 	default:
 		refused = p.limits(r, true, true)
 	}
-	return p.told(r, model, refused)
+	p.admitted(refused, true)
+	return p.told(key, r, model, refused)
 }
 
 // Revoked is the refusal of a key that is gone.

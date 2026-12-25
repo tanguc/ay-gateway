@@ -113,10 +113,16 @@ var consumerTools = []toolSpec{
 			"accounts", pStrs(accountsText),
 			"pool", pStr("Instead of accounts: a pool from pools_list. The consumer uses its accounts, also after every later change of it."),
 			"template", pStr("Instead of accounts: a key template from key_templates_list. Pools have taken the place of templates."),
+			"note", pStr("A line for people, see consumer_note. Optional."),
+			"expires_at", pStr("Optional rule, as in consumer_set_rules, like the ones below. A key with rules never exists without them."),
+			"models", pStrs("The only models it can use. Not with a template."),
+			"tokens_per_day", pInt("Tokens per calendar day. Not with a template."),
+			"tokens_per_month", pInt("Tokens per calendar month. Not with a template."),
+			"requests_per_minute", pInt("Requests in any 60 seconds. Not with a template."),
 		),
 		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "pool", "template"))
+			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "pool", "template", "note", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"))
 		},
 	},
 	{
@@ -177,6 +183,16 @@ var consumerTools = []toolSpec{
 				return textResult(problem, true), nil
 			}
 			return call(ctx, c, http.MethodPatch, consumerPath(a, "/rules"), nil, body)
+		},
+	},
+	{
+		name: "consumer_note", title: "Change consumer note", effect: write, idempotent: true,
+		description: "Set the note of a consumer: one line of up to 200 characters for people, for example who uses the key. An empty note takes it away. consumers_list shows it. No client and no provider gets it.",
+		routes:      []string{"PUT /v8/management/consumers/:name/note"},
+		props:       props("name", pStr("Name of the consumer."), "note", pStr("The text, empty for none. Never a key or a token.")),
+		req:         []string{"name", "note"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPut, consumerPath(a, "/note"), nil, a.pick("note"))
 		},
 	},
 	{

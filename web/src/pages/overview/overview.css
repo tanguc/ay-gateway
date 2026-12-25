@@ -1,0 +1,65 @@
+@layer components {
+  .ov2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .bz {
+    text-decoration: none;
+    height: 48px;
+  }
+  .bz:hover {
+    background: var(--hover);
+  }
+  .ov2 .t tbody :is(td, th) {
+    height: 57px;
+  }
+  /* the card that says a rule or the file is broken */
+  .rl {
+    padding: 28px 32px;
+    display: flex;
+    gap: 32px;
+    align-items: center;
+    flex-wrap: wrap;
+    border-color: var(--input);
+  }
+  /* one thing that needs you */
+  .at {
+    flex-wrap: wrap;
+    padding-top: 13px;
+    padding-bottom: 13px;
+  }
+  .ov2 > :only-child {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 1100px) {
+    .ov2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 640px) {
+    .rl {
+      padding: 20px 16px;
+    }
+    .at {
+      align-items: flex-start;
+    }
+    .at .btn {
+      margin-left: 30px;
+    }
+    .bz > span:first-child {
+      width: 104px;
+    }
+    .ov2 .t th {
+      width: auto !important;
+    }
+    .ov2 .t :is(th, td) {
+      padding-right: 10px;
+    }
+    .ov2 .t .thn {
+      white-space: nowrap;
+      padding-right: 14px;
+    }
+  }
+}

@@ -1,0 +1,95 @@
+import { mkdirSync } from "node:fs";
+import { chromium, type Page } from "playwright-core";
+
+// Opens the built page on the mock server in the installed Chrome, at the three
+// widths of the design. Fails on an error in the page, on text that runs out of
+// its box and on a page that scrolls sideways. Pictures go to SHOTS.
+//   bun run shots            all
+//   bun run shots keys       those with "keys" in the name
+
+process.env.MOCK_NOW ||= "2026-12-24T16:22:00+01:00";
+const { start } = await import("../mock/server");
+const { shots } = await import("./shots.list");
+
+const out = process.env.SHOTS || "/tmp/bo-shots";
+const widths = { wide: [1440, 1000], middle: [1000, 900], phone: [380, 800] } as const;
+const only = process.argv.slice(2);
+
+mkdirSync(out, { recursive: true });
+const server = start(0);
+// a profile of its own, that goes away with it
+const chrome = await chromium.launch({ channel: "chrome" });
+
+/** Elements whose text is cut or runs out, and a page wider than the window */
+function overflow() {
+  const wrong: string[] = [];
+  const name = (el: Element) => `${el.tagName.toLowerCase()}.${el.className} "${el.textContent?.trim().slice(0, 40)}"`;
+  if (document.documentElement.scrollWidth > innerWidth) wrong.push(`the page is ${document.documentElement.scrollWidth} wide`);
+  for (const box of document.querySelectorAll(".scrl, .dlg, .sheet, .card, .sgp")) if (box.scrollWidth > box.clientWidth + 1) wrong.push(`${name(box)} scrolls sideways`);
+  const range = document.createRange();
+  for (const el of document.querySelectorAll("body *")) {
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())) continue;
+    if (el.closest(".vh, [aria-hidden=true], svg, option") || !el.checkVisibility()) continue;
+    const css = getComputedStyle(el);
+    // cut on purpose, with dots
+    if (css.textOverflow === "ellipsis") continue;
+    range.selectNodeContents(el);
+    const text = range.getBoundingClientRect();
+    const scroller = el.closest(".seg, .tabs, pre, .aib");
+    if (scroller && scroller.scrollWidth > scroller.clientWidth) continue;
+    if (text.right > innerWidth + 1 || text.left < -1) wrong.push(`${name(el)} is outside the window`);
+    const box = el.closest("button, a, td, th, .card, .dlg, .sheet, .note, .tag")?.getBoundingClientRect();
+    if (box && text.width && (text.right > box.right + 1.5 || text.left < box.left - 1.5)) wrong.push(`${name(el)} runs out of its box`);
+  }
+  return [...new Set(wrong)];
+}
+
+let bad = 0;
+async function shoot(shot: (typeof shots)[number], size: keyof typeof widths) {
+  const name = `${shot.name}-${size}`;
+  if (only.length && !only.some((one) => name.includes(one))) return;
+  const [width, height] = widths[size];
+  const own = await chrome.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+  await own.clock.setFixedTime(new Date(process.env.MOCK_NOW!));
+  if (shot.mock) await own.addCookies([{ name: "mock", value: encodeURIComponent(shot.mock), domain: "127.0.0.1", path: "/admin" }]);
+  const page: Page = await own.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(`error: ${e.message}`));
+  page.on("console", (m) => {
+    // a refusal is an answer the page has to handle, Chrome logs it by itself
+    if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`);
+  });
+  if (!/out|first|blocked/.test(shot.mock ?? "") && !shot.path.includes("#join")) await page.addInitScript(() => sessionStorage.setItem("ay-admin-tab", "mock"));
+  page.setDefaultTimeout(8000);
+  await page.goto(`${server.url}admin${shot.path}`);
+  await page.waitForSelector("h1, h2", { timeout: 8000 }).catch(() => errors.push("no heading came"));
+  await shot.act?.(page, size).catch((e: Error) => errors.push(e.message.split("\n")[0]!));
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(shot.wait ?? 350);
+  // the page scrolls inside, so the window grows to show all of it
+  const full = await page.evaluate(() => {
+    const inside = document.querySelector(".scrl");
+    return inside && !document.querySelector(".scr") ? innerHeight + inside.scrollHeight - inside.clientHeight : innerHeight;
+  });
+  errors.push(...(await page.evaluate(overflow)));
+  if (full > height) {
+    await page.setViewportSize({ width, height: full });
+    // Chrome is late with dvh after that
+    await page.evaluate((px) => document.querySelector<HTMLElement>(".app")?.style.setProperty("height", `${px}px`), full);
+  }
+  await page.screenshot({ path: `${out}/${name}.png` });
+  await own.close();
+  if (errors.length) bad++;
+  console.log(`${errors.length ? "bad " : "ok  "} ${name}${errors.map((e) => `\n       ${e}`).join("")}`);
+}
+
+try {
+  const all = shots.flatMap((shot) => (shot.sizes ?? (Object.keys(widths) as (keyof typeof widths)[])).map((size) => () => shoot(shot, size)));
+  // four at a time
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let next = all.shift(); next; next = all.shift()) await next(); }));
+} finally {
+  await chrome.close();
+  await server.stop(true);
+}
+console.log(bad ? `${bad} with problems` : `all fine, pictures in ${out}`);
+process.exit(bad ? 1 : 0);

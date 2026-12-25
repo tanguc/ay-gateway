@@ -62,6 +62,27 @@ type Handler struct {
 	cfg              *config.Config
 	homeModelsLoader HomeModelsLoader
 	modelListWriter  ModelListWriter
+	modelFilter      func(c *gin.Context) func(id string) bool
+}
+
+// SetModelFilter sets which models a client can use, instead of going by the
+// rules of its key alone.
+func (h *Handler) SetModelFilter(filter func(c *gin.Context) func(id string) bool) {
+	h.mu.Lock()
+	h.modelFilter = filter
+	h.mu.Unlock()
+}
+
+func (h *Handler) filterFor(c *gin.Context) func(id string) bool {
+	if h != nil {
+		h.mu.RLock()
+		filter := h.modelFilter
+		h.mu.RUnlock()
+		if filter != nil {
+			return filter(c)
+		}
+	}
+	return clientkeys.Default().ModelFilter(c.GetString("userApiKey"))
 }
 
 // NewHandler constructs a Muse Code endpoint relay handler.

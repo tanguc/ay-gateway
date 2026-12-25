@@ -35,6 +35,9 @@ const (
 func (p *Page) registerLogs(api *gin.RouterGroup) {
 	api.GET("/logs", p.signedIn(p.showLogs))
 	api.GET("/logs/failed", p.signedIn(p.showFailed))
+	api.GET("/logs/requests", p.signedIn(p.listRequests))
+	api.GET("/logs/requests/text", p.signedIn(p.showRequestText))
+	api.GET("/logs/messages", p.signedIn(p.listMessages))
 }
 
 type logEntry struct {
@@ -173,15 +176,18 @@ func (p *Page) showLogs(c *gin.Context, s session) {
 // provider, and in a log line everything from the first quote or bracket on.
 func withoutTexts(entries []logEntry, failed []failedRequest) {
 	for i := range entries {
-		text := entries[i].Text
-		if at := strings.IndexAny(text, "\"'`{[<\n"); at >= 0 {
-			text = strings.TrimSpace(text[:at]) + " ..."
-		}
-		entries[i].Text = short(text, maxErrorText)
+		entries[i].Text = short(withoutQuote(entries[i].Text), maxErrorText)
 	}
 	for i := range failed {
 		failed[i].Error = ""
 	}
+}
+
+func withoutQuote(text string) string {
+	if at := strings.IndexAny(text, "\"'`{[<\n"); at >= 0 {
+		return strings.TrimSpace(text[:at]) + " ..."
+	}
+	return text
 }
 
 // a line is [time] [request id] [level] [file:line] text
@@ -386,37 +392,46 @@ func errorText(body string) string {
 	return first
 }
 
-// showFailed gives one kept request in full, with what looks like a secret
-// blanked. It can hold a whole conversation, so the page asks for it on a
-// click only.
 func (p *Page) showFailed(c *gin.Context, s session) {
+	name := c.Query("name")
+	id := strings.TrimSuffix(name, ".log")
+	id = id[strings.LastIndex(id, "-")+1:]
+	if list, ok := p.openKept(c, s, id, func(f keptFile) bool { return f.Name == name }); ok {
+		c.JSON(http.StatusOK, gin.H{"parts": list})
+	}
+}
+
+// openKept gives one kept request in full, with what looks like a secret
+// blanked. It can hold a whole conversation, so the page asks for it on a
+// click only, and the history has a line of it. ok is false when it answered.
+func (p *Page) openKept(c *gin.Context, s session, id string, is func(keptFile) bool) (list []logPart, ok bool) {
 	// the size first: the file comes as a whole
 	files, ok := p.keptFiles(c, s)
 	if !ok {
-		return
+		return nil, false
 	}
-	at := slices.IndexFunc(files, func(f keptFile) bool { return f.Name == c.Query("name") })
+	at := slices.IndexFunc(files, is)
 	if at < 0 {
 		refuse(c, http.StatusNotFound, "log_gone", "This request is no longer kept.")
-		return
+		return nil, false
 	}
 	if files[at].Size > maxFailedFile {
 		refuse(c, http.StatusRequestEntityTooLarge, "log_too_large", "This request is too large to open here.")
-		return
+		return nil, false
 	}
 	who, ok := p.clientKeys(c, s)
 	if !ok {
-		return
+		return nil, false
 	}
 	rec := p.send(c, s, http.MethodGet, v8+"/observability/logs/errors/"+url.PathEscape(files[at].Name), nil, http.Header{}, nil)
 	if p.turnedAway(c, rec) {
-		return
+		return nil, false
 	}
 	if rec.Code != http.StatusOK {
 		refuse(c, http.StatusNotFound, "log_gone", "This request is no longer kept.")
-		return
+		return nil, false
 	}
-	list := parts(rec.Body.String())
+	list = parts(rec.Body.String())
 	for i := range list {
 		one := &list[i]
 		// masked before it is cut, so no secret is cut in half and missed
@@ -425,5 +440,6 @@ func (p *Page) showFailed(c *gin.Context, s session) {
 			one.Text = short(one.Text, maxPart)
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"parts": list})
+	p.textRead(c, s, id)
+	return list, true
 }

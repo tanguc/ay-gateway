@@ -1,0 +1,149 @@
+import path from "node:path";
+import { type Ctx, type Handler, now, Refusal, type Routes, wantsConfirm } from "./lib";
+
+// A gateway that isn't one: answers the API of the back office with made-up
+// data. It also serves the built page with the headers of the real gateway.
+// What a browser sees is chosen with a cookie, `mock=bad,viewer`:
+//   down, slow            no answer, a late one
+//   empty, fine           nothing connected yet, nothing needs anybody
+//   bad, open, off        broken config file, access rules stopped, nobody gets in
+//   manager, viewer       another role (an owner otherwise), adminkey: signed in with it
+//   out, first            signed out, first start
+//   blocked:<code>        /entry refuses with this code
+
+const password = "example-password";
+const adminKey = "example-admin-key";
+
+const routes: { method: string; parts: string[]; name: string; run: Handler }[] = [];
+for (const file of new Bun.Glob("*.ts").scanSync(path.join(import.meta.dir, "routes"))) {
+  const { routes: some } = (await import(`./routes/${file}`)) as { routes: Routes };
+  for (const [name, run] of Object.entries(some)) {
+    const [method = "", where = ""] = name.split(" ");
+    routes.push({ method, parts: where.split("/"), name, run });
+  }
+}
+// a fixed name wins over a :param
+routes.sort((a, b) => a.parts.filter((p) => p[0] === ":").length - b.parts.filter((p) => p[0] === ":").length);
+
+const see = ["see"];
+const roles = {
+  owner: { id: "5f0c", name: "Alex", role: "owner", role_name: "Owner", owner: true, rights: {}, accounts: null },
+  manager: { id: "7a1b", name: "Sam", role: "manager", role_name: "Key manager", owner: false, rights: { usage: see, keys: ["see", "change", "remove"], accounts: see }, accounts: null },
+  viewer: { id: "9c2d", name: "Lee", role: "viewer", role_name: "Viewer", owner: false, rights: { usage: see, logs: see }, accounts: null },
+};
+
+const confirmed = new Map<string, number>();
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
+const no = (status: number, error: string, message = error, more = {}) => json({ error, message, ...more }, status);
+
+function who(flags: Set<string>) {
+  const role = flags.has("viewer") ? "viewer" : flags.has("manager") ? "manager" : "owner";
+  return { version: "1.9.2", idle_minutes: 10_080, ...(!flags.has("adminkey") && { person: { ...roles[role], session: "91ab" } }) };
+}
+
+async function answer(req: Request, url: URL, flags: Set<string>): Promise<Response> {
+  const where = url.pathname.slice("/admin/api".length);
+  const name = `${req.method} ${where}`;
+  // whatever the page sends
+  const body: any = req.method === "GET" || req.method === "DELETE" ? {} : await req.json().catch(() => ({}));
+  if (flags.has("down")) return new Response("Bad Gateway", { status: 502 });
+  if (flags.has("slow")) await Bun.sleep(3000);
+  const signedIn = (more = {}) => {
+    flags.delete("out");
+    flags.delete("first");
+    return json({ token: "mock", ...who(flags), ...more });
+  };
+  const code = [...flags].find((f) => f.startsWith("blocked:"))?.slice(8);
+
+  switch (name) {
+    case "GET /entry":
+      if (code) return no(403, code);
+      return json({ people: !flags.has("first"), damaged: flags.has("damaged"), without_password: false, admin_key: !flags.has("away"), places: [{ origin: "http://localhost:8317" }] });
+    case "POST /sign-in":
+      if (body.password === "locked") return no(429, "locked", "Too many wrong passwords.", { retry_after: 1500 });
+      return body.password === password ? signedIn() : no(403, "wrong_password", "The name or the password is wrong.");
+    case "POST /session":
+      if (body.key !== adminKey) return no(403, "wrong_key", "That is not the admin key. After 5 wrong tries, admin access from this machine stops for 30 minutes.");
+      if (!flags.has("first")) flags.add("adminkey");
+      return flags.has("first") ? json({ token: "mock", version: "1.9.2", idle_minutes: 30 }) : signedIn();
+    case "POST /people/first":
+      flags.delete("adminkey");
+      return body.password?.length >= 12 ? signedIn() : no(400, "invalid_password");
+    case "POST /join": {
+      if (body.link === "over") return no(403, "link_over");
+      const reset = body.link === "reset";
+      return json({ kind: reset ? "password" : "invite", name: reset ? "Kim" : "Lee", role_name: "Viewer", expires: new Date(now().getTime() + 23 * 3600_000).toISOString() });
+    }
+    case "POST /join/finish":
+      if (!(body.password?.length >= 12)) return no(400, "invalid_password");
+      flags.add("viewer");
+      return signedIn();
+  }
+
+  if (flags.has("out") || flags.has("first") || req.headers.get("X-Ay-Admin-Token") !== "mock") return no(401, "signed_out", "You are signed out.");
+  if (name === "GET /session") return json(who(flags));
+  if (name === "DELETE /session") {
+    flags.delete("adminkey");
+    return json({ status: "ok" });
+  }
+  const by = flags.has("adminkey") ? "admin_key" : "password";
+  if (name === "POST /confirm") {
+    if (body[by] === "locked") return no(429, "locked", "Too many wrong tries.", { retry_after: 1500 });
+    if (body[by] !== (by === "password" ? password : adminKey)) return no(403, by === "password" ? "wrong_password" : "wrong_key");
+    confirmed.set(body.action, Date.now());
+    return json({ status: "ok", action: body.action, seconds: 120 });
+  }
+
+  const parts = where.split("/");
+  const hit = routes.find((r) => r.method === req.method && r.parts.length === parts.length && r.parts.every((p, i) => p[0] === ":" || p === parts[i]));
+  if (!hit) return new Response("404 page not found", { status: 404 });
+  if (wantsConfirm(hit.run)) {
+    const fresh = Date.now() - (confirmed.get(name) ?? 0) < 120_000;
+    confirmed.delete(name);
+    if (!fresh) return no(403, "confirm_needed", "Confirm this.", { action: name, with: by });
+  }
+  const params = Object.fromEntries(hit.parts.flatMap((p, i) => (p[0] === ":" ? [[p.slice(1), decodeURIComponent(parts[i]!)]] : [])));
+  const ctx: Ctx = { params, query: url.searchParams, body, flags, now: now() };
+  const out = await hit.run(ctx);
+  if (out instanceof Response) return out;
+  return out instanceof Refusal ? json(out.body, out.status) : json(out);
+}
+
+const built = path.resolve(import.meta.dir, "../../internal/adminpage/web2");
+// as in internal/adminpage/page.go
+const policy =
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'";
+
+async function page(url: URL) {
+  const headers = { "Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
+  const file = /^\/admin\/assets\/([\w.-]+)$/.exec(url.pathname)?.[1];
+  if (file) {
+    const asset = Bun.file(path.join(built, "assets", file));
+    return (await asset.exists()) ? new Response(asset, { headers }) : new Response(null, { status: 404 });
+  }
+  const depth = url.pathname.split("/").length - 2;
+  const html = await Bun.file(path.join(built, "index.html")).text();
+  const to = depth ? "../".repeat(depth - 1) || "./" : "admin/";
+  return new Response(html.replaceAll('"./assets/', `"${to}assets/`), { headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
+}
+
+export function start(port: number) {
+  return Bun.serve({
+    port,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    async fetch(req) {
+      const url = new URL(req.url);
+      if (!/^\/admin(\/|$)/.test(url.pathname)) return new Response(null, { status: 404 });
+      if (!url.pathname.startsWith("/admin/api/")) return page(url);
+      const cookie = /(?:^|; )mock=([^;]*)/.exec(req.headers.get("Cookie") ?? "")?.[1] ?? "";
+      const flags = new Set(decodeURIComponent(cookie).split(",").filter(Boolean));
+      const res = await answer(req, url, flags);
+      const next = [...flags].join(",");
+      if (next !== decodeURIComponent(cookie)) res.headers.append("Set-Cookie", `mock=${next}; Path=/admin`);
+      return res;
+    },
+  });
+}
+
+if (import.meta.main) console.log(`mock gateway on ${start(Number(process.env.MOCK_PORT) || 8399).url}admin, password "${password}", admin key "${adminKey}"`);

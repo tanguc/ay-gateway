@@ -17,7 +17,6 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
-	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	. "github.com/tanguc/ay-gateway/internal/constant"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/registry"
@@ -55,9 +54,9 @@ func (h *GeminiAPIHandler) Models() []map[string]any {
 	return modelRegistry.GetAvailableModels("gemini")
 }
 
-// allowedModels leaves out the models the rules of the client key exclude.
+// allowedModels leaves out the models the client cannot use.
 func (h *GeminiAPIHandler) allowedModels(c *gin.Context) []map[string]any {
-	allowed := clientkeys.Default().ModelFilter(c.GetString("userApiKey"))
+	allowed := h.ModelFilter(c)
 	models := h.Models()
 	if allowed == nil {
 		return models

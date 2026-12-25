@@ -1,0 +1,26 @@
+import { expect, test } from "bun:test";
+import { addDays, count, money, plural, setZone, share, span, timesIn, tokens } from "./format";
+
+test("numbers", () => {
+  expect(tokens(18_400_000)).toBe("18.4M");
+  expect(tokens(340_000)).toBe("340k");
+  expect(count(2140)).toBe("2,140");
+  expect(plural(1, "key")).toBe("1 key");
+  expect(plural(3, "thing needs you", "things need you")).toBe("3 things need you");
+  expect(money("41.1500")).toBe("$41.15");
+  expect(share(12, 2140)).toBe("0.6%");
+  expect(span(16 * 3600 + 180)).toBe("16h 03m");
+});
+
+test("times are those of the gateway", () => {
+  const times = timesIn("+01:00");
+  expect(times.clock("2026-12-24T23:30:00Z")).toBe("00:30");
+  expect(times.dayKey("2026-12-24T23:30:00Z")).toBe("2026-12-25");
+  expect(times.hour("2026-12-24T23:30:00Z")).toBe(0);
+  expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+});
+
+test("a short zone name is not trusted, its offset is", () => {
+  setZone("IST", "+05:30");
+  expect(timesIn("+05:30").clock("2026-12-24T00:00:00Z")).toBe("05:30");
+});

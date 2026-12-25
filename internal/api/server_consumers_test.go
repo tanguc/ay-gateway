@@ -31,6 +31,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	"github.com/tanguc/ay-gateway/internal/mcpserver"
 	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/internal/ruleswatch"
 	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
@@ -186,6 +187,7 @@ func (b *logBuffer) Reset() {
 }
 
 type consumersEnv struct {
+	manager *coreauth.Manager
 	*mcpTestEnv
 	host  *fakeScopeHost
 	start string
@@ -226,11 +228,17 @@ func newConsumersEnv(t *testing.T, doc string) *consumersEnv {
 		s.applyAccessConfig(nil, c)
 		host.apply(c)
 	})
+	s.watchRules(host)
+	ruleswatch.Default().Forget()
+	t.Cleanup(func() {
+		s.watchRules(nil)
+		ruleswatch.Default().Forget()
+	})
 	s.engine.Use(originMiddleware())
 	s.managementRoutesEnabled.Store(true)
 	s.registerManagementRoutes()
 
-	e := &consumersEnv{mcpTestEnv: &mcpTestEnv{server: s, path: path}, host: host, start: doc,
+	e := &consumersEnv{mcpTestEnv: &mcpTestEnv{server: s, path: path}, host: host, manager: manager, start: doc,
 		audit: filepath.Join(dir, adminaudit.FileName), logs: &logBuffer{}}
 	adminaudit.Default().SetPath(e.audit)
 	out := log.StandardLogger().Out
@@ -1062,13 +1070,16 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 	}
 	n := 0
 	for route := range registered {
+		if strings.Contains(route, "/admin/api/") {
+			continue
+		}
 		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.Contains(route, v8t) || strings.Contains(route, v8p) || strings.HasSuffix(route, "/v8/management/accounts") || strings.HasSuffix(route, "/bought-keys") || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/usage/prices") || strings.HasSuffix(route, "/observability/audit") {
 			if n++; !covered[route] {
 				t.Errorf("no tool for %s", route)
 			}
 		}
 	}
-	if n != 34 {
-		t.Errorf("%d consumer routes, want 34", n)
+	if n != 35 {
+		t.Errorf("%d consumer routes, want 35", n)
 	}
 }

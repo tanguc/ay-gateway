@@ -46,6 +46,11 @@ type Change struct {
 	Enable bool
 	// Require adds account-scope to plugins.require
 	Require bool
+	// Note is the new note, nil to leave it as it is
+	Note *string
+	// AddPlain keeps AddKey out of Entry, in api-keys, in the place of the key
+	// that moves to the entry. It is for the gateway's own key
+	AddPlain bool
 }
 
 // PlanCreate plans a new consumer with a new key.
@@ -179,7 +184,7 @@ func (s *State) PlanKey(name, key string, now time.Time, until *time.Time) (*Cha
 	keys := []config.ManagedKeyValue{{Key: key}}
 	if until != nil {
 		if s.FirstKey(name) {
-			return nil, firstKeyRefusal()
+			return s.planOwnKey(name, old, entry, key, now, *until)
 		}
 		for _, k := range entry.Keys {
 			if ended(k, now) {
@@ -245,7 +250,7 @@ func (s *State) PlanRules(name string, now time.Time, edit func(*config.ManagedK
 }
 
 func firstKeyRefusal() error {
-	return refuse("first_key", "this is the gateway's first client key, which local tools use as the gateway's own. It cannot have rules or an overlap; make another consumer for that")
+	return refuse("first_key", "this is the gateway's first client key, which local tools use as the gateway's own. It cannot have rules; make another consumer for that")
 }
 
 func ended(k config.ManagedKeyValue, now time.Time) bool {
@@ -393,6 +398,9 @@ func (c *Change) Apply(root *yaml.Node) error {
 	if err := c.applyEntry(access); err != nil {
 		return err
 	}
+	if err := c.applyNote(access); err != nil {
+		return err
+	}
 	if c.RulesOnly {
 		return nil
 	}
@@ -446,16 +454,17 @@ func (c *Change) Apply(root *yaml.Node) error {
 // plainAfter is what the change makes of the entries of api-keys.
 func (c *Change) plainAfter(items []*yaml.Node) []*yaml.Node {
 	toAdd := slices.Clone(c.In)
-	if c.AddKey != "" && c.Entry == nil {
+	if c.AddKey != "" && (c.Entry == nil || c.AddPlain) {
 		toAdd = append(toAdd, c.AddKey)
 	}
 	kept := []*yaml.Node{}
 	for _, item := range items {
 		sum := Sum(item.Value)
-		if slices.Contains(c.OutSums, sum) {
+		out := slices.Contains(c.OutSums, sum)
+		if out && !c.AddPlain {
 			continue
 		}
-		if slices.Contains(c.DropSums, sum) {
+		if out || slices.Contains(c.DropSums, sum) {
 			// a replacement takes the place of the key it replaces
 			if c.AddKey != "" && slices.Contains(toAdd, c.AddKey) {
 				next := quoted(c.AddKey)
@@ -516,6 +525,7 @@ func (c *Change) applyEntry(access *yaml.Node) error {
 func (c *Change) After(before *State) *State {
 	after := *before
 	after.Managed = c.managedAfter(before.Managed)
+	after.Notes = c.notesAfter(before.Notes)
 	after.Pins = maps.Clone(before.Pins)
 	if after.Pins == nil {
 		after.Pins = map[string]Pin{}
@@ -590,6 +600,9 @@ func (c *Change) Check(before, after *State) error {
 	}
 	if !sameManaged(c.managedAfter(before.Managed), after.Managed) {
 		return broken("change the rules of other client keys")
+	}
+	if !maps.Equal(c.notesAfter(before.Notes), after.Notes) {
+		return broken("change the notes of other client keys")
 	}
 	if len(after.Managed) > 0 && !after.Guard {
 		// an older version would see no key at all and let everyone in
@@ -673,7 +686,7 @@ func (c *Change) Applied(s *State) bool {
 			return false
 		}
 	}
-	if c.Enable && !s.Enabled {
+	if c.Enable && !s.Enabled || c.Note != nil && s.Notes[c.Name] != *c.Note {
 		return false
 	}
 	got, ok := s.Pins[c.Name]

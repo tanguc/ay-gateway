@@ -1,0 +1,94 @@
+import { span } from "@/lib/format";
+
+/** A refusal of the gateway. `code` is for the program, `message` is what a page shows */
+export class ApiError extends Error {
+  override name = "ApiError";
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    /** the whole answer, some codes have more fields */
+    readonly data: Record<string, unknown> = {},
+    /** seconds */
+    readonly retryAfter?: number,
+  ) {
+    super(message);
+  }
+}
+
+export function isCode(e: unknown, ...codes: string[]): e is ApiError {
+  return e instanceof ApiError && codes.includes(e.code);
+}
+
+// Only codes whose text from the gateway is not enough on a page. Everything
+// else shows the message of the gateway. Pages can add their own with say().
+const words: Record<string, string> = {
+  unreachable: "The gateway does not answer. This change may or may not be saved, so look again once it is back.",
+  other_site: "The gateway only takes this from its own page.",
+  no_right: "Your role does not allow this.",
+  body_missing: "The gateway did not get the whole request in time. Try again.",
+  invalid_body: "The gateway could not read this request. Reload the page, it may be older than the gateway.",
+  too_many_changes: "Too many changes at once. Nothing was changed. Try again in a few minutes. Signing someone out still works.",
+  busy: "The gateway checks other passwords right now. Try again in a moment.",
+  people_damaged: "The people can't be read. Only the admin key works until this is fixed.",
+  password_missing: "Type your password.",
+  key_missing: "Type the admin key.",
+  invalid_password: "At least 12 characters, and 256 at most. A sentence is fine.",
+  link_over: "This link has ended.",
+  slow_down: "Too many tries. Wait a minute, then open the link again.",
+
+  invalid_name: "Use lower-case letters, digits, dashes and underscores. Start with a letter or a digit. It can't look like a key.",
+  name_in_use: "This name is taken. Pick another one.",
+  name_mismatch: "That is not the name.",
+  no_accounts: "Pick at least one account.",
+  unknown_account: "One of these accounts is gone. Look at the list again.",
+  unsupported_account: "One of these accounts can't be used here.",
+  account_gone: "This account is gone.",
+  not_found: "This is gone. Someone may have removed it.",
+  nothing_changed: "Nothing is changed yet.",
+  protected: "This key was made elsewhere, so type its name to confirm.",
+  gateway_key: "This is the gateway's own key. Local tools use it, so it can't be changed here.",
+  first_key: "This is the gateway's own key. It can't do that.",
+  last_client_key: "This is the only key. Without one the gateway would answer everybody, so it stays. Make another key first.",
+  key_list_changed: "The list of keys changed in the meantime. Nothing was saved. Look at it again.",
+  key_moved: "The list changed in the meantime. Nothing was saved. Look at it again.",
+  reach_changed: "Who can use this changed in the meantime. Nothing was saved. Look at it again.",
+  account_scope_inactive: "The access rules are not running, so keys can't be changed. Start them first.",
+  invalid_account_scope: "The access rules in the config file are not valid. Nothing was saved.",
+  unsupported_config: "The config file has a form this page can't change. Nothing was saved.",
+  unsafe_change: "This would have opened more than you asked for, so the gateway refused it. Nothing was saved.",
+  config_changed: "The settings changed since you looked. Nothing was saved. Look at them again.",
+  invalid_config: "The config file is broken, so nothing can be saved. Put the running settings back first.",
+  not_applied: "The gateway did not take the change. Its log says why.",
+  not_confirmed: "This is saved, but the running gateway did not confirm it. Look again before you rely on it.",
+  revoke_not_confirmed: "The key is revoked in the file, but the running gateway did not confirm it. It may still work until a restart.",
+  write_failed: "The gateway can't write its config file. Nothing was saved.",
+  not_saved: "The gateway could not save this.",
+  read_failed: "The gateway can't read this from its disk. Its log says why.",
+  invalid_order: "Pick how the pool chooses an account.",
+  invalid_shares: "The shares must add up to 100.",
+  pool_in_use: "Keys still use this pool.",
+  pool_shared: "Keys you can't see use this pool too, so you can't change it.",
+  no_pool: "This pool is gone.",
+  nothing_to_undo: "There is nothing left to undo.",
+  undo_outdated: "The accounts or the pool from before are gone, so this can't be undone.",
+  daily_limit: "You asked as much as is allowed in a day. Try again tomorrow.",
+  answer_running: "One answer at a time. Stop the running one first.",
+};
+
+export function wordsFor(status: number, body: unknown, retryAfter?: number): { code: string; message: string } {
+  const data = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const code = typeof data.error === "string" ? data.error : "";
+  const said = typeof data.message === "string" ? data.message : "";
+  if (code === "locked") {
+    return { code, message: `Too many wrong tries. This device waits ${retryAfter ? span(retryAfter) : "30 minutes"}.` };
+  }
+  if (Object.hasOwn(words, code)) return { code, message: words[code]! };
+  return { code, message: said || `The gateway answered with an error (${status}).` };
+}
+
+/** The text of any error for a person */
+export function say(e: unknown, own: Record<string, string> = {}): string {
+  if (e instanceof ApiError) return Object.hasOwn(own, e.code) ? own[e.code]! : e.message;
+  return "Something on this page went wrong. Reload it and try again.";
+}

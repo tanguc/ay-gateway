@@ -75,6 +75,7 @@ type State struct {
 	Managed   config.ManagedKeys
 	Templates config.KeyTemplates
 	Pools     config.Pools
+	Notes     config.KeyNotes
 	// Guard is set when api-keys holds the guard entry
 	Guard          bool
 	PluginsEnabled bool
@@ -162,6 +163,11 @@ func FromRoot(root *yaml.Node) (*State, error) {
 	if sdk.CheckRuledKeys() != nil {
 		return nil, refuse("unsupported_config", "access.pool-keys and access.managed-keys share an entry or a key")
 	}
+	if notes := child(root, "access", "key-notes"); !absent(notes) {
+		if err = notes.Decode(&sdk.KeyNotes); err != nil {
+			return nil, refuse("unsupported_config", "access.key-notes is not in the form the gateway takes")
+		}
+	}
 	s.readKeys(&sdk)
 	if s.Require, err = stringList(child(root, "plugins", "require")); err != nil {
 		return nil, refuse("unsupported_config", "plugins.require is not a list of plugin ids")
@@ -196,6 +202,7 @@ func FromConfig(cfg *config.Config) *State {
 }
 
 func (s *State) readKeys(cfg *config.SDKConfig) {
+	s.Notes = cfg.KeyNotes
 	s.Keys, s.Managed, s.Templates, s.Pools = cfg.ClientKeys(), cfg.RuledKeys(), cfg.KeyTemplates, cfg.Pools
 	for _, key := range cfg.APIKeys {
 		if config.IsKeyGuard(key) {
@@ -431,8 +438,8 @@ func (s *State) Owner(sum string) (kind, name string) {
 	return "", ""
 }
 
-// Reach returns which credentials the key with this hash reaches, nil when no
-// pin and no scope lists it.
+// Reach returns which credentials the key with this hash reaches. A key that no
+// pin and no scope lists has the default scope, as in the plugin.
 func (s *State) Reach(sum string) func(id string) bool {
 	switch kind, name := s.Owner(sum); kind {
 	case "pin":
@@ -444,7 +451,10 @@ func (s *State) Reach(sum string) func(id string) bool {
 			return ok && in == name
 		}
 	}
-	return nil
+	return func(id string) bool {
+		in, ok := s.ScopeOf(id)
+		return ok && in == s.DefaultScope
+	}
 }
 
 // Names maps every key hash the config knows to the name its usage is kept

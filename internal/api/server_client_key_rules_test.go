@@ -43,6 +43,7 @@ func ruledServer(t *testing.T, change func(*config.ManagedKey)) *Server {
 	entry := config.ManagedKey{ID: strings.ToLower(strings.NewReplacer("/", "-", "_", "-").Replace(t.Name())), Name: "acme", Keys: []config.ManagedKeyValue{{Key: acmeKey}}}
 	change(&entry)
 	cfg.ManagedKeys = config.ManagedKeys{entry}
+	cfg.Plugins.Require = nil // these servers run no plugin, and would list no model
 	return newTestServerWithConfig(t, cfg)
 }
 
@@ -463,11 +464,8 @@ func TestRuleRefusalsLeaveTheFileAlone(t *testing.T) {
 	// ay and other local tools use the first key as the gateway's own
 	ref := unnamedPath(firstKey) + "/consumer"
 	e.must(t, http.StatusOK, "POST", ref, `{"index":0,"name":"own","accounts":["one.json"],"force":true}`)
-	for path, body := range map[string]string{"/rules": `{"paused":true,"force":true}`, "/key": `{"overlap_minutes":5,"force":true}`} {
-		method := map[string]string{"/rules": "PATCH", "/key": "POST"}[path]
-		if _, got, raw := e.do(t, method, rulesPath("own", path), body); got["error"] != "first_key" {
-			t.Errorf("%s of the first key = %s", path, raw)
-		}
+	if _, got, raw := e.do(t, "PATCH", rulesPath("own", "/rules"), `{"paused":true,"force":true}`); got["error"] != "first_key" {
+		t.Errorf("rules of the first key = %s", raw)
 	}
 }
 

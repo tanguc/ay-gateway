@@ -540,24 +540,29 @@ type BaseAPIHandler struct {
 	ModelsForClient func(c *gin.Context) map[string]bool
 }
 
+// ModelFilter says which models the client of c can use, by the rules of its key
+// and by the accounts the key reaches. It is nil when it can use all.
+func (h *BaseAPIHandler) ModelFilter(c *gin.Context) func(id string) bool {
+	allowed := clientkeys.Default().ModelFilter(c.GetString("userApiKey"))
+	var usable map[string]bool
+	if h != nil && h.ModelsForClient != nil {
+		usable = h.ModelsForClient(c)
+	}
+	if usable == nil {
+		return allowed
+	}
+	return func(id string) bool { return usable[strings.TrimSpace(id)] && (allowed == nil || allowed(id)) }
+}
+
 // ListedModels leaves out the models the client of c cannot use.
 func (h *BaseAPIHandler) ListedModels(c *gin.Context, models []map[string]any) []map[string]any {
-	if allowed := clientkeys.Default().ModelFilter(c.GetString("userApiKey")); allowed != nil {
-		models = slices.DeleteFunc(models, func(model map[string]any) bool {
-			id, _ := model["id"].(string)
-			return !allowed(id)
-		})
-	}
-	if h == nil || h.ModelsForClient == nil {
-		return models
-	}
-	usable := h.ModelsForClient(c)
-	if usable == nil {
+	allowed := h.ModelFilter(c)
+	if allowed == nil {
 		return models
 	}
 	return slices.DeleteFunc(models, func(model map[string]any) bool {
 		id, _ := model["id"].(string)
-		return !usable[strings.TrimSpace(id)]
+		return !allowed(id)
 	})
 }
 

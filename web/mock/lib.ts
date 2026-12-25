@@ -1,0 +1,59 @@
+// Small parts for the routes of the mock server. See README, "The mock server".
+
+export type Ctx = {
+  params: Record<string, string>;
+  query: URLSearchParams;
+  // bodies are what the page under work sends
+  body: any;
+  /** from the cookie `mock`: what this browser wants to see */
+  flags: Set<string>;
+  now: Date;
+};
+
+export type Handler = (ctx: Ctx) => unknown;
+/** "GET /pools", "POST /pools/:name/remove" */
+export type Routes = Record<string, Handler>;
+
+export class Refusal {
+  constructor(
+    readonly status: number,
+    readonly body: Record<string, unknown>,
+  ) {}
+}
+
+/** return refuse(409, "pool_in_use", "Keys use it.", { consumers: [...] }) */
+export const refuse = (status: number, error: string, message = error, more: Record<string, unknown> = {}) => new Refusal(status, { error, message, ...more });
+
+const confirming = new WeakSet<Handler>();
+
+/** The route wants the password, or the admin key, before each request */
+export function asks(handler: Handler): Handler {
+  const own: Handler = (ctx) => handler(ctx);
+  confirming.add(own);
+  return own;
+}
+export const wantsConfirm = (handler: Handler) => confirming.has(handler);
+
+/** The time of the mock. MOCK_NOW fixes it, for screenshots */
+export const now = () => new Date(process.env.MOCK_NOW || Date.now());
+
+export const offset = "+01:00";
+const shift = 3600_000;
+/** the day of a time where the gateway is */
+export const dayOf = (at: Date) => new Date(at.getTime() + shift).toISOString().slice(0, 10);
+export const startOf = (day: string) => new Date(`${day}T00:00:00${offset}`);
+
+export const ago = (minutes: number) => new Date(now().getTime() - minutes * 60_000).toISOString();
+export const ahead = (minutes: number) => ago(-minutes);
+
+/** the same numbers at every start */
+export function rng(seed: number) {
+  let a = Math.imul(seed, 2654435761) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

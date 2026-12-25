@@ -22,7 +22,7 @@ type watcher struct {
 }
 
 // Watch calls stop once when the key of an open session is paused, expires,
-// ends or goes. Keys without rules never cause a call. The caller runs release
+// ends or goes, or when all keys are paused. The caller runs release
 // when the session is over.
 func (p *Policy) Watch(key string, stop func(*Refusal)) (release func()) {
 	w := &watcher{key: strings.TrimSpace(key), stop: stop}

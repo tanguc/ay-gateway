@@ -1,0 +1,33 @@
+{
+  "name": "ay-gateway-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "mock": "bun mock/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src",
+    "build": "bun run typecheck && vite build && bun scripts/sizes.ts",
+    "check": "bun scripts/check-build.ts",
+    "shots": "bun scripts/shots.ts"
+  },
+  "dependencies": {
+    "@base-ui/react": "1.10.0",
+    "@tanstack/react-query": "5.108.9",
+    "clsx": "2.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "wouter": "3.13.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/bun": "1.5.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "playwright-core": "1.66.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}

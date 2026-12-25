@@ -52,6 +52,11 @@ type asset struct {
 	etag string
 }
 
+var assetKinds = map[string]string{
+	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+	".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
+}
+
 var assets = loadAssets()
 
 func loadAssets() map[string]asset {
@@ -60,16 +65,12 @@ func loadAssets() map[string]asset {
 	if err != nil {
 		return out
 	}
-	kinds := map[string]string{
-		".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-		".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
-	}
 	for _, e := range entries {
 		body, errRead := webFiles.ReadFile("web/" + e.Name())
 		if errRead != nil {
 			continue
 		}
-		kind := kinds[path.Ext(e.Name())]
+		kind := assetKinds[path.Ext(e.Name())]
 		if kind == "" {
 			kind = mime.TypeByExtension(path.Ext(e.Name()))
 		}
@@ -155,10 +156,7 @@ func New(opts Options) *Page {
 // API before these run.
 func (p *Page) Register(engine *gin.Engine) {
 	root := engine.Group(Path, p.gate)
-	for _, route := range []string{"", "/"} {
-		root.GET(route, p.document)
-		root.HEAD(route, p.document)
-	}
+	p.registerDocuments(root)
 	root.GET("/assets/:file", p.asset)
 
 	api := root.Group("/api", p.access)
@@ -232,6 +230,9 @@ func (p *Page) document(c *gin.Context) { serve(c, "index.html") }
 
 func (p *Page) asset(c *gin.Context) {
 	name := c.Param("file")
+	if newPage && builtAsset(c, name) {
+		return
+	}
 	if name == "index.html" {
 		name = ""
 	}

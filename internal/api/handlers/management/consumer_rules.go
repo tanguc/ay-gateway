@@ -59,21 +59,25 @@ func badRule(what string) error {
 
 var errNoRule = badRule("name at least one rule: paused, expires_at, models, tokens_per_day, tokens_per_month or requests_per_minute")
 
-// rulesPatch holds the fields of a request as sent: one that is missing leaves
-// its rule as it is, and null takes the rule away.
-type rulesPatch struct {
+// ruleFields are the rules of a request as sent: one that is missing leaves its
+// rule as it is, and null takes the rule away.
+type ruleFields struct {
 	Paused            json.RawMessage `json:"paused"`
 	ExpiresAt         json.RawMessage `json:"expires_at"`
 	Models            json.RawMessage `json:"models"`
 	TokensPerDay      json.RawMessage `json:"tokens_per_day"`
 	TokensPerMonth    json.RawMessage `json:"tokens_per_month"`
 	RequestsPerMinute json.RawMessage `json:"requests_per_minute"`
-	Force             bool            `json:"force"`
+}
+
+type rulesPatch struct {
+	ruleFields
+	Force bool `json:"force"`
 }
 
 // edits checks the fields and returns what they change, with a line for the
 // audit trail.
-func (p *rulesPatch) edits(now time.Time) ([]func(*config.ManagedKey), string, error) {
+func (p *ruleFields) edits(now time.Time) ([]func(*config.ManagedKey), string, error) {
 	var out []func(*config.ManagedKey)
 	var said []string
 	null := func(raw json.RawMessage) bool { return strings.TrimSpace(string(raw)) == "null" }

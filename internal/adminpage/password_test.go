@@ -116,6 +116,7 @@ POST /invites
 POST /invites/:id/cancel
 POST /key-templates/:name/remove
 POST /keys/:fingerprint/revoke
+POST /keys/pause-all
 POST /people/:id/link
 POST /people/:id/remove
 POST /people/:id/sessions/:session/end
@@ -139,7 +140,10 @@ POST /accounts/settings
 POST /consumers
 POST /consumers/:name/template/remove
 POST /key-templates
+POST /consumers/:name/overlap/end
 POST /consumers/:name/undo
+POST /keys/resume-all
+POST /rules/start
 POST /keys/:fingerprint/name
 POST /pools
 PATCH /pools/:name

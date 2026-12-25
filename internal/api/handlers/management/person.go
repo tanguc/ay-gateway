@@ -83,6 +83,7 @@ var limitedRoutes = []string{
 	"PUT /v8/management/consumers/:name/template", "DELETE /v8/management/consumers/:name/template",
 	"PUT /v8/management/consumers/:name/pool", "POST /v8/management/consumers/:name/undo", "GET /v8/management/consumers/:name/setup",
 	"GET /v8/management/pools", "POST /v8/management/pools", "PATCH /v8/management/pools/:name", "DELETE /v8/management/pools/:name", "POST /v8/management/pools/:name/undo",
+	"PUT /v8/management/consumers/:name/note", "DELETE /v8/management/consumers/:name/overlap",
 	"GET /v8/management/key-templates", "POST /v8/management/key-templates", "PATCH /v8/management/key-templates/:name", "DELETE /v8/management/key-templates/:name",
 }
 

@@ -214,6 +214,15 @@ access:
   #     limits:
   #       tokens-per-day: 2000000
 
+  # Pauses every client key at once, the gateway's own too. Take it away to have everything as before.
+  # keys-paused:
+  #   at: 2026-12-25T16:00:00Z
+  #   by: "Ada"
+
+  # Notes about named keys, for people only. No client and no provider gets them.
+  # key-notes:
+  #   acme: "Build jobs of the shop"
+
 # Optional credential concurrency and observation contracts.
 
 # credentials:

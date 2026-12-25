@@ -1,0 +1,36 @@
+@layer components {
+  .sign {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    background: #3b160c;
+    padding: 40px 16px;
+    overflow-y: auto;
+  }
+  .sgp {
+    width: 420px;
+    max-width: 100%;
+    background: #0c0908;
+    border-radius: 16px;
+    padding: 30px 30px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  @media (max-width: 640px) {
+    .sign {
+      padding: 0;
+      justify-content: space-between;
+    }
+    .sign > svg {
+      margin: auto;
+    }
+    .sgp {
+      width: 100%;
+      border-radius: 20px 20px 0 0;
+      padding: 28px 20px 32px;
+    }
+  }
+}
