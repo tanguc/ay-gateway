@@ -282,6 +282,15 @@ var tools = []*tool{
 	}},
 }
 
+// Routes returns the route behind each tool.
+func Routes() map[string]string {
+	out := map[string]string{}
+	for _, t := range tools {
+		out[t.name] = t.route
+	}
+	return out
+}
+
 func toolNamed(name string) *tool {
 	if i := slices.IndexFunc(tools, func(t *tool) bool { return t.name == name }); i >= 0 {
 		return tools[i]

@@ -28,6 +28,11 @@ type Call struct {
 
 type callKey struct{}
 
+// Mark puts the call into the context of its request.
+func Mark(ctx context.Context, call Call) context.Context {
+	return adminaudit.WithAI(context.WithValue(ctx, callKey{}, call))
+}
+
 // CallOf returns the call a request is for, if it comes from the assistant. It
 // travels in the context, so no HTTP client can claim or hide it.
 func CallOf(ctx context.Context) (Call, bool) {
@@ -65,7 +70,7 @@ type request struct {
 
 // run sends a request to the back office as the person who asks.
 func (a *Assistant) run(ctx context.Context, who Caller, r request, accepted bool) (int, []byte) {
-	ctx = adminaudit.WithAI(context.WithValue(ctx, callKey{}, Call{Route: r.route, Accepted: accepted}))
+	ctx = Mark(ctx, Call{Route: r.route, Accepted: accepted})
 	req := who.Request.Clone(ctx)
 	req.Method = r.Method
 	req.URL = &url.URL{Path: a.opts.Base + r.Path, RawQuery: r.query.Encode()}
