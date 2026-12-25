@@ -28,7 +28,7 @@ export default function ModelsPage() {
       return next;
     });
   const keys = useKeys(can("keys"));
-  const accounts = useAccounts(can("accounts") || can("providers"));
+  const accounts = useAccounts(can("accounts"));
   const names = [...(keys.data?.consumers ?? []).map((k) => k.name), ...(keys.data?.unnamed_list ?? []).flatMap((k) => k.usage_name ?? [])];
   // without the right to see accounts only the list of a key can be asked for
   const everything = can("accounts");

@@ -36,7 +36,7 @@ export default function RoutingPage() {
     queryKey: ["settings", "routing"],
     queryFn: ({ signal }) => api.get<{ settings: Setting[] }>("/settings", { signal }).then((a) => a.settings.filter((one) => one.path.startsWith("routing."))),
   });
-  const accounts = useAccounts(can("accounts") || can("providers"));
+  const accounts = useAccounts(can("accounts"));
   const saved = settings.data?.find((one) => one.path === paths.strategy)?.value;
   const strategy = String(draft.settings[paths.strategy] ?? saved ?? "");
   const shares = useShares(can("accounts") && [saved, strategy].includes(byShare));
@@ -141,7 +141,7 @@ export default function RoutingPage() {
               )}
             </Loaded>
           </Card>
-          {(can("accounts") || can("providers")) && (
+          {can("accounts") && (
             <Card title="Rank">
               <p className="sec px-card pb-3">
                 A higher rank goes first. The next rank answers only when the one above can't. Who may use an account at all is set in{" "}
@@ -155,7 +155,7 @@ export default function RoutingPage() {
                   <Ranks
                     accounts={all}
                     shares={strategy === byShare ? shares : undefined}
-                    mayChange={(a) => can(a.kind === "plan" ? "accounts" : "providers", "change") && !locked}
+                    mayChange={() => can("accounts", "change") && !locked}
                     draft={draft}
                     onRank={(id, value) => setDraft({ ...draft, ranks: { ...draft.ranks, [id]: value } })}
                     onShare={(id, value) => setDraft({ ...draft, shares: { ...draft.shares, [id]: value } })}

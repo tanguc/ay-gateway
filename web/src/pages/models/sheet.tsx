@@ -71,7 +71,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
     const bought = one.account?.kind === "bought_key";
     const before = offers.has(one.id) && !isOff(one.account, model.id);
     const on = flips[one.id] ?? before;
-    const mayFlip = bought ? can("providers", "change") && !locked && linesOf(one.account, model.id).length > 0 : changeable && !!own && typeof out !== "object";
+    const mayFlip = bought ? can("accounts", "change") && !locked && linesOf(one.account, model.id).length > 0 : changeable && !!own && typeof out !== "object";
     return [
       {
         id: one.id,
