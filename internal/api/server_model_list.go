@@ -13,6 +13,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/ruleswatch"
+	"github.com/tanguc/ay-gateway/internal/usageaccess"
 )
 
 // watchRules starts to follow whether the access rules of the client keys run.
@@ -93,6 +94,18 @@ func (s *Server) modelOutOfReach(c *gin.Context, models ...string) bool {
 		}
 	}
 	return true
+}
+
+// limitsForClient returns of which accounts the client's key reads the limits
+// and the credit: of those that answer its requests, and of all when the key
+// sees the usage of everyone. Such a key is one of a program that watches the
+// gateway. It reads numbers there and still sends no request to an account
+// outside its reach.
+func (s *Server) limitsForClient(c *gin.Context) (reads func(id string) bool, all bool) {
+	if usageaccess.Default().All(consumers.Sum(c.GetString("userApiKey"))) {
+		return nil, true
+	}
+	return s.accountsForClient(c)
 }
 
 // accountsForClient returns which accounts answer the client's key, as for a

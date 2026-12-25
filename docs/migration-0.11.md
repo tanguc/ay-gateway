@@ -19,7 +19,9 @@ management:
   hosts: ["gateway.lan"]
 ```
 
-A second one, for programs that show limits or credits: **`GET /v1/claude/usage` and `GET /v1/claude/credits` answer a
+A second one, for programs that show limits or credits, like ay-bar: **the key of ay-bar needs usage access `all`
+to show the accounts of other scopes** (`ay-gateway usage access <consumer> all`, or the key's dialog on the page). A
+key with it reads the limits and the credit of every account and still sends no request there. Without it: **`GET /v1/claude/usage` and `GET /v1/claude/credits` answer a
 client key only for accounts that key reaches**, like its requests. Up to 0.10 every client key could read them for
 every account. A login of others now answers 404 like one that is not there. A `claude-console` account has no login
 file: it counts as the account `claude-console:<name>`, which is in the default scope. A key with a pin or with a scope

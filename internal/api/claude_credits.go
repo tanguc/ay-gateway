@@ -118,7 +118,7 @@ func (s *Server) claudeCredits(c *gin.Context) {
 		accounts = cfg.ClaudeConsole
 	}
 	wanted := strings.TrimSpace(c.Query("account"))
-	serves, all := s.accountsForClient(c)
+	serves, all := s.limitsForClient(c)
 	var selected []config.ClaudeConsoleAccount
 	for _, account := range accounts {
 		name := strings.TrimSpace(account.Name)
