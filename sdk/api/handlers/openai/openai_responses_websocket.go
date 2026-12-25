@@ -283,8 +283,12 @@ func (w *responsesWebsocketWriter) closeWithPayload(payload []byte) (bool, error
 	if !w.closing.CompareAndSwap(false, true) {
 		return false, nil
 	}
-	if !w.writeMu.TryLock() {
-		return false, w.conn.Close()
+	// the frame before may be out already with its lock still held. A writer that
+	// is really stuck gets its connection closed
+	for end := time.Now().Add(100 * time.Millisecond); !w.writeMu.TryLock(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			return false, w.conn.Close()
+		}
 	}
 	defer w.writeMu.Unlock()
 
@@ -294,6 +298,30 @@ func (w *responsesWebsocketWriter) closeWithPayload(payload []byte) (bool, error
 		return false, errWrite
 	}
 	return true, errClose
+}
+
+// lastErrorTime is how long a client has to take the last error.
+const lastErrorTime = 2 * time.Second
+
+// closeResponsesWebsocket ends a connection. When the provider ends a turn with
+// an error, the turn and the goroutine that watches the provider both hear of
+// it, and whoever is first writes the error. If that is the goroutine, it can
+// still be at it here, and closing would leave the client without a reason.
+func closeResponsesWebsocket(conn *websocket.Conn, writer *responsesWebsocketWriter, watchers *sync.WaitGroup) error {
+	if first, _ := writer.closeWithoutError(); !first {
+		done := make(chan struct{})
+		go func() {
+			watchers.Wait()
+			close(done)
+		}()
+		limit := time.NewTimer(lastErrorTime)
+		defer limit.Stop()
+		select {
+		case <-done:
+		case <-limit.C:
+		}
+	}
+	return conn.Close()
 }
 
 func (w *responsesWebsocketWriter) closeForUpstreamDisconnect(err error, wsTimelineLog ...websocketTimelineAppender) bool {
@@ -616,8 +644,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 		}
 		close(wsDone)
 		cancelSocket(nil)
-		_, _ = writer.closeWithoutError()
-		if errClose := conn.Close(); errClose != nil && !isWebsocketConnectionClosedError(errClose) {
+		if errClose := closeResponsesWebsocket(conn, writer, &disconnectWg); errClose != nil && !isWebsocketConnectionClosedError(errClose) {
 			log.Warnf("responses websocket: close connection error: %v", errClose)
 		}
 		disconnectWg.Wait()
