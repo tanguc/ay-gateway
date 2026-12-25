@@ -105,5 +105,5 @@ func (s *Server) ownersForClient(c *gin.Context) map[string]string {
 	if state == nil || s.rulesState(c.Request.Context()) != ruleswatch.Running {
 		return nil
 	}
-	return registry.GetGlobalRegistry().OwnersOfClients(state.Reach(consumers.Sum(c.GetString("userApiKey"))))
+	return registry.GetGlobalRegistry().OwnersOfClients(state.Serves(consumers.Sum(c.GetString("userApiKey"))))
 }

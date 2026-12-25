@@ -232,3 +232,91 @@ func TestModelListNamesNoAccountTheKeyCannotReach(t *testing.T) {
 		}
 	}
 }
+
+// Every route that lists models, for a key whose pin is wider than its pool:
+// one.json is in the pin and not in the pool, client-1.json is in another
+// scope. Nothing of either shows, not as a model and not as the owner of a
+// model the pool has as well.
+func TestNoModelListNamesAnAccountOutsideThePool(t *testing.T) {
+	s := modelListServer(t)
+	s.watchRules(&fakeScopeHost{running: s.cfg})
+	t.Cleanup(func() { s.watchRules(nil) })
+	doc := strings.Replace(strings.Replace(consumersDoc, "ACMESUM", consumers.Sum(acmeKey), 1), `- "one.json"`, `- "one.json"
+            - "two.json"`, 1)
+	parsed, err := config.ParseConfigBytes([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := s.cfg.CloneForRuntime()
+	next.Plugins = parsed.Plugins
+	next.Pools = config.Pools{{Name: "p", Accounts: []config.PoolAccount{{ID: "two.json"}}}}
+	next.PoolKeys = config.PoolKeys{{ID: "acme", Name: "acme", Pool: "p"}}
+	s.applyAccessConfig(s.cfg, next)
+
+	reg := registry.GetGlobalRegistry()
+	account := func(id, provider, owner, own string) {
+		models := []*registry.ModelInfo{
+			{ID: "listtest-shared", Object: "model", OwnedBy: owner, Type: provider, DisplayName: "Shared"},
+			{ID: own, Object: "model", OwnedBy: owner, Type: provider, DisplayName: "Own"},
+		}
+		reg.RegisterClient(id, provider, models)
+	}
+	account("two.json", "openai-compatible-ours", "ours", "listtest-two")
+	account("one.json", "openai-compatible-foreigncorp", "foreigncorp", "listtest-one")
+	account("client-1.json", "openai-compatible-othercorp", "othercorp", "listtest-client")
+
+	for _, route := range []struct {
+		name, path string
+		header     []string
+		// owner is set where the format has owned_by
+		owner bool
+	}{
+		{"openai list", "/v1/models", nil, true},
+		{"openai detail", "/v1/models/listtest-shared", nil, true},
+		{"anthropic list", "/v1/models", []string{"Anthropic-Version", "2023-06-01"}, false},
+		{"anthropic detail", "/v1/models/listtest-shared", []string{"Anthropic-Version", "2023-06-01"}, false},
+		{"claude cli list", "/v1/models", []string{"User-Agent", "claude-cli/2.1.0"}, false},
+		{"codex list", "/v1/models?client_version=0.99.0", nil, false},
+		{"codex list of the gateway", "/v1/models?client_version=cpa", nil, false},
+		{"grok list", "/v1/models", []string{"User-Agent", "grok-shell/1.0"}, false},
+		{"gemini list", "/v1beta/models", nil, false},
+		{"gemini detail", "/v1beta/models/listtest-shared", nil, false},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, route.path, nil)
+			req.Header.Set("Authorization", "Bearer "+acmeKey)
+			for i := 0; i+1 < len(route.header); i += 2 {
+				req.Header.Set(route.header[i], route.header[i+1])
+			}
+			rec := httptest.NewRecorder()
+			s.engine.ServeHTTP(rec, req)
+			body := rec.Body.String()
+			if rec.Code != http.StatusOK || !strings.Contains(body, "listtest-shared") || !strings.Contains(body, "listtest-two") && !strings.Contains(route.name, "detail") {
+				t.Fatalf("%d, the models of the pool are missing: %s", rec.Code, body)
+			}
+			for _, foreign := range []string{"foreigncorp", "othercorp", "listtest-one", "listtest-client"} {
+				if strings.Contains(body, foreign) {
+					t.Errorf("%s is in the answer: %s", foreign, body)
+				}
+			}
+			if route.owner && !strings.Contains(body, `"owned_by":"ours"`) {
+				t.Errorf("owned_by is not the account of the pool: %s", body)
+			}
+		})
+	}
+	// a model only an account outside the pool has is no model for this key
+	for _, path := range []string{"/v1/models/listtest-one", "/v1/models/listtest-client", "/v1beta/models/listtest-one"} {
+		for _, header := range []string{"", "Anthropic-Version"} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Authorization", "Bearer "+acmeKey)
+			if header != "" {
+				req.Header.Set(header, "2023-06-01")
+			}
+			rec := httptest.NewRecorder()
+			s.engine.ServeHTTP(rec, req)
+			if body := rec.Body.String(); rec.Code != http.StatusNotFound || strings.Contains(body, "corp") {
+				t.Errorf("%s %s = %d %s", path, header, rec.Code, body)
+			}
+		}
+	}
+}
