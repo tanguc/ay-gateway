@@ -574,6 +574,11 @@ form for every format:
 - `state` is `active`, `off`, `needs_sign_in`, `limit_reached`, `resting` or `error`. `account_ids` are the ids that
   pools and consumers take. Keys are never shown.
 - `used_by.consumers` are the consumers that can reach the account. Keys nothing limits aren't in it.
+- Not in the example: `email` (who is signed in), `plan` (`Max 20x`, missing until it is known), `scope` (the group of
+  account-scope), `since` (the first sign-in, for logins from this version on), `proxy` of a bought key and `weight`.
+  Bought keys have a `weight` each, and the account has one when they are the same. `groups` lists the groups with how many
+  client keys reach all of each.
+- `display_name` in `PATCH /credentials/fields` names a login in this list. The file and the id stay.
 - `rank` orders the keys of one account, 1 first. A lower one is used only while the higher ones are refused or at
   their limit, and equal ranks share the work.
 
@@ -589,6 +594,9 @@ form for every format:
 changed since it was read, the answer is `key_moved`. In the config a rank is the `priority` of a key: the first one has that of
 its group and each rank below one less. A model that is off is in `excluded-models`, or has `disabled: true` in the OpenAI
 format. Notes of bought keys are in the local store, not in the config.
+
+`POST /accounts/models/refresh` `{"id": "copilot-7.json"}` asks the provider of one login which models it has now. Only
+Copilot has a list for each account. The others answer 409 `shared_models`: use `POST /models/refresh`.
 
 ### Setup of an app
 
@@ -1136,6 +1144,10 @@ inference verification is not executed automatically to avoid unexpected token
 consumption; operators may explicitly opt in by passing `verify: true` (and optional
 `verify_model`) when starting the targeted login, or trigger verification explicitly
 after adoption via `POST /v8/management/credentials/verify` (`{"name":"<file>","model":"<optional-model>"}`).
+For a login without a target, `start_off: true` in the POST body makes an account that is not on the
+gateway yet start disabled; one that is there keeps its state. `github_host` (`acme.ghe.com`) signs in to
+Copilot on a company's own GitHub. Once a login is `ok`, the status also has `account_id` and
+`account_new`, which is false when the login renewed an account that was there.
 The login response includes the authorization URL and a session `state` (plus `target_auth_id`
 when targeted). Use that state for status queries and cancellation.
 
