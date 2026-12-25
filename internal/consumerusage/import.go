@@ -4,9 +4,12 @@
 package consumerusage
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
+	"io"
 	"maps"
 	"path"
 	"slices"
@@ -19,6 +22,40 @@ import (
 
 // MaxImport is the most records of one Import.
 const MaxImport = 50000
+
+// MaxImportLine is the longest record of an import as JSON.
+const MaxImportLine = 64 << 10
+
+// ImportLines calls f for every line that is not empty, without its end. A line
+// of more than limit bytes is cut there and has long set.
+func ImportLines(from io.Reader, limit int, f func(line []byte, long bool) error) error {
+	in := bufio.NewReaderSize(from, 64<<10)
+	var line []byte
+	for {
+		part, err := in.ReadSlice('\n')
+		if room := limit + 2 - len(line); len(part) > room {
+			part = part[:max(0, room)]
+		}
+		line = append(line, part...)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		line = bytes.TrimSpace(line)
+		long := len(line) > limit
+		if len(line) > 0 {
+			if errLine := f(line[:min(len(line), limit)], long); errLine != nil {
+				return errLine
+			}
+		}
+		line = line[:0]
+		if err != nil {
+			return nil
+		}
+	}
+}
 
 // ImportRecord is one attempt from before the gateway counted them.
 type ImportRecord struct {

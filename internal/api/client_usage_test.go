@@ -386,6 +386,46 @@ func TestLiveRefusesBadSets(t *testing.T) {
 	}
 }
 
+// A line that is too long is one line lost, not its batch or the rest of the run.
+func TestImportSkipsLinesThatAreTooLong(t *testing.T) {
+	e := clientUsageEnv(t, consumersDoc)
+	srv := httptest.NewServer(e.server.engine)
+	t.Cleanup(srv.Close)
+	t.Setenv(usagecmd.ManagementKeyEnv, mcpTestKey)
+	at := time.Now().AddDate(0, 0, -20).UTC().Format(time.RFC3339)
+	line := func(id, extra string) string {
+		return fmt.Sprintf(`{"v":1,"id":%q,"at":%q,"auth_ref":%q,"model":"m","tokens":{"input":1,"output":1}%s}`, id, at, consumerusage.AccountRef(usageOne), extra) + "\n"
+	}
+	fill := func(n int) string { return strings.Repeat("x", n) }
+	dir := t.TempDir()
+	good, more := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "b.jsonl")
+	text := line("a", "") + line("long id "+fill(80<<10), "") + line("b", `,"note":"`+fill(100<<10)+`"`) + line("c", `,"note":"`+fill(5<<20)+`"`) + line("d", "")
+	if err := os.WriteFile(good, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(more, []byte(line("e", "")+strings.TrimSuffix(line("f", ""), "\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	// what was read before a file that is not there is sent
+	if status := usagecmd.Run([]string{"import", "--url", srv.URL, good, filepath.Join(dir, "gone"), more}, &out, &out); status != 1 {
+		t.Fatalf("%d %s", status, out.String())
+	}
+	for _, want := range []string{"5 lines read", "3 imported", "2 cannot be read", "what is listed above is saved"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in %s", want, out.String())
+		}
+	}
+	out.Reset()
+	if status := usagecmd.Run([]string{"import", "--url", srv.URL, good, more}, &out, &out); status != 0 || !strings.Contains(out.String(), "2 imported") {
+		t.Errorf("%d %s", status, out.String())
+	}
+	res := e.must(t, 200, "POST", usageV8+"import", line("g", `,"note":"`+fill(70<<10)+`"`)+line("h", ""))
+	if res["imported"] != 1.0 || res["invalid"] != 1.0 {
+		t.Errorf("%v", res)
+	}
+}
+
 // The commands against a gateway, with the files Logbook writes.
 func TestUsageCommands(t *testing.T) {
 	e := clientUsageEnv(t, consumersDoc)

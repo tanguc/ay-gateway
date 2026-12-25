@@ -4,7 +4,7 @@
 package management
 
 import (
-	"bufio"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -13,30 +13,31 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 )
 
-const (
-	maxImportBody = 32 << 20
-	maxImportLine = 64 << 10
-)
+const maxImportBody = 32 << 20
 
 // ImportUsage takes usage from before the gateway counted it, one JSON object
 // per line.
 func (h *Handler) ImportUsage(c *gin.Context) {
 	c.Set(auditDetailKey, "nothing imported")
 	var records []consumerusage.ImportRecord
-	lines := bufio.NewScanner(http.MaxBytesReader(c.Writer, c.Request.Body, maxImportBody))
-	lines.Buffer(make([]byte, 0, 4096), maxImportLine)
-	for lines.Scan() {
-		if len(lines.Bytes()) == 0 {
-			continue
+	tooLong, bad := int64(0), errors.New("not a record")
+	err := consumerusage.ImportLines(http.MaxBytesReader(c.Writer, c.Request.Body, maxImportBody), consumerusage.MaxImportLine, func(line []byte, long bool) error {
+		if long {
+			tooLong++
+			return nil
 		}
 		var one consumerusage.ImportRecord
-		if len(records) == consumerusage.MaxImport || json.Unmarshal(lines.Bytes(), &one) != nil {
-			refuseUsage(c, "invalid_body", fmt.Sprintf("the body takes %d lines at most, each a usage record as JSON", consumerusage.MaxImport))
-			return
+		if len(records) == consumerusage.MaxImport || json.Unmarshal(line, &one) != nil {
+			return bad
 		}
 		records = append(records, one)
-	}
-	if lines.Err() != nil {
+		return nil
+	})
+	switch {
+	case errors.Is(err, bad):
+		refuseUsage(c, "invalid_body", fmt.Sprintf("the body takes %d lines at most, each a usage record as JSON", consumerusage.MaxImport))
+		return
+	case err != nil:
 		refuseUsage(c, "invalid_body", "the body cannot be read, or it is larger than 32 MB")
 		return
 	}
@@ -46,6 +47,7 @@ func (h *Handler) ImportUsage(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "not_imported", "message": "nothing of this was imported: " + err.Error()})
 		return
 	}
+	res.Invalid += tooLong
 	c.Set(auditDetailKey, fmt.Sprintf("imported=%d filled=%d", res.Imported, res.Filled))
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, res)
