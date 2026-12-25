@@ -20,6 +20,11 @@ const client = new QueryClient({
   },
 });
 
+// the page has its files by a relative address, right for the address it was loaded at.
+// The browser asks for the icon again after a move to another depth, so it gets the whole address
+const icon = document.querySelector<HTMLLinkElement>("link[rel=icon]");
+if (icon) icon.href = icon.href;
+
 if (import.meta.env.DEV) {
   // ?mock=bad,viewer picks what the mock server answers, see mock/server.ts
   const mock = new URLSearchParams(location.search).get("mock");
