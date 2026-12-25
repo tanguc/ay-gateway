@@ -122,10 +122,8 @@ func TestAdminPageAsksForTheKeyAgain(t *testing.T) {
 	}
 	before := e.file(t)
 	for path, body := range map[string]string{
-		"/api/consumers":            `{"name":"next","accounts":["two.json"]`,
 		"/api/consumers/bot/key":    `{"admin_key":""`,
 		"/api/consumers/bot/revoke": `{"admin_key":""`,
-		"/api/accounts/status":      `{"name":"two.json","disabled":true`,
 	} {
 		wantCode(t, b.do(t, "POST", path, body+`}`), http.StatusBadRequest, "key_missing")
 		body = strings.TrimSuffix(body, `"admin_key":""`)
@@ -134,7 +132,6 @@ func TestAdminPageAsksForTheKeyAgain(t *testing.T) {
 		}
 		wantCode(t, b.do(t, "POST", path, body+`"admin_key":"wrong"}`), http.StatusForbidden, "wrong_key")
 	}
-	wantCode(t, b.do(t, "PUT", "/api/consumers/bot/accounts", `{"accounts":["one.json"]}`), http.StatusBadRequest, "key_missing")
 	// four wrong keys, and the session is still there
 	if rec := b.do(t, "GET", "/api/session", ""); rec.Code != http.StatusOK {
 		t.Fatalf("session = %d %s", rec.Code, rec.Body)
@@ -434,4 +431,31 @@ func TestAdminPageLeavesSecretsOutOfTheAccounts(t *testing.T) {
 			t.Errorf("the accounts hold %q", bad)
 		}
 	}
+}
+
+// a signed-in person makes and changes consumers without typing the key again,
+// unless the config wants it at every change.
+func TestAdminPageUndoableChanges(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	b := newAdminBrowser(e)
+	wantCode(t, b.do(t, "POST", "/api/consumers", `{"name":"bot","accounts":["two.json"]}`), http.StatusUnauthorized, "signed_out")
+	b.signIn(t)
+	wantCode(t, b.do(t, "POST", "/api/consumers", `{"name":"bot","accounts":["two.json"]}`, "Sec-Fetch-Site", "cross-site"), http.StatusForbidden, "other_site")
+	if rec := b.do(t, "POST", "/api/consumers", `{"name":"bot","accounts":["two.json"]}`); rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	if rec := b.do(t, "PUT", "/api/consumers/bot/accounts", `{"accounts":["one.json"]}`); rec.Code != http.StatusOK {
+		t.Fatalf("accounts = %d %s", rec.Code, rec.Body)
+	}
+	before := e.file(t)
+	wantCode(t, b.do(t, "POST", "/api/accounts/settings", `{"name":"two.json","proxy":"direct"}`), http.StatusBadRequest, "key_missing")
+	wantCode(t, b.do(t, "POST", "/api/consumers/bot/revoke", `{}`), http.StatusBadRequest, "key_missing")
+
+	e.server.cfgMu.Lock()
+	e.server.cfg.RemoteManagement.ConfirmChanges = "always"
+	e.server.cfgMu.Unlock()
+	wantCode(t, b.do(t, "POST", "/api/consumers", `{"name":"next","accounts":["two.json"]}`), http.StatusBadRequest, "key_missing")
+	wantCode(t, b.do(t, "PUT", "/api/consumers/bot/accounts", `{"accounts":["two.json"]}`), http.StatusBadRequest, "key_missing")
+	wantCode(t, b.do(t, "POST", "/api/accounts/status", `{"name":"two.json","disabled":true}`), http.StatusBadRequest, "key_missing")
+	same(t, e.file(t), before)
 }

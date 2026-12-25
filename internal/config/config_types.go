@@ -560,6 +560,9 @@ type RemoteManagement struct {
 	// AdminPage is where the built-in back office at /admin opens: "local" (the default, this machine
 	// only), "remote" (also where allow-remote lets management calls in) or "off". Any other value is off.
 	AdminPage string `yaml:"admin-page,omitempty"`
+	// ConfirmChanges is when the back office asks for the management key again: "dangerous" (the
+	// default, for what can't be undone or hands control over) or "always".
+	ConfirmChanges string `yaml:"confirm-changes,omitempty"`
 	// People says at which addresses people sign in to the back office with a passkey.
 	People AdminPeople `yaml:"people,omitempty"`
 	// PanelGitHubRepository overrides the GitHub repository used to fetch the management panel asset.

@@ -418,7 +418,7 @@ async function create(data) {
     title: "New consumer",
     body: [field("Name", name, NAME_HINT), pick.node],
     button: "Make the key",
-    needsKey: true,
+    needsKey: "asked",
     run: (key) => api("/consumers", { method: "POST", body: { name: name.value.trim(), accounts: pick.ids(), admin_key: key } }),
   });
   if (!made) return;
@@ -435,7 +435,7 @@ async function changeAccounts(data, c) {
     text: "The key stays the same. It reaches exactly what you tick here.",
     body: [warning, patterns(c).length > 0 && el("p", {}, "Until now it also reached accounts you add later. After this change it does not."), pick.node],
     button: "Save",
-    needsKey: true,
+    needsKey: "asked",
     confirmName,
     run: (key, typed) => change(c, "/accounts", "PUT", { accounts: pick.ids() }, key, typed),
   });
@@ -521,7 +521,7 @@ async function nameKey(data, k) {
     ],
     button: "Give it this name",
     danger: k.first,
-    needsKey: true,
+    needsKey: k.first || "asked",
     confirmName: k.first && k.fingerprint,
     run: (key, typed) => unnamed(k, "name", { name: name.value.trim(), accounts: pick.ids(), admin_key: key, ...(typed && { confirm_name: typed }) }),
   });
@@ -762,7 +762,7 @@ async function toggle(a, uses) {
           text: uses.pausing(a.id),
           button: "Switch off",
           danger: true,
-          needsKey: true,
+          needsKey: "asked",
           run: send,
         },
   );

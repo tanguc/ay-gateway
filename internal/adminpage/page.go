@@ -103,6 +103,8 @@ type Options struct {
 	Router http.Handler
 	// Mode returns management.admin-page from the running config
 	Mode func() string
+	// Confirm returns management.confirm-changes from the running config
+	Confirm func() string
 	// Available answers and returns false while the management API is off
 	Available func(*gin.Context) bool
 	// OtherLogin says whether something besides the client keys, a plugin, lets
@@ -129,6 +131,9 @@ type Page struct {
 func New(opts Options) *Page {
 	if opts.People == nil {
 		opts.People = adminpeople.New("")
+	}
+	if opts.Confirm == nil {
+		opts.Confirm = func() string { return ConfirmAlways }
 	}
 	if opts.Where == nil {
 		opts.Where = func() Where { return Where{} }

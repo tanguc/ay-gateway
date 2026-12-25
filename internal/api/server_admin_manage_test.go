@@ -206,7 +206,8 @@ func TestAdminPageNamesAndRevokesUnnamedKeys(t *testing.T) {
 		status     int
 		code       string
 	}{
-		{path(looseKey, "name"), `"index":2,"name":"bot","accounts":["one.json"]`, 400, "key_missing"},
+		{path(looseKey, "revoke"), `"index":2,` + strings.TrimSuffix(typed(looseKey), ","), 400, "key_missing"},
+		{path(firstKey, "name"), typed(firstKey) + `"index":0,"name":"own","accounts":["one.json"]`, 400, "key_missing"},
 		{path(looseKey, "name"), `"index":1,"name":"bot","accounts":["one.json"],` + confirm, 409, "key_list_changed"},
 		{path(looseKey, "name"), `"name":"bot","accounts":["one.json"],` + confirm, 400, "invalid_body"},
 		{path(looseKey, "name"), `"index":2,"name":"bot","force":true,"accounts":["one.json"],` + confirm, 400, "invalid_body"},
@@ -217,7 +218,7 @@ func TestAdminPageNamesAndRevokesUnnamedKeys(t *testing.T) {
 		wantCode(t, b.do(t, "POST", tc.path, `{`+tc.body+`}`), tc.status, tc.code)
 	}
 	same(t, e.file(t), e.start)
-	if rec := b.do(t, "POST", path(looseKey, "name"), `{"index":2,"name":"bot","accounts":["one.json"],`+confirm+`}`); rec.Code != 200 || strings.Contains(rec.Body.String(), looseKey) {
+	if rec := b.do(t, "POST", path(looseKey, "name"), `{"index":2,"name":"bot","accounts":["one.json"]}`); rec.Code != 200 || strings.Contains(rec.Body.String(), looseKey) {
 		t.Fatalf("name = %d %s", rec.Code, rec.Body)
 	}
 	if doc := e.file(t); strings.Count(doc, looseKey) != 1 || !strings.Contains(doc, consumers.Sum(looseKey)) {
@@ -587,7 +588,6 @@ func TestSettingsChangeOnlyTheirOwnLines(t *testing.T) {
 	} {
 		wantCode(t, m.adminBrowser.do(t, "POST", "/api/settings", `{"values":{`+body+`},`+confirm+`}`), http.StatusBadRequest, code)
 	}
-	wantCode(t, m.adminBrowser.do(t, "POST", "/api/settings", `{"values":{"routing.strategy":"fill-first"}}`), http.StatusBadRequest, "key_missing")
 	same(t, m.file(t), m.start)
 	m.post(t, "/api/settings", `{"values":{"routing.strategy":"fill-first","routing.retry.request-retry":1,"observability.logs.logs-max-total-size-mb":200,"observability.logs.error-request-logs":true},`+confirm+`}`)
 	same(t, m.file(t), swap(t, m.start, "strategy: round-robin", `strategy: "fill-first"`, "request-retry: 3", "request-retry: 1",
@@ -605,9 +605,9 @@ func TestSettingsChangeOnlyTheirOwnLines(t *testing.T) {
 	same(t, m.file(t), swap(t, before, "enabled: false # keep off", "enabled: true # keep off"))
 }
 
-func TestEveryManageChangeNeedsTheKey(t *testing.T) {
+func TestManageChangesThatNeedTheKey(t *testing.T) {
 	m := newManageEnv(t)
-	for _, path := range []string{"/accounts/remove", "/accounts/settings", "/providers", "/providers/replace", "/providers/remove", "/settings", "/plugins"} {
+	for _, path := range []string{"/accounts/remove", "/providers", "/providers/replace", "/providers/remove", "/plugins"} {
 		wantCode(t, m.adminBrowser.do(t, "POST", "/api"+path, `{}`), http.StatusBadRequest, "key_missing")
 		wantCode(t, m.adminBrowser.do(t, "POST", "/api"+path, `{"admin_key":"wrong"}`), http.StatusForbidden, "wrong_key")
 		m.signOutAll(t)

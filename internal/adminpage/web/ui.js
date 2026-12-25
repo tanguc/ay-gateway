@@ -121,12 +121,15 @@ export async function menu(title, items) {
 // ask shows a form in a dialog. run gets called on submit; what it throws is
 // shown in the form, which keeps what was typed. Resolves with the result of
 // run, or undefined when the person cancels.
+// needsKey "asked" shows the admin key only once the gateway asks for it.
 // confirmName asks for a name to be typed first; run gets it after the key.
 export function ask({ title, text, body = [], button, danger, needsKey, confirmName, run }) {
   return new Promise((done) => {
     let result;
     let working = false;
     const key = needsKey && keyInput();
+    const keyField = key && field("Admin key", key, needsKey === "asked" ? "The gateway asks for it for this change." : "Asked again for a change like this one.");
+    if (needsKey === "asked") keyField.hidden = true;
     const typed = confirmName && el("input", { type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", name: "confirm-name" });
     const problem = el("p", { class: "bad", role: "alert", hidden: true });
     const go = el("button", { type: "submit", class: danger ? "danger" : "main" }, button);
@@ -146,7 +149,7 @@ export function ask({ title, text, body = [], button, danger, needsKey, confirmN
             typed.focus();
             return;
           }
-          if (key && !key.value.trim()) {
+          if (key && !keyField.hidden && !key.value.trim()) {
             problem.textContent = "Enter the admin key to confirm.";
             problem.hidden = false;
             key.focus();
@@ -155,7 +158,7 @@ export function ask({ title, text, body = [], button, danger, needsKey, confirmN
           working = go.disabled = stop.disabled = true;
           go.textContent = "Working...";
           try {
-            result = await run(key ? key.value.trim() : undefined, typed ? typed.value.trim() : undefined);
+            result = await run(key?.value.trim() || undefined, typed ? typed.value.trim() : undefined);
             working = false;
             box.close();
           } catch (error) {
@@ -163,6 +166,10 @@ export function ask({ title, text, body = [], button, danger, needsKey, confirmN
             problem.hidden = false;
             problem.scrollIntoView({ block: "nearest" });
             if (error.code === "signed_out") box.close();
+            if (key && error.code === "key_missing") {
+              keyField.hidden = false;
+              key.focus();
+            }
             if (key && error.code === "wrong_key") {
               key.value = "";
               key.focus();
@@ -177,7 +184,7 @@ export function ask({ title, text, body = [], button, danger, needsKey, confirmN
       text && el("p", {}, text),
       body,
       typed && field(`Type ${confirmName} to confirm`, typed),
-      key && field("Admin key", key, "Asked again for each change like this one."),
+      keyField,
       problem,
       el("div", { class: "acts" }, go, stop),
     );

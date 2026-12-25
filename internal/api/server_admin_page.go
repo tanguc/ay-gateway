@@ -24,6 +24,12 @@ func (s *Server) registerAdminPage() {
 			}
 			return adminpage.ModeOff
 		},
+		Confirm: func() string {
+			if cfg := s.getConfig(); cfg != nil {
+				return cfg.RemoteManagement.ConfirmChanges
+			}
+			return adminpage.ConfirmAlways
+		},
 		People: adminpeople.Default(),
 		Where: func() adminpage.Where {
 			cfg := s.getConfig()

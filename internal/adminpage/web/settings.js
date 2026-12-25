@@ -39,6 +39,7 @@ const fixed = [
   ["management.allow-remote", "Management from other machines", (v) => (v ? "On" : "Off, this machine only"), CONFIG],
   ["management.secret-key", "Admin key", (v) => (v ? "Set" : "Not set"), "in the config file, or in MANAGEMENT_PASSWORD where the gateway starts"],
   ["management.admin-page", "This page", (v) => ({ local: "On, this machine only", remote: "On, also from other machines", off: "Off" })[v] || v, CONFIG],
+  ["management.confirm-changes", "Asks for the admin key again", (v) => (v === "always" ? "At every change" : "Only for what can't be undone or hands control over"), CONFIG],
   ["server.host", "Address it listens on", (v) => v || "All addresses", CONFIG],
   ["server.port", "Port", String, CONFIG],
   ["server.tls.enable", "Its own https", (v) => (v ? "On" : "Off"), CONFIG],
@@ -124,7 +125,7 @@ async function change(page, title, items, all) {
     title,
     body: inputs.map((one) => one.node),
     button: "Save",
-    needsKey: true,
+    needsKey: "asked",
     run: (key) => page.api("/settings", { method: "POST", body: { values: Object.fromEntries(inputs.map((one) => one.read()).filter((v) => !v.same).map((v) => [v.path, v.value])), admin_key: key } }).catch((error) => {
         // the gateway names the field by its path, the form by its label
         for (const [path, [name]] of Object.entries(items)) error.message = error.message.replace(path, name);

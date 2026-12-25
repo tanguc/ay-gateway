@@ -217,6 +217,10 @@ func (p *Page) changeUnnamed(method, suffix string) gin.HandlerFunc {
 		}
 		own := fingerprint == first
 		revoke := method == http.MethodDelete
+		// the page can't change the gateway's own key back
+		if own && !revoke && !p.confirmedAnyway(c, s, strings.TrimSpace(req.AdminKey)) {
+			return
+		}
 		if own && revoke {
 			refuse(c, http.StatusConflict, "gateway_key", "This is the gateway's own key. It cannot be revoked here.")
 			return

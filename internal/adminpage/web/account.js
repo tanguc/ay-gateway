@@ -95,7 +95,7 @@ async function change(page, a, name) {
       ),
     ],
     button: "Save",
-    needsKey: true,
+    needsKey: "asked",
     run: (key) => {
       const body = {
         ...(words.value.trim() !== now.note && { note: words.value }),

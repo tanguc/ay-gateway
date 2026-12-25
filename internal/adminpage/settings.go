@@ -198,6 +198,7 @@ func (p *Page) showSettings(c *gin.Context, s session) {
 			"management.allow-remote":               cfg.RemoteManagement.AllowRemote,
 			"management.secret-key":                 cfg.RemoteManagement.SecretKey != "",
 			"management.admin-page":                 orElse(cfg.RemoteManagement.AdminPage, ModeLocal),
+			"management.confirm-changes":            orElse(cfg.RemoteManagement.ConfirmChanges, "dangerous"),
 			"server.host":                           cfg.Host,
 			"server.port":                           cfg.Port,
 			"server.tls.enable":                     cfg.TLS.Enable,

@@ -81,8 +81,13 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
 - The session cookie is `HttpOnly`, `SameSite=Strict`, limited to `/admin`, and `Secure` over https.
   Browsers send cookies to every port of a host, so each request also needs a token that only this
   page's origin can read.
-- Every change asks for the management key again, except switching an account on, clearing a cooldown
-  and a test request. Removing something also asks for its name.
+- What can't be undone or hands control over asks for the management key again: revoking or replacing a
+  key, removing an account or a provider key, adding a provider key, signing in to an account, the
+  proxy of an account, naming the gateway's own key, plugins, going back to earlier settings, and
+  everything about people and roles. Removing something also asks for its name.
+- Other changes, such as making a consumer or changing its accounts, only need the session. Set
+  `management.confirm-changes: always` to be asked at every change except switching an account on,
+  clearing a cooldown and a test request. It applies without a restart.
 - The page reaches a fixed list of management routes. Its changes are in the
   [audit trail](management-api-v8.md#audit-trail) with the front `web`.
 

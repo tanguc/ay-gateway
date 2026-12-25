@@ -274,7 +274,15 @@ func (p *Page) changeAccount(c *gin.Context, s session) {
 		Excluded *[]string       `json:"excluded_models"`
 		AdminKey string          `json:"admin_key"`
 	}
-	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) {
+		return
+	}
+	confirmed := p.confirmed
+	if req.Proxy != nil {
+		// a proxy gets all traffic of the account
+		confirmed = p.confirmedAnyway
+	}
+	if !confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	a, ok := p.listedAccount(c, s, req.Name)

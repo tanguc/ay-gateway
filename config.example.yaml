@@ -127,6 +127,11 @@ management:
   #   off     nowhere
   # admin-page: local
 
+  # When the back office asks for the management key again after sign-in:
+  #   dangerous  only for what can't be undone or hands control over, such as revoking a key (default)
+  #   always     for every change
+  # confirm-changes: dangerous
+
   # Where people sign in to the back office with a passkey, see docs/admin-people.md.
   # A passkey belongs to the name in the address, so an IP address does not work.
   # people:

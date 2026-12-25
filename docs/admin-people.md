@@ -79,7 +79,7 @@ refused from elsewhere, on the page too. As soon as a gateway has people or an a
 
 | | A person | The management key |
 |---|---|---|
-| ordinary changes | a passkey check within the last 10 minutes. Signing in counts as one | the key, each time |
+| ordinary changes | a passkey check within the last 10 minutes. Signing in counts as one | the key where [the page says so](admin-page.md#sessions) |
 | revoking, removing, showing a new key, anything about people, roles or one's own passkeys | a check for exactly this action, used up by it | the key, each time |
 
 A route that wants a check answers 403:

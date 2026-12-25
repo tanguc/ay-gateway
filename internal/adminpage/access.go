@@ -285,13 +285,46 @@ func askAgain(c *gin.Context, each bool) {
 	})
 }
 
+// undoable are the changes a session of the management key makes without typing
+// it again: they can be taken back on the page and hand nothing over. A route
+// that is missing here asks.
+var undoable = map[string]bool{
+	"POST /consumers":                       true,
+	"PUT /consumers/:name/accounts":         true,
+	"PUT /consumers/:name/template":         true,
+	"POST /consumers/:name/template/remove": true,
+	"POST /keys/:fingerprint/name":          true,
+	"POST /key-templates":                   true,
+	"PATCH /key-templates/:name":            true,
+	"POST /accounts/settings":               true,
+	"POST /accounts/status":                 true,
+	"POST /providers/status":                true,
+	"POST /settings":                        true,
+}
+
+// ConfirmAlways is management.confirm-changes for asking at every change.
+const ConfirmAlways = "always"
+
 // confirmed asks for the management key again when that is how someone signed
-// in. For people access has checked the passkey, except where the rule leaves
-// that to the handler.
+// in, unless the change is undoable. For people access has checked the passkey,
+// except where the rule leaves that to the handler.
 func (p *Page) confirmed(c *gin.Context, s session, key string) bool {
+	if s.who == nil {
+		route := c.Request.Method + " " + strings.TrimPrefix(c.FullPath(), Path+"/api")
+		return undoable[route] && p.opts.Confirm() != ConfirmAlways || p.checkKey(c, key)
+	}
+	return p.confirmedPerson(c, s)
+}
+
+// confirmedAnyway is for the one case of an undoable route that is not.
+func (p *Page) confirmedAnyway(c *gin.Context, s session, key string) bool {
 	if s.who == nil {
 		return p.checkKey(c, key)
 	}
+	return p.confirmedPerson(c, s)
+}
+
+func (p *Page) confirmedPerson(c *gin.Context, s session) bool {
 	if r, _ := ruleOf(c); r.ask == askFresh || r.ask == askEach || p.opts.People.Fresh(s.who.Session.ID) {
 		return true
 	}

@@ -204,7 +204,7 @@ async function toggle(page, g, k, name, uses, whole) {
     text: (k.off ? uses.resuming(k.id) : uses.pausing(k.id)) + all,
     button: k.off ? "Switch on" : "Switch off",
     danger: !k.off,
-    needsKey: true,
+    needsKey: "asked",
     run: (admin) => post(page, "/status", { ...place(g, k), off: !k.off, admin_key: admin }),
   });
   return finish(page, done, `${name} is switched ${k.off ? "on" : "off"}.`, LATE);
