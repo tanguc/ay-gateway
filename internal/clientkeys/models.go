@@ -354,12 +354,12 @@ func (p *Policy) AdmitBody(key string, body []byte, kind Body, contentType strin
 	}
 	names, err := modelsInBody(body, kind, contentType)
 	if err != nil {
-		return p.told(r, "", unclearRefusal())
+		return p.told(key, r, "", unclearRefusal())
 	}
 	for _, name := range names {
 		name = strings.TrimSpace(name)
 		if name != "" && !r.allows(name) && !r.allows(strings.TrimPrefix(name, "models/")) {
-			return p.told(r, name, modelRefusal())
+			return p.told(key, r, name, modelRefusal())
 		}
 	}
 	return nil
@@ -376,7 +376,8 @@ func (p *Policy) AdmitNoModel(key string, count bool) *Refusal {
 	default:
 		refused = p.limits(r, count, count)
 	}
-	return p.told(r, "", refused)
+	p.admitted(refused, count)
+	return p.told(key, r, "", refused)
 }
 
 func unclearRefusal() *Refusal {

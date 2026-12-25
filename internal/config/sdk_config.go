@@ -105,6 +105,12 @@ type SDKConfig struct {
 	// KeyTemplates are the sets of accounts, models and limits managed keys share.
 	KeyTemplates KeyTemplates `yaml:"key-templates,omitempty" json:"key-templates,omitempty"`
 
+	// KeysPaused is set while all client keys are paused.
+	KeysPaused *KeysPaused `yaml:"keys-paused,omitempty" json:"keys-paused,omitempty"`
+
+	// KeyNotes are texts about the consumers.
+	KeyNotes KeyNotes `yaml:"key-notes,omitempty" json:"key-notes,omitempty"`
+
 	// PassthroughHeaders controls whether upstream response headers are forwarded to downstream clients.
 	// Default is false (disabled).
 	PassthroughHeaders bool `yaml:"passthrough-headers" json:"passthrough-headers"`

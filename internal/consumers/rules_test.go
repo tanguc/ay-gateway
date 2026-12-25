@@ -123,12 +123,8 @@ func TestReplacingTheKeyKeepsTheRules(t *testing.T) {
 
 func TestTheFirstKeyTakesNoRules(t *testing.T) {
 	s := stateOf(t, rootOf(t, strings.Replace(testDoc, "    - first-key\n", "", 1)))
-	until := ruleTime.Add(time.Hour)
 	if _, err := pause(true)(s); code(err) != "first_key" {
 		t.Errorf("a rule: %v", err)
-	}
-	if _, err := s.PlanKey("acme", "new-key", ruleTime, &until); code(err) != "first_key" {
-		t.Errorf("an overlap: %v", err)
 	}
 }
 

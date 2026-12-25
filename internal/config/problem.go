@@ -151,6 +151,8 @@ func (p *Problem) setting(err error, root *yaml.Node) {
 		p.Reason = "it must be a list"
 	case names[0] == "secret-key", names[0] == "config-version":
 		p.Reason = rest
+	case slices.Contains([]string{"keys-paused", "key-notes"}, names[0]):
+		p.Reason = rest
 	case slices.Contains([]string{"managed-keys", "key-templates", "usage-prices"}, names[0]):
 		// the errors of these never quote the config
 		if !strings.Contains(rest, "unknown field or a value of the wrong type") {

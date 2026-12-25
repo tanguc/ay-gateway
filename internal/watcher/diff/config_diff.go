@@ -2,6 +2,7 @@ package diff
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -247,6 +248,12 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 		changes = append(changes, fmt.Sprintf("managed-keys count: %d -> %d", len(oldCfg.ManagedKeys), len(newCfg.ManagedKeys)))
 	} else if !reflect.DeepEqual(oldCfg.ManagedKeys, newCfg.ManagedKeys) {
 		changes = append(changes, "managed-keys: updated (count unchanged, redacted)")
+	}
+	if (oldCfg.KeysPaused == nil) != (newCfg.KeysPaused == nil) {
+		changes = append(changes, fmt.Sprintf("keys-paused: %t -> %t", oldCfg.KeysPaused != nil, newCfg.KeysPaused != nil))
+	}
+	if !maps.Equal(oldCfg.KeyNotes, newCfg.KeyNotes) {
+		changes = append(changes, "key-notes: updated")
 	}
 	if len(oldCfg.GeminiKey) != len(newCfg.GeminiKey) {
 		changes = append(changes, fmt.Sprintf("gemini-api-key count: %d -> %d", len(oldCfg.GeminiKey), len(newCfg.GeminiKey)))
