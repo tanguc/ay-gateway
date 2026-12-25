@@ -28,23 +28,33 @@ const (
 	storeKey = "usage-access:v1"
 )
 
+// grace is how long the access of a key that left the config can come back with
+// it. A file that is read while it is being written can lack keys for a moment.
+const grace = 10 * time.Minute
+
 type grant struct {
 	Since time.Time `json:"since"`
+	// Gone is when the key left the config, in seconds since 1970. It sees
+	// nothing then
+	Gone int64 `json:"gone,omitempty"`
 }
 
 // Access holds the keys with access to everything.
 type Access struct {
 	client func() (kvstore.KVClient, bool)
+	now    func() time.Time
 
 	mu     sync.Mutex
 	from   kvstore.KVClient
 	grants map[string]grant
+	// listed are the keys of the running config, nil before there is one
+	listed map[string]bool
 }
 
 var defaultAccess = New(kvstore.LocalClient)
 
 // New returns an Access on a store.
-func New(client func() (kvstore.KVClient, bool)) *Access { return &Access{client: client} }
+func New(client func() (kvstore.KVClient, bool)) *Access { return &Access{client: client, now: time.Now} }
 
 // Default is the gateway's.
 func Default() *Access { return defaultAccess }
@@ -75,6 +85,7 @@ func (a *Access) loadLocked(ctx context.Context) (kvstore.KVClient, error) {
 		grants = map[string]grant{}
 	}
 	a.from, a.grants = client, grants
+	a.endLocked(ctx, client)
 	return client, nil
 }
 
@@ -86,8 +97,61 @@ func (a *Access) All(sum string) bool {
 	if _, err := a.loadLocked(context.Background()); err != nil {
 		return false
 	}
-	_, ok := a.grants[sum]
-	return ok
+	g, ok := a.grants[sum]
+	return ok && g.Gone == 0
+}
+
+// Listed tells which keys the running config has, by hash. The access of all
+// others ends, however they went away.
+func (a *Access) Listed(sums []string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.listed = map[string]bool{}
+	for _, sum := range sums {
+		a.listed[sum] = true
+	}
+	ctx := context.Background()
+	from := a.from
+	if client, err := a.loadLocked(ctx); err == nil && client == from {
+		a.endLocked(ctx, client) // otherwise the load did it
+	}
+}
+
+func (a *Access) endLocked(ctx context.Context, client kvstore.KVClient) {
+	if a.listed == nil {
+		return
+	}
+	next, now := maps.Clone(a.grants), a.now()
+	for sum, g := range next {
+		switch late := g.Gone != 0 && now.Sub(time.Unix(g.Gone, 0)) >= grace; {
+		case late:
+			delete(next, sum)
+		case a.listed[sum]:
+			g.Gone = 0
+			next[sum] = g
+		case g.Gone == 0:
+			g.Gone = now.Unix()
+			next[sum] = g
+		}
+	}
+	if maps.Equal(next, a.grants) {
+		return
+	}
+	a.grants = next
+	if a.saveLocked(ctx, client, next) != nil {
+		log.Warn("usage access: which keys are gone is not saved, trying again with the next change")
+	}
+}
+
+func (a *Access) saveLocked(ctx context.Context, client kvstore.KVClient, grants map[string]grant) error {
+	raw, err := json.Marshal(grants)
+	if err != nil {
+		return err
+	}
+	if ok, errSet := client.KVSet(ctx, storeKey, raw, kvstore.KVSetOptions{}); errSet != nil || !ok {
+		return errors.New("the local store cannot be written")
+	}
+	return nil
 }
 
 // Set gives access to everything to the keys in give and takes it from those
@@ -104,19 +168,15 @@ func (a *Access) Set(ctx context.Context, give, take []string) (changed bool, er
 		delete(next, sum)
 	}
 	for _, sum := range give {
-		if _, ok := next[sum]; !ok {
-			next[sum] = grant{Since: time.Now().UTC().Truncate(time.Second)}
+		if g, ok := next[sum]; !ok || g.Gone != 0 {
+			next[sum] = grant{Since: a.now().UTC().Truncate(time.Second)}
 		}
 	}
 	if maps.Equal(next, a.grants) {
 		return false, nil
 	}
-	raw, err := json.Marshal(next)
-	if err != nil {
+	if err = a.saveLocked(ctx, client, next); err != nil {
 		return false, err
-	}
-	if ok, errSet := client.KVSet(ctx, storeKey, raw, kvstore.KVSetOptions{}); errSet != nil || !ok {
-		return false, errors.New("the local store cannot be written")
 	}
 	a.grants = next
 	return true, nil
@@ -125,7 +185,11 @@ func (a *Access) Set(ctx context.Context, give, take []string) (changed bool, er
 // Follow keeps the access of a consumer when its key changes: a new key has
 // what one of the old ones had, and a key that is gone has nothing.
 func (a *Access) Follow(added string, gone, others []string) error {
-	had := slices.ContainsFunc(append(slices.Clone(gone), others...), a.All)
+	// the config can already be without the old key
+	a.mu.Lock()
+	_, err := a.loadLocked(context.Background())
+	had := err == nil && slices.ContainsFunc(append(slices.Clone(gone), others...), func(sum string) bool { _, ok := a.grants[sum]; return ok })
+	a.mu.Unlock()
 	if !had {
 		return nil
 	}
@@ -133,6 +197,6 @@ func (a *Access) Follow(added string, gone, others []string) error {
 	if added != "" {
 		give = []string{added}
 	}
-	_, err := a.Set(context.Background(), give, gone)
+	_, err = a.Set(context.Background(), give, gone)
 	return err
 }

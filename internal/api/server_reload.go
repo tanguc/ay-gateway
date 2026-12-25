@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/runtime/executor"
 	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
 	"github.com/tanguc/ay-gateway/internal/tries"
+	"github.com/tanguc/ay-gateway/internal/usageaccess"
 	"github.com/tanguc/ay-gateway/internal/usageprices"
 	"github.com/tanguc/ay-gateway/internal/util"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
@@ -43,6 +45,9 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	names := scopes.Names()
 	usageprices.Set(newCfg.UsagePrices)
 	consumerusage.Default().SetNames(names)
+	if newCfg.SourceHash != "" { // a config from elsewhere does not say who left
+		usageaccess.Default().Listed(slices.Collect(maps.Keys(names)))
+	}
 	// a live stream ends when its key is paused, revoked or renamed
 	defer consumerusage.Default().RecheckLive()
 	tries.Default().SetNames(names)

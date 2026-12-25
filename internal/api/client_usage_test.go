@@ -18,8 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
+	"github.com/tanguc/ay-gateway/internal/usageaccess"
 	"github.com/tanguc/ay-gateway/internal/usagecmd"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
@@ -577,5 +579,37 @@ func TestOnlyWhoSeesAllUsageReplacesAKeyThatDoes(t *testing.T) {
 	}
 	if access(old) != nil {
 		t.Error("the first key still works")
+	}
+}
+
+// However a key leaves the config, its access to all usage goes with it. A file
+// that cannot be read takes nothing from anyone.
+func TestUsageAccessEndsWhenAKeyLeavesTheConfig(t *testing.T) {
+	e := clientUsageEnv(t, consumersDoc)
+	short := consumers.Short(consumers.Sum(looseKey))
+	key := e.must(t, 201, "POST", v8c, `{"name":"bar","accounts":["one.json"]}`)["key"].(string)
+	e.must(t, 200, "PUT", v8c+"/bar/usage-access", `{"access":"all"}`)
+	e.must(t, 200, "PUT", "/v8/management/unnamed-keys/"+short+"/usage-access", `{"access":"all","index":2}`)
+	apply := func(cfg *config.Config) { e.server.applyAccessConfig(e.server.cfg, cfg) }
+	load := func() *config.Config {
+		cfg, err := config.LoadConfig(e.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	loose := consumers.Sum(looseKey)
+	if apply(load()); !usageaccess.Default().All(loose) || !usageaccess.Default().All(consumers.Sum(key)) {
+		t.Fatal("the same config takes access away")
+	}
+	// not from a file, so it does not say which keys there are
+	if apply(&config.Config{}); !usageaccess.Default().All(loose) {
+		t.Error("an empty config takes access away")
+	}
+	if status, _, raw := e.do(t, "DELETE", "/v0/management/api-keys?value="+looseKey, ""); status != 200 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	if apply(load()); usageaccess.Default().All(loose) || !usageaccess.Default().All(consumers.Sum(key)) {
+		t.Error("the access of a deleted key stays, or another one's went")
 	}
 }
