@@ -230,7 +230,14 @@ func (a *Assistant) make(who Caller, one *card, in Accept) (status int, out map[
 	if in.Password != "" {
 		if status, raw := a.check(ctx, who, one.request, in.Password); status != http.StatusOK {
 			code, message := refused(raw)
-			return status, map[string]any{"error": code, "message": message}, open, ""
+			out = map[string]any{"error": code, "message": message}
+			var wait struct {
+				Seconds int `json:"retry_after"`
+			}
+			if json.Unmarshal(raw, &wait) == nil && wait.Seconds > 0 {
+				out["retry_after"] = wait.Seconds // too many wrong passwords
+			}
+			return status, out, open, ""
 		}
 	}
 	body := maps.Clone(p.body)

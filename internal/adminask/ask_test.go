@@ -207,6 +207,12 @@ func TestWhatIsTypedGoesToTheOperationOnly(t *testing.T) {
 	if status, out = b.Accept(ada, card.ID, in); status != 403 || out["error"] != "wrong_password" || out["card"].(View).State != open || len(b.made) != 2 {
 		t.Fatalf("got %d %v, made %v", status, out, b.made)
 	}
+	// too many wrong ones: the wait goes to the page with the refusal
+	b.codes["POST /confirm"], b.pages["POST /confirm"] = 429, `{"error":"locked","message":"Wait.","retry_after":1800}`
+	if status, out = b.Accept(ada, card.ID, in); status != 429 || out["error"] != "locked" || out["retry_after"] != 1800 || out["card"].(View).State != open {
+		t.Fatalf("got %d %v", status, out)
+	}
+	b.made = b.made[:2]
 	b.codes = map[string]int{}
 	b.pages["PATCH /consumers/bot/rules"] = `{"status":"ok"}`
 	if status, out = b.Accept(ada, card.ID, in); status != 200 || out["card"].(View).State != done {
