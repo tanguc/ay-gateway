@@ -58,7 +58,10 @@ It gets no email address. The ids and login files of accounts carry them, and th
 a text for the model is replaced by a stand-in like `mail-3@hidden`, the same one for the whole conversation. The model
 names an account by its label, its id and its file with the stand-in in them. What it writes goes back the other way:
 in the answer and on a card the person reads the address, and a tool gets the real id. This holds for every address,
-also one in a note, in a log line or in the question.
+also one in a note, in a log line or in the question, with letters of any script, written with `%40` as in the address
+of a request, or with a host without a dot (`root@intranet`). An address comes back in the spelling it had. A text that
+only looks like a stand-in, written by somebody into a note, gets a stand-in of its own and comes back as that text.
+What the gateway's log leaves of a key, like `sk-a...wxyz`, is taken out as well.
 
 Of a client key it gets the name and the fingerprint, not its last characters. The fingerprint stays because it is how
 a tool names a key that has no name (`unnamed_key_name`, `unnamed_key_revoke`) and a key of a bought account.

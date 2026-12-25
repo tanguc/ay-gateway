@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/MoeForge/moego/regexp"
 )
@@ -31,8 +32,12 @@ const (
 )
 
 var (
-	mailShape    = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+`)
+	// letters of every script on both sides, the @ as it is, wide (U+FF20) or
+	// written %40 as in an address of a request, and hosts without a dot: a
+	// line of a log has root@intranet too
+	mailShape    = regexp.MustCompile(`[\p{L}\p{M}\p{N}._%+\-']+(?:@|\x{FF20}|%40)[\p{L}\p{M}\p{N}\-]+(?:\.[\p{L}\p{M}\p{N}\-]+)*`)
 	standInShape = regexp.MustCompile(`mail-[0-9]+@hidden`)
+	mailAt       = regexp.MustCompile(`@|\x{FF20}|%40`)
 	// a text that comes in can have something in it that looks like a stand-in.
 	// It is hidden like an address, or it would come back as the address of
 	// another stand-in
@@ -41,12 +46,19 @@ var (
 
 // hide is the last step of every text for the model.
 func (m *mails) hide(text string) string {
-	if !strings.Contains(text, "@") {
+	if !strings.Contains(text, "@") && !strings.Contains(text, "\uff20") && !strings.Contains(text, "%40") {
 		return text
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return hiddenShape.ReplaceAllStringFunc(text, func(found string) string {
+		// a quote before a name is not a part of it
+		name := strings.TrimLeft(found, "'")
+		before := found[:len(found)-len(name)]
+		if noHost(name) {
+			return found
+		}
+		found = name
 		// the name of a login file is the address and .json
 		address, end := strings.CutSuffix(found, ".json")
 		rest := ""
@@ -58,7 +70,7 @@ func (m *mails) hide(text string) string {
 		key := address
 		if m.hidden[key] == "" {
 			if len(m.hidden) >= maxMails {
-				return noMail + rest
+				return before + noMail + rest
 			}
 			if m.hidden == nil {
 				m.hidden, m.shown = map[string]string{}, map[string]string{}
@@ -66,8 +78,15 @@ func (m *mails) hide(text string) string {
 			standIn := standInHead + strconv.Itoa(len(m.hidden)+1) + standInTail
 			m.hidden[key], m.shown[standIn] = standIn, address
 		}
-		return m.hidden[key] + rest
+		return before + m.hidden[key] + rest
 	})
+}
+
+// noHost says whether what follows the @ is a number alone, as in the name of
+// a model with its date (acme-large@20260101). That is no address.
+func noHost(found string) bool {
+	at := mailAt.FindAllStringIndex(found, -1)
+	return len(at) == 0 || !strings.ContainsFunc(found[at[len(at)-1][1]:], unicode.IsLetter)
 }
 
 // show puts the addresses back into what the model wrote.

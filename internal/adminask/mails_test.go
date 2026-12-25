@@ -50,3 +50,49 @@ func TestAnAddressComesBackAsItWasSpelled(t *testing.T) {
 		t.Errorf("it came back as %s", back)
 	}
 }
+
+func TestAddressesOfEveryShapeAreHidden(t *testing.T) {
+	b, ada := newBench(), person("s1", "ada")
+	b.pages["GET /consumers"] = `{"consumers":[{"name":"bot","note":"IDN: zoe@exämple.com | local: jörg.müller@example.com | enc: GET /v8/management/auth-files?name=claude-kim%40example.com.json | quoted: o'brien@example.com | uni: lee\uff20example.com | host: root@intranet | model: acme-large@20260101"}]}`
+	b.model = turns(uses("consumers_list", "{}"), says("ok"))
+	b.ask(t, ada, "", "list")
+	got := b.seen[len(b.seen)-1]
+	for _, leak := range []string{"zoe", "exämple.com", "jö", "müller", "kim", "example.com", "brien", "lee", "root", "intranet"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("the model got %q", leak)
+		}
+	}
+	// the name of a model with its date is no address
+	if !strings.Contains(got, "acme-large@20260101") || !strings.Contains(got, "auth-files?name=mail-") {
+		t.Errorf("the model got %s", got[strings.Index(got, "IDN:"):])
+	}
+
+	var m mails
+	text := "'ada@example.com', kim%40example.com.json, lee\uff20example.com, root@intranet, mail to jörg@example.com"
+	hidden := m.hide(text)
+	if hidden != "'mail-1@hidden', mail-2@hidden.json, mail-3@hidden, mail-4@hidden, mail to mail-5@hidden" {
+		t.Errorf("hidden = %s", hidden)
+	}
+	if back := m.show(hidden); back != text {
+		t.Errorf("it came back as %s", back)
+	}
+}
+
+// What the logs leave of a key is of no use to a model.
+func TestTheModelGetsNoEndsOfKeysFromLogs(t *testing.T) {
+	b, ada := newBench(), person("s1", "ada")
+	b.pages["GET /logs"] = `{"lines":["auth sk-a...wxyz failed for dev%40example.com","Authorization: Bearer ab...yz from root@intranet","key a...z of jörg@example.com","Loading...done, wait... and so on"]}`
+	b.model = turns(uses("logs_read", "{}"), says("ok"))
+	b.ask(t, ada, "", "what failed")
+	got := b.seen[len(b.seen)-1]
+	for _, leak := range []string{"sk-a", "wxyz", "ab...yz", "a...z", "dev%40", "example.com", "root@", "jö"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("the model got %q", leak)
+		}
+	}
+	for _, kept := range []string{"Loading...done", "wait... and so on", "auth [hidden] failed"} {
+		if !strings.Contains(got, kept) {
+			t.Errorf("%q is gone from %s", kept, got[strings.Index(got, "auth"):])
+		}
+	}
+}
