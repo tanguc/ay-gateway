@@ -28,6 +28,8 @@ const (
 
 	maxName   = 32
 	maxHeader = 512
+	// maxHeaders is how many names are looked at
+	maxHeaders = 200
 	// MaxRules and MaxPattern bound the rules of the config.
 	MaxRules   = 100
 	MaxPattern = 200
@@ -224,6 +226,9 @@ func Fingerprint(id string) string {
 var passing = regexp.MustCompile(`^(?:Accept-Encoding|Alt-Used|Authorization|Baggage|Cdn-Loop|Cf-.*|Connection|Content-.*|Cookie|Date|Forwarded|Host|Idempotency-Key|If-.*|Keep-Alive|Priority|Proxy-.*|Sentry-Trace|Te|Trace.*|Trailer|Transfer-Encoding|True-Client-Ip|Upgrade.*|User-Agent|Via|X-Api-Key|Api-Key|X-Goog-Api-Key|X-B3-.*|X-Forwarded-.*|X-Real-.*|X-Request-.*|.*(?:Session|Retry|Trace|Attempt).*)$`)
 
 func headerNames(h http.Header) string {
+	if len(h) > maxHeaders {
+		return "" // no program sends so many
+	}
 	names := make([]string, 0, len(h))
 	for name := range h {
 		if len(name) <= 64 && !passing.MatchString(name) {

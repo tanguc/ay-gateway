@@ -197,7 +197,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		exampleAPIKeySafeModeEnabled: optionState.exampleAPIKeySafeMode,
 	}
 
-	s.guesser.handler, s.guesser.now = engine, time.Now
+	s.guesser.handler, s.guesser.now, s.guesser.apps = engine, time.Now, consumerusage.Default()
 
 	// Resolve the interceptor host once so startup and reload share the same
 	// wiring. A caller-provided host keeps interceptor dispatch and capability

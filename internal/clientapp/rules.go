@@ -33,6 +33,7 @@ var rules = []Rule{
 	{Header: "User-Agent", Pattern: `^Hermes-?Agent/(\S+)`, App: "hermes-agent", Kind: agent},
 	{Header: "Originator", Pattern: `^hermes-agent$`, App: "hermes-agent", Kind: agent},
 
+	{Header: "User-Agent", Pattern: `^claude-cli/(\S+) \([a-z]+, sdk-(?:ts|py),.*\bworkload/cron\b`, App: "claude-agent-sdk", Kind: sdk, Mode: headless},
 	{Header: "User-Agent", Pattern: `^claude-cli/(\S+) \([a-z]+, .*\bworkload/cron\b`, App: "claude-code", Kind: agent, Mode: headless},
 	{Header: "User-Agent", Pattern: `^claude-cli/(\S+) \([a-z]+, (?:cli|claude-vscode)[,)]`, App: "claude-code", Kind: agent, Mode: interactive},
 	{Header: "User-Agent", Pattern: `^claude-cli/(\S+) \([a-z]+, sdk-cli[,)]`, App: "claude-code", Kind: agent, Mode: headless},
@@ -53,12 +54,14 @@ var rules = []Rule{
 	{Header: "User-Agent", Pattern: `^codex_github_action/(\S+)`, App: "codex", Kind: agent, Mode: ci},
 	{Header: "User-Agent", Pattern: `^(?:Codex Desktop|codex_chatgpt_desktop|codex_work_desktop)/(\S+)`, App: "codex-desktop", Kind: desktop, Mode: interactive},
 	{Header: "User-Agent", Pattern: `^(?:codex_sdk_ts|codex_python_sdk)/(\S+)`, App: "codex-sdk", Kind: sdk},
+	{Header: "User-Agent", Pattern: `^codex_work_(?:web|mobile|cca)/(\S+)`, App: "codex", Kind: agent, Mode: interactive},
 	{Header: "User-Agent", Pattern: `^codex_cli_rs/(\S+)`, App: "codex", Kind: agent},
 	{Header: "Originator", Pattern: `^codex(?:-tui|_vscode)$`, App: "codex", Kind: agent, Mode: interactive},
 	{Header: "Originator", Pattern: `^codex_exec$`, App: "codex", Kind: agent, Mode: headless},
 	{Header: "Originator", Pattern: `^codex_github_action$`, App: "codex", Kind: agent, Mode: ci},
 	{Header: "Originator", Pattern: `^(?:Codex Desktop|codex_chatgpt_desktop|codex_work_desktop)$`, App: "codex-desktop", Kind: desktop, Mode: interactive},
 	{Header: "Originator", Pattern: `^(?:codex_sdk_ts|codex_python_sdk)$`, App: "codex-sdk", Kind: sdk},
+	{Header: "Originator", Pattern: `^codex_work_(?:web|mobile|cca)$`, App: "codex", Kind: agent, Mode: interactive},
 	{Header: "Originator", Pattern: `^codex_cli_rs$`, App: "codex", Kind: agent},
 
 	{Header: "User-Agent", Pattern: `^GeminiCLI(?:-[^/]+)?/([^/ ]+)/.*; GitHub\)`, App: "gemini-cli", Kind: agent, Mode: ci},
@@ -107,10 +110,14 @@ var rules = []Rule{
 	{Header: "User-Agent", Pattern: `^\w*OpenAI\w*/Go (\S+)`, App: "openai-go", Kind: sdk, Generic: true},
 	{Header: "User-Agent", Pattern: `^\w*OpenAI\w*/Java (\S+)`, App: "openai-java", Kind: sdk, Generic: true},
 	{Header: "User-Agent", Pattern: `^OpenAI::\w+/Ruby (\S+)`, App: "openai-ruby", Kind: sdk, Generic: true},
+	// an application can put its own id first
+	{Header: "User-Agent", Pattern: `^(?:.{1,24} )?OpenAI/(\S+) \(\.NET\b`, App: "openai-dotnet", Kind: sdk, Generic: true},
 	// one of these two makers, with a User-Agent of its own
 	{Header: "X-Stainless-Lang", Pattern: `.`, App: "official-sdk", Kind: sdk, Generic: true},
 	{Header: "User-Agent", Pattern: `^google-genai-sdk/(\S+)`, App: "google-genai", Kind: sdk, Generic: true},
 	{Header: "User-Agent", Pattern: `^curl/(\S+)`, App: "curl", Kind: script, Generic: true},
+	{Header: "User-Agent", Pattern: `^Wget/(\S+)`, App: "wget", Kind: script, Generic: true},
+	{Header: "User-Agent", Pattern: `^Bun/(\S+)`, App: "bun-fetch", Kind: script, Generic: true},
 	{Header: "User-Agent", Pattern: `^python-requests/(\S+)`, App: "python-requests", Kind: script, Generic: true},
 	{Header: "User-Agent", Pattern: `^python-httpx/(\S+)`, App: "python-httpx", Kind: script, Generic: true},
 	{Header: "User-Agent", Pattern: `^Python/\S+ aiohttp/(\S+)`, App: "python-aiohttp", Kind: script, Generic: true},

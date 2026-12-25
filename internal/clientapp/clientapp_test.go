@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func headers(lines ...string) http.Header {
@@ -44,6 +45,13 @@ var examples = []struct{ headers, want string }{
 	{"User-Agent: claude-cli/2.1.358 (external, sdk-py, agent-sdk/0.2.0)", "claude-agent-sdk sdk v2.1.358"},
 	{"User-Agent: claude-cli/2.1.358 (external, claude-desktop-3p)", "claude-desktop desktop v2.1.358 interactive"},
 	{"User-Agent: claude-cli/2.1.358 (external, local-agent)", "claude-desktop desktop v2.1.358 interactive"},
+	{"User-Agent: claude-cli/2.1.358 (external, sdk-ts, agent-sdk/0.3.358, workload/cron)", "claude-agent-sdk sdk v2.1.358 headless"},
+	{"User-Agent: codex_work_web/0.180.0 (Ubuntu 24.04; x86_64)", "codex coding-agent v0.180.0 interactive"},
+	{"originator: codex_work_mobile", "codex coding-agent interactive"},
+	{"User-Agent: OpenAI/2.6.0 (.NET 8.0.1; Ubuntu 24.04)", "openai-dotnet sdk v2.6.0"},
+	{"User-Agent: my app OpenAI/2.6.0 (.NET 8.0.1; Ubuntu 24.04)", "openai-dotnet sdk v2.6.0"},
+	{"User-Agent: Wget/1.25.0", "wget script v1.25.0"},
+	{"User-Agent: Bun/1.3.4", "bun-fetch script v1.3.4"},
 	{"User-Agent: codex-tui/0.180.0 (Mac OS 26.0.0; arm64) iTerm.app/3.6 (codex-tui; 0.180.0)|originator: codex-tui", "codex coding-agent v0.180.0 interactive"},
 	{"User-Agent: codex_exec/0.180.0 (Ubuntu 24.04; x86_64) unknown (codex_exec; 0.180.0)|originator: codex_exec", "codex coding-agent v0.180.0 headless"},
 	{"User-Agent: codex_vscode/0.180.0 (Mac OS 26.0.0; arm64)", "codex coding-agent v0.180.0 interactive"},
@@ -304,7 +312,7 @@ func TestThePromptIsReadOncePerSession(t *testing.T) {
 	if again := Identify(h).Refine(h, "key-1", "session-1", other); first.ID != "cline" || again != first {
 		t.Errorf("%v, then %v", first, again)
 	}
-	for _, id := range [][2]string{{"key-1", "session-2"}, {"key-2", "session-1"}, {"key-1", ""}} {
+	for _, id := range [][2]string{{"key-1", "session-2"}, {"key-2", "session-1"}} {
 		if got := Identify(h).Refine(h, id[0], id[1], other); got.ID != "roo-code" {
 			t.Errorf("%v = %v", id, got)
 		}
@@ -317,9 +325,127 @@ func TestThePromptIsReadOncePerSession(t *testing.T) {
 	}
 }
 
+func TestWithoutASessionEachRequestIsLookedAt(t *testing.T) {
+	for _, tc := range [][4]string{{"User-Agent: OpenAI/Python 2.0", `{"messages":[{"role":"system","content":"Act as an expert software developer."}]}`, "aider", "openai-python"},
+		{"User-Agent: curl/8.0", anthropicBody(`"You are Claude Code, Anthropic's official CLI for Claude."`), "claude-code", "curl"}} {
+		h := headers(tc[0])
+		if got := Identify(h).Refine(h, "key", "", []byte(tc[1])); got.ID != tc[2] {
+			t.Errorf("%s = %v", tc[1], got)
+		}
+		if got := Identify(h).Refine(h, "key", "", []byte(`{"messages":[{"role":"user","content":"x"}]}`)); got.ID != tc[3] {
+			t.Errorf("after %s: %v", tc[2], got)
+		}
+	}
+}
+
+// Nothing is followed deeper than the forms go, and any body takes little time.
+func TestHostileBodies(t *testing.T) {
+	const size = 30 << 20
+	fill := func(start, part, end string) string {
+		return start + strings.Repeat(part, (size-len(start)-len(end))/len(part)) + end
+	}
+	bodies := map[string]string{}
+	for _, open := range []string{`{"request":`, `{"messages":[{"tools":[`, `{"input":[{"role":"system","content":[`, `{"tools":[{"function":`, `{"tools":[{"functionDeclarations":[`, `{"tools":`,
+		`{"systemInstruction":{"parts":`, `{"system":[`, `[`, `{"a":`, `{"system":[{"text":`, `{"messages":[{"content":`} {
+		bodies["nested "+open] = fill("", open, "")
+	}
+	for name, parts := range map[string][3]string{
+		"requests side by side": {`{"a":1`, `,"request":{"request":{}}`, `}`},
+		"messages":              {`{"messages":[{}`, `,{"role":"system","content":""}`, `]}`},
+		"messages with tools":   {`{"messages":[{"tools":[]}`, `,{"tools":[{}]}`, `]}`},
+		"blocks":                {`{"system":[""`, `,"x-anthropic-billing-header: x"`, `]}`},
+		"systems":               {`{"a":1`, `,"system":"x-anthropic-billing-header: x"`, `}`},
+		"tools":                 {`{"tools":[{}`, `,{"name":""}`, `]}`},
+		"declarations":          {`{"tools":[{"functionDeclarations":[{}`, `,{"name":""}`, `]}]}`},
+		"numbers":               {`{"a":[1`, `,1`, `]}`},
+		"spaces":                {`{`, ` `, `}`},
+		"quotes":                {`{"system":"`, `\"`, `"}`},
+		"backslashes":           {`{"system":"`, `\\`, `"}`},
+		"names":                 {`{"a":1`, `,"b":1`, `}`},
+		"open string":           {`{"system":"`, `x`, ``},
+		"content first":         {`{"messages":[{"content":["a"`, `,""`, `],"role":"system"}]}`},
+	} {
+		bodies[name] = fill(parts[0], parts[1], parts[2])
+	}
+	for name, body := range bodies {
+		start := time.Now()
+		h := headers("User-Agent: acme/1")
+		Identify(h).Refine(h, "key", "", []byte(body))
+		// under 200 ms, and room for a busy machine and the race detector
+		if took := time.Since(start); took > time.Second {
+			t.Errorf("%s: %v", name, took)
+		} else {
+			t.Logf("%s: %v", name, took)
+		}
+	}
+	many := http.Header{"User-Agent": {"acme/1"}}
+	for i := range 20000 {
+		many[fmt.Sprint("X-Acme-", i)] = []string{"1"}
+	}
+	few := testing.Benchmark(func(b *testing.B) {
+		for b.Loop() {
+			Identify(many)
+		}
+	})
+	if took := few.NsPerOp(); took > 300_000 {
+		t.Errorf("20000 headers: %d ns", took)
+	}
+	if app := Identify(many); strings.Contains(app.base, "X-Acme") {
+		t.Error("they are in the fingerprint")
+	}
+}
+
+func TestTheBodyIsReadInAnyOrder(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"messages":[{"content":"one","role":"system"},{"role":"developer","content":[{"text":"two"}]},{"role":"user","content":"no"},{"role":"system","content":"no"}],"tools":[{"name":"a"}]}`: "one|two + a",
+		`{"request":{"systemInstruction":{"parts":[{"text":"one"}]},"request":{"system":"no"}},"tools":[{"type":"function","function":{"parameters":{"name":"no"},"name":"b"}}]}`:                 "one + b",
+		` { "x" : [ { "system" : "no" } , "}" , "\\\"" ] , "system" : [ "one" , { "type" : "text" , "text" : "two" } ] } `:                                                                        "one|two + ",
+		`{"tools":{"name":"no"},"messages":{"role":"system"},"system":{"text":"no"},"instructions":"one"}`:                                                                                        "one + ",
+		`{"system":"one"`: "one + ", ``: " + ", `null`: " + ",
+	} {
+		blocks, tools, whole := opening([]byte(body))
+		if got := strings.Join(blocks, "|") + " + " + strings.Join(tools, "|"); got != want || !whole {
+			t.Errorf("%s\n got %s, want %s", body, got, want)
+		}
+	}
+	// what was not read to the end gets no fingerprint of its tools
+	h := headers("User-Agent: acme/1")
+	long := `{"tools":[{"name":"a"}],"x":"` + strings.Repeat("x", maxScan) + `"}`
+	if got := Identify(h).Refine(h, "key", "", []byte(long)); got.ID != Identify(h).ID {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestWhatIsRemovedFromASample(t *testing.T) {
+	for _, private := range []string{
+		"acme.com", "macbook.local", "db.internal:5432", "localhost:8080", "sk-abc123def456", "sk_live_abcd", "token=abcd1234efgh5678", "token: abcd", `"api_key": "ab cd"`, "ACME_SECRET=abcd",
+		"ghp_abcdefABCDEF", "github_pat_11ABC", "xoxb-12-ab", "AKIAABCDEFGH", "eyJhbGciOi", "Bearer abcd", "Authorization: Bearer abcd", "abcd1234efgh", "+33 6 12 34 56 78", "(555) 010-0199", "06.12.34.56.78", "2026-01-02",
+		"192.0.2.1", "fe80::1", "00:1b:44:11:3a:b7", "person@acme", "~/notes", "/etc/acme", `C:\Users\person`, "https://acme.test/x", "src/acme", "b\u00fccher.example", "5f0c1a2b-1c2d",
+	} {
+		got := redact("You are a helper " + private + " and more")
+		if !strings.HasPrefix(got, "You are a helper ") || !strings.HasSuffix(got, " and more") || !strings.Contains(got, removed) {
+			t.Errorf("%s: %s", private, got)
+		}
+		for _, part := range strings.FieldsFunc(private, func(r rune) bool { return strings.ContainsRune(" \"=:", r) }) {
+			if len(part) > 3 && !slices.Contains([]string{"password", "token"}, part) && strings.Contains(got, part) {
+				t.Errorf("%s: %s", private, got)
+			}
+		}
+	}
+	const kept = "You are Acme, an agent for 3 kinds of work. Be brief, use tools and answer in 2 lines: yes or no."
+	if got := redact(kept); got != kept {
+		t.Error(got)
+	}
+	// a key that is cut in half has no form that is known
+	text := strings.Repeat("a word ", 56) + "Abcdefghijk"
+	if got := start(`"` + text + `lmnop1234567890"`); strings.Contains(got, "Abc") || !strings.HasSuffix(got, "a word") {
+		t.Error(got)
+	}
+}
+
 func TestSamplesHaveNothingPrivate(t *testing.T) {
 	var got []Sample
-	OnUnknown(func(s Sample) { got = append(got, s) })
+	OnUnknown(func(_ string, sample func() Sample) { got = append(got, sample()) })
 	defer OnUnknown(nil)
 	text := `You are Acme, helping person@acme.test in /Users/person/secret and ~/secret, C:\\Users\\person, src/secret/file.go at https://user:pass@acme.test/x?k=1 on mac.home.acme.test with key sk-abcdefghijklmnopqrstuvwxyz0123 and id 123456789. ` + strings.Repeat("word ", 200)
 	h := headers("User-Agent: acme/1.0 (person)", "X-Acme: hidden", "Authorization: Bearer hidden")
@@ -342,9 +468,13 @@ func TestSamplesHaveNothingPrivate(t *testing.T) {
 func FuzzOpening(f *testing.F) {
 	f.Add([]byte(anthropicBody(`"You are Cline \u00e9"`, "a")))
 	f.Add([]byte(`{"system":"` + strings.Repeat(`\\`, 300) + `"}`))
+	f.Add([]byte(strings.Repeat(`{"request":`, 50)))
+	f.Add([]byte(`{"messages":[{"content":[{"text":"x"}],"role":"system"},{"tools":[{"function":{"name":"a"}}]}]}`))
+	f.Add([]byte(`{"tools":[{"functionDeclarations":[{"name":"a"}]}],"systemInstruction":{"parts":[{"text":"x"}]}}`))
+	f.Add([]byte(`{"a"],"system":}`))
 	f.Add([]byte(`{"system":"` + strings.Repeat(`é`, 300) + `"}`))
 	f.Fuzz(func(t *testing.T, body []byte) {
-		blocks, _ := opening(body)
+		blocks, _, _ := opening(body)
 		for _, b := range blocks {
 			if len(b) > 3*openingLen {
 				t.Fatalf("%d bytes", len(b))
@@ -388,6 +518,12 @@ func BenchmarkPromptOf800KB(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
 			app.look(body)
+		}
+	})
+	b.Run("without a session", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			app.Refine(h, "key", "", body)
 		}
 	})
 	b.Run("known", func(b *testing.B) {

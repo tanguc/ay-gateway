@@ -17,6 +17,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/clientapp"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
 // guesserOf runs a guesser on a gateway that answers with reply.
@@ -24,7 +25,7 @@ func guesserOf(t *testing.T, set config.AppRecognition, reply func(*http.Request
 	t.Helper()
 	var mu sync.Mutex
 	calls := 0
-	g := &appGuesser{now: time.Now, handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	g := &appGuesser{now: time.Now, apps: consumerusage.Default(), handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		calls++
 		mu.Unlock()
@@ -70,7 +71,9 @@ func TestAModelIsAskedOnce(t *testing.T) {
 	})
 	ask := func(f string) consumerusage.AppName {
 		t.Helper()
-		g.offer(clientapp.Sample{Fingerprint: f, Opening: "acme-opening"})
+		counted(f)
+		g.offered = nil
+		g.offer(f, func() clientapp.Sample { return clientapp.Sample{Fingerprint: f, Opening: "acme-opening"} })
 		g.wait4(t)
 		return consumerusage.Default().AppNames(context.Background())[f]
 	}
@@ -95,20 +98,92 @@ func TestAModelIsAskedOnce(t *testing.T) {
 	// the number per day is reached, also for a gateway that starts again
 	ask("0d0d0d0d")
 	g2, more := guesserOf(t, set, func(*http.Request, map[string]any) (int, string) { return 200, "" })
-	g2.offer(clientapp.Sample{Fingerprint: "0e0e0e0e"})
+	counted("0e0e0e0e")
+	g2.offer("0e0e0e0e", func() clientapp.Sample { return clientapp.Sample{Fingerprint: "0e0e0e0e"} })
 	g2.wait4(t)
 	if calls() != 3 || more() != 0 {
 		t.Errorf("asked %d and %d times", calls(), more())
 	}
-	// two days later the one with the error is asked again, the others are not
-	g.now = func() time.Time { return time.Now().AddDate(0, 0, 2) }
-	text = `{"name":"acme-two","kind":"chat","sure":true}`
-	if got := ask("0b0b0b0b"); got.Name != "acme-two" || calls() != 4 {
-		t.Errorf("%+v after %d", got, calls())
+}
+
+// counted is a request of an unknown program.
+func counted(fingerprint string) {
+	app := clientapp.App{ID: "unknown:acme:" + fingerprint, Kind: clientapp.Unknown}
+	consumerusage.Default().HandleUsage(clientapp.With(context.Background(), app), coreusage.Record{APIKey: "key-a", IsNativeKey: true, Provider: "claude", Model: "m", RequestedAt: time.Now()})
+}
+
+func TestAProgramIsOfferedAgain(t *testing.T) {
+	appsEnv(t)
+	g, calls := guesserOf(t, config.AppRecognition{Model: "small-model", Consumer: "c", PerDay: 3}, func(*http.Request, map[string]any) (int, string) { return 200, "" })
+	now := time.Now()
+	g.now = func() time.Time { return now }
+	made := 0
+	offer := func() {
+		t.Helper()
+		g.offer("0a0b0c0d", func() clientapp.Sample { made++; return clientapp.Sample{Fingerprint: "0a0b0c0d"} })
+		g.wait4(t)
 	}
-	if ask("0c0c0c0c"); calls() != 4 {
-		t.Errorf("asked %d times", calls())
+	offer() // its first request is not counted yet
+	if offer(); made != 1 || calls() != 0 {
+		t.Errorf("%d samples, %d questions", made, calls())
 	}
+	counted("0a0b0c0d")
+	now = now.Add(offerSoon)
+	offer()
+	for range 3 {
+		offer()
+	}
+	if made != 2 || calls() != 1 {
+		t.Errorf("%d samples, %d questions", made, calls())
+	}
+	now = now.Add(offerAgain)
+	if offer(); made != 3 || calls() != 1 {
+		t.Errorf("%d samples, %d questions", made, calls())
+	}
+}
+
+// slowApps is a store that does not answer until goOn is closed.
+type slowApps struct{ asked, goOn chan struct{} }
+
+func (s slowApps) AskAboutApp(context.Context, string, int) error {
+	select {
+	case s.asked <- struct{}{}:
+	default:
+	}
+	<-s.goOn
+	return consumerusage.ErrNoSuchApp
+}
+
+func (s slowApps) SetAppName(context.Context, string, consumerusage.AppName) error { return nil }
+
+func TestAnOfferNeverWaits(t *testing.T) {
+	store := slowApps{make(chan struct{}, 1), make(chan struct{})}
+	g, _ := guesserOf(t, config.AppRecognition{Model: "small-model", Consumer: "c", PerDay: 3}, func(*http.Request, map[string]any) (int, string) { return 200, "" })
+	g.apps = store
+	offer := func(f string) <-chan struct{} {
+		done := make(chan struct{})
+		go func() {
+			g.offer(f, func() clientapp.Sample { return clientapp.Sample{Fingerprint: f} })
+			close(done)
+		}()
+		return done
+	}
+	within := func(what string, c <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-c:
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: waits", what)
+		}
+	}
+	within("first", offer("0a0a0a0a"))
+	within("the store", store.asked)
+	within("while the store is slow", offer("0b0b0b0b"))
+	close(store.goOn)
+	g.wait4(t)
+	g.mu.Lock()
+	within("while it is busy", offer("0c0c0c0c"))
+	g.mu.Unlock()
 }
 
 func TestOnlyTheAskedFormIsAnAnswer(t *testing.T) {
@@ -131,7 +206,7 @@ func TestOnlyTheAskedFormIsAnAnswer(t *testing.T) {
 }
 
 func TestRecognitionIsOffWithoutAKey(t *testing.T) {
-	g := &appGuesser{now: time.Now, handler: http.NotFoundHandler()}
+	g := &appGuesser{now: time.Now, apps: consumerusage.Default(), handler: http.NotFoundHandler()}
 	h := http.Header{"User-Agent": {"never-seen/1"}}
 	ask := func(session string) bool {
 		clientapp.Identify(h).Refine(h, "k", session, []byte(`{}`))
