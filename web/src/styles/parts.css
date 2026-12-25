@@ -658,7 +658,8 @@ h3 {
   height: 100%;
   min-height: 0;
 }
-.sheet > .db {
+.sheet > .db,
+.sheet > form.contents > .db {
   overflow-y: auto;
   min-height: 0;
 }

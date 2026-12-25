@@ -29,15 +29,18 @@ type Props<T> = {
   sorted?: string;
   /** rows of 57 px, for two lines of text */
   tall?: boolean;
+  /** draws only so many, the first in the order that is picked */
+  most?: number;
   className?: string;
   /** what all rows add up to, as the gateway says it. The cells of the columns get it */
   foot?: { name: ReactNode; row: T };
 };
 
 /** The first column names the row */
-export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, className, foot }: Props<T>) {
+export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, most, className, foot }: Props<T>) {
   const [by, setBy] = useState({ id: sorted ?? "", back: false });
-  const ordered = useMemo(() => sortRows(rows, columns.find((c) => c.id === by.id)?.sort, by.back), [rows, columns, by]);
+  const all = useMemo(() => sortRows(rows, columns.find((c) => c.id === by.id)?.sort, by.back), [rows, columns, by]);
+  const ordered = most ? all.slice(0, most) : all;
   return (
     <>
       <table className={cn("t", tall && "t2", phone && "hm", className)} aria-label={label}>

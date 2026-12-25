@@ -1,0 +1,249 @@
+import { useDeferredValue, useMemo, useState } from "react";
+import { Link } from "wouter";
+import { useAccounts } from "@/api/accounts";
+import { part } from "@/api/client";
+import { type KeyList, useKeys } from "@/api/keys";
+import { useCan } from "@/api/session";
+import { tokensOf } from "@/api/usage";
+import { Button, TextButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox, Segmented } from "@/components/ui/choice";
+import { SearchInput } from "@/components/ui/field";
+import { Left } from "@/components/ui/limit";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Empty, Loaded, NothingFound } from "@/components/ui/states";
+import { Status, Tag } from "@/components/ui/status";
+import { type Column, Table } from "@/components/ui/table";
+import { cn } from "@/lib/cn";
+import { tokens, useNow, useTimes } from "@/lib/format";
+import { useDay, usePrograms } from "./data";
+import { appOf, letters, limitLeft, type Row, rowsOf, type State, stateOf } from "./logic";
+
+type Line = Row & { state: State; app: ReturnType<typeof appOf>; today: number };
+/** more are drawn after a click, the search finds them all */
+const most = 100;
+
+type Which = "all" | "look" | "paused";
+export type Bulk = "access" | "limits" | "pause" | "revoke";
+
+type Props = { picked: string[]; onPick: (names: string[]) => void; onBulk: (what: Bulk, names: string[]) => void; onNew?: () => void; mayChange: boolean };
+
+export function Keys(props: Props) {
+  const keys = useKeys();
+  return (
+    <Card label="Keys">
+      <Loaded what="The keys" query={keys} loading={<Loading />}>
+        {(list) => <Lines list={list} {...props} />}
+      </Loaded>
+    </Card>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="pad flex flex-col gap-3">
+      {Array.from({ length: 8 }, (_, i) => (
+        <Skeleton key={i} height={44} />
+      ))}
+    </div>
+  );
+}
+
+function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { list: KeyList }) {
+  const can = useCan();
+  const now = useNow();
+  const times = useTimes();
+  const seesUsage = can("usage");
+  const accounts = useAccounts(can("accounts"));
+  const programs = usePrograms(undefined, seesUsage);
+  const day = useDay(times.dayKey(now), seesUsage && times.ready);
+  const [text, setText] = useState("");
+  const [which, setWhich] = useState<Which>("all");
+  const [full, setFull] = useState(false);
+  const asked = useDeferredValue(text.trim().toLowerCase());
+  const minute = Math.floor(now.getTime() / 60_000);
+
+  const lines = useMemo(() => {
+    const used = new Map((day.data?.totals ?? []).map((t) => [t.consumer, tokensOf(t)]));
+    return rowsOf(list, accounts.data, programs.data?.apps).map((row): Line => ({ ...row, state: stateOf(row, new Date(minute * 60_000)), app: appOf(row, seesUsage), today: used.get(row.id) ?? 0 }));
+  }, [list, accounts.data, programs.data, day.data, seesUsage, minute]);
+  const of = { all: lines, look: lines.filter((l) => l.state.look), paused: lines.filter((l) => l.state.tone === "paused") };
+  const shown = of[which].filter((l) => !asked || [l.name, l.code, l.app.name, l.app.below, l.key?.note, l.key?.pool, ...l.accounts.map((a) => a.name)].some((one) => one?.toLowerCase().includes(asked)));
+
+  const pickable = (l: Line) => l.kind === "named" && !l.own && !l.key?.template;
+  const open = shown.filter(pickable);
+  // only what can be seen is changed
+  const chosen = open.filter((l) => picked.includes(l.id)).map((l) => l.id);
+  const flip = (id: string) => onPick(picked.includes(id) ? picked.filter((one) => one !== id) : [...picked, id]);
+
+  if (!lines.length) {
+    return (
+      <Empty icon="key" title="No key yet" action={onNew && <Button variant="primary" icon="plus" onClick={onNew}>New key</Button>}>
+        An app needs a key to use the gateway. Give each app its own, then you can see what it uses and stop it alone.
+      </Empty>
+    );
+  }
+
+  const columns: Column<Line>[] = [
+    ...(mayChange
+      ? [
+          {
+            id: "pick",
+            width: 4.8,
+            head: <Checkbox label="Select all keys shown" checked={!!open.length && chosen.length === open.length ? true : chosen.length ? "mixed" : false} disabled={!open.length} onChange={(on) => onPick(on ? open.map((l) => l.id) : [])} />,
+            cell: (l: Line) => <Checkbox label={`Select ${l.kind === "named" ? l.name : l.code}`} checked={picked.includes(l.id) && pickable(l)} disabled={!pickable(l)} onChange={() => flip(l.id)} />,
+          },
+        ]
+      : []),
+    {
+      id: "key",
+      head: "Key",
+      width: 13,
+      sort: (l) => (l.kind === "named" ? l.name : `~${l.code}`),
+      cell: (l) => (
+        <Link href={`/keys/${part(l.id)}`} className="block no-underline">
+          <span className="b block [overflow-wrap:anywhere]">{l.name}</span>
+          <span className="num dim block text-[12px]">{l.code}</span>
+        </Link>
+      ),
+    },
+    {
+      id: "app",
+      head: "App",
+      width: 16.5,
+      cell: (l) => (
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="ap" aria-hidden="true">
+            {letters(l.app.name, l.app.known)}
+          </span>
+          <span className="min-w-0">
+            <span className={cn("block truncate", l.app.known ? "b" : "dim")} title={l.app.name}>
+              {l.app.name}
+            </span>
+            {l.app.below && (
+              <span className="sm dim block truncate" title={l.app.below}>
+                {l.app.below}
+              </span>
+            )}
+          </span>
+        </span>
+      ),
+    },
+    { id: "use", head: "Can use", width: 20, cell: (l) => <CanUse row={l} /> },
+    ...(seesUsage ? [{ id: "today", head: "Tokens today", width: 10.5, right: true, sort: (l: Line) => l.today, cell: (l: Line) => (day.data ? tokens(l.today) : "") }] : []),
+    {
+      id: "left",
+      head: "Limit left",
+      width: 11,
+      cell: (l) => {
+        const left = limitLeft(l.key);
+        return <Left left={left?.left}>{left?.per}</Left>;
+      },
+    },
+    { id: "last", head: "Last use", width: 8.5, sort: (l) => (l.lastUsed ? Date.parse(l.lastUsed) : 0), cell: (l) => <span className="sec">{times.ago(l.lastUsed, now)}</span> },
+    { id: "state", head: "Status", width: 16, cell: (l) => <Status tone={l.state.tone} className="whitespace-normal">{l.state.text}</Status> },
+  ];
+
+  return (
+    <>
+      <div className="ch flex-wrap">
+        <SearchInput label="Search keys" placeholder="Name, app, person or account" value={text} onChange={setText} />
+        <Segmented
+          label="Which keys"
+          value={which}
+          onChange={setWhich}
+          items={[
+            { value: "all", label: "All", count: of.all.length },
+            { value: "look", label: "Needs a look", count: of.look.length },
+            { value: "paused", label: "Paused", count: of.paused.length },
+          ]}
+        />
+      </div>
+      {chosen.length > 0 && (
+        <div className="bulk" role="group" aria-label="Selected keys">
+          <span className="b" role="status">
+            {chosen.length} selected
+          </span>
+          <Button small onClick={() => onBulk("access", chosen)}>
+            Change access
+          </Button>
+          <Button small onClick={() => onBulk("limits", chosen)}>
+            Set a limit
+          </Button>
+          <Button small onClick={() => onBulk("pause", chosen)}>
+            Pause
+          </Button>
+          {can("keys", "remove") && (
+            <Button small variant="danger" onClick={() => onBulk("revoke", chosen)}>
+              Revoke
+            </Button>
+          )}
+          <span className="grow" />
+          <Button small variant="ghost" onClick={() => onPick([])}>
+            Clear
+          </Button>
+        </div>
+      )}
+      {shown.length ? (
+        <Table label="Keys" rows={shown} rowKey={(l) => l.id} columns={columns} sorted={seesUsage ? "today" : "key"} tall most={full ? undefined : most} className="kt" phone={(l) => <PhoneLine line={l} seesUsage={seesUsage && !!day.data} />} />
+      ) : asked ? (
+        <NothingFound
+          what={text.trim()}
+          onClear={() => {
+            setText("");
+            setWhich("all");
+          }}
+        />
+      ) : (
+        <Empty icon="key" title="No key fits" action={<Button onClick={() => setWhich("all")}>Show all keys</Button>}>
+          Nothing matches this filter.
+        </Empty>
+      )}
+      {!full && shown.length > most && (
+        <p className="border-t border-border px-card py-3">
+          <TextButton className="underline" onClick={() => setFull(true)}>
+            Show all {shown.length} keys
+          </TextButton>
+        </p>
+      )}
+      <p className="sm sec border-t border-border px-card py-3">Limits count text sent, written and saved to the cache, not cache reads.</p>
+    </>
+  );
+}
+
+function CanUse({ row }: { row: Row }) {
+  if (row.key?.pool) return <Tag icon="pool" className="max-w-full [overflow-wrap:anywhere]">{row.key.pool}</Tag>;
+  const names = row.accounts.map((a) => a.name);
+  if (!names.length) return <span className="dim">Nothing</span>;
+  return (
+    <span className="flex flex-wrap gap-1.5 py-1.5" title={names.slice(0, 20).join(", ")}>
+      {names.slice(0, 2).map((name, i) => (
+        <Tag key={i} className="max-w-full">
+          <span className="truncate">{name}</span>
+        </Tag>
+      ))}
+      {names.length > 2 && <Tag className="bg-transparent">+ {names.length - 2}</Tag>}
+    </span>
+  );
+}
+
+function PhoneLine({ line: l, seesUsage }: { line: Line; seesUsage: boolean }) {
+  const times = useTimes();
+  return (
+    <Link href={`/keys/${part(l.id)}`} className="kc">
+      <span>
+        <span className="b min-w-0 [overflow-wrap:anywhere]">
+          {l.name} <span className="num dim text-[12px] font-normal">{l.code}</span>
+        </span>
+        {seesUsage && <span className="num">{tokens(l.today)}</span>}
+      </span>
+      <span className="sm sec">
+        <span className="truncate">{l.app.name}</span>
+        <span className="shrink-0">{times.ago(l.lastUsed)}</span>
+      </span>
+      <Status tone={l.state.tone} className="sm self-start">
+        {l.state.text}
+      </Status>
+    </Link>
+  );
+}

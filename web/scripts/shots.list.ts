@@ -10,6 +10,30 @@ export type Shot = {
   wait?: number;
 };
 
+// the path the page is used for first: a key for one app, with one account, two models and a limit
+async function fillKey(page: Page) {
+  await page.getByLabel("Name", { exact: true }).fill("shop-prod");
+  await page.getByLabel("Which app is it for?").selectOption("My own app");
+  await page.getByLabel("What is your app called?").fill("Shop");
+  await page.getByRole("checkbox", { name: /^claude-personal/ }).click();
+  await page.getByRole("button", { name: "Pick models" }).click();
+  await page.getByRole("checkbox", { name: /^claude-sonnet-5-6/ }).click();
+  await page.getByRole("checkbox", { name: /^claude-haiku-5-5/ }).click();
+  await page.getByLabel("Tokens a day").fill("20 million");
+}
+async function makeKey(page: Page) {
+  await fillKey(page);
+  await page.getByRole("button", { name: "Make the key" }).click();
+  await page.getByLabel("Your password").fill("example-password");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await page.getByRole("dialog", { name: "Key for shop-prod" }).getByText("The gateway keeps no readable copy", { exact: false }).waitFor();
+}
+const inKey = (name: string, then?: (page: Page) => Promise<unknown>) => async (page: Page) => {
+  await page.getByRole("button", { name, exact: true }).filter({ visible: true }).click();
+  await then?.(page);
+};
+const report = "/keys/nightly-report";
+
 const button = (name: string) => (page: Page) => page.getByRole("button", { name }).click();
 
 // Add the screens of a page here, one per state of the design
@@ -176,4 +200,125 @@ export const shots: Shot[] = [
   { name: "routing-empty", path: "/routing", mock: "empty", sizes: ["wide"] },
   { name: "routing-bad", path: "/routing", mock: "bad", sizes: ["wide", "phone"] },
   { name: "routing-manager", path: "/routing", mock: "manager", sizes: ["wide"] },
+
+  { name: "keys", path: "/keys" },
+  { name: "keys-bad", path: "/keys", mock: "bad" },
+  { name: "keys-empty", path: "/keys", mock: "empty", sizes: ["wide", "phone"] },
+  { name: "keys-loading", path: "/keys", mock: "slow", wait: 1000, sizes: ["wide"] },
+  { name: "keys-down", path: "/keys", mock: "down", sizes: ["wide", "phone"] },
+  { name: "keys-open", path: "/keys", mock: "open,paused", sizes: ["wide", "phone"] },
+  { name: "keys-many", path: "/keys", mock: "many", sizes: ["wide"] },
+  { name: "keys-odd", path: "/keys", mock: "odd" },
+  { name: "keys-manager", path: "/keys", mock: "manager", sizes: ["wide"] },
+  { name: "keys-viewer", path: "/keys", mock: "viewer", sizes: ["wide"] },
+  { name: "keys-none", path: "/keys", sizes: ["wide", "phone"], act: (page) => page.getByLabel("Search keys").fill("nobody") },
+  {
+    name: "keys-bulk",
+    path: "/keys",
+    sizes: ["wide", "middle"],
+    act: async (page) => {
+      await page.getByRole("checkbox", { name: "Select laptop" }).click();
+      await page.getByRole("checkbox", { name: "Select bot" }).click();
+    },
+  },
+  {
+    name: "keys-bulk-limits",
+    path: "/keys",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("checkbox", { name: "Select all keys shown" }).click();
+      await page.getByRole("button", { name: "Set a limit" }).click();
+    },
+  },
+  { name: "keys-new", path: "/keys?new" },
+  { name: "keys-new-filled", path: "/keys?new", act: fillKey },
+  { name: "keys-new-missing", path: "/keys?new", sizes: ["wide", "phone"], act: button("Make the key") },
+  { name: "keys-new-find", path: "/keys?new", sizes: ["wide", "phone"], act: (page) => page.getByLabel("Find an account by name").fill("work") },
+  {
+    name: "keys-new-pool",
+    path: "/keys?new",
+    act: async (page) => {
+      await page.getByRole("button", { name: "A pool" }).click();
+      await page.getByRole("radio", { name: /^work/ }).click();
+    },
+  },
+  { name: "key-secret", path: "/keys?new", act: makeKey },
+  { name: "key-secret-lost", path: "/keys?new", mock: "lost", sizes: ["wide", "phone"], act: makeKey },
+  {
+    name: "key-secret-hand",
+    path: "/keys?new",
+    act: async (page) => {
+      await makeKey(page);
+      await page.getByRole("button", { name: "Myself" }).click();
+    },
+  },
+  {
+    name: "key-made",
+    path: "/keys?new",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await makeKey(page);
+      await page.getByRole("button", { name: "I saved the key" }).click();
+      await page.getByRole("link", { name: "shop-prod" }).filter({ visible: true }).click();
+      await page.getByRole("heading", { name: "shop-prod" }).waitFor();
+    },
+  },
+  { name: "key-detail", path: report },
+  { name: "key-detail-bad", path: report, mock: "bad", sizes: ["wide", "phone"] },
+  { name: "key-detail-odd", path: "/keys/protected-key", mock: "odd" },
+  { name: "key-detail-gone", path: "/keys/nobody", sizes: ["wide"] },
+  { name: "key-detail-loading", path: report, mock: "slow", wait: 1000, sizes: ["wide"] },
+  { name: "key-detail-down", path: report, mock: "down", sizes: ["wide"] },
+  { name: "key-detail-overlap", path: report, mock: "overlap", sizes: ["wide", "phone"] },
+  { name: "key-detail-unnamed", path: "/keys/unnamed%3A1f4e77d0", sizes: ["wide", "phone"] },
+  { name: "key-name", path: "/keys/unnamed%3A1f4e77d0", sizes: ["wide", "phone"], act: button("Give it a name") },
+  { name: "key-accounts", path: report, act: inKey("Change access") },
+  {
+    name: "key-accounts-undo",
+    path: report,
+    act: inKey("Change access", async (page) => {
+      await page.getByRole("button", { name: "Accounts", exact: true }).click();
+      await page.getByRole("checkbox", { name: /^codex-work/ }).click();
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByText("The accounts changed just now").waitFor();
+    }),
+  },
+  { name: "key-edit", path: "/keys/acme-ci", act: inKey("Edit") },
+  { name: "key-usage-access", path: report, act: inKey("Change what it sees", (page) => page.getByRole("radio", { name: /^All usage/ }).click()) },
+  { name: "key-renew", path: `${report}?renew` },
+  {
+    name: "key-renewed",
+    path: `${report}?renew`,
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Make the new key" }).click();
+      await page.getByRole("dialog", { name: "New key for nightly-report" }).waitFor();
+    },
+  },
+  {
+    name: "key-renew-refused",
+    path: `${report}?renew`,
+    mock: "manager,sees",
+    act: async (page) => {
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Make the new key" }).click();
+      await page.getByRole("dialog", { name: /^You can't renew/ }).waitFor();
+    },
+  },
+  { name: "key-own", path: "/keys/unnamed%3A86f4aa10?renew" },
+  { name: "key-own-named", path: "/keys/gateway?renew", mock: "named", sizes: ["wide"], act: button("Go on") },
+  { name: "key-pause", path: report, sizes: ["wide", "phone"], act: inKey("Pause") },
+  { name: "key-revoke", path: report, act: inKey("Revoke") },
+  { name: "key-revoke-admin", path: report, mock: "adminkey", sizes: ["wide"], act: inKey("Revoke") },
+  {
+    name: "key-revoke-wrong",
+    path: report,
+    act: inKey("Revoke", async (page) => {
+      await page.getByLabel("Type nightly-report to confirm").fill("nightly-report");
+      await page.getByLabel("Your password").fill("not this one");
+      await page.getByRole("button", { name: "Revoke key" }).click();
+      await page.getByRole("alert").filter({ hasText: "That is not your password" }).waitFor();
+    }),
+  },
 ];
