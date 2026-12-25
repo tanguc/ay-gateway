@@ -52,14 +52,28 @@ export function badName(name: string) {
 /** The account of the list that an id of /models belongs to. A bought key has an id of its own in it */
 export const accountFor = (accounts: Account[] | undefined, id: string) => accounts?.find((a) => a.id === id || a.account_ids.includes(id));
 
+type Offer = { id: string; name: string; provider: string; enabled: boolean; account?: Account };
+
 /** Two keys of one bought account are one line */
 export function offering(model: Model, accounts: Account[] | undefined) {
-  const out = new Map<string, { id: string; name: string; provider: string; enabled: boolean; account?: Account }>();
+  const out = new Map<string, Offer>();
   for (const one of model.accounts) {
     const account = accountFor(accounts, one.id);
     const id = account?.id ?? one.id;
     const before = out.get(id);
     out.set(id, { id, name: account?.name || one.name || one.id, provider: one.provider, enabled: one.enabled || !!before?.enabled, account });
+  }
+  return [...out.values()];
+}
+
+/** The accounts that leave the model out, as the gateway names them. One that still has it on another key is not among them */
+export function leavingOut(model: Model, accounts: Account[] | undefined) {
+  const has = new Set(offering(model, accounts).map((a) => a.id));
+  const out = new Map<string, Offer>();
+  for (const one of model.left_out ?? []) {
+    const account = accountFor(accounts, one.id);
+    const id = account?.id ?? one.id;
+    if (!has.has(id)) out.set(id, { id, name: account?.name || one.name || one.id, provider: one.provider, enabled: account?.enabled ?? true, account });
   }
   return [...out.values()];
 }

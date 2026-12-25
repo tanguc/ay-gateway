@@ -1,9 +1,11 @@
-import { accountList, catalog, keys, pools, settings, unnamed } from "../data";
+import { accountList, bought, boughtModels, catalog, keys, pools, second, settings, unnamed } from "../data";
 import { refuse, type Routes } from "../lib";
 
 const covers = (pattern: string, id: string) => (pattern.endsWith("*") ? id.startsWith(pattern.slice(0, -1)) : pattern === id);
 export const offers = (account: string, model: string) =>
-  !!catalog.find((m) => m.id === model || otherNames(m.id).includes(model))?.on.includes(account) && !settings.get(account)?.excluded_models.some((p) => covers(p, model));
+  !!catalog.find((m) => m.id === model || otherNames(m.id).includes(model))?.on.includes(account) &&
+  !settings.get(account)?.excluded_models.some((p) => covers(p, model)) &&
+  !([bought, second].includes(account) && boughtModels.some((m) => m.name === model && !m.on));
 const otherNames = (id: string) => [...new Set([...settings.values()].flatMap((s) => s.aliases.filter((a) => a.name === id).map((a) => a.alias)))];
 
 /** the accounts of a key. One without a name has those of the main group */
@@ -14,18 +16,24 @@ function models(consumer: string | null, many: boolean) {
   const list = accountList();
   const allowed = consumer ? accountsOfKey(consumer) : undefined;
   const rules = keys.find((k) => k.name === consumer)?.rules?.models as string[] | undefined;
+  const tells = (id: string) => {
+    const a = list.find((one) => one.account_ids.includes(id))!;
+    return { id, name: a.name, provider: a.provider, enabled: a.enabled };
+  };
   const out = catalog.flatMap((m) => {
-    const on = m.on.filter((id) => offers(id, m.id) && (!consumer || allowed?.includes(id)));
-    if (!on.length || (rules && !rules.includes(m.id))) return [];
+    // an account that is off as a whole is in neither list
+    const could = m.on.filter((id) => tells(id).enabled || offers(id, m.id));
+    const on = could.filter((id) => offers(id, m.id) && (!consumer || allowed?.includes(id)));
+    const left = could.filter((id) => !on.includes(id) && tells(id).enabled);
+    // what a key gets has no model that is off
+    if ((!on.length && (consumer || !left.length)) || (rules && !rules.includes(m.id))) return [];
     return [
       {
         id: m.id,
         name: m.name,
         other_names: otherNames(m.id),
-        accounts: on.map((id) => {
-          const a = list.find((one) => one.account_ids.includes(id))!;
-          return { id, name: a.name, provider: a.provider, asked_as: [m.id, ...otherNames(m.id)], enabled: a.enabled };
-        }),
+        accounts: on.map((id) => ({ ...tells(id), asked_as: [m.id, ...settings.get(id)?.aliases.filter((a) => a.name === m.id).map((a) => a.alias) ?? []] })),
+        ...(!consumer && { left_out: left.map((id) => ({ id, name: tells(id).name, provider: tells(id).provider })), ...(!on.length && { off: true }) }),
         keys: [...keys.map((k) => k.name), ...unnamed].filter((k) => accountsOfKey(k)?.some((id) => on.includes(id))),
       },
     ];

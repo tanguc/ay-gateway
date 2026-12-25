@@ -14,7 +14,7 @@ import { type Column, Table } from "@/components/ui/table";
 import { count, plural, tokens, useNow, useTimes } from "@/lib/format";
 import { keyName, list } from "@/lib/words";
 import { Page } from "@/shell/page";
-import { offering } from "./logic";
+import { leavingOut, offering } from "./logic";
 import { ModelSheet } from "./sheet";
 
 export default function ModelsPage() {
@@ -126,27 +126,29 @@ function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
             {m.name || m.id}
           </TextButton>
           <br />
-          <span className="sm dim [overflow-wrap:anywhere]">{m.other_names.length ? `Also called ${list(m.other_names)}` : "No other name"}</span>
+          <span className="sm dim [overflow-wrap:anywhere]">{m.off ? "Off on every account" : m.other_names.length ? `Also called ${list(m.other_names)}` : "No other name"}</span>
         </>
       ),
     },
     { id: "id", head: "Name in requests", width: 18, wide: true, className: "num sec [overflow-wrap:anywhere]", cell: (m) => m.id },
     {
       id: "accounts",
-      head: "Accounts that offer it",
+      head: "Accounts that have it",
       wide: true,
       cell: (m) => {
-        const from = offering(m, accounts);
+        const has = offering(m, accounts);
+        const from = [...has, ...leavingOut(m, accounts).map((a) => ({ ...a, left: true }))];
         const shown = from.length > mostTags ? from.slice(0, mostTags - 1) : from;
         return (
           <span className="flex flex-wrap gap-1 py-2">
             {shown.map((a) => {
-              const out = a.account?.state === "needs_sign_in";
+              const left = "left" in a;
+              const out = !left && a.account?.state === "needs_sign_in";
               return (
-                <Tag key={a.id} className={out ? "text-destructive" : undefined}>
+                <Tag key={a.id} className={out ? "text-destructive" : left ? "dim" : undefined}>
                   <span className="max-w-[220px] truncate">
                     {a.name}
-                    {out ? ", signed out" : !a.enabled ? ", off" : ""}
+                    {left ? ", left out" : out ? ", signed out" : !a.enabled ? ", off" : ""}
                   </span>
                 </Tag>
               );

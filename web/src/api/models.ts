@@ -8,6 +8,10 @@ export type Model = {
   name: string;
   other_names: string[];
   accounts: ModelAccount[];
+  /** the accounts that leave it out. Not in the list of one key */
+  left_out?: { id: string; name: string; provider: string }[];
+  /** every account that could have it leaves it out. It stays listed, so that it can be switched on again */
+  off?: boolean;
   /** missing without the right to see keys */
   keys?: string[];
 };

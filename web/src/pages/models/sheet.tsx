@@ -1,4 +1,3 @@
-import { useQueries } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { type Account, leftOf } from "@/api/accounts";
 import { api } from "@/api/client";
@@ -18,13 +17,12 @@ import { count, percent, plural } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { keyName } from "@/lib/words";
 import { useLocked } from "@/shell/page";
-import { accountFor, aliasesOf, badName, leftOut, linesOf, meaning, offering, renamed, switched, switches } from "./logic";
+import { accountFor, badName, leavingOut, leftOut, linesOf, meaning, offering, renamed, switched, switches } from "./logic";
 
-/** Each account is one more question to the gateway */
 const mostAccounts = 30;
 const mostKeys = 40;
 
-type Line = { id: string; name: string; account?: Account; on: boolean; can: boolean; why: string; status: { tone: Tone; text: string } };
+type Line = { id: string; name: string; account?: Account; on: boolean; can: boolean; status: { tone: Tone; text: string } };
 type Props = { model: Model; models: Model[]; accounts?: Account[]; keys: string[]; onClose: () => void };
 
 const fileOf = (a: Account) => a.file ?? a.id;
@@ -43,56 +41,37 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // the ones that offer it, and those of the same provider that may leave it out
-  const { shown, more } = useMemo(() => {
+  // the gateway names the accounts that have it and those that leave it out
+  const { shown, more, offers } = useMemo(() => {
     const from = offering(model, accounts);
-    const kinds = new Set(from.map((a) => a.provider));
-    const others = (accounts ?? []).filter((a) => a.kind === "plan" && kinds.has(a.provider) && !from.some((one) => one.id === a.id));
-    const all = [...from, ...others.map((a) => ({ id: a.id, name: a.name, provider: a.provider, enabled: a.enabled, account: a }))];
-    return { shown: all.slice(0, mostAccounts), more: from.length > mostAccounts ? from.length - mostAccounts : 0 };
+    const all = [...from, ...leavingOut(model, accounts)];
+    return { shown: all.slice(0, mostAccounts), more: Math.max(0, all.length - mostAccounts), offers: new Set(from.map((a) => a.id)) };
   }, [model, accounts]);
-  const plans = shown.flatMap((one) => (one.account?.kind === "plan" ? [one.account] : []));
-  const settings = useQueries({
-    queries: plans.map((a) => ({
-      queryKey: ["accounts", "settings", fileOf(a)],
-      queryFn: ({ signal }: { signal: AbortSignal }) => readSettings(fileOf(a), signal),
-      enabled: can("accounts"),
-    })),
-  });
-  const known = new Map(plans.map((a, i) => [a.id, settings[i]?.data]));
   const changeable = can("accounts", "change") && !locked;
-  const offers = new Set(offering(model, accounts).map((a) => a.id));
+  const was = (one: (typeof shown)[number]) => offers.has(one.id) && !isOff(one.account, model.id);
 
-  const lines: Line[] = shown.flatMap((one): Line[] => {
-    const own = known.get(one.id);
-    const out = own ? leftOut(own.excluded_models, model.id) : "";
-    // an account of the same provider that just doesn't have this model
-    if (!offers.has(one.id) && !out) return [];
+  const lines: Line[] = shown.map((one): Line => {
     const bought = one.account?.kind === "bought_key";
-    const before = offers.has(one.id) && !isOff(one.account, model.id);
-    const on = flips[one.id] ?? before;
-    const mayFlip = bought ? can("accounts", "change") && !locked && linesOf(one.account, model.id).length > 0 : changeable && !!own && typeof out !== "object";
-    return [
-      {
-        id: one.id,
-        name: one.name,
-        account: one.account,
-        on,
-        can: mayFlip,
-        why: typeof out === "object" ? `Left out with ${out.pattern}. Change that on the account.` : "",
-        status: on ? standing(one.account, one.enabled) : { tone: "paused", text: "Left out" },
-      },
-    ];
+    const on = flips[one.id] ?? was(one);
+    return {
+      id: one.id,
+      name: one.name,
+      account: one.account,
+      on,
+      can: changeable && (bought ? linesOf(one.account, model.id).length > 0 : one.account?.kind === "plan"),
+      status: on ? standing(one.account, one.enabled) : { tone: "paused", text: "Left out" },
+    };
   });
 
-  const mine = [...new Set([...known.values()].flatMap((own) => (own ? aliasesOf(own, model.id) : [])))];
-  const names = [...new Set([...model.other_names, ...mine])].filter((name) => !remove.includes(name) && !add.includes(name));
+  // a name can be taken away where a login has it
+  const mine = [...new Set(model.accounts.flatMap((a) => (accountFor(accounts, a.id)?.kind === "plan" ? (a.asked_as ?? []) : [])))].filter((name) => name !== model.id);
+  const names = model.other_names.filter((name) => !remove.includes(name) && !add.includes(name));
   const mayName = changeable && lines.some((one) => one.account?.kind === "plan");
   const moves = add.flatMap((name) => {
     const now = meaning(name, model.id, models);
     return now ? [{ name, model: now.model }] : [];
   });
-  const flipped = lines.filter((one) => one.id in flips && flips[one.id] !== (offers.has(one.id) && !isOff(one.account, model.id)));
+  const flipped = lines.filter((one) => one.id in flips && flips[one.id] !== was(shown.find((s) => s.id === one.id)!));
   const dirty = flipped.length > 0 || add.length > 0 || remove.length > 0;
 
   const addName = (e?: FormEvent) => {
@@ -138,6 +117,13 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
         at = a.name;
         // as it is now, someone else may have changed it meanwhile
         const now = await readSettings(fileOf(a));
+        const on = flipped.find((one) => one.id === a.id)?.on;
+        if (on) {
+          // only its own line can be taken back here
+          const out = leftOut(now.excluded_models, model.id);
+          if (typeof out === "object") throw new Stays(`It is left out with ${out.pattern}, which covers more than this model. Change that on the account.`);
+          if (!out) throw new Stays("It is left out in the config file, under oauth-excluded-models, not on the account. Change it there.");
+        }
         const body = patch(now, model.id, { add, remove, here: lines.some((one) => one.id === a.id && one.on), on: flipped.find((one) => one.id === a.id)?.on });
         if (body) await send("/accounts/settings", { name: fileOf(a), ...body });
         done.push(a.id);
@@ -146,7 +132,7 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
       onClose();
     } catch (e) {
       const saved = done.length ? ` ${plural(done.length, "account is", "accounts are")} saved already.` : "";
-      if (!(e instanceof Left)) setError(`${at ? `${at}: ` : ""}${say(e)}${saved}`);
+      if (!(e instanceof Left)) setError(`${at ? `${at}: ` : ""}${e instanceof Stays ? e.message : say(e)}${saved}`);
       else if (saved) setError(`You left before the end.${saved}`);
     } finally {
       setSaving(false);
@@ -158,8 +144,8 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
   return (
     <Sheet title={<span className="[overflow-wrap:anywhere]">{model.name || model.id}</span>} sub={<span className="[overflow-wrap:anywhere]">Asked for as {model.id}</span>} width={520} onClose={onClose}>
       <DialogBody className="grow">
-        <div className="fld" role="group" aria-label="Accounts that offer it">
-          <span className="lb">Accounts that offer it</span>
+        <div className="fld" role="group" aria-label="Accounts that have it">
+          <span className="lb">Accounts that have it</span>
           {lines.length > 0 && (
             <div className="note flex-col">
               {lines.map((one) => (
@@ -167,13 +153,12 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
                   <span className="b min-w-0 flex-1 [overflow-wrap:anywhere]">{one.name}</span>
                   <Status tone={one.status.tone}>{one.status.text}</Status>
                   {(one.can || changeable) && <Switch on={one.on} label={one.name} disabled={!one.can || saving} onChange={(on) => setFlips({ ...flips, [one.id]: on })} />}
-                  {one.why && <span className="sm sec basis-full [overflow-wrap:anywhere]">{one.why}</span>}
                 </div>
               ))}
             </div>
           )}
           {more > 0 && <span className="sm sec">And {count(more)} more.</span>}
-          {settings.some((q) => q.isError) && <span className="sm warn">Some accounts could not be read, so they can't be changed here right now.</span>}
+          {model.off && <span className="sm warn">Every account leaves it out, so no key gets it. Switch it on for one account to bring it back.</span>}
           <span className="sm sec">{lines.some((one) => one.can) ? "Switch it off to leave this model out on one account." : changeable ? "None of these can be changed here." : "Your role can look at this, but not change it."}</span>
         </div>
         {model.keys && (
@@ -262,6 +247,8 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
 
 /** The person closed the box */
 class Left extends Error {}
+/** The account keeps leaving the model out, for a reason this sheet can't change */
+class Stays extends Error {}
 
 const isOff = (a: Account | undefined, id: string) => linesOf(a, id).length > 0 && linesOf(a, id).every((m) => !m.on);
 
