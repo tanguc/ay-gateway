@@ -785,3 +785,53 @@ func TestBoltStore_SetManyIsAllOrNothing(t *testing.T) {
 		t.Errorf("a part was written: %q", raw)
 	}
 }
+
+func TestBoltStoreRenewalsDoNotWrite(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	store, err := OpenBoltStore(filepath.Join(t.TempDir(), "kv.db"), WithNowFunc(func() time.Time { return now }), WithSweepInterval(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	ctx := context.Background()
+	if _, err = store.KVSet(ctx, "k", []byte("v"), KVSetOptions{EX: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	commits := func() int64 {
+		stats := store.db.Stats()
+		return stats.TxStats.GetWrite()
+	}
+	ttl := func() time.Duration {
+		left, _, _ := store.KVTTL(ctx, "k")
+		return left
+	}
+
+	before := commits()
+	now = now.Add(5 * time.Minute)
+	if ok, errExpire := store.KVExpire(ctx, "k", time.Hour); !ok || errExpire != nil {
+		t.Fatalf("KVExpire = %v, %v", ok, errExpire)
+	}
+	if ok, errSet := store.KVSetNX(ctx, "k", []byte("w"), time.Hour); ok || errSet != nil {
+		t.Fatalf("KVSetNX = %v, %v", ok, errSet)
+	}
+	if ok, errSwap := store.KVCompareAndSwap(ctx, "k", []byte("other"), true, []byte("w"), 0); ok || errSwap != nil {
+		t.Fatalf("KVCompareAndSwap = %v, %v", ok, errSwap)
+	}
+	if got := commits(); got != before {
+		t.Fatalf("%d page writes for calls that change nothing", got-before)
+	}
+
+	now = now.Add(5 * time.Minute)
+	if ok, _ := store.KVExpire(ctx, "k", time.Hour); !ok || ttl() != time.Hour {
+		t.Fatalf("an entry with under nine tenths left was not renewed: %v", ttl())
+	}
+	if ok, _ := store.KVExpire(ctx, "k", 2*time.Minute); !ok || ttl() != 2*time.Minute {
+		t.Fatalf("a shorter TTL was not written: %v", ttl())
+	}
+	if ok, _ := store.KVExpire(ctx, "k", 30*time.Second); !ok || ttl() != 30*time.Second {
+		t.Fatalf("a TTL under a minute was not written: %v", ttl())
+	}
+	if ok, _ := store.KVExpire(ctx, "missing", time.Hour); ok {
+		t.Fatal("a missing key was renewed")
+	}
+}

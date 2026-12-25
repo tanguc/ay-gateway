@@ -31,6 +31,9 @@ const (
 var (
 	boltKVBucket   = []byte("cpa_kv")
 	errStoreClosed = errors.New("kvstore: bolt store is not open")
+	// errUnchanged rolls a write transaction back, since a commit costs two
+	// syncs of the file even when it changes nothing
+	errUnchanged = errors.New("kvstore: nothing to write")
 
 	_ KVClient = (*BoltStore)(nil)
 )
@@ -197,9 +200,36 @@ func (s *BoltStore) update(fn func(tx *bbolt.Tx, now time.Time) error) error {
 	if s.runUpdate != nil {
 		runner = s.runUpdate
 	}
-	return runner(func(tx *bbolt.Tx) error {
+	err := runner(func(tx *bbolt.Tx) error {
 		return fn(tx, s.now())
 	})
+	if errors.Is(err, errUnchanged) {
+		return nil
+	}
+	return err
+}
+
+// expiryOf reads the entry of key without waiting for a writer. found is false
+// for a missing, expired or unreadable entry.
+func (s *BoltStore) expiryOf(key string) (remaining time.Duration, forever, found bool) {
+	_ = s.view(func(tx *bbolt.Tx, now time.Time) error {
+		b := tx.Bucket(boltKVBucket)
+		if b == nil {
+			return nil
+		}
+		raw := b.Get([]byte(key))
+		if raw == nil {
+			return nil
+		}
+		_, expiresAt, expired, err := decodeEnvelope(raw, now.UnixNano())
+		if err != nil || expired {
+			return nil
+		}
+		found, forever = true, expiresAt == 0
+		remaining = time.Duration(expiresAt - now.UnixNano())
+		return nil
+	})
+	return remaining, forever, found
 }
 
 func checkContext(ctx context.Context) error {
@@ -333,7 +363,7 @@ func (s *BoltStore) KVSet(ctx context.Context, key string, value []byte, opts KV
 		if b == nil {
 			return fmt.Errorf("kvstore: bucket not found")
 		}
-		var exists bool
+		var exists, removed bool
 		if raw := b.Get(keyBytes); raw != nil {
 			_, _, expired, errDecode := decodeEnvelope(raw, nowNano)
 			if errDecode != nil {
@@ -343,16 +373,19 @@ func (s *BoltStore) KVSet(ctx context.Context, key string, value []byte, opts KV
 				if errDel := b.Delete(keyBytes); errDel != nil {
 					return errDel
 				}
-				exists = false
+				removed = true
 			} else {
 				exists = true
 			}
 		}
 		if opts.NX && exists {
-			return nil
+			return errUnchanged
 		}
 		if opts.XX && !exists {
-			return nil
+			if removed {
+				return nil
+			}
+			return errUnchanged
 		}
 		if errPut := b.Put(keyBytes, encodeEnvelope(value, expiresAt)); errPut != nil {
 			return errPut
@@ -411,7 +444,7 @@ func (s *BoltStore) KVCompareAndSwap(ctx context.Context, key string, expected [
 		if b == nil {
 			return fmt.Errorf("kvstore: bucket not found")
 		}
-		var currentExists bool
+		var currentExists, removed bool
 		var currentPayload []byte
 		if raw := b.Get(keyBytes); raw != nil {
 			payload, _, expired, errDecode := decodeEnvelope(raw, nowNano)
@@ -422,13 +455,17 @@ func (s *BoltStore) KVCompareAndSwap(ctx context.Context, key string, expected [
 				if errDel := b.Delete(keyBytes); errDel != nil {
 					return errDel
 				}
+				removed = true
 			} else {
 				currentExists = true
 				currentPayload = payload
 			}
 		}
 		if currentExists != expectedExists || (expectedExists && !bytes.Equal(currentPayload, expected)) {
-			return nil
+			if removed {
+				return nil
+			}
+			return errUnchanged
 		}
 		if errPut := b.Put(keyBytes, encodeEnvelope(value, expiresAt)); errPut != nil {
 			return errPut
@@ -486,7 +523,13 @@ func (s *BoltStore) KVDel(ctx context.Context, keys ...string) (int64, error) {
 	return deleted, nil
 }
 
+// expireSlack is the part of a TTL that KVExpire can leave out.
+const expireSlack = 10
+
 // KVExpire updates the TTL of an existing unexpired key, or immediately deletes it if ttl <= 0.
+// Callers renew entries on every request, and a write waits for the disk. So with a TTL of a
+// minute or more, an entry that has over nine tenths of it left is not written again, and can
+// end that much earlier than ttl from now.
 func (s *BoltStore) KVExpire(ctx context.Context, key string, ttl time.Duration) (bool, error) {
 	if errCtx := checkContext(ctx); errCtx != nil {
 		return false, errCtx
@@ -498,6 +541,12 @@ func (s *BoltStore) KVExpire(ctx context.Context, key string, ttl time.Duration)
 	if key == "" {
 		return false, fmt.Errorf("home kv: key is empty")
 	}
+	if ttl > 0 {
+		remaining, forever, found := s.expiryOf(key)
+		if found && !forever && ttl >= time.Minute && remaining <= ttl && remaining >= ttl-ttl/expireSlack {
+			return true, nil
+		}
+	}
 	keyBytes := []byte(key)
 	var updated bool
 	errUpdate := s.update(func(tx *bbolt.Tx, now time.Time) error {
@@ -508,7 +557,7 @@ func (s *BoltStore) KVExpire(ctx context.Context, key string, ttl time.Duration)
 		}
 		raw := b.Get(keyBytes)
 		if raw == nil {
-			return nil
+			return errUnchanged
 		}
 		payload, _, expired, errDecode := decodeEnvelope(raw, nowNano)
 		if errDecode != nil {
