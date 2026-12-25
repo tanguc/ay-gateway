@@ -266,9 +266,10 @@ func (c *usageClient) importFiles(files []string, keepUnknown, fillCost bool, st
 		say("%d gave their cost and working time to requests an older gateway counted", sum.Filled)
 	}
 	say("%d were in the store from an earlier import or are twice in the files", sum.AlreadyImported)
-	say("%d are left out: the gateway counted their day and hour itself", sum.OwnCount)
+	say("%d are left out: the gateway counted their day itself, or a part of it", sum.OwnCount)
 	if len(ownDays) > 0 {
 		say("  days that stay as they are: %s", strings.Join(slices.Sorted(maps.Keys(ownDays)), ", "))
+		say("  if a version before 0.6 ran on one of them, what it did then is missing and cannot be added")
 	}
 	// without the refs: they are made from account names
 	say("%d are of %d accounts this gateway does not know%s", max(sum.UnknownAccount, total(sum.UnknownRefs)), len(sum.UnknownRefs),

@@ -289,7 +289,7 @@ would write the file are refused with 500 `invalid_config`, and `config_file` sa
   the client keys, their rules and the comments. The broken file goes to the `.history` folder first, and
   `kept_as` is its name there. It has mode 0600, holds what the file held, keys too, and the last 3
   are kept. `If-Match` works as for `/config`. A valid file is refused with `config_valid`. A file that was
-  deleted is written again.
+  deleted is written again with the mode it had, and one behind a link at the place the link leads to.
 
 `ay-gateway config check` and `ay-gateway config put-back` do the same from a terminal.
 
@@ -771,7 +771,8 @@ asks for it, and `--url` is the address when it isn't `http://127.0.0.1:8317`.
 - A record that was imported before is left out, so the command can be repeated.
 - Days and hours the gateway counted itself stay as they are. The first of them, when the gateway began to
   count in the middle of a day, also gets the records that ended before it began, so an import
-  after an update from a version before 0.6 leaves no gap.
+  after an update from a version before 0.6 leaves no gap. Every other day it
+  counted a part of stays as it is, also when a version before 0.6 ran for the rest of it.
   Hours that an older version counted only as part of a day are filled, and the command names their number.
 - A line longer than 64 KB, or a record with more than 20 million tokens of one kind, is skipped and counted
   as unreadable. An attempt counts with 24 hours at most.
@@ -791,7 +792,9 @@ at a time, with `unknown_accounts=keep` and `fill_cost=1` for the options.
 
 Versions 0.6 to 0.8 show and continue the usage without cost, working time and imported records. These
 stay in the store and are back after an update. What the older version counted meanwhile has tokens
-but no cost. Versions before 0.6 don't count usage and leave it alone. Older versions ignore
+but no cost. Versions before 0.6 don't count usage and leave it alone. Whole days that
+one of them ran can be imported later, but what it did on a day this version counted a part of can't: the
+day of the change to it and the day of the change back stay incomplete. Older versions ignore
 `usage-prices`. When one of them saves the config, the block becomes a comment at the end of the file
 and has to be put back by hand.
 

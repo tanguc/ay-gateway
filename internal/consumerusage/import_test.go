@@ -26,6 +26,26 @@ func countOf(r *Recorder, u use) {
 	r.replay(u)
 }
 
+// A version before 0.6 counts nothing. The whole days it ran can be imported, but
+// not its part of a day that has a count.
+func TestImportAfterAVersionThatCountedNothing(t *testing.T) {
+	ctx, store, now := context.Background(), openBolt(t), noon
+	r := acmeRecorder(store, &now)
+	countOf(r, use{at: now, account: "a.json", provider: "claude", model: "m", input: 1})
+	flush2(t, r)
+	at := func(days, hours int) ImportRecord {
+		when := noon.AddDate(0, 0, days).Add(time.Duration(hours) * time.Hour)
+		return recordOf(when.String(), use{at: when, account: "a.json", provider: "claude", model: "m", input: 1}, 0)
+	}
+	now = noon.AddDate(0, 0, 3)
+	r = acmeRecorder(store, &now)
+	countOf(r, use{at: now, account: "a.json", provider: "claude", model: "m", input: 1})
+	res, err := r.Import(ctx, []ImportRecord{at(0, 2), at(1, 0), at(2, 3), at(3, -2)}, ImportOptions{KeepUnknown: true})
+	if err != nil || res.Imported != 2 || res.OwnCount != 2 || !slices.Equal(res.OwnDays, []string{noon.Format(DayLayout), now.Format(DayLayout)}) {
+		t.Errorf("%+v %v", res, err)
+	}
+}
+
 // A gateway that knew no usage is replaced in the middle of a day. The archive
 // has every attempt, also those the new one counts, and the day must come out as
 // if one gateway had counted it all.
