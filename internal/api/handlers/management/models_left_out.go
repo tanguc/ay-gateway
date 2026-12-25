@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tanguc/ay-gateway/internal/boughtkeys"
 	"github.com/tanguc/ay-gateway/internal/modelconfig"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
@@ -48,11 +49,37 @@ func (h *Handler) leftOut() map[string][]string {
 	return out
 }
 
+// boughtOff returns the models that are switched off in the list of a
+// compatible service, by the accounts its keys make. They are not registered,
+// so no account says that it leaves them out.
+func (h *Handler) boughtOff() map[string][]string {
+	h.mu.Lock()
+	_, _, doc, _, err := h.readConfigV8()
+	h.mu.Unlock()
+	out := map[string][]string{}
+	if err != nil || doc == nil || len(doc.Content) == 0 {
+		return out
+	}
+	for _, group := range boughtkeys.List(doc.Content[0]) {
+		if group.Provider != boughtkeys.Compatible {
+			continue
+		}
+		for _, model := range group.Models {
+			for _, key := range group.Keys {
+				if !model.On && key.ID != "" && !key.Off {
+					out[key.ID] = append(out[key.ID], model.ID())
+				}
+			}
+		}
+	}
+	return out
+}
+
 // addLeftOut adds to each model the accounts that leave it out, and the models
 // that no account has because of that: the page has to offer them to switch
 // them on again.
 func (h *Handler) addLeftOut(byID map[string]*modelView, accounts []consumerAccount) {
-	patterns := h.leftOut()
+	patterns, off := h.leftOut(), h.boughtOff()
 	known, other := map[string][]string{}, map[string]bool{}
 	for id, one := range byID {
 		for _, a := range one.Accounts {
@@ -83,7 +110,7 @@ func (h *Handler) addLeftOut(byID map[string]*modelView, accounts []consumerAcco
 		}
 	}
 	for _, account := range accounts {
-		ids := []string{}
+		ids := slices.Clone(off[account.ID])
 		for _, pattern := range patterns[account.ID] {
 			found := false
 			for _, id := range known[account.Provider] {
