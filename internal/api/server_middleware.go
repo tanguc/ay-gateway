@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	managementHandlers "github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/api/middleware"
 	codexlive "github.com/tanguc/ay-gateway/internal/client/codex/live"
+	"github.com/tanguc/ay-gateway/internal/clientapp"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
@@ -529,6 +531,7 @@ func accessAuthMiddleware(manager *sdkaccess.Manager, realtimeError bool) gin.Ha
 				reqCtx := coreusage.WithAPIKey(c.Request.Context(), result.Principal)
 				reqCtx = coreusage.WithAccessProvider(reqCtx, result.Provider)
 				reqCtx = coreusage.WithIsNativeKey(reqCtx, coreusage.IsNativeAccessProvider(result.Provider))
+				reqCtx = withApp(reqCtx, c.Request.Header)
 				c.Request = c.Request.WithContext(reqCtx)
 			}
 			middleware.CaptureAuthenticatedRequestBody(c)
@@ -570,6 +573,14 @@ func accessAuthMiddleware(manager *sdkaccess.Manager, realtimeError bool) gin.Ha
 		}
 		c.AbortWithStatusJSON(statusCode, gin.H{"error": err.Message})
 	}
+}
+
+// withApp notes the program of a request, once.
+func withApp(ctx context.Context, h http.Header) context.Context {
+	if clientapp.From(ctx).ID != "" {
+		return ctx
+	}
+	return clientapp.With(ctx, clientapp.Identify(h))
 }
 
 // bodyReaders names the routes that look at the Content-Type. All others read
@@ -662,6 +673,7 @@ func realtimeAuthMiddleware(manager *sdkaccess.Manager, handler *codexlive.Handl
 		reqCtx := coreusage.WithAPIKey(c.Request.Context(), principal)
 		reqCtx = coreusage.WithAccessProvider(reqCtx, provider)
 		reqCtx = coreusage.WithIsNativeKey(reqCtx, coreusage.IsNativeAccessProvider(provider))
+		reqCtx = withApp(reqCtx, c.Request.Header)
 		c.Request = c.Request.WithContext(reqCtx)
 		c.Set(codexlive.ClientSecretSessionContextKey, authorization.Session)
 		c.Set(codexlive.ClientSecretPrincipalContextKey, authorization.Principal)

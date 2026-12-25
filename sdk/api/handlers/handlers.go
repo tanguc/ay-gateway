@@ -18,6 +18,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	"github.com/tanguc/ay-gateway/internal/clientapp"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
 	"github.com/tanguc/ay-gateway/internal/logging"
@@ -694,6 +695,17 @@ func (h *BaseAPIHandler) GetAlt(c *gin.Context) string {
 	return alt
 }
 
+// lookForApp looks into the body for the program, when its headers do not say.
+func lookForApp(ctx context.Context, body []byte) context.Context {
+	app := clientapp.From(ctx)
+	c, _ := ctx.Value("gin").(*gin.Context)
+	if app.ID == "" || c == nil || c.Request == nil {
+		return ctx
+	}
+	found := app.Refine(c.Request.Header, coreusage.APIKeyFromContext(ctx), logging.GetClientRequestMetadata(ctx).SessionID, body)
+	return clientapp.With(ctx, found)
+}
+
 // GetContextWithCancel creates a new context with cancellation capabilities.
 // It embeds the Gin context and the API handler into the new context for later use.
 // The returned cancel function also handles logging the API response if request logging is enabled.
@@ -765,6 +777,11 @@ func (h *BaseAPIHandler) GetContextWithCancel(handler interfaces.APIHandler, c *
 			SessionID:        sessionID,
 			ParentSessionID:  parentSessionID,
 		})
+		app := clientapp.From(requestCtx)
+		if app.ID == "" {
+			app = clientapp.Identify(c.Request.Header)
+		}
+		newCtx = clientapp.With(newCtx, app)
 	}
 	newCtx = logging.WithResponseStatusHolder(newCtx)
 	newCtx = logging.WithResponseHeadersHolder(newCtx)

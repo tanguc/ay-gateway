@@ -52,6 +52,7 @@ func (h *BaseAPIHandler) executeWithAuthManager(ctx context.Context, handlerType
 }
 
 func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entryProtocol, exitProtocol, modelName string, rawJSON []byte, alt string, allowImageModel bool, execOptions modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
+	ctx = lookForApp(ctx, rawJSON)
 	if errMsg := h.admitClientKey(ctx, modelName, execOptions); errMsg != nil {
 		return nil, nil, errMsg
 	}

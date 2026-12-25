@@ -231,7 +231,7 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 		}
 		sum := sha256.Sum256([]byte(rec.ID))
 		id := [8]byte(sum[:8])
-		row := rowID{UnknownName, account, modelName(rec.Model)}
+		row := rowID{UnknownName, account, modelName(rec.Model), ""}
 		day, hour := slots[daySlot(rec.At.In(zone))], slots[hourSlot(rec.At)]
 		before := rec.At.Add(time.Duration(max(0, min(rec.Latency, maxImportTime)) * float64(time.Millisecond))).Before(began)
 		missed := first && before

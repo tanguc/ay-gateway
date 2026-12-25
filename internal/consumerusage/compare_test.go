@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tanguc/ay-gateway/internal/clientapp"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
@@ -25,6 +26,10 @@ type use struct {
 	consumer, account, model, provider  string
 	input, output, read, write, write1h int64
 	failed, refused                     bool
+	app                                 string // "" when nobody looked
+	// covered is a minute without an app that the same key, account and model
+	// also have with one. It is only seen as that of the app
+	covered bool
 
 	priced      bool // the next ones are known
 	cost, saved int64
@@ -112,7 +117,7 @@ func shownSeries(s *Series, i int) string {
 func workOf(uses []use) string {
 	var minutes []int64
 	for _, u := range uses {
-		if !u.refused {
+		if !u.refused && !u.covered {
 			minutes = append(minutes, u.at.Truncate(time.Minute).Unix())
 		}
 	}
@@ -133,10 +138,36 @@ func shownWork(s Sum) string { return fmt.Sprint(*s.WorkingSeconds, *s.Sessions)
 var testAccounts = []Account{{ID: "a.json", Name: "one", Provider: "claude", Host: "api.acme.test"}, {ID: "b.json", Name: "two", Provider: "claude", Host: "b.acme.test"},
 	{ID: "c.json", Name: "three", Provider: "codex", Host: "api.acme.test"}}
 
+// testApps are what a client was recognized as, with the name and the kind that
+// are shown. The first unknown one has a name of a person.
+var testApps = map[string][2]string{"claude-code": {"claude-code", "coding-agent"}, "curl": {"curl", "script"},
+	"unknown:acme:0a0a0a0a": {"acme-tool", "automation"}, "unknown:0b0b0b0b": {"unknown:0b0b0b0b", "unknown"}}
+
+func (u use) shownApp() [2]string {
+	if u.app == "" {
+		return [2]string{NotRecorded, NotRecorded}
+	}
+	return testApps[u.app]
+}
+
+func (u use) clientApp() clientapp.App {
+	if u.app == "" {
+		return clientapp.App{}
+	}
+	kind := testApps[u.app][1]
+	if clientapp.Fingerprint(u.app) != "" {
+		kind = clientapp.Unknown
+	}
+	return clientapp.App{ID: u.app, Kind: kind, Version: "1.2.3"}
+}
+
 func randomUse(rnd *rand.Rand, at time.Time) use {
 	a := testAccounts[rnd.IntN(3)]
 	u := use{at: at, end: at, consumer: []string{"bot", "ci"}[rnd.IntN(2)], account: a.ID, provider: a.Provider,
 		model: []string{"claude-opus-5-5", "claude-haiku-5-5", "no-such-model"}[rnd.IntN(3)]}
+	if rnd.IntN(4) != 0 {
+		u.app = slices.Sorted(maps.Keys(testApps))[rnd.IntN(len(testApps))]
+	}
 	if rnd.IntN(12) == 0 {
 		u.refused, u.account, u.provider = true, NoAccount, NoAccount
 		return u
@@ -151,10 +182,10 @@ func randomUse(rnd *rand.Rand, at time.Time) use {
 
 func (r *Recorder) replay(u use) {
 	if u.refused {
-		r.HandleRefused(coreusage.Refused{APIKey: u.consumer + "-key", IsNativeKey: true, Model: u.model, KnownModel: true})
+		r.HandleRefused(coreusage.Refused{APIKey: u.consumer + "-key", IsNativeKey: true, Model: u.model, KnownModel: true, App: u.clientApp()})
 		return
 	}
-	r.HandleUsage(context.Background(), coreusage.Record{APIKey: u.consumer + "-key", IsNativeKey: true, AuthID: u.account, Provider: "claude", Model: u.model,
+	r.HandleUsage(clientapp.With(context.Background(), u.clientApp()), coreusage.Record{APIKey: u.consumer + "-key", IsNativeKey: true, AuthID: u.account, Provider: "claude", Model: u.model,
 		RequestedAt: u.at, Failed: u.failed, Detail: coreusage.Detail{InputTokens: u.input, OutputTokens: u.output, CacheReadTokens: u.read,
 			CacheCreationTokens: u.write, CacheCreation1hTokens: &u.write1h}})
 }
@@ -190,11 +221,11 @@ func zoneOf(t testing.TB, name string) *time.Location {
 }
 
 func groupOf(u use, by string) string {
-	return map[string]string{"account": u.account, "model": u.model, "consumer": u.consumer, "provider": u.provider}[by]
+	return map[string]string{"account": u.account, "model": u.model, "consumer": u.consumer, "provider": u.provider, "app": u.shownApp()[0], "app_kind": u.shownApp()[1]}[by]
 }
 
 func (g Group) of(by string) string {
-	return map[string]string{"account": g.Account, "model": g.Model, "consumer": g.Consumer, "provider": g.Provider}[by]
+	return map[string]string{"account": g.Account, "model": g.Model, "consumer": g.Consumer, "provider": g.Provider, "app": g.App, "app_kind": g.AppKind}[by]
 }
 
 // Random records with flushes and restarts between them, over a clock change in
@@ -243,6 +274,20 @@ func TestAnswersMatchAnIndependentCalculation(t *testing.T) {
 				r.replay(u)
 			}
 
+			flush2(t, r)
+			if err := r.SetAppName(context.Background(), "0a0a0a0a", AppName{Name: "acme-tool", Kind: "automation", Source: ByPerson}); err != nil {
+				t.Fatal(err)
+			}
+			withApp := map[string]bool{}
+			row := func(u use) string {
+				return fmt.Sprint(u.consumer, u.account, u.model, u.at.Truncate(time.Minute))
+			}
+			for _, u := range all {
+				withApp[row(u)] = withApp[row(u)] || u.app != "" && !u.refused
+			}
+			for i, u := range all {
+				all[i].covered = u.app == "" && withApp[row(u)]
+			}
 			check := func(name string, q Query, bucketOf func(time.Time) string) {
 				t.Helper()
 				q.Activity, q.Top = true, 2
@@ -254,9 +299,10 @@ func TestAnswersMatchAnIndependentCalculation(t *testing.T) {
 					return known[at]
 				}
 				buckets := q.Buckets()
-				for _, by := range []string{"", "account", "model", "consumer", "provider"} {
+				for _, by := range []string{"", "account", "model", "consumer", "provider", "app", "app_kind"} {
 					for _, filter := range []map[string][]string{nil, {"account": {"sha256:" + AccountRef("b.json"), "c.json"}}, {"consumer": {"bot"}},
-						{HostFilter: {"api.acme.test"}}, {"model": {"claude-opus-5-5"}, "provider": {"claude"}}} {
+						{HostFilter: {"api.acme.test"}}, {"model": {"claude-opus-5-5"}, "provider": {"claude"}},
+						{"app": {"acme-tool", "curl"}}, {"app": {NotRecorded}, "consumer": {"bot"}}, {"app_kind": {"coding-agent", "unknown"}}} {
 						q.GroupBy, q.Filter = nil, filter
 						if by != "" {
 							q.GroupBy = []string{by}
@@ -268,6 +314,7 @@ func TestAnswersMatchAnIndependentCalculation(t *testing.T) {
 								continue
 							}
 							if (filter["account"] == nil || u.account == "b.json" || u.account == "c.json") && (filter["consumer"] == nil || u.consumer == "bot") &&
+								(filter["app"] == nil || slices.Contains(filter["app"], u.shownApp()[0])) && (filter["app_kind"] == nil || slices.Contains(filter["app_kind"], u.shownApp()[1])) &&
 								(filter[HostFilter] == nil || u.account == "a.json" || u.account == "c.json") && (filter["model"] == nil || u.model == "claude-opus-5-5" && u.provider == "claude") {
 								in = append(in, u)
 							}
@@ -477,8 +524,8 @@ func TestRowsOfAnOlderGateway(t *testing.T) {
 	ctx := context.Background()
 	store := openBolt(t)
 	now := noon
-	old := slotRows{{"bot", "a.json", "claude-opus-5-5"}: {Totals: Totals{Requests: 5, Failed: 1, InputTokens: 10, LastAt: noon}},
-		{"bot", "a.json", "nothing"}: {Totals: Totals{Requests: 3, LastAt: noon}}}
+	old := slotRows{{"bot", "a.json", "claude-opus-5-5", ""}: {Totals: Totals{Requests: 5, Failed: 1, InputTokens: 10, LastAt: noon}},
+		{"bot", "a.json", "nothing", ""}: {Totals: Totals{Requests: 3, LastAt: noon}}}
 	if _, err := store.KVSet(ctx, slotPrefix+daySlot(noon), old.encode(), kvstore.KVSetOptions{}); err != nil {
 		t.Fatal(err)
 	}

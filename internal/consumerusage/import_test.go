@@ -183,7 +183,7 @@ func oldDay(t *testing.T, store kvstore.KVClient, uses []use) {
 			if slots[slot] == nil {
 				slots[slot] = slotRows{}
 			}
-			slots[slot].add(rowID{u.consumer, u.account, modelName(u.model)}, &c)
+			slots[slot].add(rowID{u.consumer, u.account, modelName(u.model), ""}, &c)
 		}
 	}
 	for slot, rows := range slots {

@@ -9,6 +9,7 @@
 package consumerusage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/clientapp"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	internallogging "github.com/tanguc/ay-gateway/internal/logging"
@@ -49,19 +51,24 @@ const (
 	maxSlotModels   = 5500
 	maxSlotAccounts = 6500
 	overflowName    = "(other)"
-	maxModelLen     = 200
+	// maxAppRows is for the rows of a day or hour that are split by app. Past it
+	// a new app counts as (other)
+	maxAppRows  = 8000
+	maxModelLen = 200
 
 	// NoAccount stands for the account of a request that no account took.
 	NoAccount = "(none)"
 	// UnknownName is the account of usage from before accounts were recorded,
 	// and the model of a refused request for one the gateway does not have.
 	UnknownName = "(unknown)"
+	// NotRecorded is the app of what was counted without looking at it.
+	NotRecorded = "(not recorded)"
 )
 
 // Placeholder reports whether a name of an account, model or consumer is one of
 // those above. An account can have brackets in its name too.
 func Placeholder(name string) bool {
-	return name == NoAccount || name == UnknownName || name == overflowName
+	return name == NoAccount || name == UnknownName || name == overflowName || name == NotRecorded
 }
 
 // Totals are the counters of one row. Requests are attempts at an account,
@@ -147,6 +154,7 @@ type event struct {
 	apiKey string
 	native bool
 	id     rowID // without the consumer
+	app    clientapp.App
 	// at is when it began, end when it was counted
 	at, end time.Time
 	cell    cell
@@ -187,6 +195,7 @@ type Recorder struct {
 	meta      metaState
 	accounts  func() []Account
 	limits    limitsState
+	apps      appState
 	pending   batch
 	saving    batch
 	scheduled bool
@@ -268,7 +277,7 @@ func (r *Recorder) HandleUsage(ctx context.Context, record coreusage.Record) {
 	if account == "" {
 		account = UnknownName
 	}
-	r.count(event{apiKey: record.APIKey, native: record.IsNativeKey, id: rowID{account: account, model: modelName(record.Model)}, at: at, cell: add})
+	r.count(event{apiKey: record.APIKey, native: record.IsNativeKey, id: rowID{account: account, model: modelName(record.Model)}, app: clientapp.From(ctx), at: at, cell: add})
 }
 
 // attempt prices one attempt. A side model belongs to an attempt that is
@@ -328,7 +337,7 @@ func (r *Recorder) HandleRefused(refused coreusage.Refused) {
 	} else if i := strings.LastIndexByte(model, '('); i > 0 && strings.HasSuffix(model, ")") {
 		model = model[:i] // the thinking suffix
 	}
-	r.count(event{apiKey: refused.APIKey, native: refused.IsNativeKey, id: rowID{account: NoAccount, model: modelName(model)}, at: at,
+	r.count(event{apiKey: refused.APIKey, native: refused.IsNativeKey, id: rowID{account: NoAccount, model: modelName(model)}, app: refused.App, at: at,
 		cell: cell{Totals: Totals{Refused: 1, LastAt: at.UTC().Truncate(time.Second)}}})
 }
 
@@ -382,12 +391,13 @@ func (r *Recorder) drainLocked() {
 func (r *Recorder) applyLocked(e *event) {
 	id := e.id
 	id.consumer = r.nameLocked(e.apiKey, e.native)
+	id.app = r.apps.seenLocked(id.consumer, e.app, e.cell.LastAt)
 	for _, slot := range []string{daySlot(e.at.In(r.now().Location())), hourSlot(e.at)} {
 		r.pending.add(slot, id, &e.cell, maxRows)
 	}
 	r.meta.begun(e.at)
 	r.minutes.count(id, e)
-	r.live.count(id, e)
+	r.live.count(rowID{id.consumer, id.account, id.model, ""}, e)
 	r.usedLocked(id.consumer, e.cell.LastAt)
 	r.scheduleLocked(flushDelay)
 }
@@ -474,6 +484,10 @@ func (r *Recorder) Flush(ctx context.Context) error {
 
 	slots := slices.Sorted(maps.Keys(out.slots))
 	stored, errs := load(ctx, client, slotPrefix, extraPrefix, slots)
+	apps, errApps := loadApps(ctx, client, slots)
+	for i := range errs {
+		errs[i] = cmp.Or(errs[i], errApps)
+	}
 	var items []kvstore.KVItem
 	kept := batch{number: out.number, slots: map[string]slotRows{}}
 	r.mu.Lock()
@@ -491,12 +505,19 @@ func (r *Recorder) Flush(ctx context.Context) error {
 			continue
 		}
 		for id, c := range out.slots[slot] {
-			stored[i].addCapped(id, c)
+			app := id.app
+			id = stored[i].addCapped(id, c)
+			if id.app = app; app != "" && apps[i] != nil {
+				apps[i].addApp(id, c)
+			}
 		}
 		items = append(items, storedForm(slotPrefix, extraPrefix, slot, stored[i])...)
+		if len(apps[i]) > 0 {
+			items = append(items, kvstore.KVItem{Key: appPrefix + slot, Value: apps[i].encodeApps(), TTL: slotTTL(slot)})
+		}
 	}
 	// first when the counting began: totals without it could be imported again
-	failed := r.saveMeta(ctx, client)
+	failed := cmp.Or(r.saveMeta(ctx, client), r.saveSeen(ctx, client))
 	if failed == nil && len(items) > 0 {
 		failed = setAll(ctx, client, append(items, kvstore.KVItem{Key: numberKey, Value: r.numberValue(out.number)}))
 	}
@@ -526,7 +547,7 @@ func (r *Recorder) Read(ctx context.Context, from, to time.Time, consumer string
 	for d, last := calendar(from), calendar(to); !d.After(last); d = d.AddDate(0, 0, 1) {
 		slots = append(slots, daySlot(d))
 	}
-	snap := r.snapshot(ctx, slots, false)
+	snap := r.snapshot(ctx, slots, false, false)
 	rep := Report{Persistent: snap.persistent}
 	type key struct{ consumer, model string }
 	for i := range slots {

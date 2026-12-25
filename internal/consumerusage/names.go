@@ -229,6 +229,10 @@ func (r *Recorder) loadMetaLocked(ctx context.Context) {
 		return
 	}
 	r.meta.failed = false
+	if !r.loadAppsLocked(ctx, client) {
+		r.meta.failed = true
+		return
+	}
 	var stored storedMeta
 	if found && json.Unmarshal(raw, &stored) != nil {
 		// never overwrite what cannot be read

@@ -123,3 +123,13 @@ func (w *work) step(last, minute int64) {
 		w.seconds += (minute - last) * 60
 	}
 }
+
+// at are the minutes of one hour.
+func (a activity) at(hour int64) uint64 {
+	for _, h := range a {
+		if h.hour == hour {
+			return h.bits
+		}
+	}
+	return 0
+}

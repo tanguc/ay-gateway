@@ -119,7 +119,7 @@ func (s *importedSlot) fillIn(f *fillRecord) (filled, known bool) {
 		list[0].c.act.merge(f.c.act)
 	} else {
 		// nobody knows which of the consumers it was, so only the others count it
-		slot.rows.add(rowID{UnknownName, f.row.account, f.row.model}, &cell{act: f.c.act})
+		slot.rows.add(rowID{UnknownName, f.row.account, f.row.model, ""}, &cell{act: f.c.act})
 	}
 	return true, false
 }

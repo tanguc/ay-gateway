@@ -11,6 +11,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/access"
 	"github.com/tanguc/ay-gateway/internal/cache"
+	"github.com/tanguc/ay-gateway/internal/clientapp"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
@@ -44,6 +45,7 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	s.keyScopes.Store(scopes)
 	names := scopes.Names()
 	usageprices.Set(newCfg.UsagePrices)
+	clientapp.SetRules(newCfg.UsageApps.Rules())
 	consumerusage.Default().SetNames(names)
 	if newCfg.SourceHash != "" { // a config from elsewhere does not say who left
 		usageaccess.Default().Listed(slices.Collect(maps.Keys(names)))

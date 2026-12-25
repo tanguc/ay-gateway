@@ -34,7 +34,7 @@ func fullStore(tb testing.TB, now time.Time) kvstore.KVClient {
 				for _, h := range hours {
 					c.act.add(hourBits{h + rnd.Int64N(3), rnd.Uint64() & (1<<60 - 1)})
 				}
-				rows[rowID{"bot", fmt.Sprintf("claude-person-%d@acme.test.json", a), fmt.Sprint("claude-model-5-", m)}] = &c
+				rows[rowID{"bot", fmt.Sprintf("claude-person-%d@acme.test.json", a), fmt.Sprint("claude-model-5-", m), ""}] = &c
 			}
 		}
 		if err := setAll(context.Background(), store, storedForm(slotPrefix, extraPrefix, slot, rows)); err != nil {

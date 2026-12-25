@@ -6,6 +6,8 @@ package usage
 import (
 	"context"
 	"sync/atomic"
+
+	"github.com/tanguc/ay-gateway/internal/clientapp"
 )
 
 // Refused is a request that ended with an error before any account was tried.
@@ -17,6 +19,7 @@ type Refused struct {
 	// KnownModel is false when the gateway has no such model, so Model is any
 	// text a client sent
 	KnownModel bool
+	App        clientapp.App
 }
 
 var refusedHook atomic.Pointer[func(Refused)]
@@ -33,7 +36,7 @@ func PublishRefused(ctx context.Context, model string, known bool) {
 		return
 	}
 	native, _ := IsNativeKeyFromContext(ctx)
-	(*hook)(Refused{APIKey: APIKeyFromContext(ctx), IsNativeKey: native, Model: model, KnownModel: known})
+	(*hook)(Refused{APIKey: APIKeyFromContext(ctx), IsNativeKey: native, Model: model, KnownModel: known, App: clientapp.From(ctx)})
 }
 
 type attemptedKey struct{}

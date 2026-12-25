@@ -104,6 +104,12 @@ type Config struct {
 	// UsagePrices are own prices for the usage statistics, see UsagePrice.
 	UsagePrices UsagePrices `yaml:"usage-prices,omitempty" json:"usage-prices,omitempty"`
 
+	// UsageApps are own rules for the programs in the usage statistics.
+	UsageApps UsageApps `yaml:"usage-apps,omitempty" json:"usage-apps,omitempty"`
+
+	// AppRecognition asks a model about programs no rule knows, see AppRecognition.
+	AppRecognition AppRecognition `yaml:"app-recognition,omitempty" json:"app-recognition,omitempty"`
+
 	// UsageStatisticsEnabled toggles in-memory usage aggregation; when false, usage data is discarded.
 	UsageStatisticsEnabled bool `yaml:"usage-statistics-enabled" json:"usage-statistics-enabled"`
 

@@ -52,6 +52,12 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	if !reflect.DeepEqual(oldCfg.UsagePrices, newCfg.UsagePrices) {
 		changes = append(changes, fmt.Sprintf("usage-prices: %d -> %d entries, updated", len(oldCfg.UsagePrices), len(newCfg.UsagePrices)))
 	}
+	if !reflect.DeepEqual(oldCfg.UsageApps, newCfg.UsageApps) {
+		changes = append(changes, fmt.Sprintf("usage-apps: %d -> %d entries, updated", len(oldCfg.UsageApps), len(newCfg.UsageApps)))
+	}
+	if oldCfg.AppRecognition != newCfg.AppRecognition {
+		changes = append(changes, "app-recognition: updated")
+	}
 	if oldCfg.UsageStatisticsEnabled != newCfg.UsageStatisticsEnabled {
 		changes = append(changes, fmt.Sprintf("usage-statistics-enabled: %t -> %t", oldCfg.UsageStatisticsEnabled, newCfg.UsageStatisticsEnabled))
 	}

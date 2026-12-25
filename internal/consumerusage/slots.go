@@ -34,12 +34,17 @@ const (
 	// 0.9.0 did not do
 	rightIDsPrefix = "consumer-usage:v4:g:"
 
+	// appPrefix holds the attempts of the other slots once more, split by app.
+	// What a slot has more than these was counted without the app
+	appPrefix = "consumer-usage:v5:a:"
+
 	dayPrefix  = "d:"
 	hourPrefix = "h:"
 	hourLayout = "2006-01-02T15"
 
 	slotFormat  = 1
 	extraFormat = 1
+	appFormat   = 1
 )
 
 // A slot is one stored blob: a day in the time zone of the gateway, or an hour
@@ -58,7 +63,9 @@ func slotTTL(slot string) time.Duration {
 	return MaxDays * 24 * time.Hour
 }
 
-type rowID struct{ consumer, account, model string }
+// rowID is what a row is about. The app is only in rows in memory and in the
+// ones under appPrefix.
+type rowID struct{ consumer, account, model, app string }
 
 type slotRows map[rowID]*cell
 
@@ -72,8 +79,10 @@ func (s slotRows) add(id rowID, c *cell) {
 	sum.add(c)
 }
 
-// addCapped adds one row, into (other) when the slot is full.
-func (s slotRows) addCapped(id rowID, c *cell) {
+// addCapped adds one row, into (other) when the slot is full. It returns the row
+// that has it.
+func (s slotRows) addCapped(id rowID, c *cell) rowID {
+	id.app = ""
 	if _, ok := s[id]; !ok && len(s) >= maxSlotRows {
 		id.model = overflowName
 		if _, ok = s[id]; !ok && len(s) >= maxSlotModels {
@@ -82,6 +91,16 @@ func (s slotRows) addCapped(id rowID, c *cell) {
 				id.consumer = overflowName
 			}
 		}
+	}
+	s.add(id, c)
+	return id
+}
+
+// addApp adds one row of a slot that is split by app. The rest of its id is from
+// addCapped, which bounds the rows that all of the apps have.
+func (s slotRows) addApp(id rowID, c *cell) {
+	if _, ok := s[id]; !ok && len(s) >= maxAppRows {
+		id.app = overflowName
 	}
 	s.add(id, c)
 }
@@ -105,7 +124,11 @@ type nameTable struct {
 }
 
 func (n *nameTable) appendID(out []byte, id rowID) []byte {
-	for _, name := range [3]string{id.consumer, id.account, id.model} {
+	return n.append(out, id.consumer, id.account, id.model)
+}
+
+func (n *nameTable) append(out []byte, names ...string) []byte {
+	for _, name := range names {
 		number, ok := n.numbers[name]
 		if !ok {
 			number = uint64(len(n.numbers))
@@ -161,15 +184,65 @@ func (s slotRows) encodeExtra() []byte {
 		for _, v := range [4]int64{c.cost, c.savings, c.unpriced, priced} {
 			rows = binary.AppendVarint(rows, v)
 		}
-		rows = binary.AppendUvarint(rows, uint64(len(c.act)))
-		last := int64(0)
-		for _, h := range c.act {
-			rows = binary.AppendVarint(rows, h.hour-last)
-			rows = binary.LittleEndian.AppendUint64(rows, h.bits)
-			last = h.hour
-		}
+		rows = c.act.append(rows)
 	}
 	return names.blob(extraFormat, count, rows)
+}
+
+func (a activity) append(out []byte) []byte {
+	out = binary.AppendUvarint(out, uint64(len(a)))
+	last := int64(0)
+	for _, h := range a {
+		out = binary.AppendVarint(out, h.hour-last)
+		out = binary.LittleEndian.AppendUint64(out, h.bits)
+		last = h.hour
+	}
+	return out
+}
+
+// encodeApps writes rows with their app, each whole: four name numbers, the
+// counters, the time of the last use, cost, savings, unpriced, priced and the
+// minutes.
+func (s slotRows) encodeApps() []byte {
+	names := nameTable{numbers: map[string]uint64{}}
+	var rows []byte
+	for id, c := range s {
+		rows = names.append(rows, id.consumer, id.account, id.model, id.app)
+		for _, v := range c.columns() {
+			rows = binary.AppendVarint(rows, *v)
+		}
+		for _, v := range [5]int64{c.LastAt.Unix(), c.cost, c.savings, c.unpriced, c.priced} {
+			rows = binary.AppendVarint(rows, v)
+		}
+		rows = c.act.append(rows)
+	}
+	return names.blob(appFormat, len(s), rows)
+}
+
+func decodeApps(raw []byte) (slotRows, error) {
+	out := slotRows{}
+	if raw == nil {
+		return out, nil
+	}
+	r := reader{raw: raw}
+	names, rows := r.openWithNames(appFormat, map[string]string{})
+	for ; rows > 0 && !r.bad; rows-- {
+		at, app := r.rowNames(len(names)), r.name(len(names))
+		c := &cell{}
+		for _, field := range c.columns() {
+			*field = r.varint()
+		}
+		c.LastAt = time.Unix(r.varint(), 0).UTC()
+		c.cost, c.savings, c.unpriced, c.priced = r.varint(), r.varint(), r.varint(), r.varint()
+		r.activity(c.act.add)
+		if !r.bad {
+			out[rowID{names[at[0]], names[at[1]], names[at[2]], names[app]}] = c
+		}
+	}
+	if r.bad || r.left() > 0 {
+		return nil, errSlot
+	}
+	return out, nil
 }
 
 var errSlot = errors.New("not a stored usage slot")
@@ -243,14 +316,18 @@ func (r *reader) open(format byte) (names [][]byte, rows uint64) {
 // rowNames reads the name numbers of a row.
 func (r *reader) rowNames(names int) (at [3]int) {
 	for i := range at {
-		n := r.uvarint()
-		if n >= uint64(names) {
-			r.bad = true
-			return [3]int{}
-		}
-		at[i] = int(n)
+		at[i] = r.name(names)
 	}
 	return at
+}
+
+func (r *reader) name(names int) int {
+	n := r.uvarint()
+	if n >= uint64(names) {
+		r.bad = true
+		return 0
+	}
+	return int(n)
 }
 
 func (r *reader) activity(add func(hourBits)) {
@@ -291,7 +368,7 @@ func decodeSlot(raw []byte, intern map[string]string, visit func(rowID, *Totals)
 		}
 		t.LastAt = time.Unix(r.varint(), 0).UTC()
 		if !r.bad {
-			visit(rowID{names[at[0]], names[at[1]], names[at[2]]}, &t)
+			visit(rowID{names[at[0]], names[at[1]], names[at[2]], ""}, &t)
 		}
 	}
 	if r.bad || r.left() > 0 {
@@ -312,7 +389,7 @@ func (s slotRows) decodeExtra(raw []byte, intern map[string]string) error {
 		}
 		r.activity(c.act.add)
 		if !r.bad {
-			s.add(rowID{names[at[0]], names[at[1]], names[at[2]]}, &c)
+			s.add(rowID{names[at[0]], names[at[1]], names[at[2]], ""}, &c)
 		}
 	}
 	if r.bad || r.left() > 0 {
@@ -329,7 +406,7 @@ func decodeLegacyDay(raw []byte, visit func(rowID, *Totals)) error {
 	}
 	for consumer, models := range day {
 		for model, t := range models {
-			visit(rowID{consumer, UnknownName, model}, &t)
+			visit(rowID{consumer, UnknownName, model, ""}, &t)
 		}
 	}
 	return nil
@@ -408,7 +485,7 @@ func (r *Recorder) savedNumber(raw []byte) uint64 {
 
 // slotData is all there is about one slot at one moment.
 type slotData struct {
-	base, extra, legacy, imported, importedExtra []byte
+	base, extra, legacy, imported, importedExtra, apps []byte
 	// rows are the ones in memory
 	rows []memRow
 	bad  bool
@@ -450,6 +527,8 @@ type snapshot struct {
 	names      map[string]string
 	accounts   map[string]knownAccount
 	hoursSince time.Time
+	appNames   map[string]AppName
+	appKinds   map[string]string
 }
 
 // clone copies a row that goes on changing. Its minutes are only needed for the
@@ -462,7 +541,7 @@ func (c *cell) clone(activity bool) cell {
 	return out
 }
 
-func (r *Recorder) snapshot(ctx context.Context, slots []string, activity bool) *snapshot {
+func (r *Recorder) snapshot(ctx context.Context, slots []string, activity, apps bool) *snapshot {
 	s := r.about(ctx)
 	s.slots = make([]slotData, len(slots))
 	if len(slots) == 0 {
@@ -501,6 +580,9 @@ func (r *Recorder) snapshot(ctx context.Context, slots []string, activity bool) 
 			want(&d.extra, extraPrefix+slot)
 			want(&d.imported, importPrefix+slot)
 			want(&d.importedExtra, importExtraPrefix+slot)
+			if apps {
+				want(&d.apps, appPrefix+slot)
+			}
 			if day, isDay := cutDay(slot); isDay {
 				want(&d.legacy, legacyPrefix+day)
 			}
@@ -552,6 +634,7 @@ func (r *Recorder) about(ctx context.Context) *snapshot {
 		s.accounts[a.ID] = a.known()
 	}
 	s.hoursSince = r.meta.HoursSince
+	s.appNames, s.appKinds = r.apps.names, r.apps.kinds
 	return s
 }
 

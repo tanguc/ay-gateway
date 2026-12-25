@@ -20,7 +20,22 @@ import (
 )
 
 // Dimensions are what usage can be grouped by and filtered on.
-var Dimensions = []string{"consumer", "account", "model", "provider"}
+var Dimensions = []string{"consumer", "account", "model", "provider", "app", "app_kind"}
+
+// the places of the dimensions in a groupKey. A row has the first three and the
+// app; the account decides the provider, and the app its kind
+const (
+	dimConsumer = iota
+	dimAccount
+	dimModel
+	dimProvider
+	dimApp
+	dimKind
+	dims
+
+	rowApp  = 3 // the place of the app in a row
+	rowDims = 4
+)
 
 // HostFilter is one more thing to filter on.
 const HostFilter = "upstream_host"
@@ -212,6 +227,8 @@ type Group struct {
 	Provider     string `json:"provider,omitempty"`
 	UpstreamHost string `json:"upstream_host,omitempty"`
 	Model        string `json:"model,omitempty"`
+	App          string `json:"app,omitempty"`
+	AppKind      string `json:"app_kind,omitempty"`
 	Sum
 	Series *Series `json:"series,omitempty"`
 }
@@ -237,7 +254,7 @@ type Result struct {
 	HoursSince time.Time
 }
 
-type groupKey [4]string
+type groupKey [dims]string
 
 // maxCells bounds the lines of one part, 4 MB.
 var maxCells = 32000
@@ -299,9 +316,11 @@ type view struct {
 	Query
 	plan
 	snap    *snapshot
-	filters [4][]string
-	grouped [4]bool
+	filters [dims][]string
+	grouped [dims]bool
 	hosts   []string
+	// apps is set when the answer needs the app
+	apps bool
 }
 
 // accountInfo is the provider and host of an account in an answer.
@@ -324,10 +343,11 @@ type part struct {
 	// the lines of a part begin at its first bucket
 	first, buckets int
 	// numbers of the names by dimension, -1 for one that is filtered out
-	numbers [4]map[string]int32
-	names   [4][]string
-	index   map[[3]int32]int32
+	numbers [rowDims]map[string]int32
+	names   [rowDims][]string
+	index   map[[rowDims]int32]int32
 	byKey   map[groupKey]int32
+	kinds   []string // of the apps by number
 	keys    []groupKey
 	sums    []tally
 	acts    []activity
@@ -340,14 +360,27 @@ type part struct {
 	// second pass: which line each group adds to
 	line  []int32
 	lines [][]tally
+
+	// covered is what the rows with an app have of the slot that is read
+	covered map[[3]int32]*coveredRow
+}
+
+// coveredRow has the counters and the minutes of the apps of a row. unpriced
+// is without what a row of a slot starts with, see readBase.
+type coveredRow struct {
+	tally
+	act    activity
+	priced int64
+	// whole is set when no request of the row is without an app
+	whole bool
 }
 
 func (p *part) reset() {
-	p.index, p.byKey = map[[3]int32]int32{}, map[groupKey]int32{}
+	p.index, p.byKey = map[[rowDims]int32]int32{}, map[groupKey]int32{}
 	for i := range p.numbers {
 		p.numbers[i], p.names[i] = map[string]int32{}, nil
 	}
-	p.keys, p.sums, p.acts = nil, nil, nil
+	p.keys, p.sums, p.acts, p.kinds = nil, nil, nil, nil
 	p.all, p.cells, p.noCells = make([]tally, p.buckets), nil, p.Bucket == ""
 }
 
@@ -361,48 +394,69 @@ func (p *part) number(dim int, name []byte) int32 {
 	if dim == 0 {
 		value = shownName(stored, func(n string) (int, bool) { v, in := p.snap.holders[n]; return v, in })
 	}
-	pass := len(p.filters[dim]) == 0 || slices.Contains(p.filters[dim], value)
-	if dim == 1 {
+	filter, kind := p.filters[dimApp], ""
+	if dim == rowApp {
+		value, kind = p.snap.shownApp(stored)
+	} else {
+		filter = p.filters[dim]
+	}
+	pass := len(filter) == 0 || slices.Contains(filter, value) || dim == rowApp && stored != "" && slices.Contains(filter, stored)
+	if dim == rowApp {
+		pass = pass && (len(p.filters[dimKind]) == 0 || slices.Contains(p.filters[dimKind], kind))
+	}
+	if dim == dimAccount {
 		if !pass {
 			ref := refPrefix + AccountRef(value)
 			pass = slices.ContainsFunc(p.filters[1], func(f string) bool { return strings.EqualFold(f, ref) })
 		}
 		provider, host := p.snap.accountInfo(value)
-		pass = pass && (len(p.filters[3]) == 0 || slices.Contains(p.filters[3], provider))
+		pass = pass && (len(p.filters[dimProvider]) == 0 || slices.Contains(p.filters[dimProvider], provider))
 		pass = pass && (len(p.hosts) == 0 || host != "" && slices.Contains(p.hosts, host))
 	}
 	n := int32(-1)
 	if pass {
 		n = int32(len(p.names[dim]))
 		p.names[dim] = append(p.names[dim], value)
+		if dim == rowApp {
+			p.kinds = append(p.kinds, kind)
+		}
 	}
 	p.numbers[dim][stored] = n
 	return n
 }
 
 // group finds the group of a row, -1 for a row that is filtered out.
-func (p *part) group(at [3]int32) int32 {
-	if at[0] < 0 || at[1] < 0 || at[2] < 0 {
+func (p *part) group(at [rowDims]int32) int32 {
+	if at[0] < 0 || at[1] < 0 || at[2] < 0 || at[rowApp] < 0 {
 		return -1
 	}
-	for i := range at {
+	for i := range dimProvider {
 		// with the provider the account decides, so it stays until the key
-		if !p.grouped[i] && (i != 1 || !p.grouped[3]) {
+		if !p.grouped[i] && (i != dimAccount || !p.grouped[dimProvider]) {
 			at[i] = 0
 		}
+	}
+	if !p.grouped[dimApp] && !p.grouped[dimKind] {
+		at[rowApp] = 0
 	}
 	n, ok := p.index[at]
 	if ok {
 		return n
 	}
 	var key groupKey
-	for i := range at {
+	for i := range dimProvider {
 		if p.grouped[i] {
 			key[i] = p.names[i][at[i]]
 		}
 	}
-	if p.grouped[3] {
-		key[3], _ = p.snap.accountInfo(p.names[1][at[1]])
+	if p.grouped[dimProvider] {
+		key[dimProvider], _ = p.snap.accountInfo(p.names[dimAccount][at[dimAccount]])
+	}
+	if p.grouped[dimApp] {
+		key[dimApp] = p.names[rowApp][at[rowApp]]
+	}
+	if p.grouped[dimKind] {
+		key[dimKind] = p.kinds[at[rowApp]]
 	}
 	if n, ok = p.byKey[key]; !ok {
 		n = int32(len(p.keys))
@@ -456,20 +510,33 @@ func (p *part) foldCells() {
 func (p *part) pass() bool {
 	for i := p.from; i < p.to; i++ {
 		d := &p.snap.slots[i]
-		for _, blob := range []*[]byte{&d.base, &d.imported} {
+		p.covered = nil
+		if p.apps && d.apps != nil && !p.readApps(i, d.apps) {
+			d.apps, d.bad = nil, true
+			return false
+		}
+		covered := p.covered
+		for n, blob := range []*[]byte{&d.base, &d.imported} {
+			if n == 1 {
+				p.covered = nil
+			}
 			if *blob != nil && !p.readBase(i, *blob) {
 				*blob, d.bad = nil, true
 				return false
 			}
 		}
-		for _, blob := range []*[]byte{&d.extra, &d.importedExtra} {
+		p.covered = covered
+		for n, blob := range []*[]byte{&d.extra, &d.importedExtra} {
+			if n == 1 {
+				p.covered = nil
+			}
 			if *blob != nil && !p.readExtra(i, *blob) {
 				*blob, d.bad = nil, true
 				return false
 			}
 		}
 		one := func(id rowID, t tally, act activity) {
-			group := p.group([3]int32{p.number(0, []byte(id.consumer)), p.number(1, []byte(id.account)), p.number(2, []byte(id.model))})
+			group := p.group([rowDims]int32{p.number(0, []byte(id.consumer)), p.number(1, []byte(id.account)), p.number(2, []byte(id.model)), p.number(rowApp, []byte(id.app))})
 			if group < 0 {
 				return
 			}
@@ -499,6 +566,8 @@ func (p *part) pass() bool {
 type numbersOf struct {
 	names [][]byte
 	known [3][]int32
+	// app is the number of a row without an app
+	app int32
 }
 
 const unset = math.MinInt32
@@ -509,18 +578,82 @@ func (p *part) numbersOf(names [][]byte) numbersOf {
 		all[i] = unset
 	}
 	n := len(names)
-	return numbersOf{names, [3][]int32{all[:n], all[n : 2*n], all[2*n:]}}
+	return numbersOf{names, [3][]int32{all[:n], all[n : 2*n], all[2*n:]}, p.number(rowApp, nil)}
 }
 
-func (p *part) row(n *numbersOf, at [3]int) int32 {
-	var ids [3]int32
+func (p *part) row(n *numbersOf, at [3]int) (ids [rowDims]int32) {
+	ids[rowApp] = n.app
 	for dim, i := range at {
 		if ids[dim] = n.known[dim][i]; ids[dim] == unset {
 			ids[dim] = p.number(dim, n.names[i])
 			n.known[dim][i] = ids[dim]
 		}
 	}
-	return p.group(ids)
+	return ids
+}
+
+// readApps adds the rows that have an app, and notes what they cover of the
+// rows without.
+func (p *part) readApps(slot int, raw []byte) bool {
+	r := reader{raw: raw}
+	names, rows := r.open(appFormat)
+	numbers := p.numbersOf(names)
+	apps := make([]int32, len(names))
+	for i := range apps {
+		apps[i] = unset
+	}
+	p.covered = make(map[[3]int32]*coveredRow, rows)
+	for ; rows > 0 && !r.bad; rows-- {
+		at, app := r.rowNames(len(names)), r.name(len(names))
+		if r.bad {
+			return false
+		}
+		var t tally
+		for i := range baseColumns {
+			t[i] = r.varint()
+		}
+		t[colLast], t[colCost], t[colSavings], t[colUnpriced] = r.varint(), r.varint(), r.varint(), r.varint()
+		priced := r.varint()
+		ids := p.row(&numbers, at)
+		if ids[0] < 0 || ids[1] < 0 || ids[2] < 0 {
+			r.skipActivity()
+			continue
+		}
+		key := [3]int32(ids[:])
+		cover := p.covered[key]
+		if cover == nil && numbers.app >= 0 {
+			cover = &coveredRow{}
+			p.covered[key] = cover
+		}
+		if ids[rowApp] = apps[app]; ids[rowApp] == unset {
+			ids[rowApp] = p.number(rowApp, names[app])
+			apps[app] = ids[rowApp]
+		}
+		group := p.group(ids)
+		if cover != nil {
+			cover.add(&t)
+			cover.priced += priced
+		}
+		if p.Activity && p.lines == nil {
+			r.activity(func(h hourBits) {
+				if group >= 0 {
+					p.acts[group].add(h)
+				}
+				if cover != nil {
+					cover.act.add(h)
+				}
+			})
+		} else {
+			r.skipActivity()
+		}
+		if r.bad {
+			return false
+		}
+		if group >= 0 {
+			p.add(slot, group, &t)
+		}
+	}
+	return !r.bad && r.left() == 0
 }
 
 func (p *part) readBase(slot int, raw []byte) bool {
@@ -537,11 +670,23 @@ func (p *part) readBase(slot int, raw []byte) bool {
 		if r.bad {
 			return false
 		}
-		if t[3]|t[4]|t[5]|t[6]|t[7] != 0 {
-			// until the extra of the row says that they were priced
+		ids := p.row(&numbers, at)
+		// until the extra of the row says that they were priced
+		unpriced := t[3]|t[4]|t[5]|t[6]|t[7] != 0
+		if p.covered != nil {
+			if c := p.covered[[3]int32(ids[:])]; c != nil {
+				for i := range baseColumns {
+					t[i] -= c.tally[i]
+				}
+				if c.whole = t == (tally{colLast: t[colLast]}); c.whole {
+					continue
+				}
+			}
+		}
+		if unpriced {
 			t[colUnpriced] = t[0] - t[1]
 		}
-		if group := p.row(&numbers, at); group >= 0 {
+		if group := p.group(ids); group >= 0 {
 			p.add(slot, group, &t)
 		}
 	}
@@ -559,10 +704,31 @@ func (p *part) readExtra(slot int, raw []byte) bool {
 		}
 		var t tally
 		t[colCost], t[colSavings], t[colUnpriced] = r.varint(), r.varint(), r.varint()
-		t[colUnpriced] -= max(0, r.varint())
-		group := p.row(&numbers, at)
+		priced := r.varint()
+		ids := p.row(&numbers, at)
+		var act activity
+		if p.covered != nil {
+			if c := p.covered[[3]int32(ids[:])]; c != nil {
+				if c.whole {
+					r.skipActivity()
+					continue
+				}
+				t[colCost] -= c.tally[colCost]
+				t[colSavings] -= c.tally[colSavings]
+				t[colUnpriced] -= c.tally[colUnpriced]
+				if priced > 0 {
+					priced = max(0, priced-c.priced)
+				}
+				act = c.act
+			}
+		}
+		t[colUnpriced] -= max(0, priced)
+		group := p.group(ids)
 		if p.Activity && p.lines == nil && group >= 0 {
-			r.activity(p.acts[group].add)
+			r.activity(func(h hourBits) {
+				h.bits &^= act.at(h.hour)
+				p.acts[group].add(h)
+			})
 		} else {
 			r.skipActivity()
 		}
@@ -614,10 +780,11 @@ func (r *Recorder) Query(ctx context.Context, q Query) Result {
 	for i, name := range Dimensions {
 		v.filters[i], v.grouped[i] = q.Filter[name], slices.Contains(q.GroupBy, name)
 	}
+	v.apps = v.grouped[dimApp] || v.grouped[dimKind] || len(v.filters[dimApp])+len(v.filters[dimKind]) > 0
 	if q.Bucket == "minute" {
 		v.snap = r.minuteSnapshot(ctx, v.starts, q.Activity)
 	} else {
-		v.snap = r.snapshot(ctx, v.slots, q.Activity)
+		v.snap = r.snapshot(ctx, v.slots, q.Activity, v.apps)
 	}
 	res := Result{Persistent: v.snap.persistent, HoursSince: v.snap.hoursSince, Groups: []Group{}}
 	parts := v.parts()
@@ -688,7 +855,7 @@ func (r *Recorder) Query(ctx context.Context, q Query) Result {
 		}
 	}
 	for i, key := range top {
-		g := Group{Consumer: key[0], Account: key[1], Model: key[2], Provider: key[3], Sum: sumOf(sums[key].totals())}
+		g := Group{Consumer: key[0], Account: key[1], Model: key[2], Provider: key[dimProvider], App: key[dimApp], AppKind: key[dimKind], Sum: sumOf(sums[key].totals())}
 		var days []work
 		if q.Activity {
 			var all work
@@ -698,13 +865,13 @@ func (r *Recorder) Query(ctx context.Context, q Query) Result {
 		if lines != nil {
 			g.Series = seriesOf(lines[i], days)
 		}
-		if v.grouped[1] {
+		if v.grouped[dimAccount] {
 			known := v.snap.accounts[g.Account]
 			g.AccountRef = AccountRef(g.Account)
 			if g.AccountName = known.Name; g.AccountName == "" {
 				g.AccountName = g.Account
 			}
-			if g.UpstreamHost = known.Host; !v.grouped[3] {
+			if g.UpstreamHost = known.Host; !v.grouped[dimProvider] {
 				g.Provider = known.Provider
 			}
 		}

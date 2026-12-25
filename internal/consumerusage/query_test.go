@@ -203,19 +203,19 @@ func TestAFullSlotFoldsModelsThenAccountsThenConsumers(t *testing.T) {
 	n := 0
 	add := func(id rowID) { n++; rows.addCapped(id, &cell{Totals: Totals{Requests: 1}}) }
 	for i := range maxSlotRows + 10 {
-		add(rowID{"bot", "a", fmt.Sprint("m", i)})
+		add(rowID{"bot", "a", fmt.Sprint("m", i), ""})
 	}
-	if rows[rowID{"bot", "a", overflowName}].Requests != 10 {
+	if rows[rowID{"bot", "a", overflowName, ""}].Requests != 10 {
 		t.Fatal("models are not folded")
 	}
 	for i := range 10000 {
-		add(rowID{"bot", fmt.Sprint("acc", i), "m"})
+		add(rowID{"bot", fmt.Sprint("acc", i), "m", ""})
 	}
-	if rows[rowID{"bot", overflowName, overflowName}].Requests == 0 {
+	if rows[rowID{"bot", overflowName, overflowName, ""}].Requests == 0 {
 		t.Fatal("accounts are not folded")
 	}
 	for i := range 10000 {
-		add(rowID{fmt.Sprint("who", i), "a", "m"})
+		add(rowID{fmt.Sprint("who", i), "a", "m", ""})
 	}
 	if len(rows) > maxSlotAccounts+1 {
 		t.Fatalf("%d rows", len(rows))
@@ -227,7 +227,7 @@ func TestAFullSlotFoldsModelsThenAccountsThenConsumers(t *testing.T) {
 }
 
 func TestADamagedSlotIsRefused(t *testing.T) {
-	rows := slotRows{{"bot", "a", "m"}: {Totals: Totals{Requests: 3, LastAt: noon}}, {"ci", "b", "m"}: {Totals: Totals{Failed: 1, LastAt: noon}}}
+	rows := slotRows{{"bot", "a", "m", ""}: {Totals: Totals{Requests: 3, LastAt: noon}}, {"ci", "b", "m", ""}: {Totals: Totals{Failed: 1, LastAt: noon}}}
 	raw := rows.encode()
 	for cut := range raw {
 		if decodeSlot(raw[:cut], map[string]string{}, func(rowID, *Totals) {}) == nil {
@@ -240,6 +240,6 @@ func TestADamagedSlotIsRefused(t *testing.T) {
 }
 
 func FuzzDecodeSlot(f *testing.F) {
-	f.Add(slotRows{{"bot", "a", "m"}: {Totals: Totals{Requests: 3, LastAt: noon}}}.encode())
+	f.Add(slotRows{{"bot", "a", "m", ""}: {Totals: Totals{Requests: 3, LastAt: noon}}}.encode())
 	f.Fuzz(func(_ *testing.T, raw []byte) { _ = decodeSlot(raw, map[string]string{}, func(rowID, *Totals) {}) })
 }
