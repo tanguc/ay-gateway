@@ -113,6 +113,9 @@ type Host struct {
 	maxPendingUsageRecords     int
 	snapshot                   atomic.Value
 	retiredCallers             retiredCallers
+	// configTurn counts the configs the host was given, tookNotes is for PluginCurrent
+	configTurn atomic.Uint64
+	tookNotes  sync.Map
 	// loadCleanupDoneHook, set by tests, runs after a late load cleanup dropped its load token.
 	loadCleanupDoneHook func()
 	// usageDrainWaitHook, set by tests, runs when beginUsageReplacement waits for admitted usage calls to drain.

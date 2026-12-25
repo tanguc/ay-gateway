@@ -82,7 +82,9 @@ type record struct {
 	done   bool
 	turn   int
 	// held keeps the record open between runs, ended is how the last one ended
-	held  bool
+	held bool
+	// sent is set once the request went to a provider, see Sent
+	sent  bool
 	ended *ending
 }
 

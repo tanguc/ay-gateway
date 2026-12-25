@@ -23,6 +23,7 @@ import (
 	internalconfig "github.com/tanguc/ay-gateway/internal/config"
 	internallogging "github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/thinking"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	"github.com/tanguc/ay-gateway/internal/util"
 	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
@@ -889,6 +890,7 @@ type usageTTFTRoundTripper struct {
 func (t usageTTFTRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	ayexecutor.MarkUpstreamAttempt(req.Context())
 	t.reporter.StartResponseTTFT()
+	tries.Sent(req.Context())
 	resp, errRoundTrip := t.base.RoundTrip(req)
 	if errRoundTrip != nil {
 		return resp, errRoundTrip

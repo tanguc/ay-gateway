@@ -59,6 +59,7 @@ func (h *Host) setRuntimeConfig(cfg *config.Config) {
 		}
 	}
 	h.runtimeConfig = cfg
+	h.configTurn.Add(1)
 }
 
 func (h *Host) callerRetired(req pluginapi.SchedulerPickRequest) bool {
@@ -122,10 +123,30 @@ func (h *Host) PluginCurrent(id string) bool {
 	if !h.PluginActive(id) {
 		return false
 	}
-	h.mu.Lock()
-	cfg := h.runtimeConfig
-	h.mu.Unlock()
-	return h.tookConfig(id, cfg)
+	h.mu.RLock()
+	cfg, turn, lp := h.runtimeConfig, h.configTurn.Load(), h.loaded[id]
+	seen := tookNote{turn: turn}
+	if lp != nil && lp.registered && len(lp.configYAML) > 0 {
+		seen.config = &lp.configYAML[0]
+	}
+	h.mu.RUnlock()
+	// writing the config out to compare it is slow, and lists of models ask here
+	if last, ok := h.tookNotes.Load(id); ok {
+		if note := last.(tookNote); note.turn == seen.turn && note.config == seen.config {
+			return note.took
+		}
+	}
+	seen.took = h.tookConfig(id, cfg)
+	h.tookNotes.Store(id, seen)
+	return seen.took
+}
+
+// tookNote is an answer of tookConfig. It holds for one config of the host and
+// one of the plugin, whose bytes are a new copy each time.
+type tookNote struct {
+	turn   uint64
+	config *byte
+	took   bool
 }
 
 func (h *Host) tookConfig(id string, cfg *config.Config) bool {
