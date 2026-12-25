@@ -710,6 +710,38 @@ func TestAConversationStaysSmall(t *testing.T) {
 			t.Errorf("%d items, the first is %+v", len(items), items[0])
 		}
 	})
+	t.Run("cards", func(t *testing.T) {
+		b := newBench()
+		id, made := "", 0
+		for i := range 60 {
+			note := fmt.Sprintf("%d %s", i, strings.Repeat("n", 20_000))
+			b.model = turns(uses("consumer_set_note", fmt.Sprintf(`{"name":"bot","note":%q}`, note)), says("ok"))
+			raw, card := b.ask(t, ada, id, "a note")
+			if card == nil {
+				t.Fatalf("no card: %s", raw)
+			}
+			if id = card.Conversation; i < 59 {
+				if status, out := b.Dismiss(ada, card.ID, id); status != 200 {
+					t.Fatalf("dismiss: %d %v", status, out)
+				}
+			}
+			made++
+		}
+		items, size := shown(b, id)
+		if size > maxShown || items[0].Code != olderDropped {
+			t.Errorf("%d bytes are shown of %d cards", size, made)
+		}
+		// the answered cards went with their items, the open one is there
+		kept := 0
+		for _, one := range items {
+			if one.card != nil {
+				kept++
+			}
+		}
+		if len(b.cards) != kept || kept >= made || items[len(items)-2].card == nil || items[len(items)-2].card.state != open {
+			t.Errorf("%d cards are kept for %d that are shown, of %d", len(b.cards), kept, made)
+		}
+	})
 	t.Run("bytes", func(t *testing.T) {
 		b := newBench()
 		b.model = says(strings.Repeat("a", maxShown/4))

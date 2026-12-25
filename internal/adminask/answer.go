@@ -133,7 +133,7 @@ func (a *Assistant) Ask(w http.ResponseWriter, who Caller, q Question) *Refusal 
 func (n *answer) show(one *item) {
 	n.assistant.mu.Lock()
 	n.talk.items = append(n.talk.items, one)
-	n.talk.trim()
+	n.assistant.trim(n.talk)
 	n.assistant.mu.Unlock()
 }
 
@@ -177,7 +177,7 @@ func (n *answer) write(ctx context.Context, q Question) (reason string) {
 	notes := n.talk.notesOf()
 	history := append([]message{}, n.talk.history...)
 	n.talk.items = append(n.talk.items, &item{Type: "question", Text: q.Text})
-	n.talk.trim()
+	n.assistant.trim(n.talk)
 	a.mu.Unlock()
 
 	hints, _ := json.Marshal(map[string]string{"open_page": q.Context.Page, "open_object": q.Context.Object, "cards_since_the_last_question": notes})
@@ -217,7 +217,7 @@ func (n *answer) write(ctx context.Context, q Question) (reason string) {
 				n.talk.items = append(n.talk.items, text)
 			}
 			text.Text += more
-			n.talk.trim()
+			n.assistant.trim(n.talk)
 			a.mu.Unlock()
 			n.out.send("text", map[string]string{"text": more})
 		}

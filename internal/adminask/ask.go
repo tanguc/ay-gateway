@@ -158,22 +158,36 @@ type item struct {
 }
 
 func (i *item) size() int {
-	return len(i.Text) + len(i.Message) + len(i.Name) + len(i.Says) + 64
+	n := len(i.Text) + len(i.Message) + len(i.Name) + len(i.Says) + 64
+	if i.card != nil {
+		n += i.card.size()
+	}
+	return n
 }
 
 // olderDropped is the code of the note that stands for what a long
 // conversation no longer shows.
 const olderDropped = "older_dropped"
 
-// trim keeps what a conversation shows within its bounds. The oldest items go,
-// and a note in their place says so.
-func (t *talk) trim() {
+// trim keeps what a conversation shows within its bounds, and takes the cards
+// that are answered out with the items that showed them.
+func (a *Assistant) trim(t *talk) {
+	for _, gone := range t.trim() {
+		if one := gone.card; one != nil && one.state != open && one.state != running {
+			delete(a.cards, one.id)
+		}
+	}
+}
+
+// trim drops the oldest items, puts a note in their place that says so, and
+// returns them.
+func (t *talk) trim() []*item {
 	size := 0
 	for _, one := range t.items {
 		size += one.size()
 	}
 	if len(t.items) <= maxItems && size <= maxShown {
-		return
+		return nil
 	}
 	from := 0
 	if t.items[0].Code == olderDropped {
@@ -185,7 +199,9 @@ func (t *talk) trim() {
 		from++
 	}
 	note := &item{Type: "note", Code: olderDropped, Message: "The beginning of this conversation is no longer shown: it got too long."}
+	gone := t.items[:from]
 	t.items = append([]*item{note}, t.items[from:]...)
+	return gone
 }
 
 // New returns an assistant without conversations.
