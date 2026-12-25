@@ -454,7 +454,10 @@ func (r *Recorder) Flush(ctx context.Context) error {
 		return nil
 	}
 	r.mu.Lock()
-	r.loadMetaLocked(ctx)
+	if err := r.knowsLocked(client); err != nil {
+		r.mu.Unlock()
+		return err
+	}
 	r.drainLocked()
 	// nobody changes the rows of a batch that is being saved, so they are read
 	// without the lock

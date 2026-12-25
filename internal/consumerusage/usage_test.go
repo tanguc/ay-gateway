@@ -26,6 +26,22 @@ type flaky struct {
 	kvstore.KVClient
 	failSet bool
 	onSet   func()
+	// failGet makes every read fail, as a store that is busy does
+	failGet bool
+}
+
+func (f *flaky) KVGet(ctx context.Context, key string) ([]byte, bool, error) {
+	if f.failGet {
+		return nil, false, errors.New("busy")
+	}
+	return f.KVClient.KVGet(ctx, key)
+}
+
+func (f *flaky) KVMGet(ctx context.Context, keys ...string) ([][]byte, []bool, error) {
+	if f.failGet {
+		return nil, nil, errors.New("busy")
+	}
+	return f.KVClient.KVMGet(ctx, keys...)
 }
 
 func (f *flaky) KVSet(ctx context.Context, key string, value []byte, opts kvstore.KVSetOptions) (bool, error) {
@@ -451,5 +467,50 @@ func TestUnreadableNamesAreNotOverwritten(t *testing.T) {
 	}
 	if got := byConsumer(t, r); got != "map[bot:1]" {
 		t.Fatalf("got %s", got)
+	}
+}
+
+// A read of the names that fails or is given up is no damage: it is tried
+// again, and nothing is saved before it worked.
+func TestNamesAreReadAgainAfterAFailedRead(t *testing.T) {
+	store := openStore(t)
+	ctx := context.Background()
+	r := recorder(store)
+	r.HandleUsage(ctx, record("bot-key", "a", noon))
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	for name, fail := range map[string]func(*Recorder){
+		"the reader hung up": func(r *Recorder) { r.LastUsed(gone) },
+		"the store is busy": func(r *Recorder) {
+			store.failGet = true
+			r.LastUsed(ctx)
+			r.HandleUsage(ctx, record("bot-key", "a", noon))
+			if r.Flush(ctx) == nil {
+				t.Error("totals are saved without knowing the names")
+			}
+			if _, err := r.Import(ctx, []ImportRecord{{ID: "x", At: noon.Add(-time.Hour)}}, ImportOptions{KeepUnknown: true}); err == nil {
+				t.Error("imported without knowing when the counting began")
+			}
+			store.failGet = false
+		},
+	} {
+		r := New()
+		r.now, r.after = func() time.Time { return noon }, nil
+		r.SetActive(func() bool { return true })
+		r.client = func() (kvstore.KVClient, bool) { return store, true }
+		r.names[consumers.Sum("bot-key")] = "bot"
+		fail(r)
+		if used := r.LastUsed(ctx); !used["bot"].Equal(noon) {
+			t.Errorf("%s: last used %v", name, used)
+		}
+		if err := r.Flush(ctx); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if rows := read(t, recorder(store)); len(rows) != 1 || rows[0].Requests != 2 {
+		t.Errorf("rows = %+v", rows)
 	}
 }

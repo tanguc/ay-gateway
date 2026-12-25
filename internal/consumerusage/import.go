@@ -300,11 +300,13 @@ func (r *Recorder) loadImported(ctx context.Context, client kvstore.KVClient, no
 	}
 	raw, found, err := client.KVMGet(ctx, keys...)
 	if err != nil {
-		return began, false, errors.New("read usage from the local store")
+		return began, false, errStoreRead
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.loadMetaLocked(ctx)
+	if err = r.knowsLocked(client); err != nil {
+		return began, false, err
+	}
 	r.drainLocked()
 	began, first = r.meta.began()
 	today, hour := daySlot(now), hourSlot(now)

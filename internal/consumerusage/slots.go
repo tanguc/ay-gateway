@@ -348,6 +348,9 @@ func decodeRows(base, extra []byte) (slotRows, error) {
 	return rows, nil
 }
 
+// errStoreRead is a store that does not answer. The next try can work.
+var errStoreRead = errors.New("read usage from the local store")
+
 // load reads slots for a change. A slot that is not readable has an error, and
 // must never be written again.
 func load(ctx context.Context, client kvstore.KVClient, base, extra string, slots []string) ([]slotRows, []error) {
@@ -359,7 +362,7 @@ func load(ctx context.Context, client kvstore.KVClient, base, extra string, slot
 	raw, _, err := client.KVMGet(ctx, keys...)
 	for i, slot := range slots {
 		if err != nil {
-			errs[i] = errors.New("read usage from the local store")
+			errs[i] = errStoreRead
 		} else if rows[i], errs[i] = decodeRows(raw[2*i], raw[2*i+1]); errs[i] != nil {
 			errs[i] = errors.New("the usage of " + slot[len(dayPrefix):] + " in the local store is not readable")
 		}

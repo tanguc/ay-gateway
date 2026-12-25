@@ -580,3 +580,58 @@ func TestSpeedOfHundredRequestsAtOnce(t *testing.T) {
 		t.Errorf("the last of them is shown too late")
 	}
 }
+
+// A stream whose store cannot be read shows no wrong numbers, and has the right
+// ones as soon as it can.
+func TestALiveViewIsLoadedAgainAfterAFailedRead(t *testing.T) {
+	ctx := context.Background()
+	store := openStore(t)
+	r := recorder(store)
+	r.HandleUsage(ctx, record("bot-key", "a", noon))
+	if err := r.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// the first reader is gone before the hours are read
+	r = recorder(store)
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	first, err := r.OpenLive(gone, LiveQuery{Zone: time.UTC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.Close()
+	if e := openLive(t, r, LiveQuery{}).Next(ctx); e == nil || e.Totals.Today.Requests != 1 {
+		t.Errorf("after a reader that hung up: %+v", e)
+	}
+
+	r = recorder(store)
+	store.failGet = true
+	s := openLive(t, r, LiveQuery{})
+	if e := s.Next(ctx); e != nil {
+		t.Errorf("a wrong number is shown: %+v", e.Totals)
+	}
+	r.HandleUsage(ctx, record("bot-key", "a", noon))
+	if e := s.Next(ctx); e != nil {
+		t.Errorf("a wrong number is shown: %+v", e.Totals)
+	}
+	select {
+	case <-s.wake:
+	default:
+		t.Error("an attempt does not wake a stream that is not loaded")
+	}
+	store.failGet = false
+	if e := s.Next(ctx); e == nil || !e.Full || e.Totals.Today.Requests != 2 {
+		t.Errorf("after the store is back: %+v", e)
+	}
+
+	// one damaged hour is left out for good
+	slot := slotPrefix + hourSlot(noon)
+	if _, err = store.KVSet(ctx, slot, []byte("broken"), kvstore.KVSetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	r = recorder(store)
+	r.HandleUsage(ctx, record("bot-key", "a", noon.Add(-time.Hour)))
+	if e := openLive(t, r, LiveQuery{}).Next(ctx); e == nil || e.Totals.Today.Requests != 1 {
+		t.Errorf("with a damaged hour: %+v", e)
+	}
+}

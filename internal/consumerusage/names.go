@@ -64,6 +64,8 @@ type metaState struct {
 	from   kvstore.KVClient
 	broken kvstore.KVClient
 	dirty  bool
+	// failed is set while the store does not answer
+	failed bool
 	// opened is when the store was read. Whoever had it before is done then
 	opened time.Time
 	// first is when the first attempt of this process began, if that sets Began
@@ -217,9 +219,18 @@ func (r *Recorder) loadMetaLocked(ctx context.Context) {
 	if !ok || client == r.meta.from || client == r.meta.broken {
 		return
 	}
-	raw, found, err := client.KVGet(ctx, metaKey)
+	// the names are for everyone, not only for the request that needs them first
+	raw, found, err := client.KVGet(context.WithoutCancel(ctx), metaKey)
+	if err != nil {
+		if !r.meta.failed {
+			log.Warn("consumer usage: the stored consumer names cannot be read now, trying again")
+		}
+		r.meta.failed = true
+		return
+	}
+	r.meta.failed = false
 	var stored storedMeta
-	if err != nil || found && json.Unmarshal(raw, &stored) != nil {
+	if found && json.Unmarshal(raw, &stored) != nil {
 		// never overwrite what cannot be read
 		log.Error("consumer usage: the stored consumer names cannot be read, a name used again may share its totals")
 		r.meta.broken = client
@@ -253,6 +264,16 @@ func (r *Recorder) loadMetaLocked(ctx context.Context) {
 	if r.meta.now != nil {
 		r.syncNamesLocked()
 	}
+}
+
+// knowsLocked reports whether the names of a store were read, or never can be.
+// Totals that are saved without them could be counted again by an import.
+func (r *Recorder) knowsLocked(client kvstore.KVClient) error {
+	r.loadMetaLocked(context.Background())
+	if client != r.meta.from && client != r.meta.broken {
+		return errStoreRead
+	}
+	return nil
 }
 
 // saveMeta writes the names and last uses when they changed. The caller holds

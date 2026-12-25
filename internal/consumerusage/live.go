@@ -193,6 +193,11 @@ func (s *liveState) count(id rowID, e *event) {
 	s.changes++
 
 	if s.hours == nil {
+		for _, v := range s.views {
+			for stream := range v.streams {
+				poke(stream.wake)
+			}
+		}
 		return
 	}
 	hour := e.at.Unix() / 3600
@@ -313,17 +318,26 @@ func (c *liveCell) setRecent(next *liveCell) (changed bool) {
 	return changed
 }
 
-// loadLive reads the hours of today once.
+// loadLive reads the hours of today once. When the store does not answer they
+// stay unread, and the next event tries again. An hour that is damaged never
+// comes back, so the view goes on without it.
 func (r *Recorder) loadLive(ctx context.Context) {
+	loaded := func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.live.hours != nil
+	}
+	if loaded() {
+		return // before storeMu: a flush can hold that for long
+	}
 	// no flush moves rows between the memory and the store meanwhile
 	r.storeMu.Lock()
 	defer r.storeMu.Unlock()
-	r.mu.Lock()
-	loaded := r.live.hours != nil
-	r.mu.Unlock()
-	if loaded {
+	if loaded() {
 		return
 	}
+	// all streams share the hours, so a reader that hangs up must not end this
+	ctx = context.WithoutCancel(ctx)
 	now := r.now()
 	var slots []string
 	hours := map[int64]slotRows{}
@@ -336,6 +350,10 @@ func (r *Recorder) loadLive(ctx context.Context) {
 		for _, prefix := range [][2]string{{slotPrefix, extraPrefix}, {importPrefix, importExtraPrefix}} {
 			stored, errs := load(ctx, client, prefix[0], prefix[1], slots)
 			for i := range slots {
+				if errors.Is(errs[i], errStoreRead) {
+					log.Warn("consumer usage: the live view cannot be read now, trying again")
+					return
+				}
 				if errs[i] != nil {
 					log.WithError(errs[i]).Warn("consumer usage: the live view starts without an hour")
 				}
@@ -579,10 +597,15 @@ func (c *liveCell) copyInto(out *rawPart) {
 // Next is the state of what changed since the last event, nil when nothing did.
 func (s *LiveStream) Next(ctx context.Context) *LiveEvent {
 	r := s.r
+	r.loadLive(ctx) // when that did not work before
 	names := r.liveNames(ctx, s.view)
 	now := r.now()
 	r.mu.Lock()
 	r.drainLocked()
+	if r.live.hours == nil {
+		r.mu.Unlock()
+		return nil // a number would be wrong
+	}
 	v := s.view
 	r.live.roll(v, now)
 	r.live.refresh(v, now)
