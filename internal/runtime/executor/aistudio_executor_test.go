@@ -686,7 +686,7 @@ func TestAIStudioExecutorClaudeMalformedFunctionCallReturnsRetryableError(t *tes
 	}
 }
 
-func TestAIStudioExecutorClaudeMalformedFunctionCallCancelAfterErrorRecordsConductorFailure(t *testing.T) {
+func TestAIStudioExecutorClaudeMalformedFunctionCallCancelAfterErrorRecordsUsageAndNoCooldown(t *testing.T) {
 	malformedBody := `{"candidates":[{"content":{"role":"model","parts":[]},"finishReason":"MALFORMED_FUNCTION_CALL"}],"usageMetadata":{"promptTokenCount":120,"candidatesTokenCount":10,"thoughtsTokenCount":313,"totalTokenCount":443},"modelVersion":"gemini-4-argon"}`
 	for _, mode := range []string{"stream_end", "http_resp"} {
 		t.Run(mode, func(t *testing.T) {
@@ -801,7 +801,19 @@ func TestAIStudioExecutorClaudeMalformedFunctionCallCancelAfterErrorRecordsCondu
 				}
 			}
 			assertMalformedFunctionCallFailedUsage(t, capture.records)
-			assertMalformedFunctionCallConductorResultUncooled(t, manager, auth.ID, "gemini-4-argon", resultHook.results)
+			// once the client is gone the conductor leaves out an error that has no
+			// retry time and is not about the request. Whether it reads this one
+			// before that is chance, so both are right. A success or a cooldown isn't
+			select {
+			case result := <-resultHook.results:
+				resultHook.results <- result
+				assertMalformedFunctionCallConductorResultUncooled(t, manager, auth.ID, "gemini-4-argon", resultHook.results)
+			default:
+				left, okAuth := manager.GetByID(auth.ID)
+				if !okAuth || left.Success != 0 || left.Failed != 0 || left.Unavailable || !left.NextRetryAfter.IsZero() || len(left.ModelStates) != 0 {
+					t.Fatalf("auth without a recorded result = %+v", left)
+				}
+			}
 			if errClient := <-clientDone; errClient != nil {
 				t.Fatal(errClient)
 			}
