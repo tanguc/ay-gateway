@@ -12,6 +12,11 @@ export function store<T>(first: T) {
       value = next;
       for (const call of watchers) call();
     },
+    /** for code outside of React. Returns how to stop */
+    watch(call: () => void) {
+      watchers.add(call);
+      return () => watchers.delete(call);
+    },
     use: () =>
       useSyncExternalStore((call) => {
         watchers.add(call);
