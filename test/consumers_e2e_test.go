@@ -60,7 +60,11 @@ type consumerE2E struct {
 
 func (e *consumerE2E) upstream(w http.ResponseWriter, r *http.Request) {
 	group := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 2)[0]
-	_, _ = io.Copy(io.Discard, r.Body)
+	asked, _ := io.ReadAll(r.Body)
+	answer := "ok"
+	if strings.Contains(string(asked), "You identify the client program") {
+		answer = `{\"name\":\"Strange Tool\",\"kind\":\"automation\",\"sure\":true}`
+	}
 	e.mu.Lock()
 	e.hits = append(e.hits, group)
 	hold, status := e.hold[group], e.failWith[group]
@@ -73,7 +77,7 @@ func (e *consumerE2E) upstream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = io.WriteString(w, `{"id":"x","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":7,"total_tokens":37,"prompt_tokens_details":{"cached_tokens":10}}}`)
+	_, _ = io.WriteString(w, `{"id":"x","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"`+answer+`"},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":7,"total_tokens":37,"prompt_tokens_details":{"cached_tokens":10}}}`)
 }
 
 func (e *consumerE2E) do(method, path, key, body string) (int, string) {

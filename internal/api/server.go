@@ -47,6 +47,8 @@ type Server struct {
 	// whether the account-scope plugin runs, see modelsForClient
 	keyScopes   atomic.Pointer[consumers.State]
 	scopeActive func() bool
+	// guesser asks a model about unknown programs, see app-recognition
+	guesser appGuesser
 	// ready is closed when requests for models need not wait any more, see
 	// HoldModelRequests
 	ready <-chan struct{}
@@ -194,6 +196,8 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		pluginHost:                   optionState.pluginHost,
 		exampleAPIKeySafeModeEnabled: optionState.exampleAPIKeySafeMode,
 	}
+
+	s.guesser.handler, s.guesser.now = engine, time.Now
 
 	// Resolve the interceptor host once so startup and reload share the same
 	// wiring. A caller-provided host keeps interceptor dispatch and capability

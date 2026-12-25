@@ -46,6 +46,7 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	names := scopes.Names()
 	usageprices.Set(newCfg.UsagePrices)
 	clientapp.SetRules(newCfg.UsageApps.Rules())
+	s.guesser.configure(newCfg.AppRecognition, guessKey(newCfg, names, newCfg.AppRecognition.Consumer))
 	consumerusage.Default().SetNames(names)
 	if newCfg.SourceHash != "" { // a config from elsewhere does not say who left
 		usageaccess.Default().Listed(slices.Collect(maps.Keys(names)))
