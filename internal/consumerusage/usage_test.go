@@ -230,7 +230,8 @@ func TestRowsInMemoryAreCapped(t *testing.T) {
 	for i := range maxRows/2 + 50 {
 		r.HandleUsage(context.Background(), record("bot-key", fmt.Sprint("m", i), noon))
 	}
-	if n := len(r.pending); n != maxRows+2 { // a day and an hour
+	read(t, r)
+	if n := r.pending.rows; n != maxRows+2 { // a day and an hour
 		t.Fatalf("%d rows", n)
 	}
 }
@@ -292,7 +293,7 @@ func TestAFullDayCanBeSavedAgain(t *testing.T) {
 		if err := r.Flush(ctx); err != nil {
 			t.Fatalf("round %d: %v", round, err)
 		}
-		if n := len(r.pending); n != 0 {
+		if n := len(r.pending.slots); n != 0 {
 			t.Fatalf("round %d: %d rows still pending", round, n)
 		}
 	}

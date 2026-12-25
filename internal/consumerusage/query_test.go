@@ -201,7 +201,7 @@ func TestAverageTimesLeaveOutFailuresAndMissingValues(t *testing.T) {
 func TestAFullSlotFoldsModelsThenAccountsThenConsumers(t *testing.T) {
 	rows := slotRows{}
 	n := 0
-	add := func(id rowID) { n++; rows.addCapped(id, Totals{Requests: 1}) }
+	add := func(id rowID) { n++; rows.addCapped(id, &cell{Totals: Totals{Requests: 1}}) }
 	for i := range maxSlotRows + 10 {
 		add(rowID{"bot", "a", fmt.Sprint("m", i)})
 	}
@@ -227,7 +227,7 @@ func TestAFullSlotFoldsModelsThenAccountsThenConsumers(t *testing.T) {
 }
 
 func TestADamagedSlotIsRefused(t *testing.T) {
-	rows := slotRows{{"bot", "a", "m"}: {Requests: 3, LastAt: noon}, {"ci", "b", "m"}: {Failed: 1, LastAt: noon}}
+	rows := slotRows{{"bot", "a", "m"}: {Totals: Totals{Requests: 3, LastAt: noon}}, {"ci", "b", "m"}: {Totals: Totals{Failed: 1, LastAt: noon}}}
 	raw := rows.encode()
 	for cut := range raw {
 		if decodeSlot(raw[:cut], map[string]string{}, func(rowID, *Totals) {}) == nil {
@@ -240,6 +240,6 @@ func TestADamagedSlotIsRefused(t *testing.T) {
 }
 
 func FuzzDecodeSlot(f *testing.F) {
-	f.Add(slotRows{{"bot", "a", "m"}: {Requests: 3, LastAt: noon}}.encode())
+	f.Add(slotRows{{"bot", "a", "m"}: {Totals: Totals{Requests: 3, LastAt: noon}}}.encode())
 	f.Fuzz(func(_ *testing.T, raw []byte) { _ = decodeSlot(raw, map[string]string{}, func(rowID, *Totals) {}) })
 }

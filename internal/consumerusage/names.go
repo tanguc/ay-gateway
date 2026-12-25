@@ -66,6 +66,7 @@ func (r *Recorder) SetNames(names map[string]string) {
 	defer r.storeMu.Unlock()
 	ctx := context.Background()
 	r.mu.Lock()
+	r.drainLocked() // what came before the change counts for the names of then
 	r.meta.now = maps.Clone(names)
 	r.loadMetaLocked(ctx)
 	r.syncNamesLocked()
@@ -148,11 +149,10 @@ func (r *Recorder) usedLocked(who string, at time.Time) {
 
 // LastUsed returns when each name of a report was last used.
 func (r *Recorder) LastUsed(ctx context.Context) map[string]time.Time {
-	r.storeMu.Lock()
-	defer r.storeMu.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.loadMetaLocked(ctx)
+	r.drainLocked()
 	out := make(map[string]time.Time, len(r.meta.LastUsed))
 	for stored, at := range r.meta.LastUsed {
 		out[r.shownLocked(stored)] = at
@@ -160,8 +160,7 @@ func (r *Recorder) LastUsed(ctx context.Context) map[string]time.Time {
 	return out
 }
 
-// loadMetaLocked reads what the store knows, once per store. The caller holds
-// storeMu as well.
+// loadMetaLocked reads what the store knows, once per store.
 func (r *Recorder) loadMetaLocked(ctx context.Context) {
 	client, ok := r.client()
 	if !ok || client == r.meta.from || client == r.meta.broken {

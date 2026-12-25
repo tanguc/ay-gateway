@@ -33,6 +33,8 @@ const (
 // Account is an account of the gateway as the recorder needs it.
 type Account struct {
 	ID, Name, Provider string
+	// Host is where its requests go, "" when that is not known
+	Host string
 	// Signals are the limits the provider last sent with an answer
 	Signals    map[string]string
 	ObservedAt time.Time
@@ -41,8 +43,13 @@ type Account struct {
 type knownAccount struct {
 	Name     string `json:"name"`
 	Provider string `json:"provider"`
+	Host     string `json:"host,omitempty"`
 	// Gone is when the gateway was first seen without it
 	Gone *time.Time `json:"gone,omitempty"`
+}
+
+func (a Account) known() knownAccount {
+	return knownAccount{Name: a.Name, Provider: a.Provider, Host: a.Host}
 }
 
 // limitPoint is a time, the used percent and when the window starts anew,
@@ -69,7 +76,7 @@ func (r *Recorder) SetAccounts(list func() []Account) {
 // observeAccounts keeps the names of the accounts and, every limitsEvery, how
 // much of their limits is used. It runs with a flush, so only after traffic,
 // and once more when a flush came too early. The caller holds storeMu.
-func (r *Recorder) observeAccounts(batch map[rowKey]Totals) {
+func (r *Recorder) observeAccounts(out batch) {
 	now := r.now()
 	r.mu.Lock()
 	list := r.accounts
@@ -85,9 +92,11 @@ func (r *Recorder) observeAccounts(batch map[rowKey]Totals) {
 		})
 	}
 	unnamed := false
-	for key := range batch {
-		_, known := r.meta.Accounts[key.account]
-		unnamed = unnamed || !known && key.account != NoAccount && key.account != UnknownName
+	for _, rows := range out.slots {
+		for id := range rows {
+			_, known := r.meta.Accounts[id.account]
+			unnamed = unnamed || !known && id.account != NoAccount && id.account != UnknownName
+		}
 	}
 	r.mu.Unlock()
 	if list == nil || !due && !unnamed {
@@ -103,7 +112,7 @@ func (r *Recorder) observeAccounts(batch map[rowKey]Totals) {
 	present := map[string]bool{}
 	for _, a := range accounts {
 		present[a.ID] = true
-		if next := (knownAccount{Name: a.Name, Provider: a.Provider}); r.meta.Accounts[a.ID] != next {
+		if next := a.known(); r.meta.Accounts[a.ID] != next {
 			r.meta.Accounts[a.ID], r.meta.dirty = next, true
 		}
 	}
@@ -296,7 +305,7 @@ func (r *Recorder) Limits(ctx context.Context, from, to time.Time, account strin
 		r.mu.Unlock()
 	}
 	r.storeMu.Unlock()
-	names := r.snapshot(ctx, nil)
+	names := r.about(ctx)
 	lines = []LimitLine{}
 	for id, windows := range sum {
 		if account != "" && id != account {
