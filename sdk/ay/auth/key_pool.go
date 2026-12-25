@@ -15,6 +15,7 @@ import (
 	"time"
 
 	internalconfig "github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/registry"
 	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 	aysession "github.com/tanguc/ay-gateway/sdk/ay/session"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
@@ -350,11 +351,21 @@ func (m *Manager) realAuth(pool *keyPool, selected *Auth) *Auth {
 	return nil
 }
 
-// settle asks again while the plugin can still have the pins from before a
-// change of the pool: they allow what left it and not what is new, so for a
-// moment there can be nobody in both.
-func (p *keyPool) settle(ctx context.Context, tried map[string]struct{}, err error) bool {
-	if p == nil || ctx == nil || len(tried) > 0 || len(p.at) == 0 || !isAuthNotFoundError(err) || time.Since(p.changed) > poolSettleTime {
+// poolSettles reports whether to ask again, after a short wait: right after a
+// change of a pool the plugin can still have the pins from before. They allow
+// what left the pool and not what is new, so for a moment nobody is in both.
+func (m *Manager) poolSettles(ctx context.Context, opts ayexecutor.Options, model string, tried map[string]struct{}, err error) bool {
+	p := m.poolFor(ctx, opts.Metadata)
+	if p == nil || ctx == nil || len(tried) > 0 || !isAuthNotFoundError(err) || time.Since(p.changed) > poolSettleTime {
+		return false
+	}
+	serves := false
+	for id := range p.at {
+		if auth, ok := m.GetByID(id); ok && !serves {
+			serves = m.authSupportsRouteModel(registry.GetGlobalRegistry(), auth, model)
+		}
+	}
+	if !serves {
 		return false
 	}
 	timer := time.NewTimer(poolSettleSteps)

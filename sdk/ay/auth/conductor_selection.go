@@ -2489,7 +2489,7 @@ func (m *Manager) requiredPluginsError() error {
 func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, error) {
 	for {
 		auth, executor, err := m.pickNextLegacyOnce(ctx, provider, model, opts, tried)
-		if err == nil || !m.poolFor(ctx, opts.Metadata).settle(ctx, tried, err) {
+		if err == nil || !m.poolSettles(ctx, opts, model, tried, err) {
 			return auth, executor, err
 		}
 	}
@@ -2992,7 +2992,7 @@ func (m *Manager) HasAlternativeTargetForModel(ctx context.Context, providers []
 func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, string, error) {
 	for {
 		auth, executor, provider, err := m.pickNextMixedTraced(ctx, providers, model, opts, tried, nil)
-		if err == nil || !m.poolFor(ctx, opts.Metadata).settle(ctx, tried, err) {
+		if err == nil || !m.poolSettles(ctx, opts, model, tried, err) {
 			return auth, executor, provider, err
 		}
 	}

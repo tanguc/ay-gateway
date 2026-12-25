@@ -74,6 +74,7 @@ func TestTheGuardClosesAGatewayWithOnlyManagedKeys(t *testing.T) {
 		"empty entries":     {SDKConfig{APIKeys: []string{" "}}, false},
 		"a plain key":       {SDKConfig{APIKeys: []string{"k"}}, true},
 		"only managed keys": {SDKConfig{ManagedKeys: entry}, true},
+		"only pool keys":    {SDKConfig{PoolKeys: PoolKeys(entry)}, true},
 		"only the guard":    {SDKConfig{APIKeys: []string{NewKeyGuard()}}, true},
 	} {
 		if got := tc.cfg.NeedsClientKey(); got != tc.want {
@@ -93,6 +94,7 @@ func TestTheGuardFollowsTheManagedKeys(t *testing.T) {
 		want []string // G is any guard
 	}{
 		"added":              {"access:\n  api-keys: [one]\n" + block, []string{"one", "G"}},
+		"added for a pool":   {"access:\n  api-keys: [one]\n" + strings.Replace(block, "managed-keys", "pool-keys", 1), []string{"one", "G"}},
 		"added to no list":   {"access:\n" + block, []string{"G"}},
 		"added to an empty":  {"access:\n  api-keys: []\n" + block, []string{"G"}},
 		"kept and put last":  {"access:\n  api-keys: [" + guard + ", one]\n" + block, []string{"one", guard}},
