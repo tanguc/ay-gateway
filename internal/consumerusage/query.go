@@ -84,8 +84,8 @@ type plan struct {
 
 func (q Query) plan() plan {
 	var p plan
-	step := func(t time.Time) time.Time { return t.AddDate(0, 0, 1) }
 	at := q.From
+	step := func(t time.Time) time.Time { return DayStart(t, 1, q.From.Location()) }
 	switch {
 	case q.Bucket == "minute":
 		step = func(t time.Time) time.Time { return t.Add(time.Minute) }

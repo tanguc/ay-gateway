@@ -115,7 +115,7 @@ func usagePeriod(c *gin.Context, now time.Time, zone *time.Location, days int) (
 	bad := func(message string) { refuseUsage(c, "invalid_period", message) }
 	parse := func(name string) (at time.Time, isTime, valid bool) {
 		raw := c.Query(name)
-		if day, err := time.ParseInLocation(consumerusage.DayLayout, raw, zone); err == nil {
+		if day, err := consumerusage.ParseDay(raw, zone); err == nil {
 			return day, false, true
 		}
 		at, err := time.Parse(time.RFC3339, raw)
@@ -124,18 +124,19 @@ func usagePeriod(c *gin.Context, now time.Time, zone *time.Location, days int) (
 		}
 		return at, true, err == nil
 	}
-	local := now.In(zone)
-	to = time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, zone)
+	to = consumerusage.DayStart(now, 1, zone)
 	var toTime, fromTime bool
 	if c.Query("to") != "" {
 		if to, toTime, ok = parse("to"); !ok {
 			return
 		}
 		if !toTime {
-			to = to.AddDate(0, 0, 1)
+			to = consumerusage.DayStart(to, 1, zone)
 		}
 	}
-	from = to.AddDate(0, 0, -days)
+	if from = to.AddDate(0, 0, -days); !toTime {
+		from = consumerusage.DayStart(to, -days, zone)
+	}
 	if c.Query("from") != "" {
 		if from, fromTime, ok = parse("from"); !ok {
 			return
@@ -396,8 +397,8 @@ func (h *Handler) GetUsagePrices(c *gin.Context) { ServeUsagePrices(c, UsageView
 // ServeUsagePrices is GetUsagePrices for a view.
 func ServeUsagePrices(c *gin.Context, view UsageView) {
 	now := time.Now()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	q := consumerusage.Query{From: today.AddDate(0, 0, 1-priceDays), To: today.AddDate(0, 0, 1), Zone: now.Location(),
+	zone := now.Location()
+	q := consumerusage.Query{From: consumerusage.DayStart(now, 1-priceDays, zone), To: consumerusage.DayStart(now, 1, zone), Zone: zone,
 		GroupBy: []string{"model", "provider"}, Top: 1000, Filter: map[string][]string{}}
 	if view.Own != "" {
 		q.Filter["consumer"] = []string{view.Own}

@@ -22,20 +22,20 @@ type consumerTotals struct {
 // and day of a period, 7 days up to today unless from and to say otherwise.
 func (h *Handler) GetConsumerUsage(c *gin.Context) {
 	now := time.Now()
-	to := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	to := consumerusage.DayStart(now, 0, now.Location())
 	bad := func(message string) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_period", "message": message})
 	}
 	var err error
 	if raw := c.Query("to"); raw != "" {
-		if to, err = time.ParseInLocation(consumerusage.DayLayout, raw, now.Location()); err != nil {
+		if to, err = consumerusage.ParseDay(raw, now.Location()); err != nil {
 			bad("to must be a day like 2006-01-02")
 			return
 		}
 	}
-	from := to.AddDate(0, 0, -6)
+	from := consumerusage.DayStart(to, -6, now.Location())
 	if raw := c.Query("from"); raw != "" {
-		if from, err = time.ParseInLocation(consumerusage.DayLayout, raw, now.Location()); err != nil {
+		if from, err = consumerusage.ParseDay(raw, now.Location()); err != nil {
 			bad("from must be a day like 2006-01-02")
 			return
 		}

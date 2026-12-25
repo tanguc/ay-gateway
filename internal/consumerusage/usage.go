@@ -518,7 +518,7 @@ func (r *Recorder) putBackLocked(slot string, rows slotRows) {
 // consumer or, with "", for all. The accounts are added up.
 func (r *Recorder) Read(ctx context.Context, from, to time.Time, consumer string) (Report, error) {
 	var slots []string
-	for d := from; d.Format(DayLayout) <= to.Format(DayLayout); d = d.AddDate(0, 0, 1) {
+	for d, last := calendar(from), calendar(to); !d.After(last); d = d.AddDate(0, 0, 1) {
 		slots = append(slots, daySlot(d))
 	}
 	snap := r.snapshot(ctx, slots, false)
