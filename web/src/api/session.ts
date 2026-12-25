@@ -1,6 +1,6 @@
 import { store } from "@/lib/store";
 
-export type Area = "usage" | "keys" | "accounts" | "routing" | "logs" | "texts" | "history" | "people" | "settings";
+export type Area = "usage" | "keys" | "accounts" | "providers" | "routing" | "logs" | "texts" | "history" | "people" | "settings";
 export type Act = "see" | "change" | "remove";
 export type Rights = Partial<Record<Area, Act[]>>;
 
