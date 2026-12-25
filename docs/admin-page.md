@@ -71,6 +71,16 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
 - Browsers tell where a request comes from only over https and on `localhost`. Elsewhere the gateway
   compares `Origin` with `Host`, so a proxy in front over plain http has to pass `Host` on.
 
+## Nothing else on this address runs script
+
+The session of this page can be used by any document the browser loads from the same address, so the gateway serves no
+other page that runs script. Every answer outside `/admin` has `X-Content-Type-Options: nosniff`, and one a browser
+could open as a page (HTML, SVG, XML, or a body without a content type) also has
+`Content-Security-Policy: sandbox; default-src 'none'`: the browser shows it without script and as if it came from
+another site. That holds for the page after a sign-in at a provider, for what a plugin serves below
+`/v0/resource/plugins/` and for files a provider sends through. JSON and streams are unchanged. So a page of a plugin can
+show text and links, and no more.
+
 ## Names of the gateway
 
 A page on another website can give its own name the address of your gateway after it was loaded (DNS rebinding). The

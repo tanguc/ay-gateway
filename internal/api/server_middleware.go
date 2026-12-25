@@ -400,6 +400,7 @@ func (s *Server) serveExampleAPIKeyWarningPage(c *gin.Context) {
 	if cfg != nil {
 		keys = safemode.ExampleAPIKeys(cfg.ClientKeys())
 	}
+	c.Header("Content-Security-Policy", styledSandboxPolicy)
 	c.Header("Content-Type", "text/html; charset=utf-8")
 	c.Header("Cache-Control", "no-store")
 	if c.Request.Method == http.MethodHead {

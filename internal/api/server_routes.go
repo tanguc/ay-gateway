@@ -191,6 +191,7 @@ func (s *Server) setupRoutes() {
 				_, _ = managementHandlers.WriteOAuthCallbackFileForPendingSession(cfg.AuthDir, "anthropic", state, code, errStr)
 			}
 		}
+		c.Header("Content-Security-Policy", styledSandboxPolicy)
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(http.StatusOK, oauthCallbackSuccessHTML)
 	})
@@ -210,6 +211,7 @@ func (s *Server) setupRoutes() {
 				}
 			}
 		}
+		c.Header("Content-Security-Policy", styledSandboxPolicy)
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(http.StatusOK, oauthCallbackSuccessHTML)
 	})
@@ -226,6 +228,7 @@ func (s *Server) setupRoutes() {
 				_, _ = managementHandlers.WriteOAuthCallbackFileForPendingSession(cfg.AuthDir, "antigravity", state, code, errStr)
 			}
 		}
+		c.Header("Content-Security-Policy", styledSandboxPolicy)
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(http.StatusOK, oauthCallbackSuccessHTML)
 	})
@@ -251,6 +254,7 @@ func (s *Server) setupRoutes() {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid or expired OAuth callback"})
 			return
 		}
+		c.Header("Content-Security-Policy", styledSandboxPolicy)
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(http.StatusOK, oauthCallbackSuccessHTML)
 	}
