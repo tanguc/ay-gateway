@@ -55,6 +55,9 @@ func TestNoContentTypeHidesAModel(t *testing.T) {
 		if strings.Contains(r.Path, "/management") || strings.HasPrefix(r.Path, "/admin") || r.Path == "/v1/tunnel" {
 			continue // the tunnel joins devices of one key, reads no body and reaches no provider
 		}
+		if r.Path == "/v1/usage/live" {
+			continue // it reads no body, and its answer has no end
+		}
 		path := strings.NewReplacer("*model", "m", "*action", "rules-allowed:generateContent", ":call_id", "c", ":request_id", "r", ":video_id", "v").Replace(r.Path)
 		if send(s, r.Method, path, "", "{}").Code != http.StatusUnauthorized {
 			continue // not a route for client keys
