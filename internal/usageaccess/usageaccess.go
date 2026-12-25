@@ -103,6 +103,15 @@ func (a *Access) All(sum string) bool {
 	return ok && g.Gone == 0
 }
 
+// Had reports whether one of the keys sees everything, or did until it left the
+// config a moment ago: Follow gives its access to a new key then.
+func (a *Access) Had(sums ...string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, err := a.loadLocked(context.Background())
+	return err == nil && slices.ContainsFunc(sums, func(sum string) bool { _, ok := a.grants[sum]; return ok })
+}
+
 // Listed tells which keys the running config has, by hash. The access of all
 // others ends, however they went away.
 func (a *Access) Listed(sums []string) {
@@ -187,18 +196,13 @@ func (a *Access) Set(ctx context.Context, give, take []string) (changed bool, er
 // Follow keeps the access of a consumer when its key changes: a new key has
 // what one of the old ones had, and a key that is gone has nothing.
 func (a *Access) Follow(added string, gone, others []string) error {
-	// the config can already be without the old key
-	a.mu.Lock()
-	_, err := a.loadLocked(context.Background())
-	had := err == nil && slices.ContainsFunc(append(slices.Clone(gone), others...), func(sum string) bool { _, ok := a.grants[sum]; return ok })
-	a.mu.Unlock()
-	if !had {
+	if !a.Had(slices.Concat(gone, others)...) {
 		return nil
 	}
 	var give []string
 	if added != "" {
 		give = []string{added}
 	}
-	_, err = a.Set(context.Background(), give, gone)
+	_, err := a.Set(context.Background(), give, gone)
 	return err
 }

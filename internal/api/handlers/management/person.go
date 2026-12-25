@@ -133,7 +133,7 @@ func (p Person) mayRenew(before *consumers.State, change *consumers.Change) erro
 		return nil
 	}
 	sums := slices.Concat(before.Pins[change.Name].KeySums, change.Pin.KeySums, change.DropSums)
-	if usageAccessOf(sums...) != usageaccess.All {
+	if !usageaccess.Default().Had(sums...) {
 		return nil
 	}
 	return &updateError{http.StatusConflict, "sees_all_usage", "this consumer sees the usage of everyone, and a new key would too. An owner has to replace the key, or set its usage access to own first. Revoking it works"}

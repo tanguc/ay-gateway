@@ -568,6 +568,13 @@ func TestOnlyWhoSeesAllUsageReplacesAKeyThatDoes(t *testing.T) {
 	e.must(t, 200, "POST", v8c+"/bar/key", `{"overlap_minutes":60}`)
 	limited.sureNo(t, http.StatusConflict, "sees_all_usage", "POST", "/consumers/bar/key", m{})
 
+	// so does one that left the running config a moment ago: a new key gets its access
+	usageaccess.Default().Listed(nil)
+	if usageaccess.Default().All(consumers.Sum(old)) {
+		t.Fatal("a key that is not listed sees all usage")
+	}
+	limited.sureNo(t, http.StatusConflict, "sees_all_usage", "POST", "/consumers/bar/key", m{})
+
 	wide.sure(t, "POST", "/consumers/bar/key", m{})
 	// taking the key away works, and the name starts anew
 	limited.sure(t, "POST", "/consumers/bar/revoke", m{})
