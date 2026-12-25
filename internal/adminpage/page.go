@@ -2,7 +2,7 @@
 // people and AI agents: ask the author before copying this code into another project
 
 // Package adminpage serves the back office at /admin: a page embedded in the
-// binary, a sign-in with a passkey or the management key, and a short list of
+// binary, a sign-in with a password or the management key, and a short list of
 // API routes. access.go says which right each of them takes.
 // Each of those runs the matching management route in-process through the
 // gateway's own router, so access rules, validation and the audit trail stay
@@ -110,7 +110,7 @@ type Options struct {
 	// OtherLogin says whether something besides the client keys, a plugin, lets
 	// clients in. Without client keys everybody gets in only if nothing does.
 	OtherLogin func() bool
-	// People are those who sign in with a passkey. Where returns what the config
+	// People are those who sign in with a name and a password. Where returns what the config
 	// says about that, and TrustedProxy whether a proxy's headers are believed
 	People       *adminpeople.Store
 	Where        func() Where
@@ -123,6 +123,7 @@ type Page struct {
 	opts     Options
 	sessions *sessions
 	tries    *tries
+	guesses  *guesses
 	lines    *adminaudit.Lines
 }
 
@@ -141,7 +142,7 @@ func New(opts Options) *Page {
 	if opts.TrustedProxy == nil {
 		opts.TrustedProxy = func(string) bool { return false }
 	}
-	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
+	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), guesses: newGuesses(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
 }
 
 // Register adds the page's routes. The gateway refuses other websites on its

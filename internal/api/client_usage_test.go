@@ -637,7 +637,7 @@ func TestOnlyWhoSeesAllUsageReplacesAKeyThatDoes(t *testing.T) {
 	wide.sure(t, "POST", "/consumers/bar/key", m{})
 	// taking the key away works, and the name starts anew
 	limited.sure(t, "POST", "/consumers/bar/revoke", m{})
-	limited.sure(t, "POST", "/consumers", m{"name": "bar", "accounts": []string{"one.json"}})
+	limited.ok(t, "POST", "/consumers", m{"name": "bar", "accounts": []string{"one.json"}})
 	for _, one := range e.must(t, 200, "GET", v8c, "")["consumers"].([]any) {
 		if c := one.(map[string]any); c["name"] == "bar" && c["usage_access"] != "own" {
 			t.Errorf("%v", c)
@@ -684,7 +684,7 @@ func TestUsageAccessEndsWhenAKeyLeavesTheConfig(t *testing.T) {
 func TestThePageListsTheUsageAccessOfKeys(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)
 	ada := e.owner(t)
-	ada.sure(t, "POST", "/consumers", m{"name": "bar", "accounts": []string{"one.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "bar", "accounts": []string{"one.json"}})
 	e.must(t, 200, "PUT", v8c+"/bar/usage-access", `{"access":"all"}`)
 	e.must(t, 200, "PUT", "/v8/management/unnamed-keys/"+consumers.Short(consumers.Sum(looseKey))+"/usage-access", `{"access":"all","index":2}`)
 	out := ada.json(t, "/consumers")

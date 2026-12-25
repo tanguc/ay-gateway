@@ -127,16 +127,15 @@ management:
   #   off     nowhere
   # admin-page: local
 
-  # When the back office asks for the management key again after sign-in:
+  # When the back office asks again, for the password or the management key, after sign-in:
   #   dangerous  only for what can't be undone or hands control over, such as revoking a key (default)
   #   always     for every change
   # confirm-changes: dangerous
 
-  # Where people sign in to the back office with a passkey, see docs/admin-people.md.
-  # A passkey belongs to the name in the address, so an IP address does not work.
+  # Where people sign in to the back office with a name and a password, see docs/admin-people.md.
   # people:
   #   address: "https://gateway.example.com"       # for the phone and other devices, with admin-page: remote
-  #   local-address: "http://localhost:8317"       # this machine, only needed when the port differs (a tunnel)
+  #   local-address: "http://localhost:8317"       # this machine, for links, only needed when the port differs (a tunnel)
 
   # Disable the bundled management control panel asset download and HTTP route when true.
   disable-control-panel: false

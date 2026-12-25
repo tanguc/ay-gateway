@@ -262,7 +262,7 @@ func (h *Handler) putBack(c *gin.Context) (kept string, reload configReloadSnaps
 			return "", reload, &updateError{http.StatusInternalServerError, "copy_failed", "the broken file cannot be kept as a copy, so nothing was changed"}
 		}
 	}
-	// a passkey session can end while the copy is written
+	// the session of a person can end while the copy is written
 	if err = personStill(c.Request.Context()); err != nil {
 		return "", reload, err
 	}

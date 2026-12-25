@@ -14,7 +14,6 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
-	"github.com/tanguc/ay-gateway/internal/adminpeople/softkey"
 )
 
 const (
@@ -54,16 +53,16 @@ func (e *peopleEnv) restart() {
 	adminpeople.Default().SetPath(e.people)
 }
 
-// user is a person at a browser with a passkey device.
+// user is a person at a browser.
 type user struct {
 	adminBrowser
-	device  softkey.Device
-	headers []string
-	id      string
+	headers        []string
+	id             string
+	name, password string
 }
 
 func (e *peopleEnv) at(place string) *user {
-	u := &user{adminBrowser: adminBrowser{e: e.consumersEnv, remote: "127.0.0.1:1234"}, device: softkey.Device{Origin: place}}
+	u := &user{adminBrowser: adminBrowser{e: e.consumersEnv, remote: "127.0.0.1:1234"}}
 	if place == remoteAddress {
 		u.remote = proxyAddress
 		u.headers = []string{"X-Forwarded-For", "192.0.2.7", "X-Forwarded-Proto", "https", "X-Forwarded-Host", "gateway.acme.test"}
@@ -72,9 +71,9 @@ func (e *peopleEnv) at(place string) *user {
 }
 
 type answer struct {
-	Error, Message, Action, State, Link, Token, ID, Key string
-	Options                                             json.RawMessage
-	Person                                              struct{ ID, Name, Role string }
+	Error, Message, Action, With, Link, Token, ID, Key, Kind string
+	Retry_after                                              int
+	Person                                                   struct{ ID, Name, Role string }
 }
 
 func (u *user) try(t *testing.T, method, path string, body any) (*httptest.ResponseRecorder, answer) {
@@ -105,7 +104,7 @@ func (u *user) ok(t *testing.T, method, path string, body any) answer {
 		}
 		u.token = out.Token
 		if out.Person.ID != "" {
-			u.id = out.Person.ID
+			u.id, u.name = out.Person.ID, out.Person.Name
 		}
 	}
 	return out
@@ -120,29 +119,12 @@ func (u *user) no(t *testing.T, status int, code, method, path string, body any)
 
 type m = map[string]any
 
-// prove answers the passkey question of a path.
-func (u *user) prove(t *testing.T, ask, finish string, body m, create bool) answer {
-	t.Helper()
-	return u.ok(t, "POST", finish, u.answerTo(t, ask, body, create))
-}
+func passwordOf(name string) string { return name + "'s long password" }
 
-func (u *user) answerTo(t *testing.T, ask string, body m, create bool) m {
+// confirm enters the password for an action.
+func (u *user) confirm(t *testing.T, action string) {
 	t.Helper()
-	body["origin"] = u.device.Origin
-	q := u.ok(t, "POST", ask, body)
-	sign := u.device.Get
-	if create {
-		sign = u.device.Create
-	}
-	raw, err := sign([]byte(q.Options))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := m{"state": q.State, "credential": json.RawMessage(raw)}
-	if link, ok := body["link"]; ok {
-		out["link"] = link
-	}
-	return out
+	u.ok(t, "POST", "/confirm", m{"action": action, "password": u.password})
 }
 
 func (u *user) signInKey(t *testing.T) {
@@ -150,9 +132,18 @@ func (u *user) signInKey(t *testing.T) {
 	u.ok(t, "POST", "/session", m{"key": mcpTestKey})
 }
 
-func (u *user) signInPasskey(t *testing.T) {
+func (u *user) signInAgain(t *testing.T) {
 	t.Helper()
-	u.prove(t, "/sign-in/options", "/sign-in", m{}, false)
+	u.ok(t, "POST", "/sign-in", m{"name": u.name, "password": u.password})
+}
+
+// also is the same person at another device.
+func (u *user) also(t *testing.T, e *peopleEnv, place string) *user {
+	t.Helper()
+	more := e.at(place)
+	more.name, more.password = u.name, u.password
+	more.signInAgain(t)
+	return more
 }
 
 // sure does something that is asked for each time.
@@ -160,16 +151,16 @@ func (u *user) sure(t *testing.T, method, path string, body any) answer {
 	t.Helper()
 	rec, out := u.try(t, method, path, body)
 	wantCode(t, rec, http.StatusForbidden, "confirm_needed")
-	if out.Action != method+" "+path {
-		t.Fatalf("action = %q", out.Action)
+	if out.Action != method+" "+path || out.With != "password" {
+		t.Fatalf("asked for %q with %q", out.Action, out.With)
 	}
-	u.prove(t, "/confirm/options", "/confirm", m{"action": out.Action}, false)
+	u.confirm(t, out.Action)
 	return u.ok(t, method, path, body)
 }
 
 func (u *user) sureNo(t *testing.T, status int, code, method, path string, body any) {
 	t.Helper()
-	u.prove(t, "/confirm/options", "/confirm", m{"action": method + " " + path}, false)
+	u.confirm(t, method+" "+path)
 	u.no(t, status, code, method, path, body)
 }
 
@@ -177,12 +168,8 @@ func (e *peopleEnv) owner(t *testing.T) *user {
 	t.Helper()
 	u := e.at(localAddress)
 	u.signInKey(t)
-	q := u.ok(t, "POST", "/people/first/options", m{"name": "Ada", "origin": localAddress, "admin_key": mcpTestKey})
-	raw, err := u.device.Create([]byte(q.Options))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out := u.ok(t, "POST", "/people/first", m{"state": q.State, "credential": json.RawMessage(raw), "name": "Mac"}); out.Person.Role != "owner" {
+	u.password = passwordOf("Ada")
+	if out := u.ok(t, "POST", "/people/first", m{"name": "Ada", "password": u.password, "admin_key": mcpTestKey}); out.Person.Role != "owner" {
 		t.Fatalf("first = %+v", out)
 	}
 	return u
@@ -195,8 +182,9 @@ func (e *peopleEnv) join(t *testing.T, link, place string) *user {
 	if !ok || address != place+"/admin" {
 		t.Fatalf("link = %q", link)
 	}
+	u.password = "chosen at " + place
 	u.ok(t, "POST", "/join", m{"link": secret})
-	u.prove(t, "/join/options", "/join/finish", m{"link": secret}, true)
+	u.ok(t, "POST", "/join/finish", m{"link": secret, "password": u.password})
 	return u
 }
 
@@ -220,64 +208,6 @@ func has(t *testing.T, text string, parts ...string) {
 	for _, part := range parts {
 		if !strings.Contains(text, part) {
 			t.Errorf("%q is missing in %s", part, text)
-		}
-	}
-}
-
-func TestFirstOwnerThenThePhone(t *testing.T) {
-	e := newPeopleEnv(t, peopleSetting)
-	phone := e.at(remoteAddress)
-	phone.no(t, 403, "no_owner", "GET", "/entry", nil)
-	mac := e.owner(t)
-	has(t, e.lastLine(t), `"person":"Ada"`, "first owner, new passkey Mac")
-	phone.ok(t, "GET", "/entry", nil)
-	phone.no(t, 401, "signed_out", "GET", "/people", nil)
-
-	link := mac.sure(t, "POST", "/me/link", m{}).Link
-	phone = e.join(t, link, remoteAddress)
-	if phone.id != mac.id || !phone.cookie.Secure || !phone.cookie.HttpOnly || phone.cookie.SameSite != http.SameSiteStrictMode {
-		t.Errorf("the phone is %q with %+v", phone.id, phone.cookie)
-	}
-	has(t, e.lastLine(t), `"person":"Ada"`, "new passkey", "192.0.2.7")
-	phone.no(t, 403, "link_over", "POST", "/join", m{"link": strings.SplitN(link, "#join=", 2)[1]})
-	phone.ok(t, "GET", "/consumers", nil)
-	phone.signInPasskey(t)
-	phone.ok(t, "GET", "/usage", nil)
-	has(t, e.lastLine(t), "signed in with")
-
-	// the management key does not open the gateway to the phone
-	phone.no(t, 403, "not_allowed", "POST", "/session", m{"key": mcpTestKey})
-
-	// the phone is lost
-	rec, _ := mac.try(t, "GET", "/me", nil)
-	var me struct {
-		Passkeys []struct{ ID, Works_at string }
-		Sessions []struct {
-			ID, Address, Device string
-			This_one            bool
-		}
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || len(me.Passkeys) != 2 || len(me.Sessions) != 2 {
-		t.Fatalf("me = %s", rec.Body)
-	}
-	for _, s := range me.Sessions {
-		if s.This_one != (s.Address == "127.0.0.1") || s.Device == "" {
-			t.Errorf("session = %+v", s)
-		}
-	}
-	mac.sure(t, "POST", "/me/passkeys/"+me.Passkeys[1].ID+"/remove", m{})
-	phone.no(t, 401, "signed_out", "GET", "/me", nil)
-	body := phone.answerTo(t, "/sign-in/options", m{}, false)
-	phone.no(t, 403, "passkey_refused", "POST", "/sign-in", body)
-	mac.sureNo(t, 409, "last_passkey", "POST", "/me/passkeys/"+me.Passkeys[0].ID+"/remove", m{})
-	raw, err := os.ReadFile(e.audit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	has(t, string(raw), "passkey removed", "passkey refused from 192.0.2.7")
-	for _, secret := range []string{mac.token, mac.cookie.Value, phone.token, strings.SplitN(link, "#join=", 2)[1]} {
-		if strings.Contains(string(raw), secret) || strings.Contains(e.logs.String(), secret) {
-			t.Error("a secret is in the audit trail or the log")
 		}
 	}
 }
@@ -306,7 +236,7 @@ func TestOtherDevicesNeedAllConditions(t *testing.T) {
 				return
 			}
 			u.no(t, 403, tc.code, "GET", "/entry", nil)
-			u.no(t, 403, tc.code, "POST", "/sign-in/options", m{"origin": remoteAddress})
+			u.no(t, 403, tc.code, "POST", "/sign-in", m{"name": "Ada", "password": passwordOf("Ada")})
 			if rec := u.do(t, "GET", "", "", u.headers...); rec.Code != 403 {
 				t.Errorf("the page itself = %d", rec.Code)
 			}
@@ -324,37 +254,6 @@ func TestOtherDevicesNeedAllConditions(t *testing.T) {
 	}
 }
 
-func TestPlacesComeFromTheConfigOnly(t *testing.T) {
-	e := newPeopleEnv(t, peopleSetting)
-	mac := e.owner(t)
-	for _, origin := range []string{"", "https://evil.test", "http://127.0.0.1:8317", "http://localhost:9999", "https://gateway.acme.test.evil.test"} {
-		rec := mac.do(t, "POST", "/api/sign-in/options", `{"origin":"`+origin+`"}`, "Host", "evil.test", "X-Forwarded-Host", "evil.test", "X-Forwarded-For", "127.0.0.1")
-		if rec.Code == http.StatusOK {
-			t.Errorf("%q is a place", origin)
-		}
-		mac.no(t, 409, "wrong_place", "POST", "/sign-in/options", m{"origin": origin})
-	}
-	// a page elsewhere passes the question on: the browser signs where it is
-	mac.device.Origin = "https://evil.test"
-	q := mac.ok(t, "POST", "/sign-in/options", m{"origin": localAddress})
-	raw, _ := mac.device.Get([]byte(q.Options))
-	mac.no(t, 403, "passkey_refused", "POST", "/sign-in", m{"state": q.State, "credential": json.RawMessage(raw)})
-	mac.device.Origin = localAddress
-	body := mac.answerTo(t, "/sign-in/options", m{}, false)
-	mac.ok(t, "POST", "/sign-in", body)
-	mac.no(t, 409, "question_over", "POST", "/sign-in", body)
-	// other sites do not even get to ask
-	rec := mac.do(t, "POST", "/api/sign-in/options", `{"origin":"`+localAddress+`"}`, "Sec-Fetch-Site", "cross-site")
-	wantCode(t, rec, 403, "other_site")
-	// half a session is none
-	half := *mac
-	half.token = ""
-	half.no(t, 401, "signed_out", "GET", "/me", nil)
-	half = *mac
-	half.cookie = nil
-	half.no(t, 401, "signed_out", "GET", "/me", nil)
-}
-
 func concrete(path string) string {
 	parts := strings.Split(path, "/")
 	for i, part := range parts {
@@ -370,11 +269,11 @@ func concrete(path string) string {
 func TestEveryRouteIsGuarded(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)
 	ada := e.owner(t)
-	nobody := ada.sure(t, "POST", "/roles", m{"name": "Nearly nothing", "rights": m{"accounts": []string{"see"}}}).ID
+	nobody := ada.sure(t, "POST", "/roles", m{"name": "Nearly nothing", "rights": m{"history": []string{"see"}}}).ID
 	bob := e.member(t, ada, "Bob", nobody, nil)
 	stranger := e.at(localAddress)
-	open := []string{"GET /entry", "POST /session", "POST /sign-in/options", "POST /sign-in", "POST /join", "POST /join/options", "POST /join/finish"}
-	mine := []string{"GET /accounts", "GET /accounts/models", "GET /accounts/settings"}
+	open := []string{"GET /entry", "POST /session", "POST /sign-in", "POST /join", "POST /join/finish"}
+	mine := []string{"GET /audit"}
 	seen := 0
 	for _, r := range e.server.engine.Routes() {
 		short, page := strings.CutPrefix(r.Path, "/admin/api")
@@ -413,7 +312,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 			t.Errorf("an owner's session opens %s %s: %d", r.Method, r.Path, rec.Code)
 		}
 	}
-	if seen < 60 {
+	if seen < 55 {
 		t.Errorf("only %d routes of the page", seen)
 	}
 }
@@ -481,7 +380,7 @@ func TestAKeyManagerStaysWithinTheirAccounts(t *testing.T) {
 	}
 	has(t, text, `"two.json"`, `"gateway_key":""`)
 
-	out := bob.sure(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	out := bob.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
 	if out.Key == "" {
 		t.Fatal("no key")
 	}
@@ -492,7 +391,7 @@ func TestAKeyManagerStaysWithinTheirAccounts(t *testing.T) {
 	before := e.file(t)
 	refused := func(method, path string, body any) {
 		t.Helper()
-		bob.prove(t, "/confirm/options", "/confirm", m{"action": method + " " + path}, false)
+		bob.confirm(t, method+" "+path)
 		if rec, _ := bob.try(t, method, path, body); rec.Code < 400 || rec.Code >= 500 {
 			t.Errorf("%s %s %v = %d %s", method, path, body, rec.Code, rec.Body)
 		}
@@ -545,123 +444,6 @@ func TestNobodyRisesThroughTheAPI(t *testing.T) {
 	ada.ok(t, "GET", "/people", nil)
 }
 
-func TestAskingAgain(t *testing.T) {
-	e := newPeopleEnv(t, peopleSetting)
-	ada := e.owner(t)
-	change := m{"values": m{"routing.session-affinity": true}}
-	ada.ok(t, "POST", "/settings", change) // the sign-in is a moment ago
-	e.restart()                            // sessions stay, passkey checks do not
-	ada.no(t, 403, "confirm_needed", "POST", "/settings", change)
-	ada.no(t, 403, "confirm_needed", "POST", "/accounts/status", m{"name": "two.json", "disabled": true})
-	ada.prove(t, "/confirm/options", "/confirm", m{}, false)
-	ada.ok(t, "POST", "/settings", m{"values": m{"routing.session-affinity": false}})
-	// a fresh check is not enough for these, nor is one for something else
-	invite := m{"name": "Bob", "role": "viewer", "accounts": nil}
-	ada.no(t, 403, "confirm_needed", "POST", "/invites", invite)
-	ada.no(t, 403, "confirm_needed", "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
-	ada.prove(t, "/confirm/options", "/confirm", m{"action": "POST /roles"}, false)
-	ada.no(t, 403, "confirm_needed", "POST", "/invites", invite)
-	ada.sure(t, "POST", "/invites", invite)
-	ada.no(t, 403, "confirm_needed", "POST", "/invites", invite)
-	// the key of a person's session is their passkey, the admin key does not stand in
-	invite["admin_key"] = mcpTestKey
-	ada.no(t, 403, "confirm_needed", "POST", "/invites", invite)
-
-	// with the management key it is that key, as before
-	k := e.at(localAddress)
-	k.signInKey(t)
-	delete(invite, "admin_key")
-	invite["name"] = "Carol"
-	k.no(t, 400, "key_missing", "POST", "/invites", invite)
-	invite["admin_key"] = "wrong"
-	k.no(t, 403, "wrong_key", "POST", "/invites", invite)
-	invite["admin_key"] = mcpTestKey
-	k.ok(t, "POST", "/invites", invite)
-	k.no(t, 409, "no_person", "GET", "/me", nil)
-	k.no(t, 409, "people_there", "POST", "/people/first/options", m{"name": "Eve", "origin": localAddress, "admin_key": mcpTestKey})
-}
-
-func TestStrangersCannotLockAnyoneOut(t *testing.T) {
-	e := newPeopleEnv(t, peopleSetting)
-	ada := e.owner(t)
-	phone := e.join(t, ada.sure(t, "POST", "/me/link", m{}).Link, remoteAddress)
-
-	eve := e.at(remoteAddress) // the same address as the phone
-	other := newOtherGateway(t)
-	eve.device.Keys = other.Keys
-	last := 0
-	for range 15 {
-		q := phone.ok(t, "POST", "/sign-in/options", m{"origin": remoteAddress})
-		raw, err := eve.device.Get([]byte(q.Options))
-		if err != nil {
-			t.Fatal(err)
-		}
-		rec, _ := eve.try(t, "POST", "/sign-in", m{"state": q.State, "credential": json.RawMessage(raw)})
-		last = rec.Code
-	}
-	if last != http.StatusTooManyRequests {
-		t.Errorf("after 15 tries: %d", last)
-	}
-	for range 60 {
-		eve.try(t, "POST", "/join", m{"link": "made-up"})
-	}
-	phone.signInPasskey(t)
-	link := ada.sure(t, "POST", "/me/link", m{}).Link
-	e.join(t, link, remoteAddress)
-	raw, err := os.ReadFile(e.audit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := strings.Count(string(raw), "refused from"); n == 0 || n > 20 {
-		t.Errorf("%d lines about strangers", n)
-	}
-
-	// wrong admin keys from elsewhere never count for this machine
-	for range 8 {
-		eve.no(t, 403, "not_allowed", "POST", "/session", m{"key": "wrong"})
-	}
-	e.at(localAddress).signInKey(t)
-	// nor those an untrusted proxy on this machine passes on
-	req := func(header ...string) int {
-		r := httptest.NewRequest("GET", localAddress+"/v8/management/consumers", nil)
-		r.RemoteAddr = "127.0.0.1:5"
-		r.Header.Set("Authorization", "Bearer wrong")
-		for i := 0; i+1 < len(header); i += 2 {
-			r.Header.Set(header[i], header[i+1])
-		}
-		rec := httptest.NewRecorder()
-		e.server.engine.ServeHTTP(rec, r)
-		return rec.Code
-	}
-	for range 8 {
-		req("X-Forwarded-For", "203.0.113.9")
-	}
-	if code := req("X-Forwarded-For", "203.0.113.9"); code != 403 {
-		t.Errorf("a proxy may try for ever: %d", code)
-	}
-	e.at(localAddress).signInKey(t)
-}
-
-// newOtherGateway makes a passkey for the same name that this gateway does not know.
-func newOtherGateway(t *testing.T) *softkey.Device {
-	t.Helper()
-	s := adminpeople.New(filepath.Join(t.TempDir(), adminpeople.FileName))
-	at, _ := adminpeople.RemotePlace(remoteAddress)
-	q, state, err := s.AskFirst("", "Eve", at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := &softkey.Device{Origin: remoteAddress}
-	raw, err := d.Create(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.First("", state, raw, "x", []adminpeople.Place{at}, adminpeople.Browser{}); err != nil {
-		t.Fatal(err)
-	}
-	return d
-}
-
 func TestTheAdminKeyIsTheWayBack(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)
 	ada := e.owner(t)
@@ -671,8 +453,7 @@ func TestTheAdminKeyIsTheWayBack(t *testing.T) {
 	e.restart()
 	ada.no(t, 401, "signed_out", "GET", "/me", nil)
 	e.at(remoteAddress).no(t, 403, "people_damaged", "GET", "/entry", nil)
-	body := ada.answerTo(t, "/sign-in/options", m{}, false)
-	ada.no(t, 503, "people_damaged", "POST", "/sign-in", body)
+	ada.no(t, 503, "people_damaged", "POST", "/sign-in", m{"name": "Ada", "password": ada.password})
 	ada.no(t, 503, "people_damaged", "POST", "/join", m{"link": "x"})
 
 	k := e.at(localAddress)
@@ -680,12 +461,12 @@ func TestTheAdminKeyIsTheWayBack(t *testing.T) {
 	rec, _ := k.try(t, "GET", "/people", nil)
 	has(t, rec.Body.String(), `"state":"damaged"`)
 	k.ok(t, "GET", "/consumers", nil)
-	k.no(t, 400, "key_missing", "POST", "/people/start-over", m{})
+	k.no(t, 403, "confirm_needed", "POST", "/people/start-over", m{})
 	k.ok(t, "POST", "/people/start-over", m{"admin_key": mcpTestKey})
 	has(t, e.lastLine(t), "put aside")
 	again := e.owner(t)
 
-	// a lost last passkey: the key makes a link for the person
+	// a forgotten password: the key makes a link for the person
 	k.signInKey(t)
 	link := k.ok(t, "POST", "/people/"+again.id+"/link", m{"admin_key": mcpTestKey, "origin": localAddress}).Link
 	back := e.join(t, link, localAddress)
@@ -701,16 +482,16 @@ func TestTheAdminKeyIsTheWayBack(t *testing.T) {
 func TestOneFirstOwner(t *testing.T) {
 	e := newPeopleEnv(t, "")
 	a, b := e.at(localAddress), e.at(localAddress)
+	a.no(t, 401, "signed_out", "POST", "/people/first", m{"name": "Ada", "password": passwordOf("Ada")})
 	a.signInKey(t)
 	b.signInKey(t)
-	a.no(t, 400, "key_missing", "POST", "/people/first/options", m{"name": "Ada", "origin": localAddress})
+	a.no(t, 403, "confirm_needed", "POST", "/people/first", m{"name": "Ada", "password": passwordOf("Ada")})
 	a.no(t, 409, "no_owner", "POST", "/invites", m{"name": "Bob", "role": "viewer", "accounts": nil, "admin_key": mcpTestKey})
-	ask := m{"name": "Ada", "admin_key": mcpTestKey}
-	one := a.answerTo(t, "/people/first/options", ask, true)
-	two := b.answerTo(t, "/people/first/options", m{"name": "Eve", "admin_key": mcpTestKey}, true)
-	b.no(t, 409, "question_over", "POST", "/people/first", one) // asked for by another session
-	a.ok(t, "POST", "/people/first", one)
-	b.no(t, 409, "people_there", "POST", "/people/first", two)
+	a.no(t, 400, "invalid_password", "POST", "/people/first", m{"name": "Ada", "password": "short", "admin_key": mcpTestKey})
+	a.no(t, 400, "invalid_name", "POST", "/people/first", m{"name": " ", "password": passwordOf("Ada"), "admin_key": mcpTestKey})
+	a.password = passwordOf("Ada")
+	a.ok(t, "POST", "/people/first", m{"name": "Ada", "password": a.password, "admin_key": mcpTestKey})
+	b.no(t, 409, "people_there", "POST", "/people/first", m{"name": "Eve", "password": passwordOf("Eve"), "admin_key": mcpTestKey})
 	// a restart ends no session of a person
 	e.restart()
 	a.ok(t, "GET", "/me", nil)

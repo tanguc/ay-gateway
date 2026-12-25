@@ -166,7 +166,7 @@ export function ask({ title, text, body = [], button, danger, needsKey, confirmN
             problem.hidden = false;
             problem.scrollIntoView({ block: "nearest" });
             if (error.code === "signed_out") box.close();
-            if (key && error.code === "key_missing") {
+            if (key && error.code === "confirm_needed") {
               keyField.hidden = false;
               key.focus();
             }

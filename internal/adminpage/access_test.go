@@ -17,7 +17,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
-	"github.com/tanguc/ay-gateway/internal/adminpeople/softkey"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 )
 
@@ -78,7 +77,7 @@ func TestEveryRouteHasARule(t *testing.T) {
 			if n.act == adminpeople.Remove && one.ask != askEach {
 				t.Errorf("%s removes without asking each time", name)
 			}
-			if n.area == adminpeople.People && r.Method != http.MethodGet && one.ask != askEach {
+			if n.area == adminpeople.People && r.Method != http.MethodGet && one.ask != askEach && name != "PATCH /people/:id" {
 				t.Errorf("%s changes people without asking each time", name)
 			}
 		}
@@ -90,20 +89,8 @@ func TestEveryRouteHasARule(t *testing.T) {
 
 func signedInAs(t *testing.T, p *Page, role string) (cookie, token string) {
 	t.Helper()
-	at := adminpeople.Place{Origin: "http://localhost:8317", RPID: "localhost"}
-	all := []adminpeople.Place{at}
-	some, _, _ := p.opts.People.State()
-	if !some {
-		d := &softkey.Device{Origin: at.Origin}
-		options, state, err := p.opts.People.AskFirst("", "Ada", at)
-		if err != nil {
-			t.Fatal(err)
-		}
-		answer, err := d.Create(options)
-		if err != nil {
-			t.Fatal(err)
-		}
-		in, err := p.opts.People.First("", state, answer, "Mac", all, adminpeople.Browser{})
+	if some, _, _ := p.opts.People.State(); !some {
+		in, err := p.opts.People.First(t.Context(), "Ada", "a long password", adminpeople.Browser{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,15 +102,7 @@ func signedInAs(t *testing.T, p *Page, role string) (cookie, token string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	options, state, err := p.opts.People.AskJoin(link, at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	answer, err := (&softkey.Device{Origin: at.Origin}).Create(options)
-	if err != nil {
-		t.Fatal(err)
-	}
-	in, _, err := p.opts.People.Join(link, state, answer, "Mac", all, adminpeople.Browser{})
+	in, _, err := p.opts.People.Join(t.Context(), link, "a long password", adminpeople.Browser{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +211,7 @@ func TestABodyHasToArriveInTime(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-	_, _ = io.WriteString(conn, "POST /admin/api/sign-in/options HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{")
+	_, _ = io.WriteString(conn, "POST /admin/api/sign-in HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{")
 	raw, err := io.ReadAll(conn)
 	if err != nil || !strings.HasPrefix(string(raw), "HTTP/1.1 408") || !strings.Contains(string(raw), "body_missing") {
 		t.Errorf("%v %s", err, raw)

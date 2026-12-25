@@ -23,7 +23,7 @@ import (
 // sends the rest.
 func (u *user) slowly(t *testing.T, method, path string, body any, between func()) (*httptest.ResponseRecorder, answer) {
 	t.Helper()
-	u.prove(t, "/confirm/options", "/confirm", m{"action": method + " " + path}, false)
+	u.confirm(t, method+" "+path)
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestAnOpenRequestDoesNotKeepOldRights(t *testing.T) {
 func TestABrokenRequestKeepsTheConfirmation(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)
 	ada := e.owner(t)
-	ada.prove(t, "/confirm/options", "/confirm", m{"action": "POST /consumers"}, false)
+	ada.confirm(t, "POST /consumers")
 	req := httptest.NewRequest("POST", localAddress+"/admin/api/consumers", io.MultiReader(strings.NewReader("{"), iotest.ErrReader(io.ErrUnexpectedEOF)))
 	req.RemoteAddr = ada.remote
 	req.Header.Set("Content-Type", "application/json")
@@ -187,31 +187,22 @@ func TestNobodyPushesOutTheHistory(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)
 	ada := e.owner(t)
 	bob := e.member(t, ada, "Bob", "viewer", nil)
-	rec, _ := bob.try(t, "GET", "/me", nil)
-	var me struct{ Passkeys []struct{ ID string } }
-	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || len(me.Passkeys) != 1 {
-		t.Fatalf("me = %s", rec.Body)
-	}
 	before := len(e.lines(t))
 	for range 3 {
 		bob.ok(t, "POST", "/me/sessions/end", nil)
 	}
-	bob.ok(t, "PATCH", "/me/passkeys/"+me.Passkeys[0].ID, m{"name": " my   phone "})
-	for range 3 {
-		bob.ok(t, "PATCH", "/me/passkeys/"+me.Passkeys[0].ID, m{"name": "my phone"})
-	}
 	ada.sure(t, "POST", "/people/"+bob.id+"/sessions/end", m{}) // one line
 	ada.sure(t, "POST", "/people/"+bob.id+"/sessions/end", m{}) // none
-	if now := e.lines(t); len(now) != before+2 || !strings.Contains(now[before], `renamed to my phone"`) {
+	if now := e.lines(t); len(now) != before+1 || !strings.Contains(now[before], "signed out 1") {
 		t.Fatalf("%d lines for nothing: %v", len(now)-before, now[before:])
 	}
-	bob.signInPasskey(t)
+	bob.signInAgain(t)
 	before = len(e.lines(t))
-	for i := range 60 {
-		bob.ok(t, "PATCH", "/me/passkeys/"+me.Passkeys[0].ID, m{"name": fmt.Sprint("phone ", i)})
+	for range 40 {
+		bob.signInAgain(t)
 	}
 	if n := len(e.lines(t)) - before; n == 0 || n > 20 {
-		t.Errorf("60 new names are %d lines", n)
+		t.Errorf("40 sign-ins are %d lines", n)
 	}
 
 	// strangers fill their own lines, not those for what matters more
@@ -227,19 +218,6 @@ func TestNobodyPushesOutTheHistory(t *testing.T) {
 	k := e.at(localAddress)
 	k.no(t, 403, "wrong_key", "POST", "/session", m{"key": "wrong"})
 	has(t, e.lastLine(t), "admin key refused from 127.0.0.1", `"result":"failed"`)
-
-	// a passkey that counts, and its copy
-	carol := e.at(localAddress)
-	carol.device.Counting = true
-	link := ada.sure(t, "POST", "/invites", m{"name": "Carol", "role": "viewer", "accounts": nil, "origin": localAddress}).Link
-	carol.prove(t, "/join/options", "/join/finish", m{"link": strings.SplitN(link, "#join=", 2)[1]}, true)
-	thief := e.at(localAddress)
-	thief.device = *carol.device.Copy()
-	carol.signInPasskey(t)
-	carol.signInPasskey(t)
-	body := thief.answerTo(t, "/sign-in/options", m{}, false)
-	thief.no(t, 403, "passkey_copied", "POST", "/sign-in", body)
-	has(t, e.lastLine(t), "may have been copied", `"target":"Carol"`)
 }
 
 func TestALimitedPersonLearnsNothingFromRefusals(t *testing.T) {
@@ -248,7 +226,7 @@ func TestALimitedPersonLearnsNothingFromRefusals(t *testing.T) {
 	bob := e.member(t, ada, "Bob", "key-manager", []string{"client-1.json", "team-1.json", "two.json"})
 	ask := func(name string, accounts ...string) string {
 		t.Helper()
-		bob.prove(t, "/confirm/options", "/confirm", m{"action": "POST /consumers"}, false)
+		bob.confirm(t, "POST /consumers")
 		rec, _ := bob.try(t, "POST", "/consumers", m{"name": name, "accounts": accounts})
 		if rec.Code < 400 {
 			t.Fatalf("%s %v = %d", name, accounts, rec.Code)
@@ -308,16 +286,16 @@ func TestRemovingAPersonShowsTheirKeys(t *testing.T) {
 		t.Errorf("before: %s", got)
 	}
 	for _, name := range []string{"bot", "gone", "taken", "old"} {
-		bob.sure(t, "POST", "/consumers", m{"name": name, "accounts": []string{"two.json"}})
+		bob.ok(t, "POST", "/consumers", m{"name": name, "accounts": []string{"two.json"}})
 	}
 	bob.sure(t, "POST", "/consumers/bot/key", m{})
 	bob.sure(t, "POST", "/consumers/gone/revoke", m{})
 	ada.sure(t, "POST", "/consumers/taken/key", m{}) // Bob does not have the new one
-	ada.sure(t, "POST", "/consumers", m{"name": "hers", "accounts": []string{"two.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "hers", "accounts": []string{"two.json"}})
 	if got := show(); got != "bot old" {
 		t.Errorf("Bob has %q", got)
 	}
-	ada.prove(t, "/confirm/options", "/confirm", m{"action": "POST /people/" + bob.id + "/remove"}, false)
+	ada.confirm(t, "POST /people/"+bob.id+"/remove")
 	rec, _ := ada.try(t, "POST", "/people/"+bob.id+"/remove", m{"confirm_name": "Bob"})
 	if got := keysOf(rec); got != "bot old" {
 		t.Errorf("removing Bob shows %q", got)

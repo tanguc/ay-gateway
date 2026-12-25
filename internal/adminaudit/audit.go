@@ -30,7 +30,7 @@ const (
 type Entry struct {
 	Time  time.Time `json:"time"`
 	Front string    `json:"front"`
-	// Person is who signed in with a passkey. It is empty for the management
+	// Person is who signed in with a password. It is empty for the management
 	// key, which says nothing about who holds it
 	Person   string `json:"person,omitempty"`
 	PersonID string `json:"person_id,omitempty"`

@@ -10,7 +10,6 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +52,8 @@ type session struct {
 	token string
 	begun time.Time
 	used  time.Time
+	// checks are the confirmations with the key. Those of people are in their store
+	checks adminpeople.Checks
 }
 
 // sessions are kept under a hash of their cookie value.
@@ -101,7 +102,7 @@ func (s *sessions) add(key, mark string) (cookie, token string, err error) {
 		delete(s.list, oldest)
 	}
 	now := s.now()
-	s.list[sha256.Sum256([]byte(cookie))] = &session{key: key, mark: mark, token: token, begun: now, used: now}
+	s.list[sha256.Sum256([]byte(cookie))] = &session{key: key, mark: mark, token: token, begun: now, used: now, checks: adminpeople.Checks{}}
 	return cookie, token, nil
 }
 
@@ -132,6 +133,23 @@ func (s *sessions) drop(cookie string) {
 	s.mu.Lock()
 	delete(s.list, sha256.Sum256([]byte(cookie)))
 	s.mu.Unlock()
+}
+
+// confirm keeps that the key was entered again for one action.
+func (s *sessions) confirm(cookie, action string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v := s.list[sha256.Sum256([]byte(cookie))]; v != nil {
+		v.checks.Add(action, s.now())
+	}
+}
+
+// spend uses such a confirmation up.
+func (s *sessions) spend(cookie, action string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := s.list[sha256.Sum256([]byte(cookie))]
+	return v != nil && v.checks.Spend(action, s.now())
 }
 
 func setCookie(c *gin.Context, value string, maxAge int) {
@@ -182,7 +200,7 @@ func (p *Page) find(c *gin.Context) (session, bool) {
 }
 
 func signedOut(c *gin.Context) {
-	refuse(c, http.StatusUnauthorized, "signed_out", "You are signed out. Enter the admin key again.")
+	refuse(c, http.StatusUnauthorized, "signed_out", "You are signed out. Sign in again.")
 }
 
 // checkKey runs the management API's own check and answers when it refuses.
@@ -212,11 +230,12 @@ func (p *Page) checkKey(c *gin.Context, key string) bool {
 
 // refuseAccess words a refusal of the management API's access check.
 func refuseAccess(c *gin.Context, message string) {
-	if _, wait, locked := strings.Cut(message, "Try again in "); locked {
-		if left, err := time.ParseDuration(wait); err == nil {
-			wait = strconv.Itoa(int((left+time.Minute-1)/time.Minute)) + " min"
+	if _, wait, waits := strings.Cut(message, "Try again in "); waits {
+		left, err := time.ParseDuration(wait)
+		if err != nil {
+			left = lockTime
 		}
-		refuse(c, http.StatusForbidden, "locked", "Too many wrong admin keys from this machine. Try again in "+wait+".")
+		locked(c, http.StatusForbidden, "admin keys", left)
 		return
 	}
 	refuse(c, http.StatusForbidden, "not_allowed", "The gateway does not take admin requests from this machine.")

@@ -92,14 +92,14 @@ func (d *document) reachable(by Actor, id string) (*Person, error) {
 func (s *Store) act(by Actor, id string, fn func(d *document, by Actor, p *Person) error) (Person, error) {
 	var out Person
 	err := s.change(func(d *document) (err error) {
-		out, err = d.act(by, id, true, fn)
+		out, err = d.act(by, id, fn)
 		return err
 	})
 	return out, err
 }
 
-// act with wayIn refuses a change that leaves no owner who can sign in.
-func (d *document) act(by Actor, id string, wayIn bool, fn func(d *document, by Actor, p *Person) error) (Person, error) {
+// act refuses a change that leaves no owner who can sign in.
+func (d *document) act(by Actor, id string, fn func(d *document, by Actor, p *Person) error) (Person, error) {
 	var out Person
 	err := func() error {
 		by, err := d.current(by)
@@ -111,9 +111,6 @@ func (d *document) act(by Actor, id string, wayIn bool, fn func(d *document, by 
 			return err
 		}
 		before := d.owned()
-		if !wayIn {
-			before.able = 0
-		}
 		if err = fn(d, by, p); err != nil {
 			return err
 		}
@@ -167,7 +164,7 @@ func (s *Store) Edit(by Actor, id string, e Edit) (Person, error) {
 // leave ends the sessions of a person and the links from and for them.
 func (d *document) leave(id string) {
 	d.signOut(func(one *Session) bool { return one.Person == id })
-	d.Invites = slices.DeleteFunc(d.Invites, func(i *Invite) bool { return i.By == id || i.Device && i.Person == id })
+	d.Invites = slices.DeleteFunc(d.Invites, func(i *Invite) bool { return i.By == id || i.Known && i.Person == id })
 }
 
 // Remove deletes a person with everything that is theirs.
@@ -179,11 +176,11 @@ func (s *Store) Remove(by Actor, id string) (Person, error) {
 	})
 }
 
-// dropLinks takes back the links for another device of a person. One may have
+// dropLinks takes back the links for a new password of a person. One may have
 // been made on the phone that is lost.
 func (d *document) dropLinks(id string) int {
 	before := len(d.Invites)
-	d.Invites = slices.DeleteFunc(d.Invites, func(i *Invite) bool { return i.Device && i.Person == id })
+	d.Invites = slices.DeleteFunc(d.Invites, func(i *Invite) bool { return i.Known && i.Person == id })
 	return before - len(d.Invites)
 }
 
@@ -191,7 +188,7 @@ func (d *document) dropLinks(id string) int {
 type Ended struct{ Sessions, Links int }
 
 // EndSessions signs a person out: of one session, or of all but except. The
-// links for another device go with them.
+// links for a new password go with them.
 func (s *Store) EndSessions(by Actor, id, session, except string) (Person, Ended, error) {
 	var n Ended
 	p, err := s.act(by, id, func(d *document, _ Actor, p *Person) error {
@@ -207,68 +204,13 @@ func (s *Store) EndSessions(by Actor, id, session, except string) (Person, Ended
 	return p, n, err
 }
 
-func (p *Person) passkey(id string) *Passkey {
-	for _, one := range p.Passkeys {
-		if one.ID == id {
-			return one
-		}
-	}
-	return nil
-}
-
-// RemovePasskey deletes a passkey, ends the sessions it began and takes back
-// the links for another device. People cannot
-// take away their own last one. Others can, and the management key can take the
-// last one of the last owner: that phone may be lost.
-func (s *Store) RemovePasskey(by Actor, id, passkey string) (p Person, name string, err error) {
-	remove := func(d *document, by Actor, p *Person) error {
-		key := p.passkey(passkey)
-		if key == nil {
-			return ErrNotFound
-		}
-		if by.ID == p.ID && len(p.Passkeys) == 1 {
-			return ErrLastWayIn
-		}
-		name = key.Name
-		p.Passkeys = slices.DeleteFunc(p.Passkeys, func(o *Passkey) bool { return o == key })
-		d.signOut(func(one *Session) bool { return one.Passkey == key.ID })
-		d.dropLinks(p.ID)
-		return nil
-	}
-	err = s.change(func(d *document) (err error) {
-		p, err = d.act(by, id, false, remove)
-		return err
-	})
-	return p, name, err
-}
-
-// RenamePasskey is for the person whose passkey it is. It returns the name as it
-// is kept, and whether it is another one than before.
-func (s *Store) RenamePasskey(by Actor, passkey, name string) (kept string, changed bool, err error) {
-	if name, err = cleanName(name); err != nil {
-		return "", false, err
-	}
-	err = s.change(func(d *document) error {
-		if _, err := d.current(by); err != nil {
-			return err
-		}
-		key := d.person(by.ID).passkey(passkey)
-		if key == nil {
-			return ErrNotFound
-		}
-		changed, key.Name = key.Name != name, name
-		return nil
-	})
-	return name, changed, err
-}
-
 const (
 	// InviteTime is how long an invite works when nothing else is asked for
 	InviteTime = 24 * time.Hour
 	// MaxInviteTime is the longest it can work
 	MaxInviteTime = 7 * 24 * time.Hour
-	// DeviceTime is how long the link for another device of one's own works
-	DeviceTime = 15 * time.Minute
+	// OwnLinkTime is how long a link for a new password of one's own works
+	OwnLinkTime = 15 * time.Minute
 )
 
 func (d *document) addInvite(i Invite) (string, error) {
@@ -310,20 +252,20 @@ func (s *Store) Invite(by Actor, name string, g Grant, life time.Duration) (i In
 	return i, token, err
 }
 
-// DeviceLink makes the link for another passkey of a person. Whoever opens it
+// PasswordLink makes the link for a new password of a person. Whoever opens it
 // becomes that person, so the actor needs all of their rights. A newer link
 // replaces the one before.
-func (s *Store) DeviceLink(by Actor, id string, life time.Duration) (i Invite, token string, err error) {
+func (s *Store) PasswordLink(by Actor, id string, life time.Duration) (i Invite, token string, err error) {
 	if by.ID == id {
-		life = min(life, DeviceTime)
+		life = min(life, OwnLinkTime)
 	}
 	_, err = s.act(by, id, func(d *document, by Actor, p *Person) error {
 		if p.Off {
 			return ErrNotFound
 		}
-		d.Invites = slices.DeleteFunc(d.Invites, func(o *Invite) bool { return o.Device && o.Person == p.ID })
+		d.Invites = slices.DeleteFunc(d.Invites, func(o *Invite) bool { return o.Known && o.Person == p.ID })
 		now := s.now().UTC()
-		i = Invite{Person: p.ID, Device: true, Name: p.Name, By: by.ID, Created: now, Expires: now.Add(life)}
+		i = Invite{Person: p.ID, Known: true, Name: p.Name, By: by.ID, Created: now, Expires: now.Add(life)}
 		if token, err = d.addInvite(i); err != nil {
 			return err
 		}
@@ -355,7 +297,7 @@ func (s *Store) CancelInvite(by Actor, id string) (i Invite, err error) {
 
 // wanted is the access a link gives whoever opens it.
 func (d *document) wanted(i *Invite) Access {
-	if i.Device {
+	if i.Known {
 		if p := d.person(i.Person); p != nil {
 			return d.accessOf(p)
 		}
@@ -377,10 +319,10 @@ func (s *Store) open(d *document, token string) *Invite {
 	if err != nil || !by.Access.Covers(d.wanted(i)) || i.By != i.Person && !by.Access.May(People, Change) {
 		return nil
 	}
-	if p := d.person(i.Person); i.Device && (p == nil || p.Off) || !i.Device && p != nil {
+	if p := d.person(i.Person); i.Known && (p == nil || p.Off) || !i.Known && p != nil {
 		return nil
 	}
-	if _, ok := d.role(i.Role); !i.Device && !ok {
+	if _, ok := d.role(i.Role); !i.Known && !ok {
 		return nil
 	}
 	return i
@@ -522,11 +464,6 @@ func (s *Store) People() (people []Person, sessions []Session, invites []Invite)
 	for _, p := range s.doc.People {
 		one := *p
 		one.Accounts = slices.Clone(p.Accounts)
-		one.Passkeys = nil
-		for _, key := range p.Passkeys {
-			copied := *key
-			one.Passkeys = append(one.Passkeys, &copied)
-		}
 		people = append(people, one)
 	}
 	for _, one := range s.doc.Sessions {
