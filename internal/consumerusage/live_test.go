@@ -419,7 +419,7 @@ func TestSpeedOfCountingAndLive(t *testing.T) {
 	defer cancel()
 	sinks = nil
 	for i := range 40 {
-		s := openLive(t, r, LiveQuery{Key: fmt.Sprint("late", i/10)})
+		s := openLive(t, r, LiveQuery{Key: fmt.Sprint("late", i/10), Manages: true})
 		sink := &timedSink{got: make(chan int64, 10000)}
 		sinks = append(sinks, sink)
 		go func() { _ = s.Run(ctx, sink) }()
