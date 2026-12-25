@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/tanguc/ay-gateway/internal/kvstore"
-	"github.com/tanguc/ay-gateway/internal/usageprices"
 )
 
 // MaxImport is the most records of one Import.
@@ -83,6 +82,7 @@ type ImportRecord struct {
 		CacheRead    int64 `json:"cache_read"`
 		CacheWrite   int64 `json:"cache_write"`
 		CacheWrite1h int64 `json:"cache_write_1h,omitempty"`
+		Reasoning    int64 `json:"reasoning,omitempty"`
 	} `json:"tokens"`
 }
 
@@ -184,7 +184,7 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 	for i := range records {
 		rec := &records[i]
 		t := &rec.Tokens
-		if rec.ID == "" || rec.At.IsZero() || min(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h) < 0 || max(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h) > maxImportTokens {
+		if rec.ID == "" || rec.At.IsZero() || min(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h, t.Reasoning) < 0 || max(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h, t.Reasoning) > maxImportTokens {
 			res.Invalid++
 			continue
 		}
@@ -201,8 +201,7 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 			}
 			account = UnknownName
 		}
-		c := attempt(rec.Provider, rec.Model, usageprices.Tokens{Input: t.Input, Output: t.Output, CacheRead: t.CacheRead,
-			CacheWrite: t.CacheWrite, CacheWrite1h: t.CacheWrite1h}, rec.At, rec.Failed, false)
+		c := attempt(rec.Provider, rec.Model, rec.tokens(), rec.At, rec.Failed, false)
 		if !rec.Failed {
 			if ms := int64(min(rec.TTFT, maxImportTime)); ms > 0 {
 				c.ttftMs, c.ttftCount = ms, 1

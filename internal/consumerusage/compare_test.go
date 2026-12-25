@@ -575,9 +575,7 @@ func TestImport(t *testing.T) {
 		if u.refused || u.at.Format(DayLayout) == "2026-03-10" {
 			continue
 		}
-		rec := ImportRecord{ID: fmt.Sprint("p/", i), At: u.at, AuthRef: AccountRef(u.account), Provider: u.provider, Model: u.model, Failed: u.failed}
-		rec.Tokens.Input, rec.Tokens.Output, rec.Tokens.CacheRead, rec.Tokens.CacheWrite, rec.Tokens.CacheWrite1h = u.input, u.output, u.read, u.write, u.write1h
-		records, uses = append(records, rec), append(uses, u)
+		records, uses = append(records, recordOf(fmt.Sprint("p/", i), u, 0)), append(uses, u)
 	}
 	// one day is the gateway's own
 	own := noon.AddDate(0, 0, -3)

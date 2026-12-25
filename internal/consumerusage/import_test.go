@@ -18,6 +18,9 @@ func recordOf(id string, u use, latency time.Duration) ImportRecord {
 	rec := ImportRecord{ID: id, At: u.at.Truncate(time.Millisecond), AuthRef: AccountRef(u.account), Provider: u.provider, Model: u.model, Failed: u.failed,
 		Latency: float64(latency) / float64(time.Millisecond)}
 	rec.Tokens.Input, rec.Tokens.Output, rec.Tokens.CacheRead, rec.Tokens.CacheWrite, rec.Tokens.CacheWrite1h = u.input, u.output, u.read, u.write, u.write1h
+	if u.provider != "claude" { // the others have the cache in the input
+		rec.Tokens.Input += u.read + u.write
+	}
 	return rec
 }
 
