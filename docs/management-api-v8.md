@@ -734,15 +734,16 @@ tokens and cost are those of `from` to `to`, the last 30 days when missing:
 - `claims` is there when a program presents itself as another, like `claude-code`. `app` is the real one then.
 - `recognized_by` is `header`, `prompt`, `own_rule`, `person` or `guessed`, and missing for an unknown program.
 - `(not recorded)` is usage from before 0.10, from an import or from an older version that ran in between. A minute in
-  which the same key, account and model also has a known program counts as working time of that program only.
+  which the same key, account and model also has a known program counts as working time of that program only. When its
+  last request came before one of a known program, only the day or the hour is known, and `last_seen` is its start.
 
 How a program is recognized, in this order:
 
 1. Your own rules in `observability.usage.usage-apps`.
 2. The built-in rules for the headers.
 3. The start of the system prompt and the names of the tools, only when the headers name no program or no
-   more than an SDK or an HTTP client. The gateway looks at a session once, and at a client without sessions
-   again after 10 minutes.
+   more than an SDK or an HTTP client. The gateway looks at a session once and remembers it, and at each request of
+   a client without sessions. It reads the first 8 MB of a request.
 
 ```yaml
 observability:
@@ -787,7 +788,9 @@ observability:
 
 The question is a request with the key of that consumer. Its accounts, rules and limits apply, and it is in the
 usage under its name. It runs beside the requests of clients and never holds one up. Each fingerprint is
-asked about once, one at a time and `per-day` times in 24 hours at most. When the key is refused
+asked about once, one at a time and `per-day` times a day at most, in the time zone of the gateway. A program is
+asked about from its second request on, and one that counts as `unknown` without a fingerprint never is, because its
+key has 20 others. When the key is refused
 or the model fails, the program stays unknown and is asked about again after a day at the earliest.
 
 This is all that is sent to the model:
@@ -795,8 +798,15 @@ This is all that is sent to the model:
 - the product name of the User-Agent, without version and the rest
 - the names of the headers, without their values
 - up to 60 names of tools, without those of MCP servers
-- the first 300 characters of the system prompt, without paths, email and web addresses, host names, long
-  numbers and anything that looks like a key. Other words stay, so a name of a person in there is sent too
+- the first 300 characters of the system prompt, after these are taken out: web, email and network addresses,
+  paths, words with a dot inside like `acme.com` or `notes.txt`, a name with a port, what begins like a known kind
+  of key (`sk-`, `ghp_`, `AKIA` and others), what follows `token`, `key`, `password`, `secret` or `auth` with `=` or
+  `:`, words of 12 characters or more with letters and digits, words of 24 or more, and numbers of 5 digits or more,
+  also in groups
+
+All other words of those 300 characters are sent, also names of people, companies, projects and computers that are
+ordinary words, and short passwords without such a word before them. Names of headers and tools are sent as they are.
+Leave this off when that is too much.
 
 The model has to answer with a name, a kind and that it is sure, in JSON. Any other answer changes nothing. A
 guessed name shows as `guessed`. The name of a person replaces it, and one that was rejected or named by a person
