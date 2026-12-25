@@ -35,6 +35,10 @@ export type KeyList = {
   consumers: Key[];
   unnamed_list: UnnamedKey[];
   scope_list?: { fingerprint: string; scope: string }[];
+  /** what a key can be given, with the group it belongs to */
+  accounts?: { id: string; provider: string; label?: string; disabled: boolean; scope: string }[];
+  /** the group a key without a name reaches */
+  default_scope?: string;
   /** do the access rules run on the current config? */
   active: boolean;
   refused?: boolean;
