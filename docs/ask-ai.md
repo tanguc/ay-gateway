@@ -16,6 +16,12 @@ The setting applies without a restart. Questions are ordinary requests of that c
 count, and the usage shows them under its name with the program `ay-back-office`. Give it a key of its own to see and
 limit what it costs. The model needs tool calls. The gateway translates them for every provider.
 
+**Which key can answer.** A client key with a name that uses a [pool](management-api-v8.md#pools), or whose accounts were chosen one by
+one. A key that reaches accounts by a pattern (`claude-*`), a whole group (`scope:<name>`) and a key without a name
+can't: an account that is added later would get everybody's questions without anybody having chosen it.
+`PUT /ask/settings` answers 409 `ask_key_not_exact` for such a key, `GET /ask/settings` lists only the ones that can,
+and a config that names another one leaves Ask AI in the state `no_key`.
+
 **That key is for owners.** Whatever answers behind it reads the questions of everybody and what the tools return. So
 only an owner and the admin key can change the key itself (its accounts, pool, template, rules and pause, its note, a
 new key, the end of an overlap, taking a change back, revoking it, making one of that name again) and the pool or key
@@ -245,9 +251,9 @@ When it doesn't work the answer has the status, `error` and `message` of the ope
 
 `PUT /ask/settings`: `{"consumer", "model", "per_day", "admin_key"}`. `consumer` and `model` go together; both empty turns it
 off. `per_day` is 1 to 10000, 0 for the default of 100. It always asks for a confirmation. The gateway takes the change
-within a second or two, so read `GET /ask` until `state` follows. Codes: `invalid_value`, `consumer_gone`.
+within a second or two, so read `GET /ask` until `state` follows. Codes: `invalid_value`, `consumer_gone`, `ask_key_not_exact`.
 
-`GET /ask/models?consumer=bot`: `{"models": ["acme-large-1", "acme-small-1"]}`. Codes: `consumer_gone`, `models_unavailable`.
+`GET /ask/models?consumer=bot`: `{"models": ["acme-large-1", "acme-small-1"]}`. Codes: `consumer_gone`, `ask_key_not_exact`, `models_unavailable`.
 
 ### History
 

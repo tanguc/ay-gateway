@@ -83,7 +83,7 @@ func (a *Assistant) Ask(w http.ResponseWriter, who Caller, q Question) *Refusal 
 	case "off":
 		return &Refusal{http.StatusConflict, "ask_off", "Ask AI is off. An owner can choose a key and a model for it in the settings."}
 	case "no_key":
-		return &Refusal{http.StatusConflict, "ask_no_key", "The client key chosen for Ask AI is no longer there."}
+		return &Refusal{http.StatusConflict, "ask_no_key", "The client key chosen for Ask AI is no longer there, or it no longer names its accounts one by one. An owner can choose another in the settings."}
 	}
 	// it has nothing of the page's own request but its end
 	ctx, stop := context.WithTimeout(context.Background(), answerTime)

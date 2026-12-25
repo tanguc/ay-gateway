@@ -64,6 +64,9 @@ type Options struct {
 	Settings func() Settings
 	// KeyOf returns the key of a consumer, "" when it has none
 	KeyOf func(consumer string) string
+	// Fits says whether Ask AI may answer with the key of a consumer. Nil
+	// lets every key do
+	Fits func(consumer string) bool
 	// Secrets lists what must never be in a text for the model
 	Secrets func() []string
 	// Counts keeps the questions of a day over a restart. Without it, or while

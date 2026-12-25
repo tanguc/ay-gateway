@@ -165,8 +165,11 @@ func (p *Page) showAsk(c *gin.Context, s session) {
 	}
 	names := []string{}
 	if state, errState := consumers.FromRoot(f.root); errState == nil {
+		// only the keys Ask AI may answer with, see adminask.KeyNotExact
 		for name := range state.Pins {
-			names = append(names, name)
+			if state.Exact(name) {
+				names = append(names, name)
+			}
 		}
 	}
 	slices.Sort(names)
@@ -190,6 +193,10 @@ func (p *Page) changeAsk(c *gin.Context, s session) {
 	}
 	if set.Consumer != "" && !p.opts.Ask.HasKey(set.Consumer) {
 		refuse(c, http.StatusNotFound, "consumer_gone", "There is no client key with this name.")
+		return
+	}
+	if set.Consumer != "" && !p.opts.Ask.Fits(set.Consumer) {
+		p.refusal(c, adminask.KeyNotExact)
 		return
 	}
 	change := map[string]any{"consumer": set.Consumer, "model": set.Model, "per-day": set.PerDay}

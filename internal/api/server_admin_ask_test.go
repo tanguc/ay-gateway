@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -916,6 +917,55 @@ func TestAskSettings(t *testing.T) {
 	ada.sure(t, "PUT", "/ask/settings", m{"consumer": "", "model": "", "per_day": 0})
 	ada.untilAsk(t, "off")
 	ada.no(t, 409, "ask_off", "POST", "/ask", m{"text": "hi"})
+}
+
+// reload runs the gateway on the file, after an edit by hand.
+func (e *peopleEnv) reload(t *testing.T) {
+	t.Helper()
+	cfg, err := config.LoadConfig(e.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AuthDir = filepath.Dir(e.path)
+	e.server.mgmt.SetConfig(cfg)
+	e.use(cfg)
+}
+
+// Ask AI answers with a key that has a name and reaches only accounts somebody
+// chose for it: a pattern, a group or a key without a name would let an
+// account that comes later read everybody's questions.
+func TestAskAnswersOnlyWithAKeyOfChosenAccounts(t *testing.T) {
+	e, _ := newAskEnv(t, "")
+	ada := e.owner(t)
+	loose := consumers.Sum("loose-planted-key-888999000111")
+	e.edit(t, "      pins:\n", "      pins:\n        wide:\n          credentials:\n            - \"*.json\"\n          client_keys_sha256:\n            - \""+loose+"\"\n")
+	e.reload(t)
+	ada.ok(t, "POST", "/pools", m{"name": "answers", "accounts": []string{"one.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "pooled", "pool": "answers"})
+	first := consumers.Sum("first-planted-key-444555666777")
+	for name, code := range map[string]string{"wide": "ask_key_not_exact", "scope:client": "consumer_gone", consumers.UnnamedName(first): "consumer_gone"} {
+		status := map[string]int{"ask_key_not_exact": 409, "consumer_gone": 404}[code]
+		ada.sureNo(t, status, code, "PUT", "/ask/settings", m{"consumer": name, "model": "acme-large-1"})
+		ada.no(t, status, code, "GET", "/ask/models?consumer="+url.QueryEscape(name), nil)
+	}
+	rec, _ := ada.try(t, "GET", "/ask/settings", nil)
+	has(t, rec.Body.String(), `"consumers":["acme","pooled"]`)
+	for _, name := range []string{"acme", "pooled"} {
+		ada.sure(t, "PUT", "/ask/settings", m{"consumer": name, "model": "acme-large-1"})
+		ada.untilAsk(t, "ready")
+	}
+	// a config that names such a key, written by hand or from before this rule
+	e.edit(t, "consumer: \"pooled\"", "consumer: \"wide\"")
+	e.reload(t)
+	ada.untilAsk(t, "no_key")
+	ada.no(t, 409, "ask_no_key", "POST", "/ask", m{"text": "hi"})
+	// and a key whose list got a pattern later
+	e.edit(t, "consumer: \"wide\"", "consumer: \"acme\"")
+	e.reload(t)
+	ada.untilAsk(t, "ready")
+	e.edit(t, "- \"one.json\"\n          client_keys", "- \"one*\"\n          client_keys")
+	e.reload(t)
+	ada.untilAsk(t, "no_key")
 }
 
 // Whoever decides which account answers Ask AI reads everybody's questions.
