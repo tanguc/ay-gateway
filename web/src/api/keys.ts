@@ -13,28 +13,44 @@ export type KeyRules = {
   requests_per_minute?: number | null;
 };
 
+type Period = { period: string; tokens: number; cache_read_tokens: number; estimated_tokens?: number };
+/** what a key with rules has used, as the gateway counts it for the limits */
+export type KeyUse = { day: Period; month: Period; requests_last_minute: number; saved: boolean };
+
 export type Key = {
   name: string;
   managed_by: string;
   protected: boolean;
   scope: string;
-  accounts: { id: string; provider: string; disabled: boolean }[];
+  accounts: { id: string; provider: string; label?: string; disabled: boolean }[];
   key_list: { fingerprint: string; present: boolean; ends_at?: string }[];
   created_at?: string;
   last_used_at?: string;
   state: "active" | "paused" | "expired" | "no_key" | "no_pool";
   rules: KeyRules | null;
-  use?: Record<string, unknown>;
+  use?: KeyUse;
+  /** free text of the person who made it: what the app is, whose it is */
+  note?: string;
+  /** its accounts, models and limits come from there */
+  template?: string;
+  usage_access?: "own" | "all";
   pool?: string;
   undo?: { at: string; pool: string; accounts: string[] } | null;
 };
 
-export type UnnamedKey = { fingerprint: string; index: number; first?: boolean; last_used_at?: string; usage_name?: string; scope?: string; warning?: string };
+export type UnnamedKey = { fingerprint: string; index: number; first?: boolean; last_used_at?: string; usage_name?: string; scope?: string; warning?: string; usage_access?: "own" | "all" };
 
 export type KeyList = {
   consumers: Key[];
   unnamed_list: UnnamedKey[];
-  scope_list?: { fingerprint: string; scope: string }[];
+  scope_list?: { fingerprint: string; scope: string; index?: number; usage_name?: string }[];
+  /** what a key can be given. A key takes accounts of one group, and of the default group besides */
+  accounts?: { id: string; provider: string; label?: string; disabled: boolean; scope: string }[];
+  default_scope?: string;
+  /** false: no token limits, their counts have no store */
+  limits_available?: boolean;
+  /** names of bought keys by account id */
+  key_names?: Record<string, string>;
   /** do the access rules run on the current config? */
   active: boolean;
   refused?: boolean;

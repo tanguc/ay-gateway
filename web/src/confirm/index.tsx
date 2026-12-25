@@ -77,7 +77,8 @@ export function useConfirmed({ action = "", ...words }: { action?: string } & Wo
     setSecret(text);
     setWrong("");
   }, []);
-  return { run, busy, by, secret, wrong, type, inline };
+  // refuse: for a dialog that confirms several requests itself
+  return { run, busy, by, secret, wrong, type, refuse: setWrong, inline };
 }
 
 /** The password field inside a dialog. `note` says when it is asked, in the words of the design */

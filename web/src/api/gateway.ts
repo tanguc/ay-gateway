@@ -44,6 +44,8 @@ export type GatewayState = {
   address?: string;
   added_ms_p95?: number;
   latest_version?: string;
+  /** all keys at once, null while they work. Missing without the right to see keys */
+  paused?: { at: string; by?: string } | null;
 };
 
 export function useGateway() {

@@ -32,7 +32,8 @@ const roles = {
   viewer: { id: "9c2d", name: "Lee", role: "viewer", role_name: "Viewer", owner: false, rights: { usage: see, logs: see }, accounts: null },
 };
 
-const confirmed = new Map<string, number>();
+// kept in the cookie, so two browsers at once do not use up each other's
+const confirmFlag = (action: string) => `ok:${Bun.hash(action).toString(36)}`;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
 const no = (status: number, error: string, message = error, more = {}) => json({ error, message, ...more }, status);
 
@@ -90,7 +91,7 @@ async function answer(req: Request, url: URL, flags: Set<string>): Promise<Respo
   if (name === "POST /confirm") {
     if (body[by] === "locked") return no(429, "locked", "Too many wrong tries.", { retry_after: 1500 });
     if (body[by] !== (by === "password" ? password : adminKey)) return no(403, by === "password" ? "wrong_password" : "wrong_key");
-    confirmed.set(body.action, Date.now());
+    flags.add(confirmFlag(body.action));
     return json({ status: "ok", action: body.action, seconds: 120 });
   }
 
@@ -98,9 +99,7 @@ async function answer(req: Request, url: URL, flags: Set<string>): Promise<Respo
   const hit = routes.find((r) => r.method === req.method && r.parts.length === parts.length && r.parts.every((p, i) => p[0] === ":" || p === parts[i]));
   if (!hit) return new Response("404 page not found", { status: 404 });
   if (wantsConfirm(hit.run)) {
-    const fresh = Date.now() - (confirmed.get(name) ?? 0) < 120_000;
-    confirmed.delete(name);
-    if (!fresh) return no(403, "confirm_needed", "Confirm this.", { action: name, with: by });
+    if (!flags.delete(confirmFlag(name))) return no(403, "confirm_needed", "Confirm this.", { action: name, with: by });
   }
   const params = Object.fromEntries(hit.parts.flatMap((p, i) => (p[0] === ":" ? [[p.slice(1), decodeURIComponent(parts[i]!)]] : [])));
   const ctx: Ctx = { params, query: url.searchParams, body, flags, now: now() };

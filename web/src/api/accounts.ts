@@ -42,7 +42,7 @@ export type Account = {
 export function useAccounts(enabled = true) {
   return useQuery({
     queryKey: ["accounts"],
-    queryFn: ({ signal }) => api.get<{ accounts: Account[] }>("/accounts", { signal }).then((a) => a.accounts),
+    queryFn: ({ signal }) => api.get<{ accounts: Account[]; list?: Account[] }>("/accounts", { signal }).then((a) => a.list ?? a.accounts),
     enabled,
   });
 }
