@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 
@@ -34,7 +35,7 @@ func ParsePreparedConfigBytes(data []byte) (*Config, error) {
 	if errParse != nil {
 		return nil, errParse
 	}
-	cfg.SourceHash = ComputeSourceHash(data)
+	cfg.SetSource(&ConfigFileSnapshot{data: bytes.Clone(data), order: configFileOrder.Add(1)})
 	return cfg, nil
 }
 

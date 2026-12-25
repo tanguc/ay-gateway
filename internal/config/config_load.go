@@ -91,7 +91,7 @@ func loadConfigFile(configFile string, optional, forUpload bool) (cfg *Config, s
 		if !forUpload {
 			cfg.sanitizeStartupConfig()
 		}
-		cfg.SourceHash = committed.SourceHash()
+		cfg.SetSource(committed)
 		snapshot = committed.data
 		return nil
 	})

@@ -133,6 +133,18 @@ func putBack(temp, target string, ours os.FileInfo, data []byte) (keep bool, err
 	return false, nil
 }
 
+// makeLike gives a new file the owner and mode of one that is gone. Without its
+// group, the group of the new file gets nothing.
+func makeLike(file *os.File, was os.FileInfo) error {
+	mode := was.Mode().Perm()
+	if old, ok := was.Sys().(*syscall.Stat_t); ok {
+		if file.Chown(int(old.Uid), int(old.Gid)) != nil && file.Chown(-1, int(old.Gid)) != nil {
+			mode &^= 0o070
+		}
+	}
+	return file.Chmod(mode)
+}
+
 // copyFileIdentity gives the new file the owner, mode and extended attributes
 // of the old one and reports whether it has those and no others: a folder can
 // give each new file an access list. Linux ACLs are attributes too, a macOS ACL

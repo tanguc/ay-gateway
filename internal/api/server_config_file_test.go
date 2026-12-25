@@ -5,11 +5,13 @@ package api
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -146,6 +148,68 @@ func TestPuttingBackAFileThatIsGone(t *testing.T) {
 	}
 	same(t, e.file(t), good)
 	if info, err := os.Stat(e.path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("%v %v", info, err)
+	}
+}
+
+// The file can break between the load of an edit and its use. The gateway runs
+// on the edit then, and a key it took away must not come back.
+func TestPuttingBackAFileThatBrokeWhileItWasLoaded(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	was, err := config.LoadConfig(e.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(e.file(t), goodKey, "    - \"another-planted-key-0123456789\"\n", 1)
+	if err = os.WriteFile(e.path, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadConfig(e.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.breakFile(t, "another-planted-key-0123456789\"", "another-planted-key-0123456789")
+	e.server.mgmt.SetConfig(cfg)
+	e.server.mgmt.SetConfig(was) // an older one that comes late
+	e.must(t, 200, "POST", configFilePath+"/put-back", "")
+	same(t, e.file(t), edited)
+	if out := e.must(t, 200, "GET", configFilePath, ""); out["valid"] != true {
+		t.Errorf("%v", out)
+	}
+
+	// a save is newer than a config that was loaded before it
+	if cfg, err = config.LoadConfig(e.path); err != nil {
+		t.Fatal(err)
+	}
+	e.must(t, 201, "POST", v8c, `{"name":"bar","accounts":["one.json"]}`)
+	saved := e.file(t)
+	e.breakFile(t, "another-planted-key-0123456789\"", "another-planted-key-0123456789")
+	e.server.mgmt.SetConfig(cfg)
+	e.must(t, 200, "POST", configFilePath+"/put-back", "")
+	same(t, e.file(t), saved)
+}
+
+func TestPuttingBackAFileBehindALink(t *testing.T) {
+	e := newConsumersEnv(t, consumersDoc)
+	good, dir := e.file(t), filepath.Dir(e.path)
+	if err := os.Mkdir(filepath.Join(dir, "real"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "real", "settings.yaml")
+	if err := errors.Join(os.Rename(e.path, target), os.Symlink("next.yaml", e.path),
+		os.Symlink(filepath.Join("real", "settings.yaml"), filepath.Join(dir, "next.yaml")), os.Chmod(target, 0o640)); err != nil {
+		t.Skip(err)
+	}
+	e.load(t)
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	e.must(t, 200, "POST", configFilePath+"/put-back", "")
+	same(t, e.file(t), good)
+	if link, err := os.Readlink(e.path); err != nil || link != "next.yaml" {
+		t.Errorf("the link: %q %v", link, err)
+	}
+	if info, err := os.Lstat(target); err != nil || runtime.GOOS != "windows" && info.Mode() != 0o640 {
 		t.Errorf("%v %v", info, err)
 	}
 }

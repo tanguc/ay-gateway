@@ -4,7 +4,6 @@
 package management
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,7 +25,7 @@ import (
 // the kept versions leave out the client keys and the management settings.
 type runningConfig struct {
 	hash string
-	data []byte
+	file *config.ConfigFileSnapshot
 }
 
 // noConfigChangeKey is set by a request after which the config is the one that
@@ -35,20 +34,26 @@ const noConfigChangeKey = "management.no-config-change"
 
 // keepRunningLocked remembers the file the gateway runs on. The caller holds
 // h.mu.
-func (h *Handler) keepRunningLocked(data []byte) {
-	h.running = runningConfig{hash: config.ComputeSourceHash(data), data: bytes.Clone(data)}
+func (h *Handler) keepRunningLocked(file *config.ConfigFileSnapshot) {
+	h.running = runningConfig{hash: file.SourceHash(), file: file}
 }
 
-// keepRunningOf is for a config that was loaded from the file. When the file is
-// another one by now, what is kept is not what runs, so nothing is.
-func (h *Handler) keepRunningOf(cfg *config.Config) {
-	if cfg == nil || cfg.SourceHash == "" || h.configFilePath == "" || h.running.hash == cfg.SourceHash {
-		return
+// keepRunningOf is for a config that was loaded from the file. It brings that
+// file along, as the one on disk can be another by now. It reports false for a
+// config that is older than the last save, whose own reload is still to come.
+func (h *Handler) keepRunningOf(cfg *config.Config) bool {
+	switch {
+	case cfg == nil || cfg.SourceHash == "" || h.configFilePath == "":
+	case cfg.Source == nil:
+		if h.running.hash != cfg.SourceHash {
+			h.running = runningConfig{}
+		}
+	case cfg.Source.Before(h.running.file):
+		return false
+	default:
+		h.keepRunningLocked(cfg.Source)
 	}
-	h.running = runningConfig{}
-	if data, err := config.ReadConfigFile(h.configFilePath); err == nil && config.ComputeSourceHash(data) == cfg.SourceHash {
-		h.keepRunningLocked(data)
-	}
+	return true
 }
 
 type fileProblem struct {
@@ -172,7 +177,7 @@ func (h *Handler) changesLocked(onDisk *config.ConfigFileSnapshot) []versionChan
 	if onDisk == nil {
 		return nil
 	}
-	now, next := tree(onDisk.Bytes()), tree(h.running.data)
+	now, next := tree(onDisk.Bytes()), tree(h.running.file.Bytes())
 	if now == nil || next == nil {
 		return nil
 	}
@@ -245,7 +250,7 @@ func (h *Handler) putBack(c *gin.Context) (kept string, reload configReloadSnaps
 	if state.refused != nil {
 		return "", reload, state.refused
 	}
-	running := h.running.data
+	running := h.running.file.Bytes()
 	next, err := config.ParseConfigBytes(running)
 	if err != nil {
 		return "", reload, &updateError{http.StatusConflict, "not_kept", "the settings the gateway runs on cannot be written as a file"}
@@ -264,7 +269,7 @@ func (h *Handler) putBack(c *gin.Context) (kept string, reload configReloadSnaps
 	var saved *config.ConfigFileSnapshot
 	if state.onDisk != nil {
 		saved, err = config.WriteConfigFileAtomicCAS(h.configFilePath, state.onDisk, running)
-	} else if err = config.CreateConfigFile(h.configFilePath, running); err == nil {
+	} else if err = config.RecreateConfigFile(h.configFilePath, h.running.file); err == nil {
 		saved, err = config.ReadConfigFileSnapshot(h.configFilePath)
 	}
 	switch {

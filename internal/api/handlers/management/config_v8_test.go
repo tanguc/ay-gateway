@@ -693,7 +693,11 @@ plugins:
 		loaded.Home = cfg.Home
 		select {
 		case snapshot := <-reloads:
-			if !reflect.DeepEqual(snapshot, loaded) || !reflect.DeepEqual(h.cfg, loaded) {
+			running := h.cfg.CloneForRuntime()
+			for _, c := range []*config.Config{snapshot, running, loaded} {
+				c.Source = nil // says when it was read too
+			}
+			if !reflect.DeepEqual(snapshot, loaded) || !reflect.DeepEqual(running, loaded) {
 				t.Fatal("runtime config or reload snapshot differs from persisted config")
 			}
 		case <-time.After(5 * time.Second):

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 )
 
@@ -23,9 +24,22 @@ var ErrConfigFileDirectory = errors.New("config file is a directory")
 // ConfigFileSnapshot is an immutable view of an existing config file. It may
 // contain unvalidated YAML; use PrepareConfigFileForUploadWithOptional for upload.
 type ConfigFileSnapshot struct {
+	// info is nil for one that was not read from a file here
 	info os.FileInfo
 	data []byte
+	// order grows with each read and write in this process
+	order uint64
 }
+
+var configFileOrder atomic.Uint64
+
+// Before reports whether this one was read or written before other.
+func (s *ConfigFileSnapshot) Before(other *ConfigFileSnapshot) bool {
+	return other != nil && s.order < other.order
+}
+
+// SetSource notes the file a config is from.
+func (cfg *Config) SetSource(s *ConfigFileSnapshot) { cfg.Source, cfg.SourceHash = s, s.SourceHash() }
 
 // Bytes returns a copy of the complete file contents, safe to edit independently.
 func (s *ConfigFileSnapshot) Bytes() []byte { return bytes.Clone(s.data) }
@@ -101,7 +115,11 @@ func CreateConfigFile(path string, data []byte) error {
 	return createConfigFile(configFileLocation{path: path}, data)
 }
 
-func createConfigFile(location configFileLocation, data []byte) (err error) {
+func createConfigFile(location configFileLocation, data []byte) error {
+	return createConfigFileAs(location, data, nil)
+}
+
+func createConfigFileAs(location configFileLocation, data []byte, like os.FileInfo) (err error) {
 	releaseLocal := lockLocalConfigFile(true)
 	defer releaseLocal()
 	file, name, err := location.createTemp()
@@ -118,6 +136,11 @@ func createConfigFile(location configFileLocation, data []byte) (err error) {
 	if errWrite := overwriteConfigFile(file, data, nil); errWrite != nil {
 		return errWrite
 	}
+	if like != nil {
+		if errMode := makeLike(file, like); errMode != nil {
+			return errMode
+		}
+	}
 	if errLink := location.link(name); errLink != nil {
 		if errors.Is(errLink, os.ErrExist) {
 			return fmt.Errorf("%w: %w", ErrConfigFileChanged, errLink)
@@ -125,6 +148,27 @@ func createConfigFile(location configFileLocation, data []byte) (err error) {
 		return errLink
 	}
 	return nil
+}
+
+// RecreateConfigFile puts a file back that is gone: with its contents, its owner
+// and its mode, or a narrower one where the owner cannot be set. When path is a
+// link, the file it leads to is made and the link stays.
+func RecreateConfigFile(path string, was *ConfigFileSnapshot) error {
+	for range 40 {
+		link, errLink := os.Readlink(path)
+		if errLink != nil {
+			break // not there, or not a link
+		}
+		if !filepath.IsAbs(link) {
+			folder, errFolder := filepath.EvalSymlinks(filepath.Dir(path))
+			if errFolder != nil {
+				return errFolder
+			}
+			link = filepath.Join(folder, link)
+		}
+		path = link
+	}
+	return createConfigFileAs(configFileLocation{path: path}, was.data, was.info)
 }
 
 // RemoveConfigFileCAS removes the path only if it still describes expected.
@@ -377,7 +421,7 @@ func (location configFileLocation) withFile(mode configFileMode, use func(*locke
 			err = errors.Join(err, fmt.Errorf("unlock config file: %w", errUnlock))
 		}
 	}()
-	f := &lockedConfigFile{location: location, file: file, snapshot: &ConfigFileSnapshot{info: opened}, writeError: writeError}
+	f := &lockedConfigFile{location: location, file: file, snapshot: &ConfigFileSnapshot{info: opened, order: configFileOrder.Add(1)}, writeError: writeError}
 	if errSame := f.checkPath(); errSame != nil {
 		return errSame
 	}
@@ -445,7 +489,7 @@ func (f *lockedConfigFile) replace(data []byte) (*ConfigFileSnapshot, error) {
 		}
 		if info != nil {
 			retirePersistedServerID(f.snapshot.info, data)
-			return &ConfigFileSnapshot{info: info, data: bytes.Clone(data)}, nil
+			return &ConfigFileSnapshot{info: info, data: bytes.Clone(data), order: configFileOrder.Add(1)}, nil
 		}
 	}
 	f.reached(beforeWrite)
@@ -457,7 +501,7 @@ func (f *lockedConfigFile) replace(data []byte) (*ConfigFileSnapshot, error) {
 		return nil, errWrite
 	}
 	retirePersistedServerID(f.snapshot.info, data)
-	return &ConfigFileSnapshot{info: f.snapshot.info, data: bytes.Clone(data)}, nil
+	return &ConfigFileSnapshot{info: f.snapshot.info, data: bytes.Clone(data), order: configFileOrder.Add(1)}, nil
 }
 
 func replaceConfigContents(file *os.File, original, replacement []byte, check func() error) error {

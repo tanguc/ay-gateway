@@ -52,6 +52,9 @@ type Config struct {
 	// rewrites, or empty when the config was not loaded from a file.
 	SourceHash string `yaml:"-" json:"-"`
 
+	// Source is runtime-only: the file SourceHash is of. Clones share it.
+	Source *ConfigFileSnapshot `yaml:"-" json:"-"`
+
 	// CredentialConcurrency contains Home-authoritative credential lifecycle settings.
 	CredentialConcurrency CredentialConcurrencyConfig `yaml:"credential-concurrency" json:"credential-concurrency"`
 

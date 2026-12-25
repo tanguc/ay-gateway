@@ -133,7 +133,8 @@ func NewHandlerWithoutConfigFilePath(cfg *config.Config, manager *coreauth.Manag
 
 // SetConfig updates the in-memory config reference when the server hot-reloads.
 // A config parsed from an older version of the config file is ignored: a later
-// save already changed the file, and the reload for that save publishes it.
+// save already changed the file, and the reload for that save publishes it. When
+// the file is broken by now no such reload comes, and the config is what runs.
 func (h *Handler) SetConfig(cfg *config.Config) {
 	if h == nil {
 		return
@@ -141,11 +142,11 @@ func (h *Handler) SetConfig(cfg *config.Config) {
 	cloned := cfg.CloneForRuntime()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.isStaleConfigFileSnapshotLocked(cloned) {
+	latest := h.keepRunningOf(cloned)
+	if stale, broken := h.isStaleConfigFileSnapshotLocked(cloned); stale && !(latest && broken) {
 		log.Debug("management: ignoring config reload parsed from an older config file version")
 		return
 	}
-	h.keepRunningOf(cloned)
 	h.keepIfGood(cloned, h.versions.store)
 	prevSecretHash := ""
 	if h.cfg != nil {
@@ -207,17 +208,18 @@ func (h *Handler) oauthConfigWithProxy(proxyURL string) *config.Config {
 }
 
 // isStaleConfigFileSnapshotLocked reports whether cfg was parsed from config file
-// bytes that are no longer on disk. Management saves hold h.mu, so none can land
-// during the check. Callers must hold h.mu.
-func (h *Handler) isStaleConfigFileSnapshotLocked(cfg *config.Config) bool {
+// bytes that are no longer on disk, and whether those on disk cannot be loaded.
+// Management saves hold h.mu, so none can land during the check. Callers must
+// hold h.mu.
+func (h *Handler) isStaleConfigFileSnapshotLocked(cfg *config.Config) (stale, broken bool) {
 	if cfg == nil || cfg.SourceHash == "" || h.configFilePath == "" {
-		return false
+		return false, false
 	}
 	data, errRead := config.ReadConfigFile(h.configFilePath)
-	if errRead != nil {
-		return false
+	if errRead != nil || config.ComputeSourceHash(data) == cfg.SourceHash {
+		return false, false
 	}
-	return config.ComputeSourceHash(data) != cfg.SourceHash
+	return true, config.FileProblem(data) != nil
 }
 
 // SetAuthManager updates the auth manager reference used by management endpoints.

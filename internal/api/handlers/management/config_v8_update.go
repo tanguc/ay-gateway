@@ -139,9 +139,9 @@ func (h *Handler) adoptConfigLocked(next *config.Config, saved *config.ConfigFil
 		next.Home = h.cfg.Home
 		secret = h.cfg.RemoteManagement.SecretKey
 	}
-	next.SourceHash = saved.SourceHash()
+	next.SetSource(saved)
 	h.cfg = next
-	h.keepRunningLocked(saved.Bytes())
+	h.keepRunningLocked(saved)
 	if secret != next.RemoteManagement.SecretKey {
 		h.authCache.invalidate()
 	}
