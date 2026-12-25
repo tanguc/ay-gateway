@@ -48,8 +48,14 @@ func TestNewPageLinksFitTheDepthOfTheAddress(t *testing.T) {
 			t.Errorf("%s: %d, want %s in %s", target, rec.Code, want, rec.Body.String())
 		}
 	}
-	if got := fetchPage(engine, "/admin/old").Body.String(); !strings.Contains(got, "/admin/assets/app.js") {
-		t.Errorf("the earlier page is not at /admin/old: %s", got)
+}
+
+func TestEarlierPageIsGone(t *testing.T) {
+	engine := newPageRouter()
+	for _, target := range []string{"/admin/old", "/admin/old/keys", "/admin/assets/app.js", "/admin/assets/index.html", "/admin/assets/sign-in.js"} {
+		if rec := fetchPage(engine, target); rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+			t.Errorf("%s: %d %s", target, rec.Code, rec.Body.String())
+		}
 	}
 }
 

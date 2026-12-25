@@ -16,11 +16,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// newPage is the switch between the two pages while the new one is being
-// built. With true /admin is the new page and /admin/old the earlier one, with
-// false /admin is the earlier one and the new one is not served.
-const newPage = true
-
 // built is what `bun run build` in web/ writes. It is committed, so go build
 // needs no other tool.
 //
@@ -70,21 +65,15 @@ func pack(body []byte) []byte {
 	return buf.Bytes()
 }
 
-// registerDocuments adds the page itself. The new one has an address for every
-// screen, and all of them are the same document.
+// registerDocuments adds the page itself. It has an address for every screen,
+// and all of them are the same document.
 func (p *Page) registerDocuments(root *gin.RouterGroup) {
-	first := p.document
-	if newPage {
-		first = p.newDocument
-		root.GET("/old", p.document)
-		root.HEAD("/old", p.document)
-		for _, route := range []string{"/:page", "/:page/:a", "/:page/:a/:b", "/:page/:a/:b/:c"} {
-			root.GET(route, p.newDocument)
-		}
+	for _, route := range []string{"/:page", "/:page/:a", "/:page/:a/:b", "/:page/:a/:b/:c"} {
+		root.GET(route, p.newDocument)
 	}
 	for _, route := range []string{"", "/"} {
-		root.GET(route, first)
-		root.HEAD(route, first)
+		root.GET(route, p.newDocument)
+		root.HEAD(route, p.newDocument)
 	}
 }
 
@@ -93,7 +82,8 @@ func (p *Page) registerDocuments(root *gin.RouterGroup) {
 // on how deep the address is.
 func (p *Page) newDocument(c *gin.Context) {
 	below := strings.TrimPrefix(c.Request.URL.EscapedPath(), Path)
-	if page := c.Param("page"); page == "api" || page == "assets" {
+	// old was the page before this one
+	if page := c.Param("page"); page == "api" || page == "assets" || page == "old" {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
 	}

@@ -7,8 +7,6 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	"github.com/MoeForge/moego/regexp"
 )
 
 func testSessions() (*sessions, *time.Time) {
@@ -100,34 +98,6 @@ func TestCookieNameHoldsThePort(t *testing.T) {
 		r.Host = host
 		if got := cookieName(r); got != want {
 			t.Errorf("%s: %s", host, got)
-		}
-	}
-}
-
-// The policy allows no inline script or style and nothing from another host,
-// so a page that has either would load broken.
-func TestPageFilesStayWithinTheirPolicy(t *testing.T) {
-	for _, name := range []string{"index.html", "app.js", "chart.js", "ui.js", "words.js", "app.css", "favicon.svg", "archivo.woff2", "mono-400.woff2", "mono-600.woff2"} {
-		if len(assets[name].body) == 0 || assets[name].kind == "" {
-			t.Errorf("%s is not embedded", name)
-		}
-	}
-	html := string(assets["index.html"].body)
-	if bad := regexp.MustCompile(`<script[^>]*>[^<]|<style| style=| on[a-z]+=|(src|href)="(https?:)?//`).FindString(html); bad != "" {
-		t.Errorf("index.html has %q", bad)
-	}
-	scripts := regexp.MustCompile(`innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|import\([^)]|from "https?:|fetch\("https?:|setAttribute\("style"`)
-	styles := regexp.MustCompile(`@import|url\((https?:|//|data:)|\banimation|\btransition`)
-	for name, a := range assets {
-		switch {
-		case a.kind == "text/javascript; charset=utf-8":
-			if bad := scripts.FindString(string(a.body)); bad != "" {
-				t.Errorf("%s has %q", name, bad)
-			}
-		case a.kind == "text/css; charset=utf-8":
-			if bad := styles.FindString(string(a.body)); bad != "" {
-				t.Errorf("%s has %q", name, bad)
-			}
 		}
 	}
 }
