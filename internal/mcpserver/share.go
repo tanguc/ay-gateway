@@ -41,7 +41,8 @@ func blanker(known []string) *redactor {
 }
 
 // BlankJSON is the redaction of the tools without the ends of a secret. What is
-// not JSON is taken as text.
+// not JSON is taken as text. The result is for reading: a secret takes the rest
+// of its line along, so it need not be JSON any more.
 func BlankJSON(raw []byte, known []string) string {
 	r := blanker(known)
 	dec := json.NewDecoder(bytes.NewReader(raw))

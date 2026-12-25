@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/adminask"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/adminpeople/softkey"
@@ -41,7 +42,7 @@ func newTestPage(t *testing.T) (*Page, *gin.Engine) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	p := New(Options{Gateway: &fakeGateway{}, Router: http.NotFoundHandler(), Mode: func() string { return "" }, Available: func(*gin.Context) bool { return true },
-		People: adminpeople.New(filepath.Join(t.TempDir(), adminpeople.FileName)), Where: func() Where { return Where{Port: 8317} }})
+		People: adminpeople.New(filepath.Join(t.TempDir(), adminpeople.FileName)), Where: func() Where { return Where{Port: 8317} }, Ask: adminask.New(adminask.Options{})})
 	engine := gin.New()
 	p.Register(engine)
 	return p, engine

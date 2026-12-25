@@ -363,6 +363,25 @@ func TestACardShowsAllOfAName(t *testing.T) {
 	}
 }
 
+func TestGoingBackShowsWhatItOpens(t *testing.T) {
+	b, ada := newBench(), person("s1", "ada")
+	b.pages["GET /config-versions/v1"] = `{"etag":"e1","changes":[{"path":"routing.strategy","change":"changed"}],"widens":["bot reaches two.json again"],"refused":null}`
+	b.model = turns(uses("config_version_restore", `{"id":"v1"}`), says("ok"))
+	raw, card := b.ask(t, ada, "", "go back")
+	if card == nil || !slices.Contains(card.Changes, Change{Label: "Lets keys do more", After: "bot reaches two.json again"}) || string(card.Operation.Body) != `{"etag":"e1"}` {
+		t.Fatalf("got %s", raw)
+	}
+	b.pages["GET /config-versions/v1"] = strings.Replace(b.pages["GET /config-versions/v1"], "e1", "e2", 1)
+	if status, out := b.Accept(ada, card.ID, Accept{Conversation: card.Conversation, Digest: card.Digest}); status != 409 || out["error"] != "state_changed" || len(b.made) != 0 {
+		t.Errorf("got %d %v", status, out)
+	}
+	b.pages["GET /config-versions/v1"] = `{"etag":"e1","changes":[],"refused":{"code":"x","message":"not possible now"}}`
+	b.model = turns(uses("config_version_restore", `{"id":"v1"}`), says("ok"))
+	if raw, card = b.ask(t, ada, "", "go back"); card != nil || !strings.Contains(b.seen[len(b.seen)-1], "not possible now") {
+		t.Errorf("got %s", raw)
+	}
+}
+
 func TestSecretsAreTakenOut(t *testing.T) {
 	b, ada := newBench(), person("s1", "ada")
 	ada.Secrets = []string{"cookie-value-1"}

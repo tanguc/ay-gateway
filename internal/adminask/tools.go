@@ -614,7 +614,8 @@ func (p *plan) back(route, path string) error {
 		Refused *struct {
 			Message string `json:"message"`
 		} `json:"refused"`
-		Valid *bool `json:"valid"`
+		Valid  *bool    `json:"valid"`
+		Widens []string `json:"widens"`
 	}
 	if err := p.read(route, path, nil, &now); err != nil {
 		return err
@@ -634,6 +635,9 @@ func (p *plan) back(route, path string) error {
 			what += " (" + strconv.Itoa(one.Count) + ")"
 		}
 		p.change(printable(one.Path), nil, what)
+	}
+	for _, one := range now.Widens {
+		p.change("Lets keys do more", nil, one)
 	}
 	return nil
 }

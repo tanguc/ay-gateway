@@ -42,7 +42,7 @@ func CallOf(ctx context.Context) (Call, bool) {
 
 // never are routes the assistant gets nothing from, whatever the tools say:
 // the texts of requests, sign-ins, sessions and passwords, and itself.
-var never = []string{"/logs/failed", "/ask", "/me", "/sign-in", "/join", "/accounts/sign-in"}
+var never = []string{"/logs/failed", "/logs/requests/text", "/ask", "/me", "/sign-in", "/join", "/accounts/sign-in"}
 
 // Allows is asked by the back office for the route it is about to run.
 func (c Call) Allows(route string) bool {
