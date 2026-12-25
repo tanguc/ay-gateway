@@ -272,6 +272,13 @@ func (p *Policy) Check(key string) *Refusal {
 	return p.told(r, "", refused)
 }
 
+// Usable is Check for a question of the gateway itself: a refusal is not noted
+// as one of the key's requests.
+func (p *Policy) Usable(key string) *Refusal {
+	_, refused := p.usable(key)
+	return refused
+}
+
 func (p *Policy) usable(key string) (*rules, *Refusal) {
 	r, endsAt, refused := p.find(key)
 	if r == nil || refused != nil {

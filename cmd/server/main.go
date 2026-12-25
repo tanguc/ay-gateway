@@ -35,6 +35,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/store"
 	_ "github.com/tanguc/ay-gateway/internal/translator"
 	"github.com/tanguc/ay-gateway/internal/tui"
+	"github.com/tanguc/ay-gateway/internal/usagecmd"
 	"github.com/tanguc/ay-gateway/internal/util"
 	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
@@ -83,6 +84,10 @@ func logStartupErrorf(format string, args ...any) {
 // run finishes deferred cleanup before main applies the process exit status.
 func run() (exitStatus int) {
 	log.SetOutput(os.Stderr)
+
+	if len(os.Args) > 1 && os.Args[1] == "usage" {
+		return usagecmd.Run(os.Args[2:], os.Stdout, os.Stderr)
+	}
 
 	if len(os.Args) > 1 && os.Args[1] == "discover" {
 		discoverFlags := flag.NewFlagSet("discover", flag.ExitOnError)

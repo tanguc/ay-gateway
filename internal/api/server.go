@@ -487,6 +487,9 @@ func (s *Server) Stop(ctx context.Context) error {
 		}
 	}
 
+	// a reader of live usage would keep its connection for good
+	consumerusage.Default().EndLive("shutting_down", 250*time.Millisecond)
+
 	s.listenerMu.Lock()
 	muxHTTP := s.muxHTTPListener
 	s.muxHTTPListener = nil

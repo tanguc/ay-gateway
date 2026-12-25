@@ -4,7 +4,9 @@
 package management
 
 import (
+	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +15,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
+	"github.com/tanguc/ay-gateway/internal/usageaccess"
+	"github.com/tanguc/ay-gateway/internal/usageprices"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
@@ -44,13 +48,40 @@ func UsageAccounts(manager *coreauth.Manager) []consumerusage.Account {
 		if auth == nil || auth.ID == "" {
 			continue
 		}
-		a := consumerusage.Account{ID: auth.ID, Provider: auth.Provider, Name: usageAccountName(auth, sameName)}
+		a := consumerusage.Account{ID: auth.ID, Provider: auth.Provider, Name: usageAccountName(auth, sameName), Host: usageHost(auth)}
 		if coreauth.ProviderSupportsQuotaObservation(auth.Provider) {
 			a.Signals, a.ObservedAt = auth.Quota.Signals, auth.Quota.ObservedAt
 		}
 		out = append(out, a)
 	}
 	return out
+}
+
+// providerHosts are where requests go without a base URL of their own.
+var providerHosts = map[string]string{
+	"claude": "api.anthropic.com", "codex": "chatgpt.com", "gemini": "generativelanguage.googleapis.com", "aistudio": "generativelanguage.googleapis.com",
+	"vertex": "aiplatform.googleapis.com", "antigravity": "cloudcode-pa.googleapis.com", "xai": "api.x.ai", "kimi": "api.kimi.com",
+	"meta": "api.meta.ai", "devin": "server.codeium.com",
+}
+
+// usageHost is the host requests of an account go to, "" when only its executor
+// knows.
+func usageHost(auth *coreauth.Auth) string {
+	base := strings.TrimSpace(auth.Attributes["base_url"])
+	if base == "" {
+		base, _ = auth.Metadata["base_url"].(string)
+	}
+	if base = strings.TrimSpace(base); base == "" {
+		return providerHosts[strings.ToLower(auth.Provider)]
+	}
+	if !strings.Contains(base, "://") {
+		base = "https://" + base
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Host)
 }
 
 // usageAccountName is the email, label or file name of a login. A provider key
@@ -123,16 +154,78 @@ func refuseUsage(c *gin.Context, code, message string) {
 
 func oneOf(value string, allowed ...string) bool { return slices.Contains(allowed, value) }
 
+// UsageView is whose usage a request may see, and in which form.
+type UsageView struct {
+	// Public is an answer to a client key: it has no account ids, which can
+	// hold an email
+	Public bool
+	// Own limits the view to the usage of one consumer
+	Own string
+}
+
+// RefuseUsage answers a key that asks for more than its own usage. It is the
+// same for everything, and does not say what there is.
+func RefuseUsage(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "usage_not_allowed", "message": "this client key can only see its own usage"})
+}
+
+func (v UsageView) access() string {
+	if v.Own != "" {
+		return usageaccess.Own
+	}
+	return usageaccess.All
+}
+
+// account hides what a view may not show of an account.
+func (v UsageView) account(id, ref, name, host *string, provider string) {
+	if v.Own != "" {
+		// a name is often the email of a person
+		*host = ""
+		if !strings.HasPrefix(*name, "(") {
+			*name = strings.TrimSpace(provider + " " + (*ref)[:8])
+		}
+	}
+	if v.Public {
+		*id = ""
+	}
+}
+
+// usageZone reads tz. ok is false when it answered.
+func usageZone(c *gin.Context, zone *time.Location) (_ *time.Location, ok bool) {
+	raw := c.Query("tz")
+	if raw == "" {
+		return zone, true
+	}
+	zone, err := time.LoadLocation(raw)
+	if err != nil || raw == "Local" || len(raw) > 64 {
+		refuseUsage(c, "invalid_query", "tz must be a time zone like Europe/Paris")
+		return nil, false
+	}
+	return zone, true
+}
+
 // GetUsageStats answers one view of the usage: totals, the top groups and,
 // with a bucket, each of them over time.
-func (h *Handler) GetUsageStats(c *gin.Context) {
+func (h *Handler) GetUsageStats(c *gin.Context) { ServeUsageStats(c, UsageView{}) }
+
+// ServeUsageStats is GetUsageStats for a view.
+func ServeUsageStats(c *gin.Context, view UsageView) {
 	now := time.Now()
 	recorder := consumerusage.Default()
 	q := consumerusage.Query{Bucket: c.Query("bucket"), Zone: now.Location(), Order: c.DefaultQuery("order", consumerusage.Orders[0]),
 		Top: defaultUsageTop, Filter: map[string][]string{}}
 	bad := func(message string) { refuseUsage(c, "invalid_query", message) }
-	if !oneOf(q.Bucket, "", "hour", "day") {
-		bad("bucket must be hour or day")
+	if !oneOf(q.Bucket, "", "minute", "hour", "day") {
+		bad("bucket must be minute, hour or day")
+		return
+	}
+	switch c.Query("activity") {
+	case "", "0":
+	case "1":
+		q.Activity = true
+	default:
+		bad("activity must be 0 or 1")
 		return
 	}
 	if !slices.Contains(consumerusage.Orders, q.Order) {
@@ -158,20 +251,23 @@ func (h *Handler) GetUsageStats(c *gin.Context) {
 		}
 		q.GroupBy = append(q.GroupBy, name)
 	}
-	for _, name := range consumerusage.Dimensions {
+	for _, name := range append(slices.Clone(consumerusage.Dimensions), consumerusage.HostFilter) {
 		if q.Filter[name] = c.QueryArray(name); len(q.Filter[name]) > maxUsageFilters {
 			bad("a filter takes 50 values at most")
 			return
 		}
 	}
-
-	zone := now.Location()
-	if raw := c.Query("tz"); raw != "" {
-		var err error
-		if zone, err = time.LoadLocation(raw); err != nil || raw == "Local" {
-			bad("tz must be a time zone like Europe/Paris")
+	if view.Own != "" {
+		if len(q.Filter[consumerusage.HostFilter]) > 0 || slices.ContainsFunc(q.Filter["consumer"], func(name string) bool { return name != view.Own }) {
+			RefuseUsage(c)
 			return
 		}
+		q.Filter["consumer"] = []string{view.Own}
+	}
+
+	zone, ok := usageZone(c, now.Location())
+	if !ok {
+		return
 	}
 	from, to, times, ok := usagePeriod(c, now, zone, 7)
 	if !ok {
@@ -179,11 +275,31 @@ func (h *Handler) GetUsageStats(c *gin.Context) {
 	}
 	hoursFrom := recorder.HoursFrom(c.Request.Context())
 	q.Hours = q.Bucket == "hour" || times
-	if q.Hours && from.Before(now.AddDate(0, 0, -consumerusage.HourDays).Truncate(time.Hour)) {
+	switch {
+	case q.Bucket == "minute":
+		first, end := recorder.MinutesFrom(), now.Truncate(time.Minute).Add(time.Minute)
+		if c.Query("from") == "" {
+			from = first
+		}
+		// a question for exactly the last hours is a moment old when it gets here
+		if from.Before(first.Add(-2 * time.Minute)) {
+			refuseUsage(c, "minutes_gone", "minutes are kept for 3 hours; ask for hours instead")
+			return
+		}
+		if from.Before(first) {
+			from = first
+		}
+		if to.After(end) {
+			to = end
+		}
+		if !from.Before(to) {
+			refuseUsage(c, "invalid_period", "from must be before to and before now")
+			return
+		}
+	case q.Hours && from.Before(now.AddDate(0, 0, -consumerusage.HourDays).Truncate(time.Hour)):
 		refuseUsage(c, "hours_gone", "hours are kept for 8 days; ask for days instead")
 		return
-	}
-	if !q.Hours && c.Query("tz") != "" {
+	case !q.Hours && c.Query("tz") != "":
 		// days of the viewer are put together from hours, while those last
 		if q.Hours = !from.Before(hoursFrom); !q.Hours {
 			zone = now.Location()
@@ -201,31 +317,130 @@ func (h *Handler) GetUsageStats(c *gin.Context) {
 	}
 	buckets := q.Buckets()
 	if q.Bucket != "" && len(buckets)*(q.Top+2) > maxUsagePoints {
-		refuseUsage(c, "answer_too_large", "ask for a lower top, a shorter period or days instead of hours")
+		refuseUsage(c, "answer_too_large", "ask for a lower top, a shorter period or longer buckets")
 		return
 	}
-	res := recorder.Query(c.Request.Context(), q)
+	res, ok := askUsage(c, view, q)
+	if !ok {
+		return
+	}
 
 	name, offset := now.In(zone).Format("MST"), now.In(zone).Format("-07:00")
 	if zone != now.Location() {
 		name = zone.String()
 	}
-	if q.Bucket == "hour" {
+	if q.Bucket == "hour" || q.Bucket == "minute" {
 		name, offset = "UTC", "+00:00"
+	}
+	for i := range res.Groups {
+		if g := &res.Groups[i]; g.AccountRef != "" {
+			view.account(&g.Account, &g.AccountRef, &g.AccountName, &g.UpstreamHost, g.Provider)
+		}
 	}
 	out := gin.H{
 		"from": from.Format(time.RFC3339), "to": to.Format(time.RFC3339), "bucket": q.Bucket, "timezone": name, "utc_offset": offset,
 		"group_by": q.GroupBy, "order": q.Order, "totals": res.Totals, "groups": res.Groups,
 		"hours_since": hoursFrom, "recording": recorder.Active(), "persistent": res.Persistent, "unreadable": append([]string{}, res.Unreadable...),
+		"access": view.access(), "cost_basis": "api_list_price",
 	}
 	if q.Bucket != "" {
 		out["buckets"], out["series"] = res.Buckets, res.Series
+	}
+	if q.Bucket == "minute" {
+		out["minutes_since"] = recorder.MinutesSince().Truncate(time.Second)
 	}
 	if res.Rest != nil {
 		out["rest"] = res.Rest
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, out)
+}
+
+// usageTurns bounds how many questions of client keys are worked on at a time,
+// so that a key which asks for a year again and again takes no more than that.
+var usageTurns = make(chan struct{}, 4)
+
+// askUsage is Query for a view. ok is false when the client is gone.
+func askUsage(c *gin.Context, view UsageView, q consumerusage.Query) (res consumerusage.Result, ok bool) {
+	if view.Public {
+		select {
+		case usageTurns <- struct{}{}:
+			defer func() { <-usageTurns }()
+		case <-c.Request.Context().Done():
+			return res, false
+		}
+	}
+	return consumerusage.Default().Query(c.Request.Context(), q), true
+}
+
+// priceDays is how far back a model counts as in use.
+const priceDays = 30
+
+type usagePrice struct {
+	Model string `json:"model"`
+	// Provider is set where providers of the same model have different prices
+	Provider string `json:"provider,omitempty"`
+	usageprices.Rates
+	Above  *usagePriceAbove `json:"above,omitempty"`
+	Source string           `json:"source"`
+}
+
+type usagePriceAbove struct {
+	PromptTokens int64 `json:"prompt_tokens"`
+	usageprices.Rates
+}
+
+// GetUsagePrices lists what each model that was used of late costs.
+func (h *Handler) GetUsagePrices(c *gin.Context) { ServeUsagePrices(c, UsageView{}) }
+
+// ServeUsagePrices is GetUsagePrices for a view.
+func ServeUsagePrices(c *gin.Context, view UsageView) {
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	q := consumerusage.Query{From: today.AddDate(0, 0, 1-priceDays), To: today.AddDate(0, 0, 1), Zone: now.Location(),
+		GroupBy: []string{"model", "provider"}, Top: 1000, Filter: map[string][]string{}}
+	if view.Own != "" {
+		q.Filter["consumer"] = []string{view.Own}
+	}
+	res, ok := askUsage(c, view, q)
+	if !ok {
+		return
+	}
+	byModel, providers := map[string][]*usageprices.Price{}, map[string][]string{}
+	for _, g := range res.Groups {
+		if g.Requests > 0 && !strings.HasPrefix(g.Model, "(") {
+			byModel[g.Model] = append(byModel[g.Model], usageprices.Find(g.Provider, g.Model))
+			providers[g.Model] = append(providers[g.Model], g.Provider)
+		}
+	}
+	prices, unpriced := []usagePrice{}, []string{}
+	for _, model := range slices.Sorted(maps.Keys(byModel)) {
+		found := byModel[model]
+		same := !slices.ContainsFunc(found, func(p *usageprices.Price) bool { return p != found[0] })
+		for i, p := range found {
+			if same && i > 0 {
+				break
+			}
+			if p == nil {
+				if !slices.Contains(unpriced, model) {
+					unpriced = append(unpriced, model)
+				}
+				continue
+			}
+			line := usagePrice{Model: model, Source: p.Source}
+			if !same {
+				line.Provider = providers[model][i]
+			}
+			base, tokens, above := p.Effective()
+			if line.Rates = base; above != nil {
+				line.Above = &usagePriceAbove{PromptTokens: tokens, Rates: *above}
+			}
+			prices = append(prices, line)
+		}
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"currency": "USD", "per_tokens": 1000000, "built_in_date": usageprices.Date(), "access": view.access(),
+		"prices": prices, "unpriced": unpriced})
 }
 
 // GetUsageLimits returns how the limits of the accounts filled up.

@@ -1062,13 +1062,13 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 	}
 	n := 0
 	for route := range registered {
-		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.Contains(route, v8t) || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/observability/audit") {
+		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.Contains(route, v8t) || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/usage/prices") || strings.HasSuffix(route, "/observability/audit") {
 			if n++; !covered[route] {
 				t.Errorf("no tool for %s", route)
 			}
 		}
 	}
-	if n != 21 {
-		t.Errorf("%d consumer routes, want 21", n)
+	if n != 24 {
+		t.Errorf("%d consumer routes, want 24", n)
 	}
 }

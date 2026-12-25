@@ -150,6 +150,8 @@ type consumerView struct {
 	Template string `json:"template,omitempty"`
 	// Rules is null for a consumer without any
 	Rules *consumerRules `json:"rules"`
+	// UsageAccess is all for a consumer that sees the usage of everyone
+	UsageAccess string `json:"usage_access"`
 	// Use counts from the first rule on
 	Use     *clientkeys.Use `json:"use,omitempty"`
 	Warning string          `json:"warning,omitempty"`
@@ -159,8 +161,9 @@ type otherKeyView struct {
 	Index       int    `json:"index"`
 	Fingerprint string `json:"fingerprint"`
 	// UsageName is the consumer name its usage is kept under
-	UsageName string `json:"usage_name"`
-	Scope     string `json:"scope"`
+	UsageName   string `json:"usage_name"`
+	UsageAccess string `json:"usage_access"`
+	Scope       string `json:"scope"`
 	// First marks the gateway's own key, see State.FirstKey
 	First      bool       `json:"first"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
@@ -206,7 +209,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	for i, key := range state.Plain {
 		sum := consumers.Sum(key)
 		kind, owner := state.Owner(sum)
-		v := otherKeyView{Index: i, Fingerprint: consumers.Short(sum), UsageName: names[sum], Scope: state.DefaultScope, First: sum == first}
+		v := otherKeyView{Index: i, Fingerprint: consumers.Short(sum), UsageName: names[sum], UsageAccess: usageAccessOf(sum), Scope: state.DefaultScope, First: sum == first}
 		switch kind {
 		case "pin":
 		case "scope":
@@ -304,7 +307,7 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 	v := consumerView{
 		Name: name, ManagedBy: managedOther, Protected: true, Scope: pin.Scope,
 		Accounts: []consumerAccount{}, Credentials: append([]string{}, pin.Credentials...), Shared: append([]string{}, pin.Shared...),
-		KeyList: []consumerKey{},
+		KeyList: []consumerKey{}, UsageAccess: usageAccessOf(pin.KeySums...),
 	}
 	if v.Scope == "" {
 		v.Scope = state.DefaultScope
@@ -623,6 +626,7 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		setAuditSame(c)
 	}
 	h.recordOrigin(change)
+	followUsageAccess(change)
 	h.recordHolder(change, before, person.ID)
 	if applied != nil {
 		// the file is right, and undoing would bring a revoked key back

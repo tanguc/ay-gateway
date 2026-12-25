@@ -52,6 +52,9 @@ func (s *Server) registerManagementV8Routes() {
 	v8.GET("/observability/usage/consumers", s.mgmt.GetConsumerUsage)
 	v8.GET("/observability/usage/stats", s.mgmt.GetUsageStats)
 	v8.GET("/observability/usage/limits", s.mgmt.GetUsageLimits)
+	v8.GET("/observability/usage/live", s.mgmt.GetUsageLive)
+	v8.GET("/observability/usage/prices", s.mgmt.GetUsagePrices)
+	v8.POST("/observability/usage/import", s.mgmt.ImportUsage)
 	v8.GET("/observability/audit", s.mgmt.GetAdminAudit)
 
 	v8.GET("/consumers", s.mgmt.ListConsumers)
@@ -62,6 +65,7 @@ func (s *Server) registerManagementV8Routes() {
 	v8.DELETE("/consumers/:name/overlap", s.mgmt.EndConsumerOverlap)
 	v8.PATCH("/consumers/:name/rules", s.mgmt.PatchConsumerRules)
 	v8.DELETE("/consumers/:name/counts", s.mgmt.ResetConsumerCounts)
+	v8.PUT("/consumers/:name/usage-access", s.mgmt.PutConsumerUsageAccess)
 	v8.PUT("/consumers/:name/template", s.mgmt.AttachKeyTemplate)
 	v8.DELETE("/consumers/:name/template", s.mgmt.DetachKeyTemplate)
 	v8.GET("/key-templates", s.mgmt.ListKeyTemplates)
@@ -71,6 +75,7 @@ func (s *Server) registerManagementV8Routes() {
 	v8.DELETE("/consumers/:name", s.mgmt.DeleteConsumer)
 	v8.POST("/unnamed-keys/:fingerprint/consumer", s.mgmt.AdoptUnnamedKey)
 	v8.DELETE("/unnamed-keys/:fingerprint", s.mgmt.DeleteUnnamedKey)
+	v8.PUT("/unnamed-keys/:fingerprint/usage-access", s.mgmt.PutKeyUsageAccess)
 
 	v8.GET("/credentials", s.mgmt.ListAuthFiles)
 	v8.POST("/credentials", s.mgmt.UploadAuthFileV8)

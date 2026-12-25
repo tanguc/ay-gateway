@@ -42,6 +42,9 @@ var blockedPaths = []string{
 	v0 + "/api-call", v8 + "/requests/api-call",
 }
 
+// a stream has no end, so a tool call would never come back
+var streamPath = v8 + "/observability/usage/live"
+
 func providerRoute(a args) (string, error) {
 	p := strings.ToLower(a.str("provider"))
 	route, ok := providerRoutes[p]
@@ -777,6 +780,9 @@ func managementPath(raw string) (string, error) {
 		if strings.EqualFold(clean, b) {
 			return "", fmt.Errorf("%s is not available over MCP: it returns or sends stored secrets", b)
 		}
+	}
+	if strings.EqualFold(clean, streamPath) {
+		return "", fmt.Errorf("%s is a stream; use usage_stats", streamPath)
 	}
 	return clean, nil
 }

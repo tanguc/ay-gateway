@@ -178,6 +178,27 @@ var consumerTools = []toolSpec{
 		},
 	},
 	{
+		name: "consumer_set_usage_access", title: "Change usage access", effect: destructive, idempotent: true,
+		description: "Choose whose usage a client key sees on /v1/usage: all is the usage, cost and account names of every consumer, own is only what the key used itself. Every key starts with own. consumers_list shows it as usage_access.",
+		routes:      []string{"PUT /v8/management/consumers/:name/usage-access"},
+		props:       props("name", pStr("Name of the consumer."), "access", pEnum("Whose usage the key sees.", "own", "all")),
+		req:         []string{"name", "access"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPut, consumerPath(a, "/usage-access"), nil, a.pick("access"))
+		},
+	},
+	{
+		name: "unnamed_key_set_usage_access", title: "Change usage access of an unnamed key", effect: destructive, idempotent: true,
+		description: "consumer_set_usage_access for a key without a consumer name. A key that a scope lists sees no usage at all unless it is given all.",
+		routes:      []string{"PUT /v8/management/unnamed-keys/:fingerprint/usage-access"},
+		props: props("fingerprint", pStr("Fingerprint of the key, from unnamed_list or scope_list of consumers_list."),
+			"index", pInt("Index of the key, from the same entry."), "access", pEnum("Whose usage the key sees.", "own", "all")),
+		req: []string{"fingerprint", "index", "access"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPut, v8+"/unnamed-keys/"+segment(a.str("fingerprint"))+"/usage-access", nil, a.pick("index", "access"))
+		},
+	},
+	{
 		name: "consumer_who_answers", title: "Who answers a consumer", effect: read,
 		description: "Dry run: which account would answer a request of a consumer for a model, or one of which with round robin, and for every other account why not: off, needs_sign_in, resting, limit_reached (with until), model_left_out, model_not_offered, not_in_accounts, other_group and more. Nothing is sent and nothing changes. Leave model out to only see which accounts the consumer reaches.",
 		routes:      []string{"GET /v8/management/consumers/:name/answers"},
@@ -353,16 +374,18 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "usage_stats", title: "Usage statistics", effect: read,
-		description: "Usage per client key, account, model or provider: requests, failed, refused, tokens, average time to first token and duration. Gives totals, the top groups and what the rest adds up to. With a bucket each comes with a line over time. An account of (none) is a request no account took. For days the last 7 unless from and to are set.",
+		description: "Usage per client key, account, model or provider: requests, failed, refused, tokens, cost at the API list price (cost_usd, with unpriced_requests left out of it), average time to first token and duration. Gives totals, the top groups and what the rest adds up to. With a bucket each comes with a line over time. An account of (none) is a request no account took. For days the last 7 unless from and to are set.",
 		routes:      []string{"GET /v8/management/observability/usage/stats"},
 		props: props(
 			"group_by", pStr("Any of consumer, account, model and provider, separated by commas. Without it only totals."),
 			"from", pStr("First day, like 2006-01-02, or an RFC 3339 time within the last 8 days."),
 			"to", pStr("Last day, included, or an RFC 3339 time."),
-			"bucket", pEnum("Adds a line over time.", "hour", "day"),
+			"bucket", pEnum("Adds a line over time. Minutes go back 3 hours.", "minute", "hour", "day"),
+			"activity", pEnum("1 adds the working time and the number of sessions.", "0", "1"),
 			"tz", pStr("Time zone for days, like Europe/Paris. Works for the last 8 days; older days are in the gateway's own zone."),
 			"consumer", pStr("Only this consumer."),
-			"account", pStr("Only this account id."),
+			"account", pStr("Only this account: its id, or sha256: and its account_ref."),
+			"upstream_host", pStr("Only accounts whose requests go to this host, like api.acme.test."),
 			"model", pStr("Only this model."),
 			"provider", pStr("Only this provider."),
 			"order", pEnum("What ranks the groups. Default tokens.", "tokens", "requests", "failed", "refused"),
@@ -370,7 +393,15 @@ var consumerTools = []toolSpec{
 		),
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
 			return call(ctx, c, http.MethodGet, v8+"/observability/usage/stats",
-				a.query("group_by", "from", "to", "bucket", "tz", "consumer", "account", "model", "provider", "order", "top"), nil)
+				a.query("group_by", "from", "to", "bucket", "tz", "consumer", "account", "model", "provider", "upstream_host", "activity", "order", "top"), nil)
+		},
+	},
+	{
+		name: "usage_prices", title: "Model prices", effect: read,
+		description: "What each model used in the last 30 days costs in USD per million tokens, whether that comes from the built-in list or from usage-prices in the config, and which models have no price.",
+		routes:      []string{"GET /v8/management/observability/usage/prices"},
+		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/observability/usage/prices", nil, nil)
 		},
 	},
 	{

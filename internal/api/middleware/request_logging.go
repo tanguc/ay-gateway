@@ -584,6 +584,10 @@ func shouldLogRequest(path string) bool {
 	if path == "/mcp" || strings.HasPrefix(path, "/mcp/") {
 		return false
 	}
+	// a stream of numbers that can stay open for days
+	if path == "/v1/usage/live" {
+		return false
+	}
 	// so does the back office, and its sign-in has the management key
 	if path == "/admin" || strings.HasPrefix(path, "/admin/") {
 		return false

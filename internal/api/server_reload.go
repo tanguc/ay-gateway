@@ -21,6 +21,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/runtime/executor"
 	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
 	"github.com/tanguc/ay-gateway/internal/tries"
+	"github.com/tanguc/ay-gateway/internal/usageprices"
 	"github.com/tanguc/ay-gateway/internal/util"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers/openai"
 	sdkAuth "github.com/tanguc/ay-gateway/sdk/auth"
@@ -40,7 +41,10 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	scopes := consumers.FromConfig(newCfg)
 	s.keyScopes.Store(scopes)
 	names := scopes.Names()
+	usageprices.Set(newCfg.UsagePrices)
 	consumerusage.Default().SetNames(names)
+	// a live stream ends when its key is paused, revoked or renamed
+	defer consumerusage.Default().RecheckLive()
 	tries.Default().SetNames(names)
 	tries.Default().SetSecrets(newCfg.ClientKeys(), s.isManagementKey)
 	logging.SetConsumerNames(func(name string) bool {
