@@ -59,6 +59,17 @@ func hideHeaders(text string) string {
 	return secretHeader.ReplaceAllString(text, "${1}"+hidden)
 }
 
+// plainProxy is a proxy without its login and its query: both can be secret.
+// Where a login was, the mark stays, so nobody takes what is shown for the
+// whole address.
+func plainProxy(address string) string {
+	marked := hideUser(strings.TrimSpace(address))
+	if end := strings.IndexAny(marked, "?#"); end >= 0 {
+		marked = marked[:end]
+	}
+	return marked
+}
+
 // hideUser blanks the name and password in an address.
 func hideUser(address string) string {
 	scheme, rest, ok := strings.Cut(address, "://")

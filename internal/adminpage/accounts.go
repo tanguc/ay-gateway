@@ -264,7 +264,7 @@ func (p *Page) showAccount(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	set.Proxy = hideUser(set.Proxy)
+	set.Proxy = plainProxy(set.Proxy)
 	aliases := []modelAlias{}
 	for _, raw := range set.Aliases {
 		var one modelAlias

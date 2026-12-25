@@ -612,6 +612,7 @@ form for every format:
 - `used_by.consumers` are the consumers that can reach the account. Keys nothing limits aren't in it.
 - Not in the example: `email` (who is signed in), `plan` (`Max 20x`, missing until it is known), `scope` (the group of
   account-scope), `since` (the first sign-in, for logins from this version on), `proxy` of a bought key and `weight`.
+  The proxy comes without its login (`hidden` stands for it) and without a query, as both can be secret.
   Bought keys have a `weight` each, and the account has one when they are the same. `groups` lists the groups with how many
   client keys reach all of each.
 - `display_name` in `PATCH /credentials/fields` names a login in this list. The file and the id stay.

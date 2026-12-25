@@ -533,3 +533,22 @@ func TestCallsOutOfTheGatewayAreCounted(t *testing.T) {
 		})
 	}
 }
+
+// A proxy can have its secret in the query as well as in the login.
+func TestTheProxyOfAnAccountIsShownWithoutLoginAndQuery(t *testing.T) {
+	m := newManageEnvOf(t, swap(t, manageDoc, `      base-url: "https://router.acme.test/v1"`+"\n",
+		`      base-url: "https://router.acme.test/v1"`+"\n"+`      proxy-url: "http://joe:made-up-word@proxy.acme.test:3128/out?token=made-up-token#made-up-mark"`+"\n"))
+	for name, raw := range map[string]string{
+		"GET /providers":              m.adminBrowser.do(t, "GET", "/api/providers", "").Body.String(),
+		"GET /v8/management/accounts": fmt.Sprint(m.must(t, http.StatusOK, "GET", "/v8/management/accounts", "")),
+	} {
+		if !strings.Contains(raw, "proxy.acme.test:3128/out") {
+			t.Errorf("%s has no proxy: %s", name, raw)
+		}
+		for _, secret := range []string{"made-up-word", "made-up-token", "made-up-mark", "joe"} {
+			if strings.Contains(raw, secret) {
+				t.Errorf("%s shows %s of the proxy: %s", name, secret, raw)
+			}
+		}
+	}
+}

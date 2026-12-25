@@ -90,7 +90,7 @@ func scopeOfAll(state *consumers.State, ids []string) string {
 	return out
 }
 
-// shownProxy leaves out a login in the address of a proxy.
+// shownProxy leaves out a login and a query in the address of a proxy.
 func shownProxy(raw string) string {
 	raw = strings.TrimSpace(raw)
 	u, err := url.Parse(raw)
@@ -100,6 +100,7 @@ func shownProxy(raw string) string {
 	if u.User != nil {
 		u.User = url.User("hidden")
 	}
+	u.RawQuery, u.Fragment = "", ""
 	return u.String()
 }
 
