@@ -48,8 +48,9 @@ var never = []string{"/logs/failed", "/logs/requests/text", "/ask", "/me", "/sig
 	"/settings/other-devices", "/settings/admin-key", "/settings/restart", "/people/first", "/people/start-over"}
 
 // neverChanged are changes it is kept from where reading is fine, or where a
-// route next to them is: new provider keys, roles, and links for a password.
-var neverChanged = []string{"POST /providers", "POST /providers/replace", "POST /providers/check", "POST /roles", "PUT /roles/:id", "POST /roles/:id/remove", "POST /people/:id/link"}
+// route next to them is: new and removed provider keys, roles, and links for a
+// password.
+var neverChanged = []string{"POST /providers", "POST /providers/replace", "POST /providers/check", "POST /providers/remove", "POST /roles", "PUT /roles/:id", "POST /roles/:id/remove", "POST /people/:id/link"}
 
 // Allows is asked by the back office for the route it is about to run.
 func (c Call) Allows(route string) bool {

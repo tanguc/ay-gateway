@@ -731,6 +731,7 @@ func TestAskIsKeptToItsRoute(t *testing.T) {
 		{"POST", "/accounts/settings", `{"name":"one.json","proxy":"direct"}`, adminask.Call{Route: "POST /accounts/settings", Accepted: true}},
 		{"POST", "/providers", `{}`, adminask.Call{Route: "POST /providers", Accepted: true}},
 		{"POST", "/providers/replace", `{}`, adminask.Call{Route: "POST /providers/replace", Accepted: true}},
+		{"POST", "/providers/remove", `{"provider":"openai-compatibility","group":0,"name":"x","confirm_name":"x"}`, adminask.Call{Route: "POST /providers/remove", Accepted: true}},
 		{"POST", "/accounts/sign-in", `{"provider":"claude"}`, adminask.Call{Route: "POST /accounts/sign-in", Accepted: true}},
 		{"POST", "/roles", `{}`, adminask.Call{Route: "POST /roles", Accepted: true}},
 		{"POST", "/settings/restart", `{}`, adminask.Call{Route: "POST /settings/restart", Accepted: true}},

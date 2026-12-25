@@ -33,9 +33,10 @@ Besides keys, accounts, settings and people it can prepare: a key's pool and not
 one still works, the pause of all keys and its end, the start of the access rules, and the order of the keys of a bought
 account.
 
-It can't add or replace provider keys, set an address, a proxy or plugin values, sign in accounts, make sign-in links for
-people who are there already, change passwords, roles or its own settings, open the back office to other devices, replace
-the admin key, restart the gateway, or open a failed request. The back office refuses these to it even if a tool asked.
+It can list provider keys and switch one off or on. It can't add, replace or remove provider keys, set an address, a
+proxy or plugin values, sign in accounts, make sign-in links for people who are there already, change passwords, roles or
+its own settings, open the back office to other devices, replace the admin key, restart the gateway, or open a failed
+request. The back office refuses these to it even if a tool asked.
 
 ## What the model gets to see
 

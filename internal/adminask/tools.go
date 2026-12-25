@@ -257,13 +257,6 @@ var tools = []*tool{
 		props: fields{"provider": str("Provider of the account."), "group": num("Group of the account."), "name": str("Name of the account."),
 			"ranks": map[string]any{"type": "array", "description": "Every key of the account as {\"key\", \"fingerprint\", \"rank\"}. Rank 1 is used first, equal ranks share the work.", "items": map[string]any{"type": "object"}}},
 		need: []string{"provider", "group", "name", "ranks"}, typed: typedNo, plan: planRanks},
-	{name: "provider_key_remove", says: "Preparing the change", route: "POST /providers/remove", about: "Remove a provider key from the config.", props: providerKey(nil), need: []string{"provider", "group", "key", "fingerprint"},
-		typed: typedYes, destructive: true, plan: func(p *plan) error {
-			name, _, err := p.provider()
-			p.typed = name
-			p.say("Remove the provider key "+quoted(name), "It is taken out of the config. With the last key its provider goes too. The key is not kept anywhere.")
-			return err
-		}},
 
 	{name: "settings_change", says: "Preparing the change", route: "POST /settings", about: "Change settings. settings_get has the paths and what each takes.",
 		props: fields{"values": map[string]any{"type": "object", "description": "Path to new value, like {\"routing.retry.request-retry\": 2}.", "additionalProperties": true}}, need: []string{"values"}, typed: typedNo, destructive: true, plan: planSettings},
