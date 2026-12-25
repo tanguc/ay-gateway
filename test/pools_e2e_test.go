@@ -23,7 +23,7 @@ func (e *consumerE2E) fail(group string, status int) {
 }
 
 // Pools against a real gateway and the real plugin, and what an older gateway
-// does with the same config. AY_OLD_GATEWAY lists the older binaries.
+// does with the same config. AY_GATEWAY_BEFORE_POOLS lists binaries up to 0.10.
 func TestPoolsE2E(t *testing.T) {
 	e, ids := newConsumerE2E(t)
 	pool := func(want int, method, path, body string) map[string]any {
@@ -174,7 +174,7 @@ func TestPoolsE2E(t *testing.T) {
 	e.stop()
 	good = e.config()
 
-	for _, old := range strings.Split(os.Getenv("AY_OLD_GATEWAY"), ":") {
+	for _, old := range strings.Split(os.Getenv("AY_GATEWAY_BEFORE_POOLS"), ":") {
 		if old == "" {
 			continue
 		}
