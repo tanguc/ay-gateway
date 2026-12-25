@@ -164,6 +164,16 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 | `unnamed_key_set_usage_access` | write, destructive | `PUT /v8/management/unnamed-keys/:fingerprint/usage-access` |
 | `consumer_who_answers` | read | `GET /v8/management/consumers/:name/answers` |
 | `request_tries` | read | `GET /v8/management/observability/requests/tries` |
+| `accounts_list` | read | `GET /v8/management/accounts` |
+| `bought_key_change` | write, destructive | `PATCH /v8/management/bought-keys` |
+| `pools_list` | read | `GET /v8/management/pools` |
+| `pool_create` | write | `POST /v8/management/pools` |
+| `pool_change` | write, destructive | `PATCH /v8/management/pools/:name` |
+| `pool_undo` | write, destructive | `POST /v8/management/pools/:name/undo` |
+| `pool_delete` | write, destructive | `DELETE /v8/management/pools/:name` |
+| `consumer_use_pool` | write, destructive | `PUT /v8/management/consumers/:name/pool` |
+| `consumer_undo_accounts` | write, destructive | `POST /v8/management/consumers/:name/undo` |
+| `consumer_setup` | read | `GET /v8/management/consumers/:name/setup` |
 | `consumer_use_template` | write, destructive | `PUT /v8/management/consumers/:name/template` |
 | `consumer_detach_template` | write | `DELETE /v8/management/consumers/:name/template` |
 | `key_templates_list` | read | `GET /v8/management/key-templates` |

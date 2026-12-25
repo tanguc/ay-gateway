@@ -176,7 +176,31 @@ access:
   #       tokens-per-month: 20000000
   #       requests-per-minute: 60
 
-  # Sets of accounts, models and limits that managed keys can take over. The management API writes
+  # Sets of accounts that client keys use together, see docs/management-api-v8.md#pools. The
+  # management API copies the accounts into the account-scope pins of the keys, so after a change by
+  # hand a key reaches only what is in both, until the pool is saved there.
+  # pools:
+  #   - name: "coding"
+  #     note: "for the editors"
+  #     order: by-share       # or fill-first (default), in-turn
+  #     accounts:
+  #       - id: "claude-acme.json"
+  #         share: 70
+  #       - id: "codex-acme.json"
+  #         share: 30
+  #     next-models:          # go on with these when no account can serve the asked model
+  #       on: false
+  #       models: ["gpt-6-luna"]
+
+  # Client keys that use a pool, in the form of managed-keys.
+  # pool-keys:
+  #   - id: "bot"
+  #     name: "bot"
+  #     pool: "coding"
+  #     keys:
+  #       - key: "your-api-key-5"
+
+  # Superseded by pools. Sets of accounts, models and limits that managed keys can take over. The management API writes
   # the values into every key that uses one, so a change by hand here reaches no key.
   # key-templates:
   #   - name: "basic"
