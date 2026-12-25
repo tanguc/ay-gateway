@@ -728,7 +728,6 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 
 	streaming = true
 	go func() {
-		defer releaseTries()
 		completionOutcome := pluginapi.RequestCompletionSucceeded
 		completionStatus := http.StatusOK
 		var completionErr error
@@ -738,6 +737,8 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 		}()
 		defer close(dataChan)
 		defer close(errChan)
+		// runs first, so the tries are kept when the client sees the end
+		defer releaseTries()
 		if streamCanceledBeforeRead {
 			completionOutcome = pluginapi.RequestCompletionCanceled
 			completionStatus = 0
