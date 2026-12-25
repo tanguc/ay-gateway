@@ -30,6 +30,8 @@ const (
 	// of one key.
 	MaxLiveStreams       = 100
 	MaxLiveStreamsPerKey = 10
+	// liveReserve of the streams are only for viewers with management rights
+	liveReserve = 20
 	// MaxLiveSets and MaxLiveSetName bound the sets of a stream.
 	MaxLiveSets    = 20
 	MaxLiveSetName = 40
@@ -49,6 +51,8 @@ type LiveQuery struct {
 	Sets     []LiveSet
 	// Key is what the streams are counted by
 	Key string
+	// Manages is a viewer with management rights, not a client key
+	Manages bool
 	// Check is asked before every event. What it returns ends the stream
 	Check func() (reason string)
 }
@@ -417,13 +421,17 @@ func (r *Recorder) OpenLive(ctx context.Context, q LiveQuery) (*LiveStream, erro
 		}
 		s.sets = append(s.sets, refs)
 	}
+	places := MaxLiveStreams
+	if !q.Manages {
+		places -= liveReserve
+	}
 	r.mu.Lock()
 	l := &r.live
 	switch {
 	case l.closed:
 		r.mu.Unlock()
 		return nil, ErrLiveClosed
-	case l.open >= MaxLiveStreams || l.perKey[q.Key] >= MaxLiveStreamsPerKey:
+	case l.open >= places || l.perKey[q.Key] >= MaxLiveStreamsPerKey:
 		r.mu.Unlock()
 		return nil, ErrTooManyStreams
 	}

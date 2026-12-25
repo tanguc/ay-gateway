@@ -31,7 +31,11 @@ var (
 // GetUsageLive streams the usage of today and of the last minutes.
 func (h *Handler) GetUsageLive(c *gin.Context) {
 	ctx, key := c.Request.Context(), managementKeyFrom(c.Request)
-	ServeUsageLive(c, UsageView{}, "management", func() string {
+	viewer := "management"
+	if person, signedIn := personFrom(ctx); signedIn {
+		viewer = "person " + person.ID
+	}
+	ServeUsageLive(c, UsageView{}, viewer, func() string {
 		if _, signedIn := personFrom(ctx); signedIn {
 			if personStill(ctx) != nil {
 				return PersonChanged
@@ -50,7 +54,7 @@ func ServeUsageLive(c *gin.Context, view UsageView, key string, check func() str
 	if !ok {
 		return
 	}
-	q := consumerusage.LiveQuery{Zone: zone, Own: view.Own != "", Consumer: view.Own, Key: consumers.Sum(key), Check: check}
+	q := consumerusage.LiveQuery{Zone: zone, Own: view.Own != "", Consumer: view.Own, Key: consumers.Sum(key), Manages: !view.Public, Check: check}
 	for _, raw := range c.QueryArray("set") {
 		set, valid := liveSet(raw)
 		if !valid || len(q.Sets) == consumerusage.MaxLiveSets || slices.ContainsFunc(q.Sets, func(s consumerusage.LiveSet) bool { return s.Name == set.Name }) {

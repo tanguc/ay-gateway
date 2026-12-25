@@ -308,7 +308,7 @@ func TestStreamsAreBounded(t *testing.T) {
 		for range MaxLiveStreamsPerKey {
 			open = append(open, openLive(t, r, LiveQuery{Key: fmt.Sprint(key)}))
 		}
-		if len(open) == MaxLiveStreams {
+		if len(open) == MaxLiveStreams-liveReserve {
 			break
 		}
 		if _, err := r.OpenLive(context.Background(), LiveQuery{Zone: time.UTC, Key: fmt.Sprint(key)}); !errors.Is(err, ErrTooManyStreams) {
@@ -316,6 +316,13 @@ func TestStreamsAreBounded(t *testing.T) {
 		}
 	}
 	if _, err := r.OpenLive(context.Background(), LiveQuery{Zone: time.UTC, Key: "new"}); !errors.Is(err, ErrTooManyStreams) {
+		t.Fatal(err)
+	}
+	// the client keys can't take the places of those who run the gateway
+	for i := range liveReserve {
+		open = append(open, openLive(t, r, LiveQuery{Key: fmt.Sprint("person ", i%2), Manages: true}))
+	}
+	if _, err := r.OpenLive(context.Background(), LiveQuery{Zone: time.UTC, Key: "person 3", Manages: true}); !errors.Is(err, ErrTooManyStreams) {
 		t.Fatal(err)
 	}
 	for _, s := range open {
