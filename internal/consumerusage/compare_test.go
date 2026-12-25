@@ -590,7 +590,7 @@ func TestImport(t *testing.T) {
 
 	var first ImportResult
 	for from := 0; from < len(records); from += 700 {
-		res, err := r.Import(ctx, records[from:min(from+700, len(records))], false)
+		res, err := r.Import(ctx, records[from:min(from+700, len(records))], ImportOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -610,7 +610,7 @@ func TestImport(t *testing.T) {
 		t.Fatalf("%+v of %d", first, len(uses))
 	}
 	for range 2 {
-		again, err := r.Import(ctx, records[:1500], false)
+		again, err := r.Import(ctx, records[:1500], ImportOptions{})
 		if err != nil || again.Imported != 0 {
 			t.Fatalf("a second run: %+v %v", again, err)
 		}
@@ -619,7 +619,8 @@ func TestImport(t *testing.T) {
 	}
 	var want []use
 	for _, u := range uses {
-		if u.at.Format(DayLayout) != own.Format(DayLayout) {
+		// that day also has what was before
+		if u.at.Format(DayLayout) != own.Format(DayLayout) || u.at.Before(own.Add(-beginSlack)) {
 			want = append(want, u)
 		}
 	}

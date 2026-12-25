@@ -352,7 +352,7 @@ func TestAnImportShowsOnOpenStreams(t *testing.T) {
 	if e := s.Next(ctx); e.Totals.Today.Requests != 1 {
 		t.Fatalf("%+v", e)
 	}
-	if _, err := r.Import(ctx, []ImportRecord{{ID: "x", At: noon.Add(-3 * time.Hour), AuthRef: AccountRef("a.json"), Model: "m"}}, false); err != nil {
+	if _, err := r.Import(ctx, []ImportRecord{{ID: "x", At: noon.Add(-3 * time.Hour), AuthRef: AccountRef("a.json"), Model: "m"}}, ImportOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	r.HandleUsage(ctx, via("a.json", record("bot-key", "m", noon)))

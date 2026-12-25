@@ -401,18 +401,26 @@ func TestUsageCommands(t *testing.T) {
 		}
 		return out.String()
 	}
-	at := time.Now().AddDate(0, 0, -20).UTC()
+	old := time.Now().AddDate(0, 0, -20).UTC()
+	at := old
 	line := func(id, account, model string) string {
 		return fmt.Sprintf(`{"v":1,"id":"p/%s/1","at":%q,"provider":"claude","auth_ref":%q,"client":"x","model":%q,"session_id":"s","tokens":{"input":10,"output":20,"reasoning":5,"cache_read":0,"cache_write":0},"quota":{"5h":0.1}}`,
 			id, at.Format(time.RFC3339Nano), consumerusage.AccountRef(account), model) + "\n"
 	}
 	file := filepath.Join(t.TempDir(), "a.jsonl")
 	text := line("a", usageOne, "claude-opus-5-5") + line("a", usageOne, "claude-opus-5-5") + line("b", usageTwo, "mystery") + line("c", "claude-stranger@acme.test.json", "claude-opus-5-5") + "{broken\n\n"
+	at = time.Now().Add(-5 * time.Minute).UTC() // from right before this gateway
+	text += line("d", usageOne, "claude-opus-5-5")
+	at = time.Now().Add(-time.Millisecond).UTC().Add(time.Minute) // not yet
+	text += line("e", usageOne, "claude-opus-5-5")
+	at = old
+	day := "stats?from=" + old.In(time.Local).AddDate(0, 0, 1).Format(consumerusage.DayLayout) + "&to=" + time.Now().Format(consumerusage.DayLayout)
+	before := e.must(t, 200, "GET", usageV8+day, "")["totals"].(map[string]any)["requests"].(float64)
 	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := run(0, "import", file)
-	for _, want := range []string{"5 lines read", "2 imported, 0 of them into hours only", "1 were in the store", "1 are of 1 accounts", "1 cannot be read", "1  mystery"} {
+	for _, want := range []string{"7 lines read", "3 imported, 0 of them into hours only", "1 were in the store", "1 are of 1 accounts", "1 are too old or in the future", "1 cannot be read", "1  mystery"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in %s", want, out)
 		}
@@ -426,7 +434,13 @@ func TestUsageCommands(t *testing.T) {
 	if out = run(0, "import", "--keep-unknown", file); !strings.Contains(out, "1 imported") {
 		t.Errorf("with the unknown one: %s", out)
 	}
-	day := at.In(time.Local).Format(consumerusage.DayLayout)
+	if got := e.must(t, 200, "GET", usageV8+day, "")["totals"].(map[string]any)["requests"]; got != before+1 {
+		t.Errorf("the day of the upgrade has %v requests, had %v", got, before)
+	}
+	if out = run(0, "import", "--fill-cost", file); !strings.Contains(out, "0 gave their cost") {
+		t.Error(out)
+	}
+	day = old.In(time.Local).Format(consumerusage.DayLayout)
 	stats := e.must(t, 200, "GET", usageV8+"stats?from="+day+"&to="+day, "")["totals"].(map[string]any)
 	if stats["requests"] != 3.0 || stats["cost_usd"] != "0.00088" || stats["unpriced_requests"] != 1.0 {
 		t.Errorf("%v", stats)

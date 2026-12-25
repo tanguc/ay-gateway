@@ -380,6 +380,7 @@ func (r *Recorder) applyLocked(e *event) {
 	for _, slot := range []string{daySlot(e.at.In(r.now().Location())), hourSlot(e.at)} {
 		r.pending.add(slot, id, &e.cell, maxRows)
 	}
+	r.meta.begun(e.at)
 	r.minutes.count(id, e)
 	r.live.count(id, e)
 	r.usedLocked(id.consumer, e.cell.LastAt)
@@ -486,8 +487,9 @@ func (r *Recorder) Flush(ctx context.Context) error {
 		}
 		items = append(items, storedForm(slotPrefix, extraPrefix, slot, stored[i])...)
 	}
-	var failed error
-	if len(items) > 0 {
+	// first when the counting began: totals without it could be imported again
+	failed := r.saveMeta(ctx, client)
+	if failed == nil && len(items) > 0 {
 		failed = setAll(ctx, client, append(items, kvstore.KVItem{Key: numberKey, Value: r.numberValue(out.number)}))
 	}
 	r.mu.Lock()
@@ -498,7 +500,7 @@ func (r *Recorder) Flush(ctx context.Context) error {
 	}
 	r.saving = batch{}
 	r.mu.Unlock()
-	return errors.Join(append(errs, failed, r.saveLimits(ctx, client), r.saveMeta(ctx, client))...)
+	return errors.Join(append(errs, failed, r.saveLimits(ctx, client))...)
 }
 
 // putBackLocked returns rows that were not saved. They have been counted

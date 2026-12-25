@@ -40,7 +40,22 @@ type storedMeta struct {
 	Accounts map[string]knownAccount `json:"accounts,omitempty"`
 	// HoursSince is when hours were first recorded
 	HoursSince time.Time `json:"hours_since,omitzero"`
+	// Began is missing after a gateway without it wrote the names. What it
+	// counted is not known then
+	Began *beginning `json:"began,omitempty"`
 }
+
+// beginning says which attempts this gateway can have counted: none that ended
+// before At.
+type beginning struct {
+	// At is zero until the first attempt
+	At time.Time `json:"at,omitzero"`
+	// First is set in a store that no gateway counted in before
+	First bool `json:"first,omitempty"`
+}
+
+// beginSlack is how much earlier another source can say an attempt began.
+const beginSlack = time.Minute
 
 type metaState struct {
 	storedMeta
@@ -49,6 +64,42 @@ type metaState struct {
 	from   kvstore.KVClient
 	broken kvstore.KVClient
 	dirty  bool
+	// opened is when the store was read. Whoever had it before is done then
+	opened time.Time
+	// first is when the first attempt of this process began, if that sets Began
+	first time.Time
+	// early is the same from before a store was read
+	early time.Time
+}
+
+// begun moves the beginning when an attempt is counted. A long one can
+// have started before the one that was counted first.
+func (m *metaState) begun(at time.Time) {
+	if m.Began == nil && (m.early.IsZero() || at.Before(m.early)) {
+		m.early = at
+	}
+	if m.Began == nil || !m.Began.At.IsZero() && (m.first.IsZero() || !at.Before(m.first)) {
+		return
+	}
+	m.first = at
+	begin := at.Add(-beginSlack)
+	if m.opened.After(begin) && !m.opened.After(at) {
+		begin = m.opened // nothing was counted in between
+	}
+	if !begin.Equal(m.Began.At) {
+		m.Began.At, m.dirty = begin.UTC(), true
+	}
+}
+
+// began is the moment before which this gateway counted nothing.
+func (m *metaState) began() (at time.Time, first bool) {
+	switch {
+	case m.Began == nil:
+		return time.Time{}, false
+	case m.Began.At.IsZero():
+		return m.opened, m.Began.First
+	}
+	return m.Began.At, m.Began.First
 }
 
 // label is what totals are stored under. No consumer name has a #.
@@ -174,7 +225,13 @@ func (r *Recorder) loadMetaLocked(ctx context.Context) {
 		r.meta.broken = client
 		return
 	}
-	r.meta.from = client
+	r.meta.from, r.meta.opened, r.meta.first = client, r.now(), time.Time{}
+	if r.meta.Began = stored.Began; r.meta.Began == nil {
+		r.meta.Began = &beginning{First: !found}
+	}
+	if !r.meta.early.IsZero() {
+		r.meta.begun(r.meta.early)
+	}
 	if stored.Holders != nil {
 		r.meta.Holders = stored.Holders
 	}

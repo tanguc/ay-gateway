@@ -40,12 +40,13 @@ func (h *Handler) ImportUsage(c *gin.Context) {
 		refuseUsage(c, "invalid_body", "the body cannot be read, or it is larger than 32 MB")
 		return
 	}
-	res, err := consumerusage.Default().Import(c.Request.Context(), records, c.Query("unknown_accounts") == "keep")
+	res, err := consumerusage.Default().Import(c.Request.Context(), records,
+		consumerusage.ImportOptions{KeepUnknown: c.Query("unknown_accounts") == "keep", FillCost: c.Query("fill_cost") == "1"})
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "not_imported", "message": "nothing of this was imported: " + err.Error()})
 		return
 	}
-	c.Set(auditDetailKey, fmt.Sprintf("imported=%d", res.Imported))
+	c.Set(auditDetailKey, fmt.Sprintf("imported=%d filled=%d", res.Imported, res.Filled))
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, res)
 }

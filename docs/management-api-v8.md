@@ -738,14 +738,20 @@ Logbook. The gateway keeps running. `AY_GATEWAY_MANAGEMENT_KEY` holds the manage
 asks for it, and `--url` is the address when it isn't `http://127.0.0.1:8317`.
 
 - A record that was imported before is left out, so the command can be repeated.
-- Days and hours the gateway counted itself stay as they are, also when it counted only a part of the day.
+- Days and hours the gateway counted itself stay as they are. The first of them, when the gateway began to
+  count in the middle of a day, also gets the records that ended before it began, so an import
+  after an update from a version before 0.6 leaves no gap.
+- `--fill-cost` gives cost and working time to days that versions 0.6 to 0.8 counted. Requests and tokens
+  stay as they are, and a request gets the cost of one record of the same account and model. When
+  several consumers used both on the same day, the cost is split by their tokens and the
+  working time counts for the consumer `(unknown)`.
 - Records of accounts the gateway doesn't know are left out and counted. `--keep-unknown` imports them
   with the account `(unknown)`.
 - Imported usage has the prices of today and the consumer `(unknown)`, as the files don't say which key
   was used. Records from the last 8 days also count for hours.
 
 The command sends `POST /observability/usage/import` with one JSON record per line, 50000 lines or 32 MB
-at a time.
+at a time, with `unknown_accounts=keep` and `fill_cost=1` for the options.
 
 ### Going back to an older version
 

@@ -28,10 +28,12 @@ import (
 // ManagementKeyEnv holds the management key for the usage commands.
 const ManagementKeyEnv = "AY_GATEWAY_MANAGEMENT_KEY"
 
-const usageHelp = `ay-gateway usage import [--url URL] [--keep-unknown] FILE...
+const usageHelp = `ay-gateway usage import [--url URL] [--keep-unknown] [--fill-cost] FILE...
   Reads the usage files of Logbook (JSON lines) into the store of a running
   gateway. Running it again counts nothing twice. Days and hours that the gateway
-  counted itself stay as they are.
+  counted itself stay as they are; the day it began to count gets what was before.
+  --fill-cost gives cost and working time to days that versions 0.6 to 0.8
+  counted, and leaves their requests and tokens as they are.
 
 ay-gateway usage access [--url URL] [CONSUMER all|own]
 ay-gateway usage access [--url URL] --fingerprint HASH --index N all|own
@@ -68,6 +70,7 @@ func run(args []string, stdout io.Writer) error {
 	flags.SetOutput(io.Discard)
 	base := flags.String("url", "http://127.0.0.1:8317", "")
 	keep := flags.Bool("keep-unknown", false, "")
+	fill := flags.Bool("fill-cost", false, "")
 	fingerprint := flags.String("fingerprint", "", "")
 	index := flags.Int("index", -1, "")
 	if err := flags.Parse(args[1:]); err != nil {
@@ -99,7 +102,7 @@ func run(args []string, stdout io.Writer) error {
 	}
 	c := &usageClient{base: strings.TrimRight(*base, "/") + "/v8/management", key: key, http: &http.Client{Timeout: 5 * time.Minute}}
 	if args[0] == "import" {
-		return c.importFiles(rest, *keep, stdout)
+		return c.importFiles(rest, *keep, *fill, stdout)
 	}
 	return c.access(rest, *fingerprint, *index, stdout)
 }
@@ -156,11 +159,15 @@ type importLine struct {
 	consumerusage.ImportRecord
 }
 
-func (c *usageClient) importFiles(files []string, keepUnknown bool, stdout io.Writer) error {
-	path := "/observability/usage/import"
+func (c *usageClient) importFiles(files []string, keepUnknown, fillCost bool, stdout io.Writer) error {
+	query := url.Values{}
 	if keepUnknown {
-		path += "?unknown_accounts=keep"
+		query.Set("unknown_accounts", "keep")
 	}
+	if fillCost {
+		query.Set("fill_cost", "1")
+	}
+	path := "/observability/usage/import?" + query.Encode()
 	sum := consumerusage.ImportResult{Unpriced: map[string]int64{}, UnknownRefs: map[string]int64{}}
 	ownDays := map[string]bool{}
 	var body bytes.Buffer
@@ -175,7 +182,7 @@ func (c *usageClient) importFiles(files []string, keepUnknown bool, stdout io.Wr
 		}
 		body.Reset()
 		waiting = 0
-		for _, n := range [][2]*int64{{&sum.Imported, &res.Imported}, {&sum.AlreadyImported, &res.AlreadyImported}, {&sum.OwnCount, &res.OwnCount},
+		for _, n := range [][2]*int64{{&sum.Imported, &res.Imported}, {&sum.AlreadyImported, &res.AlreadyImported}, {&sum.Filled, &res.Filled}, {&sum.OwnCount, &res.OwnCount},
 			{&sum.UnknownAccount, &res.UnknownAccount}, {&sum.OutOfRange, &res.OutOfRange}, {&sum.Invalid, &res.Invalid}, {&sum.HoursOnly, &res.HoursOnly}} {
 			*n[0] += *n[1]
 		}
@@ -237,16 +244,19 @@ func (c *usageClient) importFiles(files []string, keepUnknown bool, stdout io.Wr
 	say := func(format string, args ...any) { _, _ = fmt.Fprintf(stdout, format+"\n", args...) }
 	say("%d lines read", lines)
 	say("%d imported, %d of them into hours only", sum.Imported, sum.HoursOnly)
+	if fillCost {
+		say("%d gave their cost and working time to requests an older gateway counted", sum.Filled)
+	}
 	say("%d were in the store from an earlier import or are twice in the files", sum.AlreadyImported)
-	say("%d are of days or hours the gateway counts itself", sum.OwnCount)
+	say("%d are left out: the gateway counted their day and hour itself", sum.OwnCount)
 	if len(ownDays) > 0 {
-		say("  the import adds nothing to these days: %s", strings.Join(slices.Sorted(maps.Keys(ownDays)), ", "))
+		say("  days that stay as they are: %s", strings.Join(slices.Sorted(maps.Keys(ownDays)), ", "))
 	}
 	// without the refs: they are made from account names
 	say("%d are of %d accounts this gateway does not know%s", max(sum.UnknownAccount, total(sum.UnknownRefs)), len(sum.UnknownRefs),
 		map[bool]string{true: ", imported without an account", false: ", left out"}[keepUnknown])
 	say("%d are too old or in the future, %d cannot be read", sum.OutOfRange, sum.Invalid)
-	say("%d imported ones have no known price", total(sum.Unpriced))
+	say("%d of the imported or filled ones have no known price", total(sum.Unpriced))
 	models := slices.SortedFunc(maps.Keys(sum.Unpriced), func(a, b string) int {
 		if sum.Unpriced[a] != sum.Unpriced[b] {
 			return int(sum.Unpriced[b] - sum.Unpriced[a])

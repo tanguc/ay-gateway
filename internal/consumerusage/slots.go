@@ -28,6 +28,8 @@ const (
 	importPrefix      = "consumer-usage:v4:b:"
 	importExtraPrefix = "consumer-usage:v4:e:"
 	importIDsPrefix   = "consumer-usage:v4:i:"
+	// fillIDsPrefix holds which records gave a slot of an older gateway its cost
+	fillIDsPrefix = "consumer-usage:v4:f:"
 
 	dayPrefix  = "d:"
 	hourPrefix = "h:"
