@@ -86,7 +86,8 @@ func TestClaudeExecutorSharedCredentialMetadataReadersUseOneLock(t *testing.T) {
 				return
 			}
 			if i%3 == 1 {
-				_, _ = claudeCreds(auth)
+				token, _ := claudeCreds(auth)
+				_ = isClaudeSetupToken(auth, token)
 				return
 			}
 			_, _, _, _ = getCloakConfigFromAuth(auth)
