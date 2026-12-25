@@ -247,7 +247,8 @@ jobs:
               exit 0
             fi
             if command -v sha256sum >/dev/null 2>&1; then
-              sha256sum "${archives[@]}" | sort -k2 > checksums.txt
+              # git bash on windows marks files with "*", tools that read the list don't expect it
+              sha256sum "${archives[@]}" | sed 's/ \*/  /' | sort -k2 > checksums.txt
             else
               shasum -a 256 "${archives[@]}" | sort -k2 > checksums.txt
             fi
@@ -384,7 +385,8 @@ jobs:
               exit 0
             fi
             if command -v sha256sum >/dev/null 2>&1; then
-              sha256sum "${archives[@]}" | sort -k2 > checksums.txt
+              # git bash on windows marks files with "*", tools that read the list don't expect it
+              sha256sum "${archives[@]}" | sed 's/ \*/  /' | sort -k2 > checksums.txt
             else
               shasum -a 256 "${archives[@]}" | sort -k2 > checksums.txt
             fi
@@ -504,7 +506,8 @@ jobs:
               exit 0
             fi
             if command -v sha256sum >/dev/null 2>&1; then
-              sha256sum "${archives[@]}" | sort -k2 > checksums.txt
+              # git bash on windows marks files with "*", tools that read the list don't expect it
+              sha256sum "${archives[@]}" | sed 's/ \*/  /' | sort -k2 > checksums.txt
             else
               shasum -a 256 "${archives[@]}" | sort -k2 > checksums.txt
             fi
@@ -706,7 +709,8 @@ jobs:
               exit 0
             fi
             if command -v sha256sum >/dev/null 2>&1; then
-              sha256sum "${archives[@]}" | sort -k2 > checksums.txt
+              # git bash on windows marks files with "*", tools that read the list don't expect it
+              sha256sum "${archives[@]}" | sed 's/ \*/  /' | sort -k2 > checksums.txt
             else
               shasum -a 256 "${archives[@]}" | sort -k2 > checksums.txt
             fi
@@ -738,5 +742,6 @@ jobs:
             echo "No release archives found"
             exit 0
           fi
-          sha256sum "${archives[@]}" | sort -k2 > checksums.txt
+          # git bash on windows marks files with "*", tools that read the list don't expect it
+              sha256sum "${archives[@]}" | sed 's/ \*/  /' | sort -k2 > checksums.txt
           gh release upload "$RELEASE_TAG" checksums.txt --clobber
