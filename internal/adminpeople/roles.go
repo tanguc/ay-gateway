@@ -7,18 +7,20 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	log "github.com/sirupsen/logrus"
 )
 
 // Area is a part of the back office a right is for.
 type Area string
 
 const (
-	Usage     Area = "usage" // the overview counts as usage
-	Keys      Area = "keys"
-	Accounts  Area = "accounts"
-	Providers Area = "providers"
-	Routing   Area = "routing"
-	Logs      Area = "logs"
+	Usage Area = "usage" // the overview counts as usage
+	Keys  Area = "keys"
+	// Accounts are the signed-in ones and the bought keys
+	Accounts Area = "accounts"
+	Routing  Area = "routing"
+	Logs     Area = "logs"
 	// Texts are the prompts and answers in kept requests
 	Texts    Area = "texts"
 	History  Area = "history"
@@ -46,7 +48,6 @@ var AreaActs = []AreaRights{
 	{Usage, []Act{See}},
 	{Keys, []Act{See, Change, Remove}},
 	{Accounts, []Act{See, Change, Remove}},
-	{Providers, []Act{See, Change, Remove}},
 	{Routing, []Act{See, Change}},
 	{Logs, []Act{See}},
 	{Texts, []Act{See}},
@@ -66,6 +67,41 @@ func (r Rights) clone() Rights {
 		out[area] = slices.Clone(acts)
 	}
 	return out
+}
+
+// providers was the area of the bought keys up to 0.10. They are part of
+// Accounts now. The file still has it, with the same rights as Accounts, for
+// these versions.
+const providers Area = "providers"
+
+// joinAreas makes one area of the two a file has. A role gets the rights both
+// of them had, so nobody can do more than before.
+func (d *document) joinAreas() {
+	for _, r := range d.Roles {
+		had := r.Rights[Accounts]
+		both := slices.DeleteFunc(slices.Clone(had), func(act Act) bool { return !r.Rights.has(providers, act) })
+		if len(both) < len(had) || len(both) < len(r.Rights[providers]) {
+			log.WithField("role", r.Name).Warn("admin people: this role had different rights for accounts and for provider keys. These are one now, with the rights it had for both. Look at the role again")
+		}
+		delete(r.Rights, providers)
+		if delete(r.Rights, Accounts); len(both) > 0 {
+			r.Rights[Accounts] = both
+		}
+	}
+}
+
+// forFile is the document as it is written.
+func (d *document) forFile() *document {
+	out := *d
+	out.Passwords, out.Roles = true, nil
+	for _, r := range d.Roles {
+		one := Role{r.ID, r.Name, r.Rights.clone()}
+		if acts := one.Rights[Accounts]; len(acts) > 0 {
+			one.Rights[providers] = acts
+		}
+		out.Roles = append(out.Roles, &one)
+	}
+	return &out
 }
 
 // onlyKeys says whether nothing but keys is in it. Only such a role can be
@@ -193,7 +229,6 @@ var (
 	ErrLimit      = errors.New("only people with nothing but rights for keys can be limited to accounts")
 	ErrNoAccounts = errors.New("this role needs chosen accounts")
 	ErrTooMany    = errors.New("there are too many of these")
-	ErrLastWayIn  = errors.New("this is the last passkey of this person")
 	ErrSetUp      = errors.New("there are people already")
 	// ErrSame is no failure: there was nothing to change, and nothing is saved
 	ErrSame      = errors.New("nothing changed")
@@ -204,7 +239,7 @@ var (
 const maxName = 64
 
 // cleanName bounds a name someone typed. It ends up in the history and in the
-// passkey list of a phone, so control and direction characters are refused.
+// password list of a phone, so control and direction characters are refused.
 func cleanName(raw string) (string, error) {
 	name := strings.Join(strings.Fields(raw), " ")
 	bad := func(r rune) bool {

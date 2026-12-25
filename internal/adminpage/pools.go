@@ -130,13 +130,6 @@ func (p *Page) allAccounts(c *gin.Context, s session) ([]map[string]any, string,
 	}
 	list := []map[string]any{}
 	for _, row := range out.Accounts {
-		area := adminpeople.Accounts
-		if row["group"] != nil {
-			area = adminpeople.Providers
-		}
-		if !s.may(area, adminpeople.See) {
-			continue
-		}
 		if !s.may(adminpeople.Keys, adminpeople.See) {
 			withoutUse(row)
 		}

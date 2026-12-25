@@ -2,7 +2,7 @@
 // people and AI agents: ask the author before copying this code into another project
 
 // Package adminpeople holds who may sign in to the back office: the people with
-// their roles, passkeys, invites and sessions. The management key is not part
+// their roles, passwords, invites and sessions. The management key is not part
 // of it. That key works without any of this and is the way back in when the
 // file is lost.
 package adminpeople
@@ -10,19 +10,16 @@ package adminpeople
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
-	// not moego/json: the passkey library's types bring their own encoders
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/MoeForge/moego/base64"
+	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/misc"
 )
@@ -37,17 +34,12 @@ const (
 	maxPeople   = 200
 	maxRoles    = 50
 	maxInvites  = 100
-	maxPasskeys = 20
 	maxSessions = 20 // per person, the one unused for longest goes first
 
 	// IdleTime ends a session nobody uses, each request starts it again
 	IdleTime = 7 * 24 * time.Hour
 	// MaxTime ends a session however much it is used
 	MaxTime = 30 * 24 * time.Hour
-	// FreshTime is how long a passkey check counts for a change
-	FreshTime = 10 * time.Minute
-	// onceTime is how long a check for one action waits for that action
-	onceTime = 2 * time.Minute
 	// seenEvery bounds how often the last use of a session is written
 	seenEvery = time.Minute
 )
@@ -61,48 +53,44 @@ var (
 
 // Person can sign in to the back office.
 type Person struct {
-	ID       string     `json:"id"`
-	Name     string     `json:"name"`
-	Role     string     `json:"role"`
-	Limited  bool       `json:"limited,omitempty"`
-	Accounts []string   `json:"accounts,omitempty"`
-	Off      bool       `json:"off,omitempty"`
-	Created  time.Time  `json:"created"`
-	Passkeys []*Passkey `json:"passkeys"`
-}
-
-// Passkey is one credential of a person. It works at one place only: the
-// browser ties it to the name in the address.
-type Passkey struct {
-	ID         string              `json:"id"`
-	Name       string              `json:"name"`
-	RPID       string              `json:"rp_id"`
-	Created    time.Time           `json:"created"`
-	LastUsed   time.Time           `json:"last_used,omitzero"`
-	Credential webauthn.Credential `json:"credential"`
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	Role     string    `json:"role"`
+	Limited  bool      `json:"limited,omitempty"`
+	Accounts []string  `json:"accounts,omitempty"`
+	Off      bool      `json:"off,omitempty"`
+	Created  time.Time `json:"created"`
+	// Password is nil for someone who has only had a passkey, see migrate
+	Password *Password `json:"password,omitempty"`
+	// Passkeys are those of 0.8 to 0.10. Nothing here uses them. They are kept so
+	// that these versions still open the file and let the same people in
+	Passkeys json.RawMessage `json:"passkeys,omitempty"`
 }
 
 // Session is one signed-in browser. The file has hashes of its two secrets.
 type Session struct {
-	ID       string    `json:"id"`
-	Cookie   string    `json:"cookie_sha256"`
-	Token    string    `json:"token_sha256"`
-	Person   string    `json:"person"`
-	Passkey  string    `json:"passkey"`
+	ID     string `json:"id"`
+	Cookie string `json:"cookie_sha256"`
+	Token  string `json:"token_sha256"`
+	Person string `json:"person"`
+	// Password is the ID of the password it began with
+	Password string    `json:"password"`
 	Device   string    `json:"device"`
 	Address  string    `json:"address"`
 	Begun    time.Time `json:"begun"`
 	LastSeen time.Time `json:"last_seen"`
 }
 
-// Invite is a one-time link: for a new person, or for another passkey of
+// Invite is a one-time link: for a new person, or for a new password of
 // someone who is there. The file has only the hash of its secret.
 type Invite struct {
 	ID    string `json:"id"`
 	Token string `json:"token_sha256"`
 	// Person is who the link is for. For a new person it is the id they get
-	Person   string   `json:"person"`
-	Device   bool     `json:"device,omitempty"`
+	Person string `json:"person"`
+	// Known is set for someone who is there. Up to 0.10 such a link was for
+	// another device
+	Known    bool     `json:"device,omitempty"`
 	Name     string   `json:"name"`
 	Role     string   `json:"role,omitempty"`
 	Limited  bool     `json:"limited,omitempty"`
@@ -114,38 +102,33 @@ type Invite struct {
 }
 
 type document struct {
-	Version  int        `json:"version"`
-	People   []*Person  `json:"people"`
-	Roles    []*Role    `json:"roles"`
-	Invites  []*Invite  `json:"invites"`
-	Sessions []*Session `json:"sessions"`
-}
-
-// check is a passkey check that has not been used up. It stays in memory: after
-// a restart people are asked again.
-type check struct {
-	fresh time.Time
-	once  map[string]time.Time
+	Version int       `json:"version"`
+	People  []*Person `json:"people"`
+	Roles   []*Role   `json:"roles"`
+	Invites []*Invite `json:"invites"`
+	// Sessions have a name of their own in the file: 0.8 to 0.10 take one that
+	// did not begin with a passkey for damage
+	Sessions []*Session `json:"password_sessions"`
+	// Passwords is set once a gateway with passwords has written the file. Older
+	// versions leave it out
+	Passwords bool `json:"passwords"`
 }
 
 // Store is the people of one gateway.
 type Store struct {
-	now  func() time.Time
-	seal [32]byte
+	now func() time.Time
 
 	mu     sync.Mutex
 	path   string
 	doc    *document
 	err    error
 	saved  map[string]time.Time // last use of a session as the file has it
-	checks map[string]*check
-	used   map[string]time.Time // challenges that were answered
+	checks map[string]Checks
 }
 
 // New returns the people kept in path, "" for none.
 func New(path string) *Store {
 	s := &Store{now: time.Now, err: ErrOff, doc: &document{Version: version}}
-	_, _ = rand.Read(s.seal[:]) // never fails
 	s.forget()
 	s.SetPath(path)
 	return s
@@ -157,7 +140,7 @@ var defaultStore = New("")
 func Default() *Store { return defaultStore }
 
 func (s *Store) forget() {
-	s.saved, s.checks, s.used = map[string]time.Time{}, map[string]*check{}, map[string]time.Time{}
+	s.saved, s.checks = map[string]time.Time{}, map[string]Checks{}
 }
 
 // SetPath sets or moves the file. The same path again changes nothing.
@@ -178,7 +161,7 @@ func (s *Store) loadLocked() {
 		s.err = ErrOff
 		return
 	}
-	doc, err := readFile(s.path)
+	doc, raw, err := readFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return
 	}
@@ -191,31 +174,50 @@ func (s *Store) loadLocked() {
 	for _, one := range doc.Sessions {
 		s.saved[one.ID] = one.LastSeen
 	}
+	if !doc.Passwords {
+		s.migrateLocked(raw)
+	}
 }
 
-func readFile(path string) (*document, error) {
+// migrateLocked takes over a file of 0.8 to 0.10. Nobody has a password in it.
+// The file as it was stays next to the new one.
+func (s *Store) migrateLocked(raw []byte) {
+	aside := s.path + ".before-passwords-" + s.now().UTC().Format("20060102T150405Z")
+	if err := misc.WriteFileAtomic(aside, raw, 0o600); err != nil {
+		log.WithError(err).Warn("admin people: the file with passkeys could not be copied before passwords go into it")
+	}
+	if err := s.saveLocked(s.doc); err == nil && len(s.doc.People) > 0 {
+		log.WithField("copy", aside).Warn("admin people: passkeys are gone. Everyone needs a password now: sign in with the management key on this machine and make a link for each person")
+	}
+}
+
+func readFile(path string) (doc *document, raw []byte, err error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxFile {
-		return nil, errors.New("not a file of the expected size")
+		return nil, nil, errors.New("not a file of the expected size")
 	}
 	if info.Mode().Perm()&0o077 != 0 {
 		if err = os.Chmod(path, 0o600); err != nil {
 			log.WithError(err).Warn("admin people: others on this machine can read the file")
 		}
 	}
-	raw, err := os.ReadFile(path)
+	raw, err = os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	doc := &document{}
+	doc = &document{}
 	if json.Unmarshal(raw, doc) != nil {
 		// no detail: it could quote the file
-		return nil, errors.New("not the format this gateway writes")
+		return nil, nil, errors.New("not the format this gateway writes")
 	}
-	return doc, doc.check()
+	if err = doc.check(); err != nil {
+		return nil, nil, err
+	}
+	doc.joinAreas()
+	return doc, raw, nil
 }
 
 // check refuses a file whose parts do not fit together. A guess about what was
@@ -224,17 +226,16 @@ func (d *document) check() error {
 	if d.Version != version {
 		return fmt.Errorf("format %d is not known here", d.Version)
 	}
-	ids, passkeys := map[string]bool{}, map[string]bool{}
+	ids := map[string]bool{}
 	for _, p := range d.People {
 		if p == nil || p.ID == "" || ids[p.ID] {
 			return errors.New("a person without an id of their own")
 		}
 		ids[p.ID] = true
-		for _, key := range p.Passkeys {
-			if key == nil || key.RPID == "" || key.ID != passkeyID(key.Credential.ID) || passkeys[key.ID] || len(key.Credential.PublicKey) == 0 {
-				return errors.New("a passkey that is not complete or there twice")
+		if p.Password != nil {
+			if _, _, _, ok := readHash(p.Password.Hash); !ok || p.Password.ID == "" {
+				return errors.New("a password that is not complete")
 			}
-			passkeys[key.ID] = true
 		}
 	}
 	for _, r := range d.Roles {
@@ -243,7 +244,7 @@ func (d *document) check() error {
 		}
 	}
 	for _, one := range d.Sessions {
-		if one == nil || len(one.Cookie) != 2*sha256.Size || len(one.Token) != 2*sha256.Size || !ids[one.Person] || !passkeys[one.Passkey] {
+		if one == nil || len(one.Cookie) != 2*sha256.Size || len(one.Token) != 2*sha256.Size || one.Password == "" || !ids[one.Person] {
 			return errors.New("a session of nobody")
 		}
 	}
@@ -288,7 +289,7 @@ func (s *Store) changeLocked(fn func(d *document) error) error {
 }
 
 func (s *Store) saveLocked(next *document) error {
-	raw, err := json.Marshal(next)
+	raw, err := json.Marshal(next.forFile())
 	if err != nil {
 		return err
 	}
@@ -330,6 +331,13 @@ func (s *Store) State() (some, owner bool, err error) {
 	return len(s.doc.People) > 0, s.doc.owners(true) > 0, s.err
 }
 
+// Passwordless says whether an active person has no password yet.
+func (s *Store) Passwordless() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.doc.People, func(p *Person) bool { return !p.Off && p.Password == nil })
+}
+
 // StartOver puts a damaged file aside and begins without people. A file that
 // works is never touched.
 func (s *Store) StartOver() error {
@@ -360,11 +368,6 @@ func shortID() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
-}
-
-func passkeyID(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:8])
 }
 
 func (d *document) person(id string) *Person {
@@ -401,10 +404,10 @@ func (d *document) access(role string, limited bool, accounts []string) Access {
 
 func (d *document) accessOf(p *Person) Access { return d.access(p.Role, p.Limited, p.Accounts) }
 
-func (d *document) owners(withPasskey bool) int {
+func (d *document) owners(withPassword bool) int {
 	n := 0
 	for _, p := range d.People {
-		if p.Role == Owner && !p.Off && (!withPasskey || len(p.Passkeys) > 0) {
+		if p.Role == Owner && !p.Off && (!withPassword || p.Password != nil) {
 			n++
 		}
 	}
@@ -426,8 +429,8 @@ func (d *document) keepOwner(before owned) error {
 }
 
 func (d *document) nameTaken(name, except string) bool {
-	return slices.ContainsFunc(d.People, func(p *Person) bool { return p.ID != except && strings.EqualFold(p.Name, name) }) ||
-		slices.ContainsFunc(d.Invites, func(i *Invite) bool { return !i.Device && i.Person != except && strings.EqualFold(i.Name, name) })
+	return slices.ContainsFunc(d.People, func(p *Person) bool { return p.ID != except && sameName(p.Name, name) }) ||
+		slices.ContainsFunc(d.Invites, func(i *Invite) bool { return !i.Known && i.Person != except && sameName(i.Name, name) })
 }
 
 // signOut ends the sessions keep does not want.

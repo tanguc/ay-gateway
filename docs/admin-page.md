@@ -2,7 +2,7 @@
 
 `http://127.0.0.1:<port>/admin` is a small page for the daily work on a gateway. It is part of the
 binary and loads nothing from anywhere else. Sign in with the management key (`management.secret-key`).
-The API behind it also knows [people with roles and passkeys](admin-people.md).
+The API behind it also knows [people with roles and passwords](admin-people.md).
 
 - **Consumers**: every client key with its accounts, tokens and last use. Make one, change its
   accounts, replace its key, revoke it. See [Keys made elsewhere](#keys-made-elsewhere) for the rest.
@@ -14,7 +14,7 @@ The API behind it also knows [people with roles and passkeys](admin-people.md).
 - **Activity**: tokens by day, consumer and model, and the changes made to the gateway.
 - **Logs**: [failed requests, warnings and errors](#logs), newest first, by account and consumer.
 - **Settings**: routing, retries, cooldowns, logs, and plugins with the settings they describe. Groups
-  are only shown, and so is what decides who gets in: `allow-remote`, the management key, `admin-page`,
+  are only shown, and so is what decides who gets in: `allow-remote`, `admin-page`,
   the address, `account-scope`, `plugins.require` and `request-log`.
 
 ## Where it opens
@@ -23,10 +23,11 @@ The API behind it also knows [people with roles and passkeys](admin-people.md).
 |---|---|
 | `local` (default) | this machine only, also when `allow-remote` is on |
 | `remote` | wherever `management.allow-remote` lets management calls in. Put TLS in front |
-| `remote`, with people | on other devices for people with a passkey, see [When it opens on other devices](admin-people.md#when-it-opens-on-other-devices) |
+| `remote`, with people | on other devices for people with a password, see [When it opens on other devices](admin-people.md#when-it-opens-on-other-devices) |
 | `off`, or anything else | nowhere, `/admin` answers 404 |
 
-The setting applies without a restart. Without a management key there is no page, and
+The API can [open and close it](admin-people.md#open-to-other-devices) and [replace the management
+key](admin-people.md#replace-the-admin-key), and [restart the gateway](admin-people.md#restart). The setting applies without a restart. Without a management key there is no page, and
 `disable-control-panel` has no effect on it.
 
 **Behind a proxy.** A request counts as coming from this machine when its connection does and no proxy
@@ -81,7 +82,8 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
 - The session cookie is `HttpOnly`, `SameSite=Strict`, limited to `/admin`, and `Secure` over https.
   Browsers send cookies to every port of a host, so each request also needs a token that only this
   page's origin can read.
-- What can't be undone or hands control over asks for the management key again: revoking or replacing a
+- What can't be undone or hands control over asks for the management key again, or for the
+  [password of a person](admin-people.md#confirming): revoking or replacing a
   key, removing an account or a provider key, adding a provider key, signing in to an account, the
   proxy of an account, naming the gateway's own key, plugins, going back to earlier settings, and
   everything about people and roles. Removing something also asks for its name.

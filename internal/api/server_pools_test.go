@@ -399,7 +399,7 @@ func TestPoolsInTheBackOffice(t *testing.T) {
 		t.Errorf("setup = %v", out)
 	}
 	// removing asks for the management key
-	do(400, "POST", "/pools/p/remove", `{}`)
+	do(403, "POST", "/pools/p/remove", `{}`)
 	do(409, "POST", "/pools/p/remove", `{"admin_key":"`+mcpTestKey+`"}`)
 	if used := do(200, "GET", "/pools", "")["pools"].([]any)[0].(map[string]any)["used_by"]; fmt.Sprint(used) != "[acme bot]" {
 		t.Errorf("used by %v", used)
@@ -478,8 +478,8 @@ func TestAKeyManagerAndPools(t *testing.T) {
 	bob := e.member(t, ada, "Bob", "key-manager", []string{"two.json"})
 	ada.ok(t, "POST", "/pools", m{"name": "hers", "accounts": []string{"one.json", "two.json"}})
 	ada.ok(t, "POST", "/pools", m{"name": "shared", "accounts": []string{"two.json"}})
-	ada.sure(t, "POST", "/consumers", m{"name": "wide", "accounts": []string{"one.json"}})
-	bob.sure(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "wide", "accounts": []string{"one.json"}})
+	bob.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
 
 	rec, _ := bob.try(t, "GET", "/pools", nil)
 	if text := rec.Body.String(); rec.Code != 200 || strings.Contains(text, "hers") || strings.Contains(text, "one.json") || !strings.Contains(text, "shared") {
@@ -524,8 +524,9 @@ func TestTheListOfAccountsKeepsToTheRights(t *testing.T) {
 		has    []string
 		not    []string
 	}{
-		"Plans": {m{"accounts": []string{"see"}}, nil, []string{"router", "used_by"}},
-		"Keys":  {m{"providers": []string{"see"}, "keys": []string{"see"}}, []string{"router", "used_by"}, nil},
+		// bought keys are accounts too, who uses them is for who sees keys
+		"Plans": {m{"accounts": []string{"see"}}, []string{"router"}, []string{"used_by"}},
+		"Keys":  {m{"accounts": []string{"see"}, "keys": []string{"see"}}, []string{"router", "used_by"}, nil},
 	} {
 		role := ada.sure(t, "POST", "/roles", m{"name": name, "rights": c.rights}).ID
 		rec, _ := e.member(t, ada, name+"er", role, nil).try(t, "GET", "/accounts", nil)

@@ -22,21 +22,23 @@ type need struct {
 	act  adminpeople.Act
 }
 
-// ask is when a route wants the passkey again.
+// ask is when a route wants the password again, or the management key from
+// someone who signed in with that.
 type ask int
 
 const (
 	askNever ask = iota
-	// askFresh wants a check within the last minutes
-	askFresh
-	// askEach wants one for this very action, and uses it up
+	// askSet asks only with management.confirm-changes: always. It is for what can
+	// be taken back on the page and hands nothing over
+	askSet
+	// askEach wants a check for this very action, and uses it up
 	askEach
-	// askSome leaves it to the handler, for a route that asks in one case only
+	// askSome is askSet, or nothing at all, and leaves it to the handler
 	askSome
 )
 
 // rule says who may use a route of the page's API. The management key may use
-// them all and is asked for again by the handlers, see confirmed.
+// them all, and handlers ask for it again, see confirmed.
 type rule struct {
 	// open needs no session: sign-in, and opening a link
 	open bool
@@ -46,7 +48,9 @@ type rule struct {
 	any []need
 	// all of these are needed besides
 	all []need
-	ask ask
+	// owner leaves everybody out who is no owner, whatever their role may do
+	owner bool
+	ask   ask
 	// counts is for changes the page itself writes to the history, see access
 	counts bool
 	// urgent is for shutting someone out, which has a limit of its own: it has to
@@ -60,6 +64,12 @@ func (r rule) now() rule {
 	return r
 }
 
+// owners marks a rule as one for owners.
+func (r rule) owners() rule {
+	r.owner = true
+	return r
+}
+
 func right(area adminpeople.Area, act adminpeople.Act, when ask) rule {
 	return rule{any: []need{{area, act}}, ask: when}
 }
@@ -67,26 +77,19 @@ func right(area adminpeople.Area, act adminpeople.Act, when ask) rule {
 // rules has every route below /admin/api. A route that is missing here is
 // refused for everybody but owners, and a test fails.
 var rules = map[string]rule{
-	"GET /entry":            {open: true},
-	"POST /session":         {open: true},
-	"POST /sign-in/options": {open: true},
-	"POST /sign-in":         {open: true},
-	"POST /join":            {open: true},
-	"POST /join/options":    {open: true},
-	"POST /join/finish":     {open: true},
+	"GET /entry":        {open: true},
+	"POST /session":     {open: true},
+	"POST /sign-in":     {open: true},
+	"POST /join":        {open: true},
+	"POST /join/finish": {open: true},
 
-	"GET /session":                      {own: true},
-	"DELETE /session":                   {own: true},
-	"POST /confirm/options":             {own: true},
-	"POST /confirm":                     {own: true},
-	"GET /me":                           {own: true},
-	"POST /me/sessions/end":             {own: true},
-	"POST /me/sessions/:id/end":         {own: true},
-	"POST /me/passkeys/options":         {own: true, ask: askEach},
-	"POST /me/passkeys":                 {own: true, counts: true}, // only with the answer to the one above
-	"PATCH /me/passkeys/:passkey":       {own: true},
-	"POST /me/passkeys/:passkey/remove": {own: true, ask: askEach, counts: true, urgent: true},
-	"POST /me/link":                     {own: true, ask: askEach, counts: true},
+	"GET /session":              {own: true},
+	"DELETE /session":           {own: true},
+	"POST /confirm":             {own: true},
+	"GET /me":                   {own: true},
+	"POST /me/sessions/end":     {own: true},
+	"POST /me/sessions/:id/end": {own: true},
+	"POST /me/password":         {own: true, counts: true, urgent: true}, // has the password in it
 
 	"GET /usage":          right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /limits/claude":  right(adminpeople.Usage, adminpeople.See, askNever),
@@ -94,84 +97,92 @@ var rules = map[string]rule{
 	"GET /audit":          right(adminpeople.History, adminpeople.See, askNever),
 
 	"GET /consumers":                        right(adminpeople.Keys, adminpeople.See, askNever),
-	"POST /consumers":                       right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key
-	"PUT /consumers/:name/accounts":         right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"POST /consumers":                       right(adminpeople.Keys, adminpeople.Change, askSet),
+	"PUT /consumers/:name/accounts":         right(adminpeople.Keys, adminpeople.Change, askSet),
 	"POST /consumers/:name/key":             right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
 	"POST /consumers/:name/revoke":          right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"GET /consumers/:name/answers":          right(adminpeople.Keys, adminpeople.See, askNever),
-	"PUT /consumers/:name/template":         right(adminpeople.Keys, adminpeople.Change, askFresh),
-	"POST /consumers/:name/template/remove": right(adminpeople.Keys, adminpeople.Change, askFresh),
-	"PUT /consumers/:name/pool":             right(adminpeople.Keys, adminpeople.Change, askFresh),
-	"POST /consumers/:name/undo":            right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"PUT /consumers/:name/template":         right(adminpeople.Keys, adminpeople.Change, askSet),
+	"POST /consumers/:name/template/remove": right(adminpeople.Keys, adminpeople.Change, askSet),
+	"PUT /consumers/:name/pool":             right(adminpeople.Keys, adminpeople.Change, askSet),
+	"POST /consumers/:name/undo":            right(adminpeople.Keys, adminpeople.Change, askSet),
 	"GET /consumers/:name/setup":            right(adminpeople.Keys, adminpeople.See, askNever),
 	"GET /pools":                            right(adminpeople.Keys, adminpeople.See, askNever),
-	"POST /pools":                           right(adminpeople.Keys, adminpeople.Change, askFresh),
-	"PATCH /pools/:name":                    right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"POST /pools":                           right(adminpeople.Keys, adminpeople.Change, askSet),
+	"PATCH /pools/:name":                    right(adminpeople.Keys, adminpeople.Change, askSet),
 	"POST /pools/:name/remove":              right(adminpeople.Keys, adminpeople.Remove, askEach),
-	"POST /pools/:name/undo":                right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"POST /pools/:name/undo":                right(adminpeople.Keys, adminpeople.Change, askSet),
 	"GET /key-templates":                    right(adminpeople.Keys, adminpeople.See, askNever),
-	"POST /key-templates":                   right(adminpeople.Keys, adminpeople.Change, askFresh),
-	"PATCH /key-templates/:name":            right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"POST /key-templates":                   right(adminpeople.Keys, adminpeople.Change, askSet),
+	"PATCH /key-templates/:name":            right(adminpeople.Keys, adminpeople.Change, askSet),
 	"POST /key-templates/:name/remove":      right(adminpeople.Keys, adminpeople.Remove, askEach),
-	"POST /keys/:fingerprint/name":          right(adminpeople.Keys, adminpeople.Change, askFresh),
+	"POST /keys/:fingerprint/name":          right(adminpeople.Keys, adminpeople.Change, askSet),
 	"POST /keys/:fingerprint/revoke":        right(adminpeople.Keys, adminpeople.Remove, askEach),
 
-	// the handler leaves out what the other right is for
-	"GET /accounts":                  {any: []need{{adminpeople.Accounts, adminpeople.See}, {adminpeople.Providers, adminpeople.See}}},
+	"GET /accounts":                  right(adminpeople.Accounts, adminpeople.See, askNever),
 	"GET /accounts/models":           right(adminpeople.Accounts, adminpeople.See, askNever),
 	"GET /accounts/settings":         right(adminpeople.Accounts, adminpeople.See, askNever),
-	"POST /accounts/settings":        right(adminpeople.Accounts, adminpeople.Change, askFresh),
+	"POST /accounts/settings":        right(adminpeople.Accounts, adminpeople.Change, askSet),
 	"POST /accounts/status":          right(adminpeople.Accounts, adminpeople.Change, askSome),
 	"POST /accounts/cooldown":        right(adminpeople.Accounts, adminpeople.Change, askNever),
 	"POST /accounts/test":            right(adminpeople.Accounts, adminpeople.Change, askNever),
 	"POST /accounts/remove":          right(adminpeople.Accounts, adminpeople.Remove, askEach),
 	"GET /accounts/sign-in":          right(adminpeople.Accounts, adminpeople.Change, askNever),
-	"POST /accounts/sign-in":         right(adminpeople.Accounts, adminpeople.Change, askFresh),
+	"POST /accounts/sign-in":         right(adminpeople.Accounts, adminpeople.Change, askEach),
 	"POST /accounts/sign-in/address": right(adminpeople.Accounts, adminpeople.Change, askNever),
 	"DELETE /accounts/sign-in":       right(adminpeople.Accounts, adminpeople.Change, askNever),
 
-	"GET /providers":          right(adminpeople.Providers, adminpeople.See, askNever),
-	"POST /providers/check":   right(adminpeople.Providers, adminpeople.Change, askNever),
-	"POST /providers":         right(adminpeople.Providers, adminpeople.Change, askFresh),
-	"POST /providers/replace": right(adminpeople.Providers, adminpeople.Change, askFresh),
-	"POST /providers/change":  right(adminpeople.Providers, adminpeople.Change, askFresh),
-	"POST /providers/status":  right(adminpeople.Providers, adminpeople.Change, askFresh),
-	"POST /providers/remove":  right(adminpeople.Providers, adminpeople.Remove, askEach),
+	"GET /providers":          right(adminpeople.Accounts, adminpeople.See, askNever),
+	"POST /providers/check":   right(adminpeople.Accounts, adminpeople.Change, askNever),
+	"POST /providers":         right(adminpeople.Accounts, adminpeople.Change, askEach),
+	"POST /providers/replace": right(adminpeople.Accounts, adminpeople.Change, askEach),
+	"POST /providers/change":  right(adminpeople.Accounts, adminpeople.Change, askSet),
+	"POST /providers/status":  right(adminpeople.Accounts, adminpeople.Change, askSet),
+	"POST /providers/remove":  right(adminpeople.Accounts, adminpeople.Remove, askEach),
 
 	// the handlers leave out, or refuse, the part the other right is for
 	"GET /settings":  {any: []need{{adminpeople.Routing, adminpeople.See}, {adminpeople.Settings, adminpeople.See}}},
-	"POST /settings": {any: []need{{adminpeople.Routing, adminpeople.Change}, {adminpeople.Settings, adminpeople.Change}}, ask: askFresh},
-	"POST /plugins":  right(adminpeople.Settings, adminpeople.Change, askFresh),
+	"POST /settings": {any: []need{{adminpeople.Routing, adminpeople.Change}, {adminpeople.Settings, adminpeople.Change}}, ask: askSet},
+	"POST /plugins":  right(adminpeople.Settings, adminpeople.Change, askEach),
 
 	"GET /config-file": right(adminpeople.Settings, adminpeople.See, askNever),
+	// who gets in, and the key that opens everything
+	"GET /settings/other-devices":        right(adminpeople.Settings, adminpeople.See, askNever),
+	"POST /settings/other-devices/open":  right(adminpeople.Settings, adminpeople.Change, askEach).owners(),
+	"POST /settings/other-devices/close": right(adminpeople.Settings, adminpeople.Change, askSet).owners(),
+	"GET /settings/admin-key":            right(adminpeople.Settings, adminpeople.See, askNever),
+	"POST /settings/admin-key/replace":   {any: []need{{adminpeople.Settings, adminpeople.Change}}, owner: true, ask: askEach, counts: true},
+
+	// nothing is lost by it, so it asks nothing
+	"GET /settings/restart":  right(adminpeople.Settings, adminpeople.See, askNever),
+	"POST /settings/restart": {any: []need{{adminpeople.Settings, adminpeople.Change}}, ask: askNever, counts: true},
+
 	// the running settings have the provider keys and the routing too
-	"POST /config-file/put-back": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Providers, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
+	"POST /config-file/put-back": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Accounts, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
 	"GET /config-versions":       right(adminpeople.Settings, adminpeople.See, askNever),
 	"GET /config-versions/:id":   right(adminpeople.Settings, adminpeople.See, askNever),
 	// an earlier config has the provider keys and the routing of then
-	"POST /config-versions/:id/restore": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Providers, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
+	"POST /config-versions/:id/restore": {any: []need{{adminpeople.Settings, adminpeople.Change}}, all: []need{{adminpeople.Accounts, adminpeople.Change}, {adminpeople.Routing, adminpeople.Change}}, ask: askEach},
 
 	"GET /tries":       right(adminpeople.Logs, adminpeople.See, askNever),
 	"GET /logs":        right(adminpeople.Logs, adminpeople.See, askNever),
 	"GET /logs/failed": right(adminpeople.Texts, adminpeople.See, askNever),
 
-	"GET /people":                               right(adminpeople.People, adminpeople.See, askNever),
-	"GET /people/:id":                           right(adminpeople.People, adminpeople.See, askNever),
-	"POST /people/first/options":                right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /people/first":                        right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /people/start-over":                   right(adminpeople.People, adminpeople.Remove, askEach),
-	"PATCH /people/:id":                         {any: []need{{adminpeople.People, adminpeople.Change}}, ask: askEach, urgentOff: true},
-	"POST /people/:id/remove":                   right(adminpeople.People, adminpeople.Remove, askEach).now(),
-	"POST /people/:id/link":                     right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /people/:id/sessions/end":             right(adminpeople.People, adminpeople.Change, askEach).now(),
-	"POST /people/:id/sessions/:session/end":    right(adminpeople.People, adminpeople.Change, askEach).now(),
-	"POST /people/:id/passkeys/:passkey/remove": right(adminpeople.People, adminpeople.Remove, askEach).now(),
-	"POST /invites":                             right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /invites/:id/cancel":                  right(adminpeople.People, adminpeople.Remove, askEach).now(),
-	"GET /roles":                                right(adminpeople.People, adminpeople.See, askNever),
-	"POST /roles":                               right(adminpeople.People, adminpeople.Change, askEach),
-	"PUT /roles/:id":                            right(adminpeople.People, adminpeople.Change, askEach),
-	"POST /roles/:id/remove":                    right(adminpeople.People, adminpeople.Remove, askEach),
+	"GET /people":                            right(adminpeople.People, adminpeople.See, askNever),
+	"GET /people/:id":                        right(adminpeople.People, adminpeople.See, askNever),
+	"POST /people/first":                     right(adminpeople.People, adminpeople.Change, askEach),
+	"POST /people/start-over":                right(adminpeople.People, adminpeople.Remove, askEach),
+	"PATCH /people/:id":                      {any: []need{{adminpeople.People, adminpeople.Change}}, ask: askSome, urgentOff: true},
+	"POST /people/:id/remove":                right(adminpeople.People, adminpeople.Remove, askEach).now(),
+	"POST /people/:id/link":                  right(adminpeople.People, adminpeople.Change, askEach),
+	"POST /people/:id/sessions/end":          right(adminpeople.People, adminpeople.Change, askEach).now(),
+	"POST /people/:id/sessions/:session/end": right(adminpeople.People, adminpeople.Change, askEach).now(),
+	"POST /invites":                          right(adminpeople.People, adminpeople.Change, askEach),
+	"POST /invites/:id/cancel":               right(adminpeople.People, adminpeople.Remove, askEach).now(),
+	"GET /roles":                             right(adminpeople.People, adminpeople.See, askNever),
+	"POST /roles":                            right(adminpeople.People, adminpeople.Change, askEach),
+	"PUT /roles/:id":                         right(adminpeople.People, adminpeople.Change, askEach),
+	"POST /roles/:id/remove":                 right(adminpeople.People, adminpeople.Remove, askEach),
 }
 
 func ruleOf(c *gin.Context) (rule, bool) {
@@ -179,7 +190,7 @@ func ruleOf(c *gin.Context) (rule, bool) {
 	return r, ok
 }
 
-// action is what a passkey check is for: the method and the path of the route.
+// action is what a confirmation is for: the method and the path of the route.
 func action(c *gin.Context) string {
 	return c.Request.Method + " " + strings.TrimPrefix(c.Request.URL.Path, Path+"/api")
 }
@@ -210,7 +221,7 @@ func takeBody(c *gin.Context) bool {
 
 // allows says whether someone may use a route. Without a rule only owners may.
 func (r rule) allows(who adminpeople.Access) bool {
-	return r.own || who.Owner || slices.ContainsFunc(r.any, func(n need) bool { return who.May(n.area, n.act) }) &&
+	return r.own || who.Owner || !r.owner && slices.ContainsFunc(r.any, func(n need) bool { return who.May(n.area, n.act) }) &&
 		!slices.ContainsFunc(r.all, func(n need) bool { return !who.May(n.area, n.act) })
 }
 
@@ -222,6 +233,9 @@ func (p *Page) access(c *gin.Context) {
 		return
 	}
 	r, known := ruleOf(c)
+	if !known && c.Request.Method != http.MethodGet {
+		r.ask = askEach
+	}
 	if r.open {
 		c.Next()
 		return
@@ -241,9 +255,6 @@ func (p *Page) access(c *gin.Context) {
 		noRight(c)
 		return
 	}
-	if !known && c.Request.Method != http.MethodGet {
-		r.ask = askEach
-	}
 	// management routes count for themselves
 	if r.counts || c.Request.Method != http.MethodGet && len(r.any) > 0 && r.any[0].area == adminpeople.People {
 		urgent := r.urgent || r.urgentOff && onlyOff(c)
@@ -257,17 +268,8 @@ func (p *Page) access(c *gin.Context) {
 			}
 		}()
 	}
-	switch r.ask {
-	case askFresh:
-		if !p.opts.People.Fresh(s.who.Session.ID) {
-			askAgain(c, false)
-			return
-		}
-	case askEach:
-		if !p.opts.People.Spend(s.who.Session.ID, action(c)) {
-			askAgain(c, true)
-			return
-		}
+	if (r.ask == askEach || r.ask == askSet && p.always()) && !p.confirmedAnyway(c, s, "") {
+		return
 	}
 	c.Next()
 }
@@ -287,65 +289,55 @@ func (p *Page) still(s session) (who adminpeople.Current, signedIn, may bool) {
 	return who, signedIn, signedIn && s.rule.allows(who.Access) && !slices.ContainsFunc(s.also, func(n need) bool { return !who.Access.May(n.area, n.act) })
 }
 
-// askAgain tells the page to ask for the passkey. With each the check has to
-// name this action.
-func askAgain(c *gin.Context, each bool) {
-	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-		"error": "confirm_needed", "message": "Confirm this with your passkey.", "action": action(c), "each_time": each,
-	})
-}
-
-// undoable are the changes a session of the management key makes without typing
-// it again: they can be taken back on the page and hand nothing over. A route
-// that is missing here asks.
-var undoable = map[string]bool{
-	"POST /consumers":                       true,
-	"PUT /consumers/:name/accounts":         true,
-	"PUT /consumers/:name/template":         true,
-	"POST /consumers/:name/template/remove": true,
-	"POST /keys/:fingerprint/name":          true,
-	"PUT /consumers/:name/pool":             true,
-	"POST /consumers/:name/undo":            true,
-	"POST /pools":                           true,
-	"PATCH /pools/:name":                    true,
-	"POST /pools/:name/undo":                true,
-	"POST /providers/change":                true,
-	"POST /key-templates":                   true,
-	"PATCH /key-templates/:name":            true,
-	"POST /accounts/settings":               true,
-	"POST /accounts/status":                 true,
-	"POST /providers/status":                true,
-	"POST /settings":                        true,
+// askAgain tells the page to ask for the password or the management key, and
+// what for.
+func askAgain(c *gin.Context, s session) {
+	with, message := "password", "Enter your password to confirm this."
+	if s.who == nil {
+		with, message = "admin_key", "Enter the admin key to confirm this."
+	}
+	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "confirm_needed", "message": message, "action": action(c), "with": with})
 }
 
 // ConfirmAlways is management.confirm-changes for asking at every change.
 const ConfirmAlways = "always"
 
-// confirmed asks for the management key again when that is how someone signed
-// in, unless the change is undoable. For people access has checked the passkey,
-// except where the rule leaves that to the handler.
+func (p *Page) always() bool { return p.opts.Confirm() == ConfirmAlways }
+
+// confirmed asks for the password or the management key again, unless the rule
+// of the route says that this change goes without. For people access has asked
+// already, except where the rule leaves that to the handler.
 func (p *Page) confirmed(c *gin.Context, s session, key string) bool {
-	if s.who == nil {
-		route := c.Request.Method + " " + strings.TrimPrefix(c.FullPath(), Path+"/api")
-		return undoable[route] && p.opts.Confirm() != ConfirmAlways || p.checkKey(c, key)
-	}
-	return p.confirmedPerson(c, s)
+	return (s.rule.ask == askSet || s.rule.ask == askSome) && !p.always() || p.confirmedAnyway(c, s, key)
 }
 
-// confirmedAnyway is for the one case of an undoable route that is not.
+// confirmedKey is set once a request has used up a confirmation.
+const confirmedKey = "admin-page-confirmed"
+
+// confirmedAnyway is for the one case that is not like the others of a route.
+// The management key can come with the request itself.
 func (p *Page) confirmedAnyway(c *gin.Context, s session, key string) bool {
-	if s.who == nil {
-		return p.checkKey(c, key)
-	}
-	return p.confirmedPerson(c, s)
-}
-
-func (p *Page) confirmedPerson(c *gin.Context, s session) bool {
-	if r, _ := ruleOf(c); r.ask == askFresh || r.ask == askEach || p.opts.People.Fresh(s.who.Session.ID) {
+	if c.GetBool(confirmedKey) {
 		return true
 	}
-	askAgain(c, false)
-	return false
+	ok := false
+	switch {
+	case s.who != nil:
+		ok = p.opts.People.Spend(s.who.Session.ID, action(c))
+	case key != "":
+		if !p.checkKey(c, key) {
+			return false
+		}
+		ok = true
+	default:
+		ok = p.sessions.spend(cookieOf(c), action(c))
+	}
+	if !ok {
+		askAgain(c, s)
+		return false
+	}
+	c.Set(confirmedKey, true)
+	return true
 }
 
 // may is for handlers that leave out a part of their answer.

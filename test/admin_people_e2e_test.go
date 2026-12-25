@@ -15,16 +15,15 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/tanguc/ay-gateway/internal/adminpeople/softkey"
 )
 
-// visitor is a browser with a passkey device in front of a gateway process.
+// visitor is a browser in front of a gateway process.
 type visitor struct {
-	e       *consumerE2E
-	device  softkey.Device
-	headers map[string]string
-	cookie  *http.Cookie
-	token   string
+	e        *consumerE2E
+	password string
+	headers  map[string]string
+	cookie   *http.Cookie
+	token    string
 }
 
 func (v *visitor) call(method, path string, body map[string]any) (int, map[string]any) {
@@ -68,43 +67,26 @@ func (v *visitor) must(method, path string, body map[string]any) map[string]any 
 	return out
 }
 
-func (v *visitor) prove(ask, finish string, body map[string]any, sign func(any) ([]byte, error)) map[string]any {
-	v.e.t.Helper()
-	body["origin"] = v.device.Origin
-	q := v.must("POST", ask, body)
-	options, _ := json.Marshal(q["options"])
-	raw, err := sign(options)
-	if err != nil {
-		v.e.t.Fatal(err)
-	}
-	out := map[string]any{"state": q["state"], "credential": json.RawMessage(raw)}
-	if body["link"] != nil {
-		out["link"] = body["link"]
-	}
-	return v.must("POST", finish, out)
-}
-
 func (v *visitor) sure(method, path string, body map[string]any) map[string]any {
 	v.e.t.Helper()
-	v.prove("/confirm/options", "/confirm", map[string]any{"action": method + " " + path}, v.device.Get)
+	v.must("POST", "/confirm", map[string]any{"action": method + " " + path, "password": v.password})
 	return v.must(method, path, body)
 }
 
 func (v *visitor) join(made map[string]any) {
 	v.e.t.Helper()
 	_, link, _ := strings.Cut(made["link"].(string), "#join=")
-	v.prove("/join/options", "/join/finish", map[string]any{"link": link}, v.device.Create)
+	v.must("POST", "/join/finish", map[string]any{"link": link, "password": v.password})
 }
 
 func TestAdminPeopleE2E(t *testing.T) {
 	e, ids := newConsumerE2E(t)
-	local := strings.Replace(e.base, "127.0.0.1", "localhost", 1)
-	ada := &visitor{e: e, device: softkey.Device{Origin: local, Counting: true}}
-	phone := &visitor{e: e, device: softkey.Device{Origin: "https://gateway.acme.test"},
+	ada := &visitor{e: e, password: "the password of Ada"}
+	phone := &visitor{e: e, password: ada.password,
 		headers: map[string]string{"X-Forwarded-For": "192.0.2.7", "X-Forwarded-Proto": "https"}}
 
 	ada.must("POST", "/session", map[string]any{"key": e2eAdminKey})
-	ada.prove("/people/first/options", "/people/first", map[string]any{"name": "Ada", "admin_key": e2eAdminKey}, ada.device.Create)
+	ada.must("POST", "/people/first", map[string]any{"name": "Ada", "password": ada.password, "admin_key": e2eAdminKey})
 	if status, out := phone.call("GET", "/entry", nil); status != 403 || out["error"] != "not_allowed" {
 		t.Fatalf("the phone before the setting: %d %v", status, out)
 	}
@@ -112,9 +94,9 @@ func TestAdminPeopleE2E(t *testing.T) {
 	// a key manager, with the real plugin deciding what the key reaches
 	var clientA []string
 	_ = json.Unmarshal([]byte(ids("client-a")), &clientA)
-	bob := &visitor{e: e, device: softkey.Device{Origin: local}}
+	bob := &visitor{e: e, password: "the password of Bob"}
 	bob.join(ada.sure("POST", "/invites", map[string]any{"name": "Bob", "role": "key-manager", "accounts": clientA}))
-	made := bob.sure("POST", "/consumers", map[string]any{"name": "bot", "accounts": clientA})
+	made := bob.must("POST", "/consumers", map[string]any{"name": "bot", "accounts": clientA})
 	if codes, hits := e.chat(made["key"].(string), 4); codes[200] != 4 || !only(hits, "client-a", 4) {
 		t.Errorf("Bob's key: %v %v", codes, hits)
 	}
@@ -140,9 +122,25 @@ func TestAdminPeopleE2E(t *testing.T) {
 	}
 	e.start()
 	ada.must("GET", "/people", nil) // the session outlived the process
-	phone.join(ada.sure("POST", "/me/link", map[string]any{"origin": "https://gateway.acme.test"}))
+	phone.must("POST", "/sign-in", map[string]any{"name": "Ada", "password": phone.password})
 	phone.must("GET", "/usage", nil)
-	phone.prove("/sign-in/options", "/sign-in", map[string]any{}, phone.device.Get)
+	carol := &visitor{e: e, password: "the password of Carol", headers: phone.headers}
+	carol.join(ada.sure("POST", "/invites", map[string]any{"name": "Carol", "role": "viewer", "accounts": nil, "origin": "https://gateway.acme.test"}))
+	carol.must("GET", "/usage", nil)
+
+	// wrong passwords shut out the address they come from, behind the proxy too
+	thief := &visitor{e: e, headers: map[string]string{"X-Forwarded-For": "192.0.2.66", "X-Forwarded-Proto": "https"}}
+	wrong := map[string]any{"name": "Ada", "password": "not the password"}
+	for range 5 {
+		if status, out := thief.call("POST", "/sign-in", wrong); status != 403 || out["error"] != "wrong_password" {
+			t.Fatalf("a wrong password: %d %v", status, out)
+		}
+	}
+	thief.headers["X-Forwarded-For"] = "203.0.113.9, 192.0.2.66"
+	if status, out := thief.call("POST", "/sign-in", wrong); status != 429 || out["error"] != "locked" {
+		t.Errorf("after 5 wrong passwords: %d %v", status, out)
+	}
+	phone.must("POST", "/sign-in", map[string]any{"name": "Ada", "password": phone.password})
 	if status, out := phone.call("POST", "/session", map[string]any{"key": e2eAdminKey}); status != 403 {
 		t.Errorf("the admin key works from elsewhere: %d %v", status, out)
 	}

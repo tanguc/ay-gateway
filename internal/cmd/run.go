@@ -6,6 +6,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/api"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/pluginhost"
+	"github.com/tanguc/ay-gateway/internal/supervisor"
 	"github.com/tanguc/ay-gateway/sdk/ay"
 )
 
@@ -27,6 +29,24 @@ import (
 //   - localPassword: Optional password accepted for local management requests
 func StartService(cfg *config.Config, configPath string, localPassword string) error {
 	return StartServiceWithPluginHost(cfg, configPath, localPassword, nil)
+}
+
+// ErrRestart is returned after a shutdown that the back office asked for as a
+// restart. The process has to exit with supervisor.ExitCode then.
+var ErrRestart = errors.New("restart")
+
+// restartTime is how long the shutdown of a restart may take as a whole. A
+// process that hangs in it would never be started again.
+var restartTime = time.Minute
+
+// exit is replaced in tests, like restartTime.
+var exit = os.Exit
+
+// leave starts the shutdown of a restart. The timer is for one that hangs.
+func leave(stop func()) *time.Timer {
+	stuck := time.AfterFunc(restartTime, func() { exit(supervisor.ExitCode) })
+	stop()
+	return stuck
 }
 
 // StartServiceWithPluginHost builds and runs the proxy service with a shared plugin host.
@@ -57,6 +77,9 @@ func StartServiceWithPluginHost(cfg *config.Config, configPath string, localPass
 		}))
 	}
 
+	restart := make(chan *time.Timer, 1)
+	builder = builder.WithServerOptions(api.WithRestart(func() { restart <- leave(cancel) }))
+
 	service, err := builder.Build()
 	if err != nil {
 		log.Errorf("failed to build proxy service: %v", err)
@@ -64,6 +87,13 @@ func StartServiceWithPluginHost(cfg *config.Config, configPath string, localPass
 	}
 
 	err = service.Run(runCtx)
+	select {
+	case stuck := <-restart:
+		stuck.Stop()
+		log.Info("the gateway stops to be started again")
+		return ErrRestart
+	default:
+	}
 	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Errorf("proxy service exited with error: %v", err)
 		return err

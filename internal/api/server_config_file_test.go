@@ -244,12 +244,12 @@ func TestPuttingBackTakesAllItsRights(t *testing.T) {
 		t.Helper()
 		return ada.sure(t, "POST", "/roles", m{"name": name, "rights": rights}).ID
 	}
-	bob := e.member(t, ada, "Bob", role("All three", m{"settings": both, "providers": both, "routing": both}), nil)
+	bob := e.member(t, ada, "Bob", role("All three", m{"settings": both, "accounts": both, "routing": both}), nil)
 	limited := map[string]*user{}
 	for name, rights := range map[string]m{
-		"no settings":  {"settings": []string{"see"}, "providers": both, "routing": both},
-		"no providers": {"settings": both, "routing": both},
-		"no routing":   {"settings": both, "providers": both, "routing": []string{"see"}},
+		"no settings": {"settings": []string{"see"}, "accounts": both, "routing": both},
+		"no accounts": {"settings": both, "routing": both},
+		"no routing":  {"settings": both, "accounts": both, "routing": []string{"see"}},
 	} {
 		limited[name] = e.member(t, ada, strings.ReplaceAll(name, " ", "-"), role(name, rights), nil)
 	}

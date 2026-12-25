@@ -217,7 +217,7 @@ func TestAdminPageSignInRefusals(t *testing.T) {
 		rec, out := e.do(t, "POST", path, body)
 		want(rec, out, status, code)
 	}
-	post("/accounts/sign-in", strings.Replace(e.body(t, "claude-acme.json"), signInKey, "", 1), http.StatusBadRequest, "key_missing")
+	post("/accounts/sign-in", strings.Replace(e.body(t, "claude-acme.json"), signInKey, "", 1), http.StatusForbidden, "confirm_needed")
 	post("/accounts/sign-in", strings.Replace(e.body(t, "claude-acme.json"), signInKey, "wrong", 1), http.StatusForbidden, "wrong_key")
 	post("/accounts/sign-in", strings.Replace(e.body(t, "claude-acme.json"), e.index(t, "claude-acme.json"), "nope", 1), http.StatusNotFound, "account_gone")
 	// Kimi does not say who signed in, a company's GitHub has no sign-in here

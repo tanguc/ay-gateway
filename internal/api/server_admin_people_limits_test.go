@@ -25,7 +25,7 @@ func TestAPersonCannotFloodTheHistory(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)
 	ada := e.owner(t)
 	bob := e.member(t, ada, "Bob", "key-manager", []string{"client-1.json", "two.json"})
-	bob.sure(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	bob.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
 	const path = "/consumers/bot/accounts"
 	put := func(accounts ...string) int {
 		t.Helper()
@@ -104,26 +104,28 @@ func TestChangesOfPeopleCount(t *testing.T) {
 	}
 	has(t, ada.sure(t, "PATCH", "/people/"+bob.id, m{"off": true}).Error+e.lastLine(t), "switched off")
 	ada.sure(t, "PATCH", "/people/"+bob.id, m{"off": false})
-	bob.signInPasskey(t)
+	bob.signInAgain(t)
 
-	// own links count too: each opens the door to this person
+	// a new password of one's own counts with what shuts someone out
+	next := passwordOf("Bobby")
 	for e.server.mgmt.MayChange(bob.id, false) {
 	}
-	e.server.mgmt.NoChange(bob.id, false)
-	bob.sure(t, "POST", "/me/link", m{"origin": localAddress})
-	has(t, e.lastLine(t), "link for another device", `"person":"Bob"`)
-	bob.sureNo(t, http.StatusTooManyRequests, management.TooManyChanges, "POST", "/me/link", m{"origin": localAddress})
-	bob.sureNo(t, http.StatusNotFound, "not_found", "POST", "/me/passkeys/nothing/remove", nil)
-	bob.no(t, http.StatusTooManyRequests, management.TooManyChanges, "POST", "/me/passkeys", m{})
+	bob.no(t, http.StatusForbidden, "wrong_password", "POST", "/me/password", m{"current": "wrong", "password": next})
+	bob.ok(t, "POST", "/me/password", m{"current": bob.password, "password": next})
+	bob.password = next
+	has(t, e.lastLine(t), "new password", `"person":"Bob"`)
+	for e.server.mgmt.MayChange(bob.id, true) {
+	}
+	bob.no(t, http.StatusTooManyRequests, management.TooManyChanges, "POST", "/me/password", m{"current": next, "password": next})
 	bob.ok(t, "POST", "/me/sessions/end", nil) // signing out never waits
 
 	// what fails or changes nothing is not counted
 	for e.server.mgmt.MayChange(ada.id, false) {
 	}
 	e.server.mgmt.NoChange(ada.id, false)
-	ada.sure(t, "PATCH", "/people/"+bob.id, m{"name": "Bob"})
+	ada.ok(t, "PATCH", "/people/"+bob.id, m{"name": "Bob"})
 	ada.sureNo(t, http.StatusNotFound, "not_found", "PATCH", "/people/nobody", m{"name": "Nobody"})
-	ada.sure(t, "PATCH", "/people/"+bob.id, m{"name": "Bobby"})
+	ada.ok(t, "PATCH", "/people/"+bob.id, m{"name": "Bobby"})
 	ada.sureNo(t, http.StatusTooManyRequests, management.TooManyChanges, "PATCH", "/people/"+bob.id, m{"name": "Bob"})
 }
 
@@ -134,8 +136,8 @@ func TestShuttingOutHasItsOwnLimit(t *testing.T) {
 	ada := e.owner(t)
 	bob := e.member(t, ada, "Bob", "viewer", nil)
 	carol := e.member(t, ada, "Carol", "viewer", nil)
-	ada.sure(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
-	ada.sure(t, "POST", "/consumers", m{"name": "other", "accounts": []string{"two.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "other", "accounts": []string{"two.json"}})
 	invite := func(name string) string {
 		t.Helper()
 		ada.sure(t, "POST", "/invites", m{"name": name, "role": "viewer", "accounts": nil, "origin": localAddress})
@@ -150,18 +152,6 @@ func TestShuttingOutHasItsOwnLimit(t *testing.T) {
 	}
 	open, late := invite("Dave"), invite("Erin")
 	unnamed := consumers.Sum(looseKey)[:8]
-	passkeyOf := func(id string) string {
-		t.Helper()
-		people, _, _ := adminpeople.Default().People()
-		for _, one := range people {
-			if one.ID == id {
-				return one.Passkeys[0].ID
-			}
-		}
-		t.Fatal("no passkey")
-		return ""
-	}
-	bobs := passkeyOf(bob.id)
 
 	for e.server.mgmt.MayChange(ada.id, false) {
 	}
@@ -187,7 +177,6 @@ func TestShuttingOutHasItsOwnLimit(t *testing.T) {
 	} {
 		waits("PATCH", bobPath, body)
 	}
-	works("POST", bobPath+"/passkeys/"+bobs+"/remove", m{}, "passkey")
 	works("POST", bobPath+"/remove", m{"confirm_name": "Bob"}, "Bob")
 	works("POST", "/invites/"+open+"/cancel", m{}, "link taken back")
 	works("POST", "/consumers/bot/revoke", m{"confirm_name": "bot"}, "/consumers/:name")
@@ -208,25 +197,6 @@ func TestShuttingOutHasItsOwnLimit(t *testing.T) {
 	works("POST", "/consumers/other/revoke", m{"confirm_name": "other"}, "/consumers/:name")
 	waits("POST", "/invites/"+late+"/cancel", m{})
 	waits("PATCH", "/people/"+carol.id, m{"off": true})
-}
-
-func TestASignInShowsAfterManyNames(t *testing.T) {
-	e := newPeopleEnv(t, peopleSetting)
-	ada := e.owner(t)
-	bob := e.member(t, ada, "Bob", "viewer", nil)
-	rec, _ := bob.try(t, "GET", "/me", nil)
-	_, id, _ := strings.Cut(rec.Body.String(), `"passkeys":[{`)
-	_, id, _ = strings.Cut(id, `"id":"`)
-	id, _, _ = strings.Cut(id, `"`)
-	for i := range 40 {
-		bob.ok(t, "PATCH", "/me/passkeys/"+id, m{"name": fmt.Sprint("phone ", i)})
-	}
-	before := len(e.lines(t))
-	bob.signInPasskey(t)
-	if n := len(e.lines(t)) - before; n != 1 {
-		t.Fatalf("the sign-in is %d lines", n)
-	}
-	has(t, e.lastLine(t), "signed in with")
 }
 
 func TestRepeatsLeaveNoLine(t *testing.T) {

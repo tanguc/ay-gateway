@@ -125,7 +125,7 @@ func TestAdminPageAsksForTheKeyAgain(t *testing.T) {
 		"/api/consumers/bot/key":    `{"admin_key":""`,
 		"/api/consumers/bot/revoke": `{"admin_key":""`,
 	} {
-		wantCode(t, b.do(t, "POST", path, body+`}`), http.StatusBadRequest, "key_missing")
+		wantCode(t, b.do(t, "POST", path, body+`}`), http.StatusForbidden, "confirm_needed")
 		body = strings.TrimSuffix(body, `"admin_key":""`)
 		if !strings.HasSuffix(body, "{") {
 			body += ","
@@ -168,7 +168,7 @@ func TestAdminPageForcesAProtectedPinOnlyWithItsName(t *testing.T) {
 	wantCode(t, b.do(t, "PUT", acme+"/accounts", `{"accounts":["two.json"],`+confirm+`}`), http.StatusConflict, "protected")
 	wantCode(t, b.do(t, "POST", "/api/consumers/acme%3Fforce=true/revoke", `{`+confirm+`}`), http.StatusNotFound, "not_found")
 	wantCode(t, b.do(t, "POST", acme+"/revoke", `{"confirm_name":"Acme",`+confirm+`}`), http.StatusBadRequest, "name_mismatch")
-	wantCode(t, b.do(t, "POST", acme+"/revoke", `{"confirm_name":"acme"}`), http.StatusBadRequest, "key_missing")
+	wantCode(t, b.do(t, "POST", acme+"/revoke", `{"confirm_name":"acme"}`), http.StatusForbidden, "confirm_needed")
 	wantCode(t, b.do(t, "POST", acme+"/revoke", `{"confirm_name":"acme","admin_key":"wrong"}`), http.StatusForbidden, "wrong_key")
 	wantCode(t, b.do(t, "POST", acme+"/revoke", `{"confirm_name":"acme","accounts":["two.json"],`+confirm+`}`), http.StatusBadRequest, "invalid_body")
 	same(t, e.file(t), e.start)
@@ -448,14 +448,14 @@ func TestAdminPageUndoableChanges(t *testing.T) {
 		t.Fatalf("accounts = %d %s", rec.Code, rec.Body)
 	}
 	before := e.file(t)
-	wantCode(t, b.do(t, "POST", "/api/accounts/settings", `{"name":"two.json","proxy":"direct"}`), http.StatusBadRequest, "key_missing")
-	wantCode(t, b.do(t, "POST", "/api/consumers/bot/revoke", `{}`), http.StatusBadRequest, "key_missing")
+	wantCode(t, b.do(t, "POST", "/api/accounts/settings", `{"name":"two.json","proxy":"direct"}`), http.StatusForbidden, "confirm_needed")
+	wantCode(t, b.do(t, "POST", "/api/consumers/bot/revoke", `{}`), http.StatusForbidden, "confirm_needed")
 
 	e.server.cfgMu.Lock()
 	e.server.cfg.RemoteManagement.ConfirmChanges = "always"
 	e.server.cfgMu.Unlock()
-	wantCode(t, b.do(t, "POST", "/api/consumers", `{"name":"next","accounts":["two.json"]}`), http.StatusBadRequest, "key_missing")
-	wantCode(t, b.do(t, "PUT", "/api/consumers/bot/accounts", `{"accounts":["two.json"]}`), http.StatusBadRequest, "key_missing")
-	wantCode(t, b.do(t, "POST", "/api/accounts/status", `{"name":"two.json","disabled":true}`), http.StatusBadRequest, "key_missing")
+	wantCode(t, b.do(t, "POST", "/api/consumers", `{"name":"next","accounts":["two.json"]}`), http.StatusForbidden, "confirm_needed")
+	wantCode(t, b.do(t, "PUT", "/api/consumers/bot/accounts", `{"accounts":["two.json"]}`), http.StatusForbidden, "confirm_needed")
+	wantCode(t, b.do(t, "POST", "/api/accounts/status", `{"name":"two.json","disabled":true}`), http.StatusForbidden, "confirm_needed")
 	same(t, e.file(t), before)
 }

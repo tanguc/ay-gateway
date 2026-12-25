@@ -233,12 +233,9 @@ func (p *Page) accounts(c *gin.Context, s session) ([]account, bool) {
 }
 
 func (p *Page) listAccounts(c *gin.Context, s session) {
-	plans := []account{}
-	if s.may(adminpeople.Accounts, adminpeople.See) {
-		var ok bool
-		if plans, ok = p.accounts(c, s); !ok {
-			return
-		}
+	plans, ok := p.accounts(c, s)
+	if !ok {
+		return
 	}
 	list, problem, ok := p.allAccounts(c, s)
 	if !ok {

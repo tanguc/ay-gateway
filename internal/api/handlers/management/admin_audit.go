@@ -414,7 +414,7 @@ func cleanTarget(s string, secrets []string) string {
 }
 
 // RecordPeople adds a line for something the back office does itself: people,
-// roles, passkeys and sign-ins have no management route. It says whether the
+// roles, passwords and sign-ins have no management route. It says whether the
 // line was written.
 func (h *Handler) RecordPeople(e adminaudit.Entry) bool {
 	known := h.clientKeys()

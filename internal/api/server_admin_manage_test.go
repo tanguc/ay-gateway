@@ -206,8 +206,8 @@ func TestAdminPageNamesAndRevokesUnnamedKeys(t *testing.T) {
 		status     int
 		code       string
 	}{
-		{path(looseKey, "revoke"), `"index":2,` + strings.TrimSuffix(typed(looseKey), ","), 400, "key_missing"},
-		{path(firstKey, "name"), typed(firstKey) + `"index":0,"name":"own","accounts":["one.json"]`, 400, "key_missing"},
+		{path(looseKey, "revoke"), `"index":2,` + strings.TrimSuffix(typed(looseKey), ","), 403, "confirm_needed"},
+		{path(firstKey, "name"), typed(firstKey) + `"index":0,"name":"own","accounts":["one.json"]`, 403, "confirm_needed"},
 		{path(looseKey, "name"), `"index":1,"name":"bot","accounts":["one.json"],` + confirm, 409, "key_list_changed"},
 		{path(looseKey, "name"), `"name":"bot","accounts":["one.json"],` + confirm, 400, "invalid_body"},
 		{path(looseKey, "name"), `"index":2,"name":"bot","force":true,"accounts":["one.json"],` + confirm, 400, "invalid_body"},
@@ -608,7 +608,7 @@ func TestSettingsChangeOnlyTheirOwnLines(t *testing.T) {
 func TestManageChangesThatNeedTheKey(t *testing.T) {
 	m := newManageEnv(t)
 	for _, path := range []string{"/accounts/remove", "/providers", "/providers/replace", "/providers/remove", "/plugins"} {
-		wantCode(t, m.adminBrowser.do(t, "POST", "/api"+path, `{}`), http.StatusBadRequest, "key_missing")
+		wantCode(t, m.adminBrowser.do(t, "POST", "/api"+path, `{}`), http.StatusForbidden, "confirm_needed")
 		wantCode(t, m.adminBrowser.do(t, "POST", "/api"+path, `{"admin_key":"wrong"}`), http.StatusForbidden, "wrong_key")
 		m.signOutAll(t)
 	}

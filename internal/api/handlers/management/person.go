@@ -15,7 +15,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/usageaccess"
 )
 
-// Person is someone who signed in to the back office with their own passkey.
+// Person is someone who signed in to the back office with their own password.
 type Person struct {
 	ID   string
 	Name string

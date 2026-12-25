@@ -79,7 +79,7 @@ func TestGoingBackLeavesPeopleAndTheirWayInAlone(t *testing.T) {
 		out := ""
 		people, sessions, invites := adminpeople.Default().People()
 		for _, one := range people {
-			out += fmt.Sprintln(one.ID, one.Name, one.Role, one.Off, len(one.Passkeys))
+			out += fmt.Sprintln(one.ID, one.Name, one.Role, one.Off, one.Password != nil)
 		}
 		return out + fmt.Sprintln(len(sessions), len(invites))
 	}
@@ -103,7 +103,7 @@ func TestGoingBackLeavesPeopleAndTheirWayInAlone(t *testing.T) {
 		t.Error("the people changed")
 	}
 	loaded()
-	bob.signInPasskey(t)
+	bob.signInAgain(t)
 }
 
 func TestGoingBackTakesAllItsRights(t *testing.T) {
@@ -116,7 +116,7 @@ func TestGoingBackTakesAllItsRights(t *testing.T) {
 		t.Helper()
 		return ada.sure(t, "POST", "/roles", m{"name": name, "rights": rights}).ID
 	}
-	all := role("All three", m{"settings": both, "providers": both, "routing": both})
+	all := role("All three", m{"settings": both, "accounts": both, "routing": both})
 	bob := e.member(t, ada, "Bob", all, nil)
 	bob.ok(t, "POST", "/settings", m{"values": m{"routing.session-affinity": true}})
 	e.load(t)
@@ -129,9 +129,9 @@ func TestGoingBackTakesAllItsRights(t *testing.T) {
 	restore := "/config-versions/" + then + "/restore"
 	etag := bob.json(t, "/config-versions/"+then)["etag"]
 	for name, rights := range map[string]m{
-		"no settings":  {"settings": []string{"see"}, "providers": both, "routing": both},
-		"no providers": {"settings": both, "routing": both},
-		"no routing":   {"settings": both, "providers": both, "routing": []string{"see"}},
+		"no settings": {"settings": []string{"see"}, "accounts": both, "routing": both},
+		"no accounts": {"settings": both, "routing": both},
+		"no routing":  {"settings": both, "accounts": both, "routing": []string{"see"}},
 	} {
 		carol := e.member(t, ada, strings.ReplaceAll(name, " ", "-"), role(name, rights), nil)
 		listed := carol.json(t, "/config-versions")
@@ -196,18 +196,18 @@ func TestTemplatesStayWithinTheAccountsOfAPerson(t *testing.T) {
 	ada := e.owner(t)
 	mine := []string{"two.json", "client-1.json"}
 	bob := e.member(t, ada, "Bob", "key-manager", mine)
-	ada.sure(t, "POST", "/consumers", m{"name": "hers", "accounts": []string{"one.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "hers", "accounts": []string{"one.json"}})
 	ada.ok(t, "POST", "/key-templates", m{"name": "foreign", "accounts": []string{"one.json"}, "models": []string{"secret-model"}})
 	ada.ok(t, "POST", "/key-templates", m{"name": "wide", "accounts": []string{"one.json", "two.json"}})
 	bob.ok(t, "POST", "/key-templates", m{"name": "basic", "accounts": []string{"two.json"}, "requests_per_minute": 60})
-	bob.sure(t, "POST", "/consumers", m{"name": "bot", "template": "basic"})
-	bob.sure(t, "POST", "/consumers", m{"name": "app", "accounts": []string{"client-1.json"}})
+	bob.ok(t, "POST", "/consumers", m{"name": "bot", "template": "basic"})
+	bob.ok(t, "POST", "/consumers", m{"name": "app", "accounts": []string{"client-1.json"}})
 	before := e.file(t)
 
 	// what is not his looks like what is not there
 	refused := func(method, path string, body m) string {
 		t.Helper()
-		bob.prove(t, "/confirm/options", "/confirm", m{"action": method + " " + path}, false)
+		bob.confirm(t, method+" "+path)
 		rec, _ := bob.try(t, method, path, body)
 		if rec.Code < 400 {
 			t.Fatalf("%s %s = %d %s", method, path, rec.Code, rec.Body)
@@ -283,7 +283,7 @@ func TestATemplateThatIsGoneIsNotTakenOver(t *testing.T) {
 	ada := e.owner(t)
 	bob := e.member(t, ada, "Bob", "key-manager", []string{"two.json"})
 	ada.ok(t, "POST", "/key-templates", m{"name": "basic", "accounts": []string{"one.json"}})
-	ada.sure(t, "POST", "/consumers", m{"name": "hers", "template": "basic"})
+	ada.ok(t, "POST", "/consumers", m{"name": "hers", "template": "basic"})
 	doc := e.file(t)
 	at, end := strings.Index(doc, "  key-templates:"), 0
 	if at < 0 {
@@ -311,7 +311,7 @@ func TestTheHistoryCountsTemplates(t *testing.T) {
 	bob := e.member(t, ada, "Bob", "key-manager", []string{"two.json"})
 	bob.ok(t, "POST", "/key-templates", m{"name": "basic", "accounts": []string{"two.json"}, "requests_per_minute": 5})
 	has(t, e.lastLine(t), `"person":"Bob"`, `"target":"basic"`)
-	bob.sure(t, "POST", "/consumers", m{"name": "bot", "template": "basic"})
+	bob.ok(t, "POST", "/consumers", m{"name": "bot", "template": "basic"})
 	before := len(e.lines(t))
 	for range 3 {
 		bob.ok(t, "PATCH", "/key-templates/basic", m{"requests_per_minute": 5})
@@ -374,7 +374,7 @@ func TestAnswersAreOnlyAboutOnesOwnKeys(t *testing.T) {
 	e.server.mgmt.SetAnswerPreviewer(handlers.NewBaseAPIHandlers(&e.host.current().SDKConfig, manager))
 	ada := e.owner(t)
 	bob := e.member(t, ada, "Bob", "key-manager", []string{"two.json"})
-	bob.sure(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	bob.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
 
 	get := func(u *user, path string) *httptest.ResponseRecorder {
 		t.Helper()
