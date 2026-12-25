@@ -25,12 +25,14 @@ export function sseParser(emit: (e: SseEvent) => void) {
   };
 }
 
-export async function readEvents(answer: Response, emit: (e: SseEvent) => void) {
+/** beat is called for whatever comes, also for the comments that only keep the line open */
+export async function readEvents(answer: Response, emit: (e: SseEvent) => void, beat?: () => void) {
   const reader = answer.body!.pipeThrough(new TextDecoderStream()).getReader();
   const feed = sseParser(emit);
   for (;;) {
     const { done, value } = await reader.read();
     if (done) return;
+    beat?.();
     feed(value);
   }
 }

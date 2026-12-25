@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { send } from "./client";
 import { ApiError } from "./errors";
+import { end } from "./session";
 import { readEvents } from "./sse";
 import type { UsageTotals } from "./usage";
 
@@ -51,6 +52,11 @@ export function merge(now: LiveUsage | null, next: Patch): LiveUsage {
 // reasons after which asking again gives the same answer
 const final = ["usage_access_changed", "no_right", "signed_out", "not_found"];
 
+/** The gateway sends something every 15 seconds. After this long the line is dead, as after the lid was closed */
+const silence = 40_000;
+/** However much happens, a page is drawn four times a second at most */
+const pace = 250;
+
 /** The live numbers of the gateway, connected again by itself when the line drops */
 export function useLive(on = true): Live {
   const [live, setLive] = useState<Live>({ state: "connecting", usage: null });
@@ -58,33 +64,58 @@ export function useLive(on = true): Live {
     if (!on) return;
     const stop = new AbortController();
     let wait = 1000;
-    let timer: ReturnType<typeof setTimeout>;
+    let again: ReturnType<typeof setTimeout>;
+    let drawing: ReturnType<typeof setTimeout> | undefined;
+    let usage: LiveUsage | null = null;
+    const draw = (state: Live["state"], reason?: string) => {
+      clearTimeout(drawing);
+      drawing = undefined;
+      setLive({ state, usage, reason });
+    };
     const connect = async () => {
       let reason = "";
+      const line = new AbortController();
+      let quiet = setTimeout(() => line.abort(), silence);
+      const beat = () => {
+        clearTimeout(quiet);
+        quiet = setTimeout(() => line.abort(), silence);
+      };
+      let first = true;
       try {
-        const answer = await send("GET", "/usage/live", undefined, { signal: stop.signal });
-        await readEvents(answer, ({ event, data }) => {
-          const body = JSON.parse(data);
-          if (event === "end") reason = String(body.reason ?? "");
-          if (event !== "usage") return;
-          wait = 1000;
-          setLive((old) => ({ state: "live", usage: merge(old.usage, body) }));
-        });
+        const answer = await send("GET", "/usage/live", undefined, { signal: AbortSignal.any([stop.signal, line.signal]) });
+        await readEvents(
+          answer,
+          ({ event, data }) => {
+            const body = JSON.parse(data);
+            if (event === "end") reason = String(body.reason ?? "");
+            if (event !== "usage") return;
+            wait = 1000;
+            usage = merge(usage, body);
+            if (first) draw("live");
+            else drawing ??= setTimeout(() => draw("live"), pace);
+            first = false;
+          },
+          beat,
+        );
       } catch (e) {
-        if (stop.signal.aborted) return;
-        reason = e instanceof ApiError ? e.code || String(e.status) : "";
+        reason ||= e instanceof ApiError ? e.code || String(e.status) : "";
         if (e instanceof ApiError && e.status === 404) reason = "not_found";
+      } finally {
+        clearTimeout(quiet);
+        line.abort();
       }
       if (stop.signal.aborted) return;
-      if (final.includes(reason)) return setLive((old) => ({ ...old, state: "stopped", reason }));
-      setLive((old) => ({ ...old, state: "again", reason }));
-      timer = setTimeout(connect, wait);
+      if (reason === "signed_out") return end(true);
+      if (final.includes(reason)) return draw("stopped", reason);
+      draw("again", reason);
+      again = setTimeout(connect, wait);
       wait = Math.min(wait * 2, 30_000);
     };
     void connect();
     return () => {
       stop.abort();
-      clearTimeout(timer);
+      clearTimeout(again);
+      clearTimeout(drawing);
     };
   }, [on]);
   return live;
