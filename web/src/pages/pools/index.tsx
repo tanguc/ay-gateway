@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useRoute } from "wouter";
+import { useEffect, useState } from "react";
+import { useLocation, useRoute, useSearch } from "wouter";
 import { type Account, useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
 import { useCan } from "@/api/session";
@@ -31,6 +31,16 @@ export default function PoolsPage() {
 function List() {
   const can = useCan();
   const [making, setMaking] = useState(false);
+  // /pools?new opens the form, the search sends people here
+  const asked = new URLSearchParams(useSearch()).has("new");
+  const [, go] = useLocation();
+  useEffect(() => {
+    if (asked) setMaking(true);
+  }, [asked]);
+  const close = () => {
+    setMaking(false);
+    if (asked) go("/pools", { replace: true });
+  };
   const pools = usePools(can("keys"));
   const accounts = useAccounts(can("accounts"));
   // without the accounts nobody can pick any
@@ -69,7 +79,7 @@ function List() {
           </Loaded>
         </Card>
       )}
-      {making && <PoolForm accounts={accounts.data ?? []} onClose={() => setMaking(false)} />}
+      {making && may && <PoolForm accounts={accounts.data ?? []} onClose={close} />}
     </Page>
   );
 }
