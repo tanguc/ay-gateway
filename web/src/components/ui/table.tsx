@@ -30,10 +30,12 @@ type Props<T> = {
   /** rows of 57 px, for two lines of text */
   tall?: boolean;
   className?: string;
+  /** what all rows add up to, as the gateway says it. The cells of the columns get it */
+  foot?: { name: ReactNode; row: T };
 };
 
 /** The first column names the row */
-export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, className }: Props<T>) {
+export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, className, foot }: Props<T>) {
   const [by, setBy] = useState({ id: sorted ?? "", back: false });
   const ordered = useMemo(() => sortRows(rows, columns.find((c) => c.id === by.id)?.sort, by.back), [rows, columns, by]);
   return (
@@ -72,6 +74,23 @@ export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, cl
             </tr>
           ))}
         </tbody>
+        {foot && (
+          <tfoot>
+            <tr>
+              {columns.map((c, i) =>
+                i === 0 ? (
+                  <th key={c.id} scope="row" className="b">
+                    {foot.name}
+                  </th>
+                ) : (
+                  <td key={c.id} className={cn("b", c.right && "r num", c.wide && "hm", c.className)}>
+                    {c.cell(foot.row)}
+                  </td>
+                ),
+              )}
+            </tr>
+          </tfoot>
+        )}
       </table>
       {phone && (
         <ul className="mo" aria-label={label}>
