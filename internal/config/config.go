@@ -98,6 +98,9 @@ type Config struct {
 	// response, so it stores conversation content. Default is false.
 	ErrorRequestLogs bool `yaml:"error-request-logs" json:"error-request-logs"`
 
+	// UsagePrices are own prices for the usage statistics, see UsagePrice.
+	UsagePrices UsagePrices `yaml:"usage-prices,omitempty" json:"usage-prices,omitempty"`
+
 	// UsageStatisticsEnabled toggles in-memory usage aggregation; when false, usage data is discarded.
 	UsageStatisticsEnabled bool `yaml:"usage-statistics-enabled" json:"usage-statistics-enabled"`
 

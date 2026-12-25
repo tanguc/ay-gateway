@@ -1457,6 +1457,22 @@ observability:
     # Default: 60. Max: 3600.
     redis-usage-queue-retention-seconds: 60
 
+    # Your own prices for the cost in the usage statistics, in USD per million tokens. The first
+    # entry that matches wins, and wins over the built-in list. * stands for any text.
+    # A missing cache price is the input price.
+    # usage-prices:
+    #   - model: "acme-large-*"
+    #     provider: "claude" # optional
+    #     input: "3"
+    #     output: "15"
+    #     cache-read: "0.3"
+    #     cache-write: "3.75"
+    #     cache-write-1h: "6"
+    #     above: # when the prompt is longer than this
+    #       prompt-tokens: 200000
+    #       input: "6"
+    #       output: "22.5"
+
   # Enable pprof HTTP debug server (host:port). Keep it bound to localhost for safety.
   pprof:
     enable: false

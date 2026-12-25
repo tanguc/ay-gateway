@@ -49,6 +49,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	if oldCfg.LoggingToFile != newCfg.LoggingToFile {
 		changes = append(changes, fmt.Sprintf("logging-to-file: %t -> %t", oldCfg.LoggingToFile, newCfg.LoggingToFile))
 	}
+	if !reflect.DeepEqual(oldCfg.UsagePrices, newCfg.UsagePrices) {
+		changes = append(changes, fmt.Sprintf("usage-prices: %d -> %d entries, updated", len(oldCfg.UsagePrices), len(newCfg.UsagePrices)))
+	}
 	if oldCfg.UsageStatisticsEnabled != newCfg.UsageStatisticsEnabled {
 		changes = append(changes, fmt.Sprintf("usage-statistics-enabled: %t -> %t", oldCfg.UsageStatisticsEnabled, newCfg.UsageStatisticsEnabled))
 	}

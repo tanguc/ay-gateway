@@ -118,7 +118,8 @@ func buildV8Paths() []configPath {
 		{"error-logs-max-files", "observability.logs.error-logs-max-files"},
 		{"error-request-logs", "observability.logs.error-request-logs"},
 		{"usage-statistics-enabled", "observability.usage.usage-statistics-enabled"},
-		{"redis-usage-queue-retention-seconds", "observability.usage.redis-usage-queue-retention-seconds"}, {"pprof", "observability.pprof"},
+		{"redis-usage-queue-retention-seconds", "observability.usage.redis-usage-queue-retention-seconds"},
+		{"usage-prices", "observability.usage.usage-prices"}, {"pprof", "observability.pprof"},
 	}
 	var out []configPath
 	var walk func(reflect.Type, string, []int)
