@@ -180,7 +180,12 @@ func TestChangingTheAddressAndNameOfABoughtKey(t *testing.T) {
 		t.Errorf("the note stayed behind: %v", got)
 	}
 	now = strings.Replace(now, "acme two", "acme three", 1)
-	for body, weight := range map[string]float64{`"weight":3`: 3, `"weight":0`: 0, `"weight":null`: 1} {
+	// in this order: null first would change nothing, and that is refused
+	for _, step := range []struct {
+		body   string
+		weight float64
+	}{{`"weight":3`, 3}, {`"weight":0`, 0}, {`"weight":null`, 1}} {
+		body, weight := step.body, step.weight
 		m.post(t, "/api/providers/change", now+`,`+body+`}`)
 		got = row(t, m.list(t), "openai-compatibility/0")
 		if got["weight"] != weight || got["keys"].([]any)[1].(map[string]any)["weight"] != weight {

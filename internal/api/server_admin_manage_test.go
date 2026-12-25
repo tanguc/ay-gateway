@@ -709,3 +709,58 @@ func (s *fileStore) Save(_ context.Context, a *coreauth.Auth) (string, error) {
 	return s.path, os.WriteFile(s.path, raw, 0o600)
 }
 func (s *fileStore) Delete(context.Context, string) error { return nil }
+
+// A service that is switched off makes no account, so a key added to it makes
+// none either. It used to be refused as a key that is there twice.
+func TestAKeyCanBeAddedToAServiceThatIsOff(t *testing.T) {
+	m := newManageEnv(t)
+	m.post(t, "/api/providers/status", `{`+at("openai-compatibility", 0, 0, "up-acme-router")+`,"off":true}`)
+	const fields = `"provider":"openai-compatibility","group":0,"group_name":"router","key":"up-acme-second"`
+	out := m.post(t, "/api/providers/check", `{`+fields+`}`)
+	var plan struct{ Reach json.RawMessage }
+	if json.Unmarshal([]byte(out), &plan) != nil || len(plan.Reach) == 0 {
+		t.Fatalf("check = %s", out)
+	}
+	m.post(t, "/api/providers", `{`+fields+`,"reach":`+string(plan.Reach)+`,`+confirm+`}`)
+	if !strings.Contains(m.file(t), `api-key: "up-acme-second"`) {
+		t.Fatalf("the key is not in the file:\n%s", m.file(t))
+	}
+	if configAccounts(t, m.host.running)["up-acme-second"] != nil {
+		t.Error("the service is off and still makes an account")
+	}
+	m.post(t, "/api/providers/status", `{`+at("openai-compatibility", 0, 0, "up-acme-router")+`,"off":false}`)
+	if configAccounts(t, m.host.running)["up-acme-second"] == nil {
+		t.Error("switched on, the new key makes no account")
+	}
+}
+
+// A model that is switched off in the list of a bought service is in no
+// registry, and the models page still has to offer it to switch it on again.
+func TestAModelSwitchedOffOnABoughtKeyIsStillListed(t *testing.T) {
+	m := newManageEnv(t)
+	id := configAccounts(t, m.host.running)["up-acme-router"].ID
+	router := `{"provider":"openai-compatibility","group":0,"name":"router",` + confirm
+	m.post(t, "/api/providers/change", router+`,"models":[{"name":"big","on":false}]}`)
+	raw := m.adminBrowser.do(t, "GET", "/api/models", "").Body.String()
+	var list struct {
+		Models []struct {
+			ID      string `json:"id"`
+			Off     bool   `json:"off"`
+			LeftOut []struct {
+				ID string `json:"id"`
+			} `json:"left_out"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range list.Models {
+		if one.ID == "big" {
+			if !one.Off || len(one.LeftOut) != 1 || one.LeftOut[0].ID != id {
+				t.Errorf("big = %+v", one)
+			}
+			return
+		}
+	}
+	t.Errorf("the model is gone from the list: %s", raw)
+}
