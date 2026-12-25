@@ -64,6 +64,7 @@ func TestWaysToWriteAModel(t *testing.T) {
 		"claude-opus-5-5": "claude-opus-5-5", "Claude-Opus-5-5": "claude-opus-5-5", "claude-opus-5-5(high)": "claude-opus-5-5", "claude-opus-5-5[1m]": "claude-opus-5-5",
 		"anthropic/claude-opus-5.5": "claude-opus-5-5", "copilot/claude-haiku-5.5": "claude-haiku-5-5", "claude-haiku-4-5": "claude-haiku-4-5-20251001",
 		"claude-opus-5-5-20260901": "claude-opus-5-5", "gpt-6-luna-2026-08-01": "gpt-6-luna", "minimax-m3": "MiniMax-M3",
+		"claude-opus-4-1": "claude-opus-4-1-20250805", "gpt-6.3-astra": "gpt-6.3-astra", "gpt-5.2-2025-12-11": "gpt-5.2", "gpt-5.4-nano": "gpt-5.4-nano",
 		// another product, or nobody knows
 		"claude-opus-5-5-fast": "", "claude-opus-6": "", "acme/claude-opus-5-5": "", "gpt-6-luna-pro": "", "": "", "()": "", "claude-opus-5-5-12345678": "",
 	} {
