@@ -39,6 +39,10 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	}
 	api.GET("/consumers", p.signedIn(p.listConsumers))
 	read("/usage", v8+"/observability/usage/consumers", "from", "to")
+	read("/usage/stats", v8+"/observability/usage/stats", "group_by", "from", "to", "bucket", "activity", "tz", "consumer", "account", "model", "provider", "app", "app_kind", "order", "top")
+	read("/usage/apps", v8+"/observability/usage/apps", "consumer", "from", "to")
+	read("/usage/prices", v8+"/observability/usage/prices")
+	read("/usage/limits", v8+"/observability/usage/limits", "from", "to", "account")
 	// neither has a text of a request or an error
 	read("/tries", v8+"/observability/requests/tries", "consumer", "account", "result", "request_id", "limit")
 	read("/audit", v8+"/observability/audit", "limit")
@@ -61,6 +65,7 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 		}
 	}))
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
+	api.PATCH("/consumers/:name/rules", p.signedIn(p.changeRules))
 	api.POST("/consumers/:name/key", p.changeConsumer(http.MethodPost, "/key"))
 	api.POST("/consumers/:name/revoke", p.changeConsumer(http.MethodDelete, ""))
 	api.POST("/keys/:fingerprint/name", p.changeUnnamed(http.MethodPost, "/consumer"))

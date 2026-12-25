@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/adminaudit"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/confighistory"
 	"github.com/tanguc/ay-gateway/internal/consumers"
@@ -258,7 +259,7 @@ func (h *Handler) noteConfigChange(c *gin.Context) func() {
 		}
 		known := append(h.clientKeys(), managementKeyFrom(c.Request))
 		person, _ := personFrom(c.Request.Context())
-		if err := store.Caused(after, confighistory.Change{Front: auditFront(c.Request), Person: cleanTarget(person.Name, known), PersonID: person.ID, Method: c.Request.Method,
+		if err := store.Caused(after, confighistory.Change{Front: auditFront(c.Request), Person: cleanTarget(person.Name, known), PersonID: person.ID, WithAI: adminaudit.ByAI(c.Request.Context()), Method: c.Request.Method,
 			Route: cleanTarget(c.FullPath(), known), Target: cleanTarget(target, known)}); err != nil {
 			log.Warnf("config versions: the change is not noted: %s", fileReason(err))
 		}

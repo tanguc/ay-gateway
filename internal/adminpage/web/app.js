@@ -881,7 +881,7 @@ function history(audit) {
         "tbody",
         {},
         audit.entries.map((e) =>
-          el("tr", {}, el("td", { class: "t" }, moment(e.time)), el("td", {}, deed(e)), el("td", {}, front(e.front)), el("td", { class: "t" }, e.result === "ok" ? "Done" : `${e.status >= 500 ? "Failed" : "Refused"} (${e.status})`)),
+          el("tr", {}, el("td", { class: "t" }, moment(e.time)), el("td", {}, deed(e)), el("td", {}, front(e.front) + (e.with_ai ? ", with AI" : "")), el("td", { class: "t" }, e.result === "ok" ? "Done" : `${e.status >= 500 ? "Failed" : "Refused"} (${e.status})`)),
         ),
       ),
     ),

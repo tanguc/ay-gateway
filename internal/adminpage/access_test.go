@@ -65,8 +65,8 @@ func TestEveryRouteHasARule(t *testing.T) {
 			t.Errorf("%s has no rule: add it to rules in access.go", name)
 		}
 		delete(left, name)
-		if kinds := len(one.any); ok && (one.open && (one.own || kinds > 0) || one.own && kinds > 0 || !one.open && !one.own && kinds == 0) {
-			t.Errorf("%s: the rule has to be one of open, own and rights", name)
+		if kinds := len(one.any); ok && (one.open && (one.own || kinds > 0) || one.own && kinds > 0 || one.owner == (one.open || one.own || kinds > 0)) {
+			t.Errorf("%s: the rule has to be one of open, own, owner and rights", name)
 		}
 		for _, n := range one.any {
 			if !slices.ContainsFunc(adminpeople.AreaActs, func(a adminpeople.AreaRights) bool { return a.Area == n.area && slices.Contains(a.Acts, n.act) }) {

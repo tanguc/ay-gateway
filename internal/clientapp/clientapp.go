@@ -305,6 +305,11 @@ func Gateway() App {
 	return App{ID: "ay-gateway", Kind: "automation", By: ByHeader, looked: true}
 }
 
+// BackOffice is the app of the questions people ask in the back office.
+func BackOffice() App {
+	return App{ID: "ay-back-office", Kind: chat, By: ByHeader, looked: true}
+}
+
 type contextKey struct{}
 
 // With notes the app of the request of ctx.

@@ -9,6 +9,7 @@ package adminaudit
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -34,14 +35,28 @@ type Entry struct {
 	// key, which says nothing about who holds it
 	Person   string `json:"person,omitempty"`
 	PersonID string `json:"person_id,omitempty"`
-	Method   string `json:"method"`
-	Route    string `json:"route"`
-	Target   string `json:"target,omitempty"`
+	// WithAI is set for a change Ask AI proposed and this person accepted
+	WithAI bool   `json:"with_ai,omitempty"`
+	Method string `json:"method"`
+	Route  string `json:"route"`
+	Target string `json:"target,omitempty"`
 	// Detail says what was asked for where the route alone does not, like
 	// "disabled" for an account that is switched off
 	Detail string `json:"detail,omitempty"`
 	Status int    `json:"status"`
 	Result string `json:"result"`
+}
+
+type withAI struct{}
+
+// WithAI marks a request of the back office that Ask AI prepared. It travels in
+// the context, so no HTTP client can claim it or leave it out.
+func WithAI(ctx context.Context) context.Context { return context.WithValue(ctx, withAI{}, true) }
+
+// ByAI says whether ctx is marked.
+func ByAI(ctx context.Context) bool {
+	marked, _ := ctx.Value(withAI{}).(bool)
+	return marked
 }
 
 // Log appends to and reads one trail.

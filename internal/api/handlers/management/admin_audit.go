@@ -245,7 +245,7 @@ func (h *Handler) AuditUnrouted(c *gin.Context) func() {
 		}
 		person, _ := personFrom(c.Request.Context())
 		e := adminaudit.Entry{
-			Person: cleanTarget(person.Name, known), PersonID: person.ID,
+			Person: cleanTarget(person.Name, known), PersonID: person.ID, WithAI: adminaudit.ByAI(c.Request.Context()),
 			Time: time.Now().UTC(), Front: auditFront(c.Request), Method: c.Request.Method,
 			Route: cleanTarget(route, known), Target: cleanTarget(target, known), Detail: cleanTarget(c.GetString(auditDetailKey), known), Status: status, Result: result,
 		}

@@ -553,6 +553,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	if oldCfg.RemoteManagement.People != newCfg.RemoteManagement.People {
 		changes = append(changes, "remote-management.people: changed")
 	}
+	if oldCfg.RemoteManagement.AskAI != newCfg.RemoteManagement.AskAI {
+		changes = append(changes, "remote-management.ask-ai: changed")
+	}
 	oldPanelRepo := strings.TrimSpace(oldCfg.RemoteManagement.PanelGitHubRepository)
 	newPanelRepo := strings.TrimSpace(newCfg.RemoteManagement.PanelGitHubRepository)
 	if oldPanelRepo != newPanelRepo {

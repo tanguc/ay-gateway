@@ -42,6 +42,8 @@ type rule struct {
 	open bool
 	// own is for everybody who is signed in, about themselves
 	own bool
+	// owner is for owners alone
+	owner bool
 	// any of these rights is enough
 	any []need
 	// all of these are needed besides
@@ -88,6 +90,21 @@ var rules = map[string]rule{
 	"POST /me/passkeys/:passkey/remove": {own: true, ask: askEach, counts: true, urgent: true},
 	"POST /me/link":                     {own: true, ask: askEach, counts: true},
 
+	// each tool of the assistant is checked by the route it calls
+	"GET /ask":                      {own: true},
+	"POST /ask":                     {own: true},
+	"GET /ask/conversations/:id":    {own: true},
+	"DELETE /ask/conversations/:id": {own: true},
+	"POST /ask/cards/:id/accept":    {own: true},
+	"POST /ask/cards/:id/dismiss":   {own: true},
+	"GET /ask/settings":             {owner: true},
+	"PUT /ask/settings":             {owner: true, ask: askEach},
+	"GET /ask/models":               {owner: true},
+
+	"GET /usage/stats":    right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /usage/apps":     right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /usage/prices":   right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /usage/limits":   right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /usage":          right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /limits/claude":  right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /limits/copilot": right(adminpeople.Usage, adminpeople.See, askNever),
@@ -99,6 +116,7 @@ var rules = map[string]rule{
 	"POST /consumers/:name/key":             right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
 	"POST /consumers/:name/revoke":          right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"GET /consumers/:name/answers":          right(adminpeople.Keys, adminpeople.See, askNever),
+	"PATCH /consumers/:name/rules":          right(adminpeople.Keys, adminpeople.Change, askFresh),
 	"PUT /consumers/:name/template":         right(adminpeople.Keys, adminpeople.Change, askFresh),
 	"POST /consumers/:name/template/remove": right(adminpeople.Keys, adminpeople.Change, askFresh),
 	"GET /key-templates":                    right(adminpeople.Keys, adminpeople.See, askNever),
@@ -211,6 +229,10 @@ func (p *Page) access(c *gin.Context) {
 	if !takeBody(c) {
 		return
 	}
+	if _, allowed := forAI(c); !allowed {
+		refuse(c, http.StatusForbidden, "not_for_ai", "Ask AI can't do this.")
+		return
+	}
 	r, known := ruleOf(c)
 	if r.open {
 		c.Next()
@@ -291,6 +313,7 @@ func askAgain(c *gin.Context, each bool) {
 var undoable = map[string]bool{
 	"POST /consumers":                       true,
 	"PUT /consumers/:name/accounts":         true,
+	"PATCH /consumers/:name/rules":          true,
 	"PUT /consumers/:name/template":         true,
 	"POST /consumers/:name/template/remove": true,
 	"POST /keys/:fingerprint/name":          true,

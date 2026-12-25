@@ -40,7 +40,7 @@ func RequestLoggingMiddleware(logger logging.RequestLogger) gin.HandlerFunc {
 			return
 		}
 
-		if shouldSkipMethodForRequestLogging(c.Request) {
+		if shouldSkipMethodForRequestLogging(c.Request) || logging.Unlogged(c.Request.Context()) {
 			c.Next()
 			return
 		}
