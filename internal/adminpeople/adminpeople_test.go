@@ -790,3 +790,39 @@ func TestOldRolesGetTheRightToAskWhenTheyChangeSomething(t *testing.T) {
 		t.Error("the right came back with a restart")
 	}
 }
+
+// A link for a new password makes its opener that person.
+func TestOnlyAnOwnerMakesALinkForAnEqual(t *testing.T) {
+	e := newEnv(t)
+	ada := e.actor(e.first())
+	boss := e.role("Boss", Rights{People: {See, Change, Remove}, Keys: {See, Change}})
+	same := e.role("Other boss", Rights{People: {See, Change, Remove}, Keys: {See, Change}})
+	less := e.role("Keys", Rights{Keys: {See}})
+	bobIn := e.join(ada, "Bob", Grant{Role: boss})
+	bob, carol, dan, eve := e.actor(bobIn), e.join(ada, "Carol", Grant{Role: boss}), e.join(ada, "Dan", Grant{Role: same}), e.join(ada, "Eve", Grant{Role: less})
+	for _, equal := range []SignedIn{carol, dan} {
+		_, _, err := e.PasswordLink(bob, equal.Person.ID, InviteTime)
+		want(t, err, ErrEqual)
+	}
+	for _, id := range []string{eve.Person.ID, bob.ID} {
+		if _, _, err := e.PasswordLink(bob, id, InviteTime); err != nil {
+			t.Errorf("a link for %s: %v", id, err)
+		}
+	}
+	// an owner and the management key make one for everybody
+	for _, by := range []Actor{ada, Key()} {
+		for _, id := range []string{carol.Person.ID, ada.ID} {
+			if _, _, err := e.PasswordLink(by, id, InviteTime); by.ID != "" || id != ada.ID {
+				e.must(err)
+			}
+		}
+	}
+	// what an equal could do before stays: signing out, switching off, removing
+	off := true
+	_, _, err := e.EndSessions(bob, carol.Person.ID, "", "")
+	e.must(err)
+	_, err = e.Edit(bob, carol.Person.ID, Edit{Off: &off})
+	e.must(err)
+	_, err = e.Remove(bob, dan.Person.ID)
+	e.must(err)
+}

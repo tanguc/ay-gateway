@@ -209,7 +209,7 @@ For people with the rights for `people`, and the management key. All but the lis
 | `POST /invites/<id>/cancel` | take a link back |
 | `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts` |
 | `POST /people/<id>/remove` | `{"confirm_name"}`. Answers with `client_keys` |
-| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself it is good for 15 minutes at most |
+| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself it is good for 15 minutes at most. For someone who may do as much as the one who asks, only an owner makes it: 403 `equal_rights` |
 | `POST /people/<id>/sessions/end`, `.../sessions/<id>/end` | sign them out |
 | `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}` |
 | `POST /people/start-over` | put a damaged file aside, see below |
@@ -372,6 +372,10 @@ These four are fixed. Others are made with `POST /roles`:
   owners, and a test fails until it has one.
 - Nobody can give a role, change a role, make a link for or otherwise act on a person, when that takes a right they
   don't have (`beyond_rights`). An owner can only be changed by an owner or the management key.
+- Whoever opens a link for a new password becomes that person. So someone with `people` change makes one only for
+  people who may do less than they do, and for themselves. For an equal, one with the same rights or the same role, only
+  an owner and the management key make it (`equal_rights`). Signing an equal out, switching them off and removing them
+  stay possible.
 - The last owner can't be removed, switched off or given another role, and neither can the last one with a
   password (`last_owner`).
 - A role with nothing but `keys` can be limited to accounts, and `key-manager` has to be. Such a person sees and
