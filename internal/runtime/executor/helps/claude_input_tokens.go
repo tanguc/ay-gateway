@@ -29,6 +29,29 @@ type ClaudeInputTokenState struct {
 	originalRequest []byte
 	codec           tokenizer.Codec
 	handled         bool
+	// early is the estimate Start began, nil without one
+	early chan claudeInputTokenEstimate
+}
+
+type claudeInputTokenEstimate struct {
+	count int64
+	err   error
+}
+
+// Start begins the estimate now, next to the upstream request. It takes tens of
+// milliseconds for a long conversation, and the first chunk of the answer would
+// have to wait for it. The original request must not change until the stream ends.
+func (state *ClaudeInputTokenState) Start() *ClaudeInputTokenState {
+	if state == nil || state.handled || state.early != nil {
+		return state
+	}
+	early := make(chan claudeInputTokenEstimate, 1)
+	state.early = early
+	go func() {
+		count, err := state.count()
+		early <- claudeInputTokenEstimate{count, err}
+	}()
+	return state
 }
 
 // NewClaudeInputTokenState creates request-scoped state for translated Claude input token usage.
@@ -385,6 +408,14 @@ func (state *ClaudeInputTokenState) applyChunk(ctx context.Context, chunk []byte
 }
 
 func (state *ClaudeInputTokenState) estimate() (int64, error) {
+	if state.early != nil {
+		early := <-state.early
+		return early.count, early.err
+	}
+	return state.count()
+}
+
+func (state *ClaudeInputTokenState) count() (int64, error) {
 	enc := state.codec
 	if enc == nil {
 		var err error

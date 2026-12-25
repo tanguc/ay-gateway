@@ -186,6 +186,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, re
 			bootstrapStart = nowCodexBootstrap()
 		}
 	}
+	claudeInputTokens := helps.NewClaudeInputTokenState(from, to, responseFormat, originalPayload).Start()
 	httpResp, err := doCodexRequest(httpClient, httpReq, upstreamBody, prepareHeaders, responseReady)
 	if err != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
@@ -240,7 +241,6 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, re
 			return false
 		})
 	}
-	claudeInputTokens := helps.NewClaudeInputTokenState(from, to, responseFormat, originalPayload)
 	var param any
 	outputItemsByIndex := make(map[int64][]byte)
 	var outputItemsFallback [][]byte
