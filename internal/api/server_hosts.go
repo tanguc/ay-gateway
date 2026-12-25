@@ -48,17 +48,32 @@ func hostOf(v string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.Trim(v, "[]"), "."))
 }
 
-// ownHost says whether the admin routes answer a request under its Host.
-func (s *Server) ownHost(r *http.Request) bool {
+// strangeHost returns the name of a request that the admin routes do not
+// answer under, or false when there is none.
+func (s *Server) strangeHost(r *http.Request) (string, bool) {
+	if peer, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && s.trustsProxy(peer) {
+		// a proxy on another machine answers for the names it serves. One on this
+		// machine has the address of every page and program here, so nothing
+		// tells its requests from theirs: the names count as without it, also
+		// the one it says the client used
+		if ip, err := netip.ParseAddr(peer); err != nil || !ip.Unmap().IsLoopback() {
+			return "", false
+		}
+		first, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
+		if first = hostOf(first); !s.ownName(first) {
+			return first, true
+		}
+	}
 	host := hostOf(r.Host)
+	return host, !s.ownName(host)
+}
+
+// ownName says whether a name is one of the gateway's.
+func (s *Server) ownName(host string) bool {
 	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return true
 	}
 	if _, err := netip.ParseAddr(host); err == nil {
-		return true
-	}
-	// a proxy the config trusts answers for the names it serves
-	if peer, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && s.trustsProxy(peer) {
 		return true
 	}
 	names := append([]string{}, extraHosts...)
@@ -91,8 +106,8 @@ var refusedHosts sync.Map
 
 // refuseHost answers a request that came under a name of somebody else, and
 // says once per name how to make it one of the gateway's.
-func refuseHost(c *gin.Context) {
-	host, shown := hostOf(c.Request.Host), ""
+func refuseHost(c *gin.Context, host string) {
+	shown := ""
 	if len(host) <= 253 && !strings.ContainsFunc(host, func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '-' && r != '_'
 	}) {

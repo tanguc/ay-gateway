@@ -49,6 +49,11 @@ func (s *Server) handleRedisConnection(conn net.Conn, reader *bufio.Reader) {
 	_ = conn.SetReadDeadline(time.Now().Add(muxSniffDeadline))
 
 	clientIP, localClient := resolveRemoteIP(conn.RemoteAddr())
+	// with a proxy on this machine in server.trusted-proxies, what comes from
+	// this machine can be passed on, and nothing in this protocol says so
+	if localClient && s.trustsProxy(clientIP) {
+		localClient = false
+	}
 	authed := false
 	writer := bufio.NewWriter(conn)
 	defer func() {

@@ -89,7 +89,12 @@ before a key is looked at or counted, with the name of the line to add.
 | `management.people.address` and `local-address` | |
 | `management.hosts` | a list for every other name: `hosts: ["gateway.lan", "box.tail1234.ts.net"]`. It applies without a restart |
 
-A request that a proxy in `server.trusted-proxies` passes on is not checked: that proxy decides which names it serves.
+A request that a proxy on another machine in `server.trusted-proxies` passes on is not checked: that proxy decides
+which names it serves. A proxy on the gateway's own machine (`127.0.0.1` or `::1` in that list) is checked like a
+direct caller, because every page and program on that machine has its address: both `Host` and the first name in
+`X-Forwarded-Host`, when it sends one, have to be names from the table. With such a proxy the Redis protocol on the
+same port no longer takes a connection from this machine for a local one: it needs `allow-remote: true` and the
+management key.
 A proxy or tunnel that is not trusted and passes its own name on as `Host` needs that name in `management.hosts`.
 The model routes (`/v1/...`) answer under every name, and so does the address a provider sends the browser back to
 after a login.

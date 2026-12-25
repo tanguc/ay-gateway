@@ -25,8 +25,9 @@ to the OAuth callbacks still works, and so does every client that is not a brows
 
 The same routes answer only under a name the gateway knows as its own: an IP address, `localhost`, the machine's name,
 `server.host`, the names of its certificate, `management.people.address` and the list `management.hosts`. Under any
-other `Host` the answer is `421` with `unknown_host`, before the key is looked at, unless a proxy in
-`server.trusted-proxies` passed the request on. See [names of the gateway](admin-page.md#names-of-the-gateway).
+other `Host` the answer is `421` with `unknown_host`, before the key is looked at, unless a proxy on another machine in
+`server.trusted-proxies` passed the request on. A proxy on the gateway's own machine is checked like a direct caller,
+with the name in `X-Forwarded-Host` as well. See [names of the gateway](admin-page.md#names-of-the-gateway).
 
 `GET /v8/management/server/server-id` returns the active server identity:
 

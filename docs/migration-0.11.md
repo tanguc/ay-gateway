@@ -3,8 +3,16 @@
 The config and the store of 0.6 to 0.10 work as they are. One thing to check before the update: **if you open the back
 office, the management API or `/mcp` under a name** that is not `localhost`, the machine's own name, a name of the
 gateway's certificate or `management.people.address`, add it to the new list `management.hosts`, or these routes answer
-421 `unknown_host` under it. By IP address nothing changes, and neither behind a proxy that is in
+421 `unknown_host` under it. By IP address nothing changes, and neither behind a proxy on another machine that is in
 `server.trusted-proxies`. See [names of the gateway](admin-page.md#names-of-the-gateway).
+
+Who has to add a name: everybody who reaches these routes under a name directly, and **everybody whose proxy runs on
+the gateway's own machine**, so with `127.0.0.1` or `::1` in `server.trusted-proxies`, like Caddy, nginx or a tunnel
+next to the gateway. Such a proxy has the address of every page and program on that machine, so it does not answer for
+its names: add each name it serves the back office under, unless it is `management.people.address` or another name
+from the table already. The name counts in `Host` and, when the proxy sends it, in `X-Forwarded-Host`. With such a proxy the Redis protocol on
+the gateway's port also stops treating a connection from this machine as local: it needs `allow-remote: true` and the
+management key, and the key a launcher passes for this machine alone does not open it.
 
 ```yaml
 management:

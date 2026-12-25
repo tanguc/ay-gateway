@@ -766,3 +766,42 @@ func TestRedisProtocol_MalformedAndOverflowFramesDoNotCrashServer(t *testing.T) 
 		t.Fatalf("unexpected AUTH response: %q", msg)
 	}
 }
+
+func TestRedisProtocol_LocalMeansNotPassedOn(t *testing.T) {
+	t.Setenv("MANAGEMENT_PASSWORD", "the-configured-key")
+	redisqueue.SetEnabled(false)
+	t.Cleanup(func() { redisqueue.SetEnabled(false) })
+	const local = "local-test"
+	auth := func(trusted []string) string {
+		t.Helper()
+		server := newTestServerWithOptions(t, WithLocalManagementPassword(local))
+		server.trustedProxies = trusted
+		addr, stop := startRedisMuxListener(t, server)
+		defer stop()
+		conn, errDial := net.DialTimeout("tcp", addr, time.Second)
+		if errDial != nil {
+			t.Fatalf("failed to dial redis listener: %v", errDial)
+		}
+		defer func() { _ = conn.Close() }()
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		if errWrite := writeTestRESPCommand(conn, "AUTH", local); errWrite != nil {
+			t.Fatalf("failed to write AUTH command: %v", errWrite)
+		}
+		line, errRead := readTestRESPLine(bufio.NewReader(conn))
+		if errRead != nil {
+			t.Fatalf("failed to read AUTH response: %v", errRead)
+		}
+		return line
+	}
+	if got := auth(nil); got != "+OK" {
+		t.Fatalf("the key of this machine from this machine = %q", got)
+	}
+	if got := auth([]string{"192.0.2.1"}); got != "+OK" {
+		t.Fatalf("with a proxy on another machine = %q", got)
+	}
+	// a proxy on this machine is trusted: its connections are not this machine's,
+	// and the key that only works here does not open them
+	if got := auth([]string{"127.0.0.1"}); got != "-ERR invalid management key" {
+		t.Fatalf("with a proxy on this machine = %q", got)
+	}
+}
