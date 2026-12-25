@@ -234,7 +234,8 @@ them ask is in [Confirming](#confirming):
 |---|---|---|
 | `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key |
 | `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools) |
-| `POST /pools`, `PATCH /pools/<name>` | `keys` change | `{"name", "note", "order", "accounts", "next_models"}` |
+| `POST /pools` | `keys` change and `accounts` see | `{"name", "note", "order", "accounts", "next_models"}`. A pool names accounts, so a key manager who is limited to some accounts makes none |
+| `PATCH /pools/<name>` | `keys` change | the same fields |
 | `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back, for 7 days |
 | `POST /pools/<name>/remove` | `keys` remove | refused while keys use it. Asks each time |
 | `PUT /consumers/<name>/pool` | `keys` change | `{"pool"}`. For a key made elsewhere also `confirm_name` |
