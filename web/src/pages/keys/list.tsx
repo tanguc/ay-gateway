@@ -104,6 +104,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
         <Link href={`/keys/${part(l.id)}`} className="block no-underline">
           <span className="b block [overflow-wrap:anywhere]">{l.name}</span>
           <span className="num dim block text-[12px]">{l.shown}</span>
+          {l.askAi && <span className="sm sec block">Ask AI runs on it</span>}
         </Link>
       ),
     },

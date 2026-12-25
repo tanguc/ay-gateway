@@ -113,3 +113,13 @@ test("a key without a name reaches the shared group", () => {
   expect(why(data, 0, "one.json")).toMatchObject({ title: "Yes, it reaches one", may: undefined });
   expect(why(data, 0, "k1").may).toBeUndefined();
 });
+
+test("an area without a look has one right that stands alone", () => {
+  expect(flipRight({ keys: ["see"] }, "ask", "use")).toEqual({ keys: ["see"], ask: ["use"] });
+  expect(flipRight({ keys: ["see"], ask: ["use"] }, "ask", "use")).toEqual({ keys: ["see"] });
+  expect(sameRights({ ask: ["use"] }, {})).toBe(false);
+  expect(rightsText({ ask: ["use"] })).toBe("Use Ask AI");
+  expect(rightsText({ keys: ["see", "change"], usage: ["see"], ask: ["use"] })).toBe("Change keys, see usage, use Ask AI");
+  // a role with keys and Ask AI can still be limited to accounts
+  expect(canLimit(role("r-1", { keys: ["see"], ask: ["use"] }))).toBe(true);
+});

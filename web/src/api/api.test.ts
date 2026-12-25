@@ -28,3 +28,26 @@ test("rights", () => {
   expect(allows(as(), "settings", "change")).toBe(true);
   expect(allows({ state: "out", ended: false }, "keys")).toBe(false);
 });
+
+test("too many checks say how long to wait", () => {
+  expect(wordsFor(429, { error: "too_many_checks", retry_after: 40 }, 40)).toEqual({ code: "too_many_checks", message: "Too many checks in a row. Try again in 1 min." });
+  expect(wordsFor(429, { error: "too_many_checks" }).message).toBe("Too many checks in a row. Try again in a minute.");
+});
+
+test("an unknown host keeps the words of the gateway, which name the config line", () => {
+  const said = 'This gateway does not answer under the name "evil.example". Add it to management.hosts in config.yaml.';
+  expect(wordsFor(421, { error: "unknown_host", message: said })).toEqual({ code: "unknown_host", message: said });
+});
+
+test("refusals of the security rules have words of their own", () => {
+  for (const code of ["ask_key_owner_only", "owner_only", "equal_rights", "undo_expired", "undo_outdated"]) expect(wordsFor(409, { error: code }).message).not.toContain("error");
+  expect(wordsFor(403, { error: "equal_rights" }).message).toContain("only an owner");
+});
+
+test("asking the assistant is a right of its own, without a look", () => {
+  const person = (rights: Record<string, string[]>) => ({ state: "in", version: "1", idle_minutes: 1, person: { id: "1", name: "Sam", role: "r", role_name: "R", owner: false, rights, accounts: null, session: "s" } }) as Session;
+  expect(allows(person({ ask: ["use"] }), "ask", "use")).toBe(true);
+  expect(allows(person({ usage: ["see"], logs: ["see"] }), "ask", "use")).toBe(false);
+  // the admin key
+  expect(allows({ state: "in", version: "1", idle_minutes: 1 }, "ask", "use")).toBe(true);
+});

@@ -112,25 +112,38 @@ function Editor({ data, people }: { data: Roles; people?: People }) {
                   <span className="b">{areaOf(area).name}</span>
                   {areaOf(area).about && <span className="sm dim block">{areaOf(area).about}</span>}
                 </th>
-                {acts.map(({ act, name }) => (
-                  <td key={act}>
-                    {possible.includes(act) ? (
-                      <Checkbox
-                        checked={owner || !!rights[area]?.includes(act)}
-                        disabled={locked}
-                        label={`${name} ${areaOf(area).name}`}
-                        onChange={() => setEdit(flipRight(rights, area, act))}
-                      />
-                    ) : (
-                      <>
-                        <span className="dim" aria-hidden="true">
-                          –
+                {acts.map(({ act: column, name: columnName }) => {
+                  // an area without a look has one act of its own, drawn in the first column
+                  const alone = !possible.includes("see") && column === "see" ? possible[0] : undefined;
+                  const act = alone ?? column;
+                  const name = alone ? `${alone[0]!.toUpperCase()}${alone.slice(1)}` : columnName;
+                  return (
+                    <td key={column}>
+                      {possible.includes(act) ? (
+                        <span className="flex items-center gap-2">
+                          <Checkbox
+                            checked={owner || !!rights[area]?.includes(act)}
+                            disabled={locked}
+                            label={`${name} ${areaOf(area).name}`}
+                            onChange={() => setEdit(flipRight(rights, area, act))}
+                          />
+                          {alone && (
+                            <span className="sm sec" aria-hidden="true">
+                              {name}
+                            </span>
+                          )}
                         </span>
-                        <span className="vh">Not possible</span>
-                      </>
-                    )}
-                  </td>
-                ))}
+                      ) : (
+                        <>
+                          <span className="dim" aria-hidden="true">
+                            –
+                          </span>
+                          <span className="vh">Not possible</span>
+                        </>
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

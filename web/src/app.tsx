@@ -2,8 +2,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
 import { ApiError } from "./api/errors";
-import { borrow, end, session, type SessionInfo, token } from "./api/session";
-import { Down } from "./components/down";
+import { borrow, end, session, type SessionInfo, token, wrongHost } from "./api/session";
+import { Down, WrongHost } from "./components/down";
 import { ask } from "./shell/state";
 
 const Shell = lazy(() => import("./shell").then((m) => ({ default: m.Shell })));
@@ -17,6 +17,7 @@ export function App({ client }: { client: QueryClient }) {
   const now = session.use();
   const [join, setJoin] = useState(link);
   const [down, setDown] = useState(false);
+  const unknown = wrongHost.use();
 
   const start = useCallback(async () => {
     setDown(false);
@@ -38,6 +39,7 @@ export function App({ client }: { client: QueryClient }) {
     ask.set({ open: false });
   }, [now.state, client]);
 
+  if (unknown) return <WrongHost message={unknown} />;
   if (down) return <Down onRetry={start} alone />;
   if (now.state === "starting") return null;
   return (

@@ -135,6 +135,8 @@ export const replaceBought = (a: Account, key: BoughtKey, fresh: string, anyway:
   api.post("/providers/replace", { provider: a.provider, group: a.group, key: key.key, fingerprint: key.fingerprint, new_key: fresh, ...(anyway && { save_anyway: true }) });
 
 export type BoughtChange = Partial<{
+  /** a key the account has now. People send it with a new base_url or proxy */
+  current_key: string;
   new_name: string;
   base_url: string;
   proxy: string;

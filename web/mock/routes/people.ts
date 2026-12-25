@@ -16,11 +16,12 @@ const areas = [
   { area: "history", acts: see },
   { area: "people", acts: all },
   { area: "settings", acts: ["see", "change"] },
+  { area: "ask", acts: ["use"] },
 ];
 const roles: Role[] = [
   { id: "owner", name: "Owner", built_in: true, rights: Object.fromEntries(areas.map((one) => [one.area, one.acts])) },
-  { id: "admin", name: "Admin", built_in: true, rights: { usage: see, keys: all, accounts: all, routing: ["see", "change"], logs: see, texts: see, history: see } },
-  { id: "key-manager", name: "Key manager", built_in: true, rights: { keys: all } },
+  { id: "admin", name: "Admin", built_in: true, rights: { usage: see, keys: all, accounts: all, routing: ["see", "change"], logs: see, texts: see, history: see, ask: ["use"] } },
+  { id: "key-manager", name: "Key manager", built_in: true, rights: { keys: all, ask: ["use"] } },
   { id: "viewer", name: "Viewer", built_in: true, rights: { usage: see, logs: see } },
 ];
 const own: Role = { id: "r-1a2b", name: "Accountant", built_in: false, rights: { usage: see, accounts: see } };
@@ -86,7 +87,7 @@ export const routes: Routes = {
   "GET /people/:id": needsPerson((_, one) => ({ ...one, client_keys: keysOf(one.id) })),
   "PATCH /people/:id": asks(needsPerson((_, one) => (one.role === "owner" ? refuse(409, "last_owner", "This is the last owner.") : { status: "ok" }))),
   "POST /people/:id/remove": asks(needsPerson((_, one) => ({ status: "ok", client_keys: keysOf(one.id) }))),
-  "POST /people/:id/link": asks(needsPerson(({ flags, body }) => ({ status: "ok", id: "77d2", link: secret("password", flags), expires: ahead((body.hours ?? 24) * 60) }))),
+  "POST /people/:id/link": asks(needsPerson(({ flags, body }) => flags.has("manager") ? refuse(403, "equal_rights", "This person may do as much as you. An owner has to make this link.") : ({ status: "ok", id: "77d2", link: secret("password", flags), expires: ahead((body.hours ?? 24) * 60) }))),
   "POST /people/:id/sessions/end": asks(needsPerson((_, one) => ({ status: "ok", ended: one.sessions.length }))),
   "POST /people/:id/sessions/:session/end": asks(needsPerson(() => ({ status: "ok", ended: 1 }))),
   "POST /people/start-over": asks(() => ({ status: "ok" })),

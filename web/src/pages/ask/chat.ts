@@ -24,15 +24,17 @@ export type Card = {
   expires: string;
 };
 
-type ServerItem =
+export type ServerItem =
   | { type: "question"; text: string }
   | { type: "tool"; id: string; name: string; says: string; state: "started" | "done" | "failed" }
   | { type: "text"; text: string }
   | { type: "card"; card: Card }
+  // older_dropped: a long conversation lost its beginning
+  | { type: "note"; code: string; message: string }
   | { type: "error"; code: string; message: string };
 
 export type Item =
-  | Exclude<ServerItem, { type: "card" }>
+  | Exclude<ServerItem, { type: "card" } | { type: "note" }>
   // said: how it ended, when that went wrong. undone: taken back in this tab
   | { type: "card"; card: Card; said?: string; undone?: boolean }
   | { type: "note"; text: string };
@@ -44,6 +46,8 @@ export type Overview = {
   left_today: number;
   running: boolean;
   may_set: boolean;
+  /** false: the role has no right to ask. Missing on a gateway from before that right */
+  may_ask?: boolean;
   conversations: { id: string; title: string; updated: string }[];
 };
 
@@ -187,7 +191,14 @@ export async function look(id = chat.get().id) {
   // something else was started or closed while this was read
   if (chat.get().id !== before.id || run !== mine) return;
   const known = new Map(chat.get().items.flatMap((one) => (one.type === "card" ? [[one.card.id, one]] : [])));
-  change({ id: got.id, items: got.items.map((one) => (one.type === "card" ? { ...known.get(one.card.id), type: "card", card: one.card } : one)) });
+  change({ id: got.id, items: got.items.map((one) => fromServer(one, known)) });
+}
+
+/** An item as the gateway keeps it, with what this tab knows of its cards */
+export function fromServer(one: ServerItem, known: Map<string, Item> = new Map()): Item {
+  if (one.type === "card") return { ...known.get(one.card.id), type: "card", card: one.card };
+  if (one.type === "note") return { type: "note", text: one.message || "The beginning of this conversation is no longer kept." };
+  return one;
 }
 
 let restored = false;

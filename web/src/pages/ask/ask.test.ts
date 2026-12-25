@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { apply, type Card, type Item } from "./chat";
+import { apply, type Card, fromServer, type Item } from "./chat";
 import { inTurns } from "./turns";
 import { blocks, inline, pageOf } from "./md";
 import { contextOf, hintsFor, undoOf, yesOf } from "./words";
@@ -90,4 +90,14 @@ test("what is open goes with the question", () => {
   expect(contextOf("/accounts/one", "id=a%2Fb")).toEqual({ page: "accounts", object: "a/b" });
   expect(contextOf("/", "")).toEqual({ page: "overview" });
   expect(hintsFor((area) => area === "usage", true)).toEqual(["What is wrong with the config file?", "What did we use this week?"]);
+});
+
+test("a long conversation says that its beginning is gone", () => {
+  expect(fromServer({ type: "note", code: "older_dropped", message: "The beginning is no longer kept." })).toEqual({ type: "note", text: "The beginning is no longer kept." });
+  expect(fromServer({ type: "note", code: "older_dropped", message: "" })).toEqual({ type: "note", text: "The beginning of this conversation is no longer kept." });
+  expect(fromServer({ type: "text", text: "Hello" })).toEqual({ type: "text", text: "Hello" });
+});
+
+test("an answer that got too long ends with a note", () => {
+  expect(apply([{ type: "text", text: "Half" }], { event: "done", data: { reason: "length" } }).at(-1)).toEqual({ type: "note", text: "The answer got too long and stops here." });
 });

@@ -82,6 +82,12 @@ function Panel({ ask: { question }, onClose }: Props) {
   const ready = overview.data?.state === "ready";
   const started = now.items.length > 0;
 
+  // the role lost the right to ask while the panel was open
+  const refused = overview.data?.may_ask === false;
+  useEffect(() => {
+    if (refused) slot.set({ open: false });
+  }, [refused]);
+
   const send = (text: string) => {
     void ask(text, contextOf(path, search)).then(() => client.invalidateQueries({ queryKey: ["ask"] }));
   };

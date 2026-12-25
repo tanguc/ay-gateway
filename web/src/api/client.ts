@@ -1,7 +1,7 @@
 import { base } from "@/lib/base";
 import { toast } from "@/lib/toast";
 import { ApiError, wordsFor } from "./errors";
-import { end, token } from "./session";
+import { end, token, wrongHost } from "./session";
 
 type Query = Record<string, string | number | boolean | string[] | undefined>;
 type Options = { query?: Query; signal?: AbortSignal };
@@ -43,6 +43,7 @@ export async function send(method: string, path: string, body?: unknown, { query
   const wait = Number(data?.retry_after ?? answer.headers.get("Retry-After")) || undefined;
   const { code, message } = wordsFor(answer.status, data, wait);
   if (answer.status === 401 && code === "signed_out") end(true);
+  if (answer.status === 421 && code === "unknown_host") wrongHost.set(message);
   throw new ApiError(answer.status, code, message, data ?? {}, wait);
 }
 

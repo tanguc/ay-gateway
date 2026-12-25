@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type Account, accountsOf } from "@/api/accounts";
 import { timesIn } from "@/lib/format";
 import type { Forecast } from "./api";
-import { goesOn, historyOf, inOrder, nowOf, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, without } from "./logic";
+import { changeWords, goesOn, historyOf, inOrder, nowOf, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, wantsKey, without } from "./logic";
 
 const now = new Date("2026-01-10T12:00:00Z");
 const times = timesIn("UTC");
@@ -110,4 +110,23 @@ test("the history only has what went well and is about this account", () => {
 test("only https links leave the page", () => {
   expect(safeLink("https://claude.ai/oauth?state=1")?.host).toBe("claude.ai");
   for (const bad of ["javascript:alert(1)", "http://example.com", "https://me:pw@example.com", "", "//x"]) expect(safeLink(bad)).toBeNull();
+});
+
+test("a person shows a key when a bought account goes to another place", () => {
+  expect(wantsKey(false, true, true)).toBe(true);
+  // the admin key, a plan, and a change of the name only
+  expect(wantsKey(false, false, true)).toBe(false);
+  expect(wantsKey(true, true, true)).toBe(false);
+  expect(wantsKey(false, true, false)).toBe(false);
+});
+
+test("a refused key says which key is meant", () => {
+  const one = changeWords({ data: { fingerprints: ["a916031a"] } }, false);
+  expect(one.key_needed).toBe("Paste a key of this account to change where it goes. It is the key marked a916031a.");
+  expect(one.key_mismatch).toBe("That is not a key of this account. It is the key marked a916031a.");
+  expect(changeWords({ data: { fingerprints: ["a916031a", "0d5258c8"] } }, false).key_mismatch).toContain("One of the keys marked a916031a and 0d5258c8 will do.");
+  expect(changeWords({}, false).key_needed).toBe("Paste a key of this account to change where it goes.");
+  // headers only, and the way out of a plan
+  expect(changeWords({}, false).owner_only).toContain("only headers");
+  expect(changeWords({}, true).owner_only).toContain("sign-in");
 });

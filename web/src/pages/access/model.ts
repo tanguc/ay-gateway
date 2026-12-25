@@ -59,6 +59,7 @@ const areas: Record<Area, { name: string; about?: string }> = {
   history: { name: "History" },
   people: { name: "People and roles" },
   settings: { name: "Gateway settings", about: "Plugins, logs, earlier settings" },
+  ask: { name: "Ask AI", about: "Ask, and get changes proposed" },
 };
 
 /** An area this page is too old for keeps its own name */
@@ -67,11 +68,12 @@ export const areaOf = (area: string) => (Object.hasOwn(areas, area) ? areas[area
 /** The rights of a role people made, in one line */
 export function rightsText(rights: Rights) {
   const small = (area: string) => areaOf(area).name.toLowerCase();
-  const all = Object.entries(rights).filter(([, acts]) => acts?.length);
+  // ask has no see and no change, only use
+  const all = Object.entries(rights).filter(([area, acts]) => area !== "ask" && acts?.length);
   const change = all.filter(([, acts]) => acts!.some((act) => act !== "see")).map(([area]) => small(area));
   const see = all.filter(([, acts]) => acts!.every((act) => act === "see")).map(([area]) => small(area));
-  if (!all.length) return "Nothing yet";
-  return [change.length && `Change ${list(change, 4)}`, see.length && `${change.length ? "see" : "See"} ${list(see, 4)}`].filter(Boolean).join(", ");
+  const parts = [change.length && `change ${list(change, 4)}`, see.length && `see ${list(see, 4)}`, rights.ask?.includes("use") && "use Ask AI"].filter((one): one is string => !!one).join(", ");
+  return parts ? parts[0]!.toUpperCase() + parts.slice(1) : "Nothing yet";
 }
 
 export const roleText = (role: Pick<Role, "id" | "rights">) => (Object.hasOwn(known, role.id) ? known[role.id]!.about : rightsText(role.rights));
@@ -94,17 +96,18 @@ export const a = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${wor
 
 /** Only a role with nothing but keys can be limited to accounts. A key manager has to be */
 export const canLimit = (role: Pick<Role, "id" | "rights"> | undefined) =>
-  !!role && (role.id === manager || (Object.entries(role.rights).every(([area, acts]) => area === "keys" || !acts?.length) && !!role.rights.keys?.length));
+  !!role && (role.id === manager || (Object.entries(role.rights).every(([area, acts]) => area === "keys" || area === "ask" || !acts?.length) && !!role.rights.keys?.length));
 
 /** Turning on a change turns on the look, and without the look there is no change */
 export function flipRight(rights: Rights, area: Area, act: Act): Rights {
   const had = rights[area] ?? [];
-  const next = had.includes(act) ? (act === "see" ? [] : had.filter((one) => one !== act)) : [...new Set<Act>(["see", ...had, act])];
+  // an area without a look, like ask: its one act stands alone
+  const next = act === "use" ? (had.includes(act) ? [] : [act]) : had.includes(act) ? (act === "see" ? [] : had.filter((one) => one !== act)) : [...new Set<Act>(["see", ...had, act])];
   const { [area]: _, ...rest } = rights;
   return next.length ? { ...rest, [area]: next } : rest;
 }
 
-const order: Act[] = ["see", "change", "remove"];
+const order: Act[] = ["see", "change", "remove", "use"];
 export function sameRights(a: Rights, b: Rights) {
   const flat = (rights: Rights) =>
     Object.entries(rights)

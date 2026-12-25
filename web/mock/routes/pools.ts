@@ -30,6 +30,10 @@ function list(flags: Set<string>) {
   return out.map((p) => view(p, flags));
 }
 
+// askon: Ask AI answers with family-app, which uses the pool home
+const askOnly = (pool: string, flags: Set<string>) =>
+  pool === "home" && flags.has("askon") && (flags.has("manager") || flags.has("viewer")) ? refuse(409, "ask_key_owner_only", "The key Ask AI answers with uses this pool, so only an owner or the admin key changes or removes it.") : null;
+
 export const routes: Routes = {
   "GET /pools": ({ flags }) => (flags.has("empty") ? { pools: [], keys_without_pool: [] } : { pools: list(flags), keys_without_pool: flags.has("lost") ? ["photo-tagger"] : [] }),
   "POST /pools": ({ body, flags }) => {
@@ -38,15 +42,19 @@ export const routes: Routes = {
     return { status: "ok", name: body.name, consumers_changed: [], pool: view({ ...body, note: body.note ?? "", accounts: body.accounts.map((a: any) => a.id ?? a) }, new Set()) };
   },
   "PATCH /pools/:name": ({ params, body, flags }) => {
+    if (askOnly(params.name!, flags)) return askOnly(params.name!, flags);
     const old = list(flags).find((p) => p.name === params.name);
     if (!old) return refuse(404, "not_found");
     return { status: "ok", name: body.name ?? old.name, consumers_changed: old.used_by, pool: { ...old, ...body } };
   },
-  "POST /pools/:name/remove": asks(({ params }) => {
+  "POST /pools/:name/remove": asks(({ params, flags }) => {
+    if (askOnly(params.name!, flags)) return askOnly(params.name!, flags);
     const used = usedBy(params.name!);
     return used.length ? refuse(409, "pool_in_use", "Keys use it.", { consumers: used }) : { status: "ok", name: params.name };
   }),
   "POST /pools/:name/undo": ({ params, flags }) => {
+    if (askOnly(params.name!, flags)) return askOnly(params.name!, flags);
+    if (flags.has("undoold")) return refuse(409, "undo_expired", "This change is more than 7 days old.");
     const old = list(flags).find((p) => p.name === params.name);
     return old ? { status: "ok", name: old.name, consumers_changed: old.used_by, pool: old } : refuse(404, "not_found");
   },

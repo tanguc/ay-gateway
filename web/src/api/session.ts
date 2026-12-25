@@ -1,7 +1,8 @@
 import { store } from "@/lib/store";
 
-export type Area = "usage" | "keys" | "accounts" | "routing" | "logs" | "texts" | "history" | "people" | "settings";
-export type Act = "see" | "change" | "remove";
+export type Area = "usage" | "keys" | "accounts" | "routing" | "logs" | "texts" | "history" | "people" | "settings" | "ask";
+/** use is the one act of ask, which has no see */
+export type Act = "see" | "change" | "remove" | "use";
 export type Rights = Partial<Record<Area, Act[]>>;
 
 export type Person = {
@@ -27,6 +28,9 @@ export type Session =
   | ({ state: "in" } & SessionInfo);
 
 export const session = store<Session>({ state: "starting" });
+
+/** What the gateway says when it does not know the name in the address (421 unknown_host). Nothing works from there */
+export const wrongHost = store("");
 
 // The token is worth nothing without the cookie, which scripts can't read. It
 // stays in this tab and is handed to a new tab of this page on request, so it
@@ -79,6 +83,12 @@ export function allows(now: Session, area: Area, act: Act = "see") {
 export function useCan() {
   const now = session.use();
   return (area: Area, act: Act = "see") => allows(now, area, act);
+}
+
+/** Somebody who is no owner. A session of the admin key counts as one */
+export function useNoOwner() {
+  const person = useMe()?.person;
+  return !!person && !person.owner;
 }
 
 export function useMe() {

@@ -50,9 +50,10 @@ export const routes: Routes = {
   },
   // a new way out is asked for each time, the rest only with `always`
   "POST /accounts/settings": asksIfSet(
-    ({ body }) => {
+    ({ body, flags }) => {
       const now = settings.get(body.name);
       if (!now) return refuse(404, "account_gone", "This account is no longer on the gateway.");
+      if ("proxy" in body && (flags.has("manager") || flags.has("viewer"))) return refuse(403, "owner_only", "Only an owner or the admin key sets the proxy of this account.");
       if (body.proxy && !/^(https?|socks5):\/\/[^/\s]+:\d+$/.test(body.proxy)) return refuse(400, "invalid_proxy", "Write the proxy as socks5://host:port, http://host:port or https://host:port, or direct for none.");
       if (body.name === "codex-personal.json" && body.aliases) return refuse(409, "unsupported_config", "The model names in this login file are in a form the page cannot change.");
       const { name: _, admin_key: __, new_name: ___, ...fields } = body;
@@ -118,6 +119,7 @@ export const routes: Routes = {
   // the key says what comes out: "refused", "nolist", anything else is fine
   "POST /providers/check": async ({ body }) => {
     await Bun.sleep(200);
+    if (body.key?.includes("toomany")) return refuse(429, "too_many_checks", "Too many checks. Wait a little.", { retry_after: 40 });
     if (body.group === -1 && !/^[\w .-]+$/.test(body.group_name)) return refuse(400, "invalid_group", "Give it a name of letters, digits, spaces, dots and dashes.");
     if (body.group === -1 && body.group_name === "acme-ai") return refuse(400, "group_known");
     if (body.base_url && !/^https?:\/\/\S+$/.test(body.base_url)) return refuse(400, "invalid_address", "Give the address of the provider's API, starting with https://.");
@@ -131,8 +133,16 @@ export const routes: Routes = {
   "POST /providers/replace": asks(() => ok),
   // a new address or way out is asked for each time
   "POST /providers/change": asksIfSet(
-    ({ body }) => {
+    ({ body, flags }) => {
       if (body.group !== 0 || body.name !== "acme-ai") return refuse(409, "key_moved", "The list has changed. Read it again.");
+      if (/localhost:8317|127\.0\.0\.1:8317/.test(body.base_url ?? "")) return refuse(400, "invalid_address", "The address can't be the gateway's own.");
+      if (/localhost:8317|127\.0\.0\.1:8317/.test(body.proxy ?? "")) return refuse(400, "invalid_proxy", "The proxy can't be the gateway's own address.");
+      // people show a key of the account before it goes to another place. "sk-acme-current" is that key here
+      if (("base_url" in body || "proxy" in body) && !flags.has("adminkey")) {
+        const fingerprints = ["a916031a"];
+        if (!body.current_key) return refuse(403, "key_needed", "Send a key of this account.", { fingerprints });
+        if (body.current_key !== "sk-acme-current") return refuse(403, "key_mismatch", "This is not a key of this account.", { fingerprints });
+      }
       for (const { name, on } of body.models ?? []) {
         const line = boughtModels.find((m) => (m.alias || m.name) === name);
         if (!line) return refuse(400, "unknown_model", "The account has no model of this name.");

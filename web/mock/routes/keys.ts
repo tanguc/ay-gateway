@@ -27,6 +27,7 @@ function fresh(flags: Set<string>): Body {
   }
   const report = list.consumers.find((k: Body) => k.name === "nightly-report");
   if (flags.has("sees")) report.usage_access = "all";
+  if (flags.has("askon")) list.consumers.find((k: Body) => k.name === "family-app").ask_ai = true;
   if (flags.has("overlap")) report.key_list = [{ fingerprint: "77aa01ce", present: true, last4: "b7d1" }, { ...report.key_list[0], ends_at: ahead(6 * d + 200) }];
   if (flags.has("undo")) Object.assign(report, { pool: "", undo: { at: ago(0), pool: "client", accounts: [] } });
   if (flags.has("elsewhere")) Object.assign(list.consumers.find((k: Body) => k.name === "photo-tagger"), { protected: true, managed_by: "config" });
@@ -74,11 +75,12 @@ const fresh8 = () => ({ fingerprint: hex(), present: true, last4: "e81d" });
 const gone = () => refuse(404, "not_found", "There is no such key.");
 
 /** Changes a key by its name */
-const change = (run: (key: Body, ctx: Ctx, list: Body) => unknown) => (ctx: Ctx) => {
+const change = (run: (key: Body, ctx: Ctx, list: Body) => unknown, withRole = false) => (ctx: Ctx) => {
   if (ctx.flags.has("bad")) return refuse(500, "invalid_config", "The config file is broken.");
   const list = mine(ctx, true);
   const key = list.consumers.find((k: Body) => k.name === ctx.params.name);
   if (!key) return gone();
+  if (key.ask_ai && (ctx.flags.has("manager") || ctx.flags.has("viewer")) && !withRole) return refuse(409, "ask_key_owner_only", "Ask AI answers with this key, so only an owner or the admin key changes it.");
   if (key.protected && ctx.body.confirm_name !== key.name) return refuse(409, "protected", "Type the name of this key.");
   return run(key, ctx, list) ?? { status: "ok", consumer: key };
 };
@@ -147,7 +149,7 @@ export const routes: Routes = {
   "PUT /consumers/:name/note": change((key, { body }) => {
     if (body.note.length > 200) return refuse(400, "invalid_note", "The note is too long.");
     key.note = body.note || undefined;
-  }),
+  }, true),
   "PUT /consumers/:name/usage-access": change((key, { body }) => {
     key.usage_access = body.access;
   }),

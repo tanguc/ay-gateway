@@ -4,7 +4,8 @@ import { useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
-import { useCan } from "@/api/session";
+import { askPool, useKeys } from "@/api/keys";
+import { useCan, useNoOwner } from "@/api/session";
 import { tokensOf, useStats } from "@/api/usage";
 import { Icon } from "@/components/icon";
 import { Button, ButtonLink, TextLink } from "@/components/ui/button";
@@ -61,7 +62,11 @@ function One({ pool, stale }: { pool: Pool; stale: boolean }) {
   const [problem, setProblem] = useState("");
   const members = membersOf(pool.accounts, accounts.data);
   const state = statusOf(members, forecast.data, now);
-  const may = can("keys", "change") && !pool.shared;
+  // the pool of the key Ask AI answers with is for owners
+  const keys = useKeys();
+  const askAi = !!pool.name && askPool(keys.data) === pool.name;
+  const ownersOnly = useNoOwner() && askAi;
+  const may = can("keys", "change") && !pool.shared && !ownersOnly;
   const mayEdit = may && !!accounts.data;
 
   const save = async (body: PoolBody) => {
@@ -89,7 +94,7 @@ function One({ pool, stale }: { pool: Pool; stale: boolean }) {
         Edit
       </Button>
     );
-  const remove = can("keys", "remove") && !pool.shared && (
+  const remove = can("keys", "remove") && !pool.shared && !ownersOnly && (
     <Button variant="danger" onClick={() => setOpen("remove")}>
       Remove
     </Button>
@@ -114,6 +119,11 @@ function One({ pool, stale }: { pool: Pool; stale: boolean }) {
         </>
       }
     >
+      {askAi && (
+        <Note tone="look" role="status" onPage title="Ask AI runs on it">
+          {ownersOnly ? "The key Ask AI answers with uses this pool, so only an owner changes or removes it." : "The key Ask AI answers with uses this pool. A change here changes what Ask AI can reach."}
+        </Note>
+      )}
       {problem && (
         <Note tone="out" role="alert" onPage>
           {problem}

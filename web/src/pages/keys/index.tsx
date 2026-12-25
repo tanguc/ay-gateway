@@ -5,7 +5,7 @@ import { part } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { resumeAllKeys, useGateway, useReadAgain } from "@/api/gateway";
 import { useKeys } from "@/api/keys";
-import { useCan } from "@/api/session";
+import { useCan, useNoOwner } from "@/api/session";
 import { useConfirmed } from "@/confirm";
 import { Down } from "@/components/down";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -136,12 +136,15 @@ function List() {
   useAsked("new", mayChange && !locked, () => setMaking(true));
 
   const down = isCode(keys.error, "unreachable");
+  const noOwner = useNoOwner();
   const start = (what: Bulk, names: string[]) => {
     if (locked) return;
     const all = keys.data ? rowsOf(keys.data, accounts.data).filter((r) => names.includes(r.id)) : [];
     // a key made outside of the back office changes only with its name typed, so one at a time
-    const rows = all.length > 1 ? all.filter((r) => !r.key?.protected) : all;
-    const out = all.length - rows.length;
+    const mine = noOwner ? all.filter((r) => !r.askAi) : all;
+    if (mine.length < all.length) toast("The key Ask AI runs on is left out. Only an owner changes it.");
+    const rows = mine.length > 1 ? mine.filter((r) => !r.key?.protected) : mine;
+    const out = mine.length - rows.length;
     if (out) toast(`${plural(out, "key was", "keys were")} made outside of the back office and ${out === 1 ? "is" : "are"} left out. Change ${out === 1 ? "it" : "each"} on its own page.`);
     if (rows.length) setBulk({ what, rows });
   };
@@ -188,7 +191,9 @@ function Detail({ id }: { id: string }) {
   const choices = useChoices();
   const [asking, setAsking] = useState<{ what: Ask; row: Row } | null>(null);
   const row = useMemo(() => (keys.data ? rowsOf(keys.data, accounts.data, programs.data?.apps).find((r) => r.id === id) : undefined), [keys.data, accounts.data, programs.data, id]);
-  const mayChange = can("keys", "change");
+  // the key Ask AI answers with is for owners
+  const ownersOnly = useNoOwner() && !!row?.askAi;
+  const mayChange = can("keys", "change") && !ownersOnly;
   const mayRenew = mayChange && !!row && (row.kind === "named" || (row.own && row.kind === "open"));
   const down = isCode(keys.error, "unreachable");
   useAsked("renew", mayRenew && !locked, () => row && setAsking({ what: "renew", row }));
@@ -246,6 +251,11 @@ function Detail({ id }: { id: string }) {
         main={mayChange && row.kind !== "group" && <Actions row={row} mayRenew={mayRenew} locked={locked} onAsk={ask} />}
       >
         <ForAll />
+        {row.askAi && (
+          <Note onPage tone="look" title="Ask AI runs on it" role="status">
+            {ownersOnly ? "Only an owner changes this key, renews it or revokes it." : "Ask AI answers with this key. A change here changes what Ask AI can reach."}
+          </Note>
+        )}
         <KeyDetail row={row} list={keys.data!} onAsk={ask} mayChange={mayChange} locked={locked} />
       </Page>
     );

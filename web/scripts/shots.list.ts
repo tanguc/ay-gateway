@@ -117,6 +117,7 @@ export const shots: Shot[] = [
   { name: "overview-loading", path: "", mock: "slow", wait: 1000 },
   { name: "overview-empty", path: "", mock: "empty" },
   { name: "down", path: "", mock: "down" },
+  { name: "unknown-host", path: "", mock: "host" },
   { name: "overview-viewer", path: "", mock: "viewer", sizes: ["wide", "phone"] },
   { name: "overview-adminkey", path: "", mock: "adminkey", sizes: ["wide"] },
   { name: "search", path: "", act: (page) => page.keyboard.press("ControlOrMeta+k") },
@@ -420,6 +421,11 @@ export const shots: Shot[] = [
     },
   },
   { name: "key-detail", path: report },
+  // the key Ask AI answers with is for owners
+  { name: "keys-ask-key", path: "/keys", mock: "askon", sizes: ["wide"] },
+  { name: "key-ask-owner-only", path: "/keys/family-app", mock: "manager,askon" },
+  { name: "key-ask-owner", path: "/keys/family-app", mock: "askon", sizes: ["wide"] },
+  { name: "pool-ask-owner-only", path: "/pools/home", mock: "manager,askon" },
   { name: "key-detail-bad", path: report, mock: "bad", sizes: ["wide", "phone"] },
   { name: "key-detail-odd", path: "/keys/protected-key", mock: "odd" },
   { name: "key-detail-gone", path: "/keys/nobody", sizes: ["wide"] },
@@ -566,6 +572,31 @@ export const shots: Shot[] = [
       await page.getByLabel("Address").fill("https://new.acme.test/v1");
     },
   },
+  {
+    // a wrong key: the page says which key is meant
+    name: "account-key-address-refused",
+    path: bought,
+    act: async (page) => {
+      await button("Edit")(page);
+      await page.getByLabel("Address").fill("https://new.acme.test/v1");
+      await page.getByLabel("A key of this account").fill("sk-acme-another");
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByText("That is not a key of this account").waitFor();
+    },
+  },
+  {
+    // the admin key shows no key
+    name: "account-key-address-admin-key",
+    path: bought,
+    mock: "adminkey",
+    sizes: ["wide"],
+    act: async (page) => {
+      await button("Edit")(page);
+      await page.getByLabel("Address").fill("https://new.acme.test/v1");
+    },
+  },
+  { name: "account-way-out-owner-only", path: client, mock: "manager", sizes: ["wide"], act: button("Edit") },
   { name: "account-off", path: client, act: button("Turn off") },
   { name: "account-remove", path: client, act: button("Remove") },
   { name: "account-test", path: client, act: button("Test"), wait: 900 },
@@ -680,6 +711,17 @@ export const shots: Shot[] = [
   },
   { name: "access-alone", path: "/access", mock: "alone" },
   { name: "access-roles", path: "/access?tab=roles" },
+  {
+    // Ask AI has no look, only its one right
+    name: "access-roles-ask",
+    path: "/access?tab=roles",
+    mock: "custom",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Accountant" }).click();
+      await page.getByRole("checkbox", { name: "Use Ask AI" }).click();
+    },
+  },
   {
     name: "access-roles-own",
     path: "/access?tab=roles",

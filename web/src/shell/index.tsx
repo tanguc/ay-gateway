@@ -40,19 +40,20 @@ export function Shell() {
   const scroll = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   useZone(can("usage"));
+  const mayAsk = can("ask", "use");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       const key = e.key.toLowerCase();
-      if (key !== "k" && key !== "j") return;
+      if (key !== "k" && (key !== "j" || !mayAsk)) return;
       e.preventDefault();
       if (key === "k") searchOpen.set(!searchOpen.get());
       else flipAsk();
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, []);
+  }, [mayAsk]);
 
   // a new page starts at its top, also for a keyboard and a screen reader
   const first = useRef(true);
@@ -87,7 +88,7 @@ export function Shell() {
         <div className="thumb" ref={thumb.set} />
         <TabBar />
       </div>
-      {panel.open && (
+      {panel.open && mayAsk && (
         <Suspense fallback={<aside className="ai" />}>
           <AskPanel ask={panel} onClose={closeAsk} />
         </Suspense>
@@ -149,6 +150,7 @@ function Waiting() {
 
 function Sidebar() {
   const [now] = useLocation();
+  const can = useCan();
   const open = menuOpen.use();
   const panel = ask.use();
   const shown = usePlaces();
@@ -158,7 +160,7 @@ function Sidebar() {
         <Logo />
       </Link>
       <Find icon="find" text="Search" keys={shortcut("K")} onClick={() => searchOpen.set(true)} />
-      <Find icon="spark" text="Ask AI" keys={shortcut("J")} onClick={flipAsk} open={panel.open} className="ask" />
+      {can("ask", "use") && <Find icon="spark" text="Ask AI" keys={shortcut("J")} onClick={flipAsk} open={panel.open} className="ask" />}
       {shown.map((one) => (
         <span key={one.path} className={cn("contents", one.path === "/settings" && "last")}>
           {one.path === "/settings" && <span className="min-h-4 grow" />}
@@ -227,13 +229,14 @@ function Me() {
 
 function TopBar() {
   const open = menuOpen.use();
+  const can = useCan();
   return (
     <div className="top">
       <Link href="/" aria-label="Overview">
         <Logo />
       </Link>
       <span className="grow" />
-      <IconButton icon="spark" label="Ask AI" variant="ghost" onClick={flipAsk} />
+      {can("ask", "use") && <IconButton icon="spark" label="Ask AI" variant="ghost" onClick={flipAsk} />}
       <IconButton icon="find" label="Search" variant="ghost" onClick={() => searchOpen.set(true)} />
       <span className="hm flex">
         <IconButton icon="menu" label="Menu" variant="ghost" aria-expanded={open} aria-controls="menu" onClick={() => menuOpen.set(!open)} />

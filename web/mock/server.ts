@@ -11,6 +11,8 @@ import { type Ctx, type Handler, now, Refusal, type Routes, wantsConfirm } from 
 //   out, first            signed out, first start
 //   blocked:<code>        /entry refuses with this code
 //   always                every change is confirmed, as with management.confirm-changes: always
+//   host                  the gateway does not know the name in the address: 421 for everything
+//   askon                 Ask AI answers with the key family-app, so that key and its pool are for owners
 // The route files name more. All of them hold the same keys, accounts and pools, from data.ts.
 
 const password = "example-password";
@@ -30,7 +32,7 @@ routes.sort((a, b) => a.parts.filter((p) => p[0] === ":").length - b.parts.filte
 const see = ["see"];
 const roles = {
   owner: { id: "5f0c", name: "Alex", role: "owner", role_name: "Owner", owner: true, rights: {}, accounts: null },
-  manager: { id: "7a1b", name: "Sam", role: "manager", role_name: "Key manager", owner: false, rights: { usage: see, keys: ["see", "change", "remove"], accounts: see }, accounts: null },
+  manager: { id: "7a1b", name: "Sam", role: "manager", role_name: "Key manager", owner: false, rights: { usage: see, keys: ["see", "change", "remove"], accounts: ["see", "change"], ask: ["use"] }, accounts: null },
   viewer: { id: "9c2d", name: "Lee", role: "viewer", role_name: "Viewer", owner: false, rights: { usage: see, logs: see }, accounts: null },
 };
 
@@ -50,6 +52,7 @@ async function answer(req: Request, url: URL, flags: Set<string>): Promise<Respo
   // whatever the page sends
   const body: any = req.method === "GET" || req.method === "DELETE" ? {} : await req.json().catch(() => ({}));
   if (flags.has("down")) return new Response("Bad Gateway", { status: 502 });
+  if (flags.has("host")) return no(421, "unknown_host", `This gateway does not answer under the name "${url.hostname}". Add it to management.hosts in config.yaml, or open the back office by its IP address.`);
   if (flags.has("slow")) await Bun.sleep(3000);
   const signedIn = (more = {}) => {
     flags.delete("out");

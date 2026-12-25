@@ -69,6 +69,8 @@ export type Row = {
   lastUsed?: string;
   sees?: "own" | "all";
   programs: Program[];
+  /** Ask AI answers with it, so only owners and the admin key change it */
+  askAi?: boolean;
 };
 
 export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] = []): Row[] {
@@ -91,12 +93,13 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       lastUsed: k.last_used_at,
       sees: k.usage_access,
       programs: seen.get(k.name) ?? [],
+      askAi: k.ask_ai,
     })),
     ...keys.unnamed_list.map((k): Row => {
       const id = k.usage_name || `unnamed:${k.fingerprint}`;
       const group = k.scope || keys.default_scope || "main";
       const own = !!k.first || k.fingerprint === keys.gateway_key;
-      return { id, name: noName, code: k.fingerprint, shown: keyEnd(k), kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [] };
+      return { id, name: noName, code: k.fingerprint, shown: keyEnd(k), kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [], askAi: k.ask_ai };
     }),
     ...(keys.scope_list ?? []).map((k): Row => ({
       id: `group:${k.fingerprint}`,
@@ -108,6 +111,7 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       group: k.scope,
       accounts: choices.filter((c) => c.group === k.scope),
       programs: [],
+      askAi: k.ask_ai,
     })),
   ];
 }

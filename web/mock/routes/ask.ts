@@ -194,7 +194,11 @@ const from = "c-before";
 export const routes: Routes = {
   "GET /ask": ({ flags }) => {
     const state = flags.has("askoff") ? "off" : flags.has("askkey") ? "no_key" : "ready";
-    if (flags.has("asktalk") && !talks.has(from)) talks.set(from, [{ type: "question", text: "Why were requests refused today?" }, ...answer("why", from)]);
+    if (flags.has("asktalk") && !talks.has(from)) {
+      // asklong: a conversation that lost its beginning
+      const dropped = flags.has("asklong") ? [{ type: "note", code: "older_dropped", message: "The beginning of this conversation is no longer kept. It was too long." }] : [];
+      talks.set(from, [...dropped, { type: "question", text: "Why were requests refused today?" }, ...answer("why", from)]);
+    }
     return {
       state,
       ...(state === "ready" && { model: "claude-sonnet-5-6" }),
@@ -202,10 +206,12 @@ export const routes: Routes = {
       left_today: flags.has("asklimit") ? 0 : flags.has("askfew") ? 3 : 97,
       running: false,
       may_set: !flags.has("viewer") && !flags.has("manager"),
+      may_ask: !flags.has("viewer"),
       conversations: flags.has("asktalk") ? [{ id: from, title: "Why were requests refused today?", updated: ahead(-2) }] : [],
     };
   },
   "POST /ask": (ctx) => {
+    if (ctx.flags.has("viewer")) return refuse(403, "no_right", "Your role does not allow this.");
     if (ctx.flags.has("askoff")) return refuse(409, "ask_off", "Ask AI is not set up.");
     if (ctx.flags.has("asklimit")) return refuse(429, "daily_limit", "You have asked as often as this gateway allows in a day.");
     if (ctx.body.conversation && !talks.has(ctx.body.conversation)) return refuse(404, "conversation_gone", "This conversation is over. Start a new one.");

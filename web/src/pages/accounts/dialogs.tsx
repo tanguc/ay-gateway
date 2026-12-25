@@ -10,6 +10,7 @@ import { ConfirmField, useConfirmed } from "@/confirm";
 import { ms } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { list as wordList } from "@/lib/words";
+import { useMe } from "@/api/session";
 import {
   addBought,
   type BoughtChange,
@@ -33,7 +34,7 @@ import {
   useSettings,
 } from "./api";
 import { CheckResult, GroupField, Optional, Problem, RankField, refusals, whoReaches } from "./form";
-import { type After, priorities, type Rank, rankOf, scopeWords, whatStops } from "./logic";
+import { type After, priorities, type Rank, rankOf, scopeWords, whatStops, changeWords, wantsKey } from "./logic";
 
 const submit = (go: () => unknown) => (e: { preventDefault: () => void }) => {
   e.preventDefault();
@@ -336,7 +337,11 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
   // what it was when it opened: a list read again must not undo what is typed
   const [was] = useState(first);
   const [form, setForm] = useState(first);
-  const [wrong, setWrong] = useState<{ at: keyof Form | "group" | "all"; text: string } | null>(null);
+  const [wrong, setWrong] = useState<{ at: keyof Form | "group" | "key" | "all"; text: string } | null>(null);
+  const person = useMe()?.person;
+  // a proxy of a plan gets the login, so only owners and the admin key set it
+  const proxyLocked = plan && !!person && !person.owner;
+  const [key, setKey] = useState("");
   const action = plan ? "POST /accounts/settings" : "POST /providers/change";
   const confirmed = useConfirmed({ action, title: `Save ${a.name}`, button: "Save" });
   const set = (field: keyof Form) => (value: string) => {
@@ -346,6 +351,8 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
   const error = (at: string) => (wrong?.at === at ? wrong.text : undefined);
   const newWay = form.proxy.trim() !== was.proxy;
   const newAddress = !plan && form.address.trim() !== was.address;
+  // the key goes to the new place, so a person shows that they have it. The admin key does not need to
+  const keyField = wantsKey(plan, !!person, newAddress || newWay);
 
   const groups = useAccountGroups().data ?? [];
   const moving = useConfirmed({ action: "POST /accounts/scope", title: `Move ${a.name}`, button: "Move it" });
@@ -377,20 +384,33 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
     if (change.weight !== undefined && !/^\d{1,6}$/.test(form.share.trim())) return setWrong({ at: "share", text: "Type a whole number, like 2." });
     const changed = Object.keys(change).length > 0;
     if (!changed && !move) return onClose();
+    if (keyField && !key.trim()) return setWrong({ at: "key", text: "Paste a key of this account." });
     setWrong(null);
     try {
       // the group first: another name or address gives a bought key another id
       if (move && !(await moving.run(() => moveTo(a.id, move.to, move.reach)))) return;
       setMove(null);
-      if (changed && !(await confirmed.run(() => (plan ? changePlan(a, change) : changeBought(a, change))))) return;
+      if (changed && !(await confirmed.run(() => (plan ? changePlan(a, change) : changeBought(a, keyField ? { ...change, current_key: key.trim() } : change))))) return;
       onClose();
       toast("Saved. It works at once.");
       await readAgain("accounts", "accounts-settings", "pools");
     } catch (e) {
-      const at = { invalid_name: "name", name_in_use: "name", group_known: "name", invalid_group: "name", invalid_proxy: "proxy", invalid_address: "address", invalid_number: "share", too_long: "note" }[(e as { code?: string }).code ?? ""];
-      setWrong({ at: (at as keyof Form) ?? "all", text: say(e, { ...scopeWords, key_twice: "Another account has the same key at this address." }) });
+      const at = { invalid_name: "name", name_in_use: "name", group_known: "name", invalid_group: "name", invalid_proxy: "proxy", invalid_address: "address", invalid_number: "share", too_long: "note", key_needed: "key", key_mismatch: "key" }[(e as { code?: string }).code ?? ""];
+      setWrong({ at: (at as keyof Form | "key") ?? "all", text: say(e, { ...scopeWords, ...changeWords(e, plan), key_twice: "Another account has the same key at this address." }) });
     }
   };
+  const keyAsk = (
+    <TextField
+      label="A key of this account"
+      type="password"
+      autoComplete="off"
+      value={key}
+      onChange={(text) => (setKey(text), setWrong(null))}
+      error={error("key")}
+      hint={`The key goes to the new ${newAddress ? "address" : "way out"}, so the gateway wants to see that you have it.${(a.keys?.length ?? 0) > 1 ? " Any key of this account will do." : ""}`}
+      spellCheck={false}
+    />
+  );
   return (
     <Sheet title={`Edit ${a.name}`} sub="Changes work at once." width={520} stay onClose={onClose}>
       <form className="contents" onSubmit={submit(() => !busy && save())}>
@@ -407,6 +427,7 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
               spellCheck={false}
             />
           )}
+          {keyField && newAddress && !newWay && keyAsk}
           {newAddress && !newWay && <ConfirmField c={confirmed} note="Asked every time you change the address." />}
           <TextField label={<Optional>Note</Optional>} placeholder="For example, paid by the team" value={form.note} onChange={set("note")} error={error("note")} maxLength={500} />
           <div className="flex flex-col gap-3 empty:hidden">
@@ -438,10 +459,12 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
             value={form.proxy}
             onChange={set("proxy")}
             error={error("proxy")}
-            hint={newWay && form.proxy.trim() ? "Requests of this account then go through the new address, with everything in them." : "Leave empty to go straight to the internet."}
+            hint={proxyLocked ? "Only an owner can change it: the sign-in of this account goes through it." : newWay && form.proxy.trim() ? "Requests of this account then go through the new address, with everything in them." : "Leave empty to go straight to the internet."}
             inputMode="url"
             spellCheck={false}
+            disabled={proxyLocked}
           />
+          {keyField && newWay && keyAsk}
           {newWay && <ConfirmField c={confirmed} note={`Asked every time you change the way out${newAddress ? " or the address" : ""}.`} />}
           <Problem>{error("all")}</Problem>
         </DialogBody>

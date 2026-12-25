@@ -273,6 +273,7 @@ function OpenLog({ plain }: { plain?: boolean }) {
 }
 
 function FileBroken() {
+  const mayAsk = useCan()("ask", "use");
   const [open, setOpen] = useState(false);
   const file = useConfigFile();
   const check = useCheckAgain();
@@ -297,9 +298,11 @@ function FileBroken() {
               Put back the running settings
             </Button>
           )}
-          <Button icon="spark" onClick={() => openAsk("What is wrong with the config file?")}>
-            Ask AI to correct it
-          </Button>
+          {mayAsk && (
+            <Button icon="spark" onClick={() => openAsk("What is wrong with the config file?")}>
+              Ask AI to correct it
+            </Button>
+          )}
           <Button variant="ghost" onClick={check}>
             I corrected the file, check again
           </Button>

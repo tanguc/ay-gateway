@@ -235,3 +235,17 @@ export const scopeWords: Record<string, string> = {
   unknown_group: "This group is gone.",
   invalid_name: "A name has up to 80 characters, in one line.",
 };
+
+/** People show a key of a bought account when its address or way out changes: the key goes there. The admin key does not */
+export const wantsKey = (plan: boolean, person: boolean, moves: boolean) => !plan && person && moves;
+
+/** Refusals of a new address or way out. key_needed and key_mismatch say which keys would do */
+export function changeWords(e: unknown, plan: boolean): Record<string, string> {
+  const marks = ((e as { data?: { fingerprints?: unknown } }).data?.fingerprints as string[] | undefined) ?? [];
+  const which = marks.length > 1 ? ` One of the keys marked ${list(marks)} will do.` : marks.length ? ` It is the key marked ${marks[0]}.` : "";
+  return {
+    key_needed: `Paste a key of this account to change where it goes.${which}`,
+    key_mismatch: `That is not a key of this account.${which}`,
+    owner_only: plan ? "Only an owner can change the way out of this account: its sign-in goes through it." : "This account has no key, only headers, so only an owner can change where it goes.",
+  };
+}

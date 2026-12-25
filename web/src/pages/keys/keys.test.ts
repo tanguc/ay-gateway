@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Account } from "@/api/accounts";
-import type { Key, KeyList } from "@/api/keys";
+import { askPool, type Key, type KeyList } from "@/api/keys";
 import { timesIn } from "@/lib/format";
 import type { Program, Setup } from "./data";
 import { appOf, auditWords, badName, byHand, choicesOf, endsIn, letters, limitLeft, notWith, readAmount, rowsOf, rulesDiff, setupPrompt, stateOf, warningOf, writeAmount } from "./logic";
@@ -121,4 +121,13 @@ test("history", () => {
   expect(line("POST", "/consumers")).toBe("Alex made the key");
   expect(line("PATCH", "/consumers/:name/rules", "tokens_per_day=20000000 models=2")).toBe("Alex set 20M tokens a day and limited it to 2 models");
   expect(line("PUT", "/consumers/constructor")).toBe("Alex changed the key");
+});
+
+test("the key Ask AI answers with is marked, with or without a name", () => {
+  expect(row({ ask_ai: true }).askAi).toBe(true);
+  expect(row().askAi).toBeFalsy();
+  const open = rowsOf(list([], { unnamed_list: [{ index: 0, fingerprint: "86f4aa10", ask_ai: true }], scope_list: [{ fingerprint: "1f4e77d0", scope: "team", ask_ai: true }] } as Partial<KeyList>));
+  expect(open.map((one) => one.askAi)).toEqual([true, true]);
+  expect(askPool(list([key({ name: "a", pool: "home" }), key({ name: "b", pool: "work", ask_ai: true })]))).toBe("work");
+  expect(askPool(list([key()]))).toBe("");
 });

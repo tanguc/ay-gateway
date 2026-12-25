@@ -72,6 +72,10 @@ const words: Record<string, string> = {
   no_pool: "This pool is gone.",
   nothing_to_undo: "There is nothing left to undo.",
   undo_outdated: "The accounts or the pool from before are gone, so this can't be undone.",
+  ask_key_owner_only: "Ask AI answers with this key, so only an owner changes it, its pool or its template.",
+  owner_only: "Only an owner may do this, or the admin key.",
+  equal_rights: "This person may do as much as you, so only an owner can make this link.",
+  undo_expired: "This change is more than 7 days old, so it can't be taken back any more.",
   daily_limit: "You asked as much as is allowed in a day. Try again tomorrow.",
   answer_running: "One answer at a time. Stop the running one first.",
 };
@@ -83,6 +87,7 @@ export function wordsFor(status: number, body: unknown, retryAfter?: number): { 
   if (code === "locked") {
     return { code, message: `Too many wrong tries. This device waits ${retryAfter ? span(retryAfter) : "30 minutes"}.` };
   }
+  if (code === "too_many_checks") return { code, message: `Too many checks in a row. Try again in ${retryAfter ? span(retryAfter) : "a minute"}.` };
   if (Object.hasOwn(words, code)) return { code, message: words[code]! };
   return { code, message: said || `The gateway answered with an error (${status}).` };
 }

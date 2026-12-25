@@ -44,3 +44,19 @@ export function Down({ onRetry, lastAnswer, alone }: Props) {
     </main>
   );
 }
+
+/** In place of everything when the gateway does not know the name in the address. The page can't mend that */
+export function WrongHost({ message }: { message: string }) {
+  return (
+    <main className="mx-auto flex max-w-[760px] flex-col gap-7 px-4 py-16">
+      <Logo />
+      <section className="card flex flex-col items-start gap-3 px-10 py-11 phone:px-4 phone:py-7" role="alert">
+        <h2 className="big">The gateway does not know this address</h2>
+        <p className="max-w-[560px] text-[15px]/[22px] [overflow-wrap:anywhere]">{message}</p>
+        <p className="sec">
+          You opened it as <span className="num">{location.host}</span>. It answers under its IP address, under localhost and under the names in its config.
+        </p>
+      </section>
+    </main>
+  );
+}
