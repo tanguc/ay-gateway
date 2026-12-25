@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { setZone } from "@/lib/format";
 import { api } from "./client";
+import { isCode } from "./errors";
 
 // GET /usage/stats, the same as /v8/management/observability/usage/stats
 
@@ -48,7 +49,7 @@ export type UsageStats = {
   buckets?: string[];
   series?: Series;
   groups: UsageGroup[];
-  rest?: UsageTotals & { groups: number };
+  rest?: UsageTotals & { groups: number; series?: Series };
   hours_since?: string;
   recording: boolean;
   persistent: boolean;
@@ -85,12 +86,16 @@ export function tokenSeries(series: Series | undefined): number[] {
   return input_tokens.map((n, i) => n + (output_tokens[i] ?? 0) + (cache_write_tokens[i] ?? 0) + (other_tokens[i] ?? 0));
 }
 
-export function useStats(query: StatsQuery, options: { enabled?: boolean; every?: number } = {}) {
+/** keep: the last answer stays until the next one is there. fresh: for how long it is not asked again, in ms */
+export function useStats(query: StatsQuery, options: { enabled?: boolean; every?: number; keep?: boolean; fresh?: number } = {}) {
   return useQuery({
     queryKey: ["usage", "stats", query],
     queryFn: ({ signal }) => api.get<UsageStats>("/usage/stats", { query, signal }),
     enabled: options.enabled,
-    refetchInterval: options.every,
+    // an undefined one would take the place of the default
+    ...(options.every && { refetchInterval: (query: { state: { error: Error | null } }) => (isCode(query.state.error, "unreachable") ? 10_000 : options.every) }),
+    ...(options.fresh !== undefined && { staleTime: options.fresh }),
+    ...(options.keep && { placeholderData: keepPreviousData }),
   });
 }
 
