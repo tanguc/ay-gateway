@@ -24,8 +24,11 @@ const usageV8 = "/v8/management/observability/usage/"
 
 func usageEnv(t *testing.T, accounts func() []consumerusage.Account) (*consumersEnv, *consumerusage.Recorder) {
 	t.Helper()
+	// limits are noted every 10 minutes, and other tests can have used that up
+	r := consumerusage.New()
+	before := consumerusage.SetDefault(r)
+	t.Cleanup(func() { consumerusage.SetDefault(before) })
 	e := newConsumersEnv(t, consumersDoc)
-	r := consumerusage.Default()
 	r.SetActive(func() bool { return true })
 	r.SetNames(map[string]string{consumers.Sum(acmeKey): "acme"})
 	r.SetAccounts(accounts)
