@@ -32,7 +32,7 @@ func TestModelRequestsWaitForTheFirstLogins(t *testing.T) {
 	}
 	gone, cancel := context.WithCancelCause(ctx)
 	cancel(errors.New("the client left"))
-	if got := send(gone, "POST", "/v1/held", acmeKey); got == 204 {
+	if got := send(gone, "POST", "/v1/held", acmeKey); got != 499 {
 		t.Errorf("a client that left = %d", got)
 	}
 	done := make(chan int, 1)

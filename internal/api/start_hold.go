@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/clienterror"
 )
 
 // HoldModelRequests makes requests for models wait until ready is closed. Call it
@@ -23,6 +24,6 @@ func (s *Server) holdAtStart(c *gin.Context) {
 	select {
 	case <-s.ready:
 	case <-c.Request.Context().Done():
-		c.Abort()
+		c.AbortWithStatus(clienterror.StatusClientClosedRequest)
 	}
 }
