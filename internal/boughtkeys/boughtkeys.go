@@ -96,7 +96,7 @@ func List(root *yaml.Node) []Account {
 }
 
 func read(provider string, index int, group *yaml.Node) Account {
-	a := Account{Provider: provider, Group: index, Name: scalar(group, "name"), Address: plainAddress(scalar(group, "base-url")),
+	a := Account{Provider: provider, Group: index, Name: scalar(group, "name"), Address: PlainAddress(scalar(group, "base-url")),
 		Priority: number(at(group, "priority"), 0), Keys: []Key{}, Models: []Model{}, Excluded: []string{}}
 	for _, name := range values(at(group, "excluded-models")) {
 		if name != allModels {
@@ -126,8 +126,8 @@ func read(provider string, index int, group *yaml.Node) Account {
 	return a
 }
 
-// plainAddress leaves out a login or a query in an address: both can be secret.
-func plainAddress(raw string) string {
+// PlainAddress leaves out a login or a query in an address: both can be secret.
+func PlainAddress(raw string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return ""

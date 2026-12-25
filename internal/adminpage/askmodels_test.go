@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 const askedKey = "sk-acme-asked-1234"
@@ -181,5 +183,16 @@ func TestChecksHaveALimit(t *testing.T) {
 	now = now.Add(checkTime)
 	if _, ok := k.take("ada"); !ok {
 		t.Error("still refused after the wait")
+	}
+}
+
+// A query of an address can hold a key, like a login in it.
+func TestTheProviderListHasPlainAddresses(t *testing.T) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(`{name: acme, base-url: "https://user:planted-pass-1@api.acme.test/v1?token=planted-token-1#part"}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := describe("openai-compatibility", 0, doc.Content[0]).BaseURL; got != "https://api.acme.test/v1" {
+		t.Errorf("base_url = %q", got)
 	}
 }
