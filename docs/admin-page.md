@@ -23,7 +23,7 @@ The API behind it also knows [people with roles and passkeys](admin-people.md).
 |---|---|
 | `local` (default) | this machine only, also when `allow-remote` is on |
 | `remote` | wherever `management.allow-remote` lets management calls in. Put TLS in front |
-| `remote`, with people | on other devices for people with a passkey, see [When it opens on other devices](admin-people.md#when-it-opens-on-other-devices) |
+| `remote`, with people | on other devices for people with a password, see [When it opens on other devices](admin-people.md#when-it-opens-on-other-devices) |
 | `off`, or anything else | nowhere, `/admin` answers 404 |
 
 The setting applies without a restart. Without a management key there is no page, and
@@ -81,7 +81,8 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
 - The session cookie is `HttpOnly`, `SameSite=Strict`, limited to `/admin`, and `Secure` over https.
   Browsers send cookies to every port of a host, so each request also needs a token that only this
   page's origin can read.
-- What can't be undone or hands control over asks for the management key again: revoking or replacing a
+- What can't be undone or hands control over asks for the management key again, or for the
+  [password of a person](admin-people.md#confirming): revoking or replacing a
   key, removing an account or a provider key, adding a provider key, signing in to an account, the
   proxy of an account, naming the gateway's own key, plugins, going back to earlier settings, and
   everything about people and roles. Removing something also asks for its name.
