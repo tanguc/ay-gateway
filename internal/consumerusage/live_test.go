@@ -11,10 +11,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/tanguc/ay-gateway/internal/kvstore"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
@@ -453,5 +455,128 @@ func (s *timedSink) settle(last int64) int64 {
 		case <-time.After(5 * time.Millisecond):
 			return last
 		}
+	}
+}
+
+// gatedStore runs before for every call.
+type gatedStore struct {
+	kvstore.KVClient
+	before func(write bool)
+}
+
+func (g *gatedStore) KVGet(ctx context.Context, key string) ([]byte, bool, error) {
+	g.before(false)
+	return g.KVClient.KVGet(ctx, key)
+}
+
+func (g *gatedStore) KVMGet(ctx context.Context, keys ...string) ([][]byte, []bool, error) {
+	g.before(false)
+	return g.KVClient.KVMGet(ctx, keys...)
+}
+
+func (g *gatedStore) KVSet(ctx context.Context, key string, value []byte, opts kvstore.KVSetOptions) (bool, error) {
+	g.before(true)
+	return g.KVClient.KVSet(ctx, key, value, opts)
+}
+
+func (g *gatedStore) KVMSet(ctx context.Context, pairs map[string][]byte) error {
+	g.before(true)
+	return g.KVClient.KVMSet(ctx, pairs)
+}
+
+func (g *gatedStore) KVSetMany(ctx context.Context, items []kvstore.KVItem) error {
+	g.before(true)
+	return g.KVClient.(kvstore.ManySetter).KVSetMany(ctx, items)
+}
+
+// endTogether ends 100 requests at once, over the queue all usage goes through,
+// and waits until a stream has them all.
+func endTogether(t *testing.T, r *Recorder, queue *coreusage.Manager, sink *timedSink, want int64) time.Duration {
+	t.Helper()
+	start := time.Now()
+	for i := range 100 {
+		go queue.Publish(context.Background(), via(fmt.Sprintf("claude-person-%d@acme.test.json", i%20), record("bot-key", fmt.Sprint("claude-model-5-", i%30), r.now())))
+	}
+	giveUp := time.After(30 * time.Second)
+	for {
+		select {
+		case n := <-sink.got:
+			if n >= want {
+				return time.Since(start)
+			}
+		case <-giveUp:
+			t.Fatal("the stream never had all requests")
+		}
+	}
+}
+
+func TestAStuckStoreHoldsUpNoEvent(t *testing.T) {
+	now := noon
+	var armed atomic.Bool
+	stuck, release := make(chan struct{}, 1), make(chan struct{})
+	r := acmeRecorder(&gatedStore{openBolt(t), func(write bool) {
+		if write && armed.Load() {
+			select {
+			case stuck <- struct{}{}:
+			default:
+			}
+			<-release
+		}
+	}}, &now)
+	r.after = func(time.Duration, func()) {}
+	queue := coreusage.NewManager(16)
+	defer queue.Stop()
+	queue.Register(r)
+	sink := &timedSink{got: make(chan int64, 1000)}
+	s := openLive(t, r, LiveQuery{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = s.Run(ctx, sink) }()
+	r.HandleUsage(ctx, via("a.json", record("bot-key", "claude-opus-5-5", now)))
+
+	armed.Store(true)
+	flushed := make(chan error, 1)
+	go func() { flushed <- r.Flush(ctx) }()
+	<-stuck
+	endTogether(t, r, queue, sink, 101)
+	select {
+	case <-flushed:
+		t.Fatal("the store was not stuck")
+	default:
+	}
+	close(release)
+	if err := <-flushed; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The limit of 300 ms, with a store whose every call takes longer than a commit
+// on a slow disk and is asked all the time.
+func TestSpeedOfHundredRequestsAtOnce(t *testing.T) {
+	checkSpeed(t)
+	now := noon
+	r := acmeRecorder(&gatedStore{openBolt(t), func(bool) { time.Sleep(50 * time.Millisecond) }}, &now)
+	r.after = func(time.Duration, func()) {}
+	queue := coreusage.NewManager(16)
+	defer queue.Stop()
+	queue.Register(r)
+	sink := &timedSink{got: make(chan int64, 1000)}
+	s := openLive(t, r, LiveQuery{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = s.Run(ctx, sink) }()
+	go func() {
+		for ctx.Err() == nil {
+			_ = r.Flush(ctx)
+		}
+	}()
+	var times []time.Duration
+	for i := range 40 {
+		times = append(times, endTogether(t, r, queue, sink, int64(100*(i+1))))
+	}
+	p95 := percentile(times, 95)
+	t.Logf("100 requests at once: median %v, p95 %v, from %v to %v", percentile(times, 50), p95, times[0], times[len(times)-1])
+	if p95 > 300*time.Millisecond {
+		t.Errorf("the last of them is shown too late")
 	}
 }
