@@ -732,6 +732,8 @@ upstream:
 # A session reads billing only for the organization selected in the Console: keep
 # that browser sign-in on the organization you want, or the read answers 403.
 # Results are cached for a minute per account; ?account=<name> returns one account.
+# With account-scope a client key reads only accounts it reaches: an account here counts
+# as the id "claude-console:<name>", in the default scope unless a scope or a pin lists it.
 # claude-console:
 #   - name: work
 #     session-key: "sk-ant-sid..." # the sessionKey cookie of platform.claude.com

@@ -11,6 +11,20 @@ management:
   hosts: ["gateway.lan"]
 ```
 
+A second one, for programs that show limits or credits: **`GET /v1/claude/usage` and `GET /v1/claude/credits` answer a
+client key only for accounts that key reaches**, like its requests. Up to 0.10 every client key could read them for
+every account. A login of others now answers 404 like one that is not there. A `claude-console` account has no login
+file: it counts as the account `claude-console:<name>`, which is in the default scope. A key with a pin or with a scope
+of its own reads its credits once that id is in its `credentials` (in `shared` for a pin in another scope):
+
+```yaml
+pins:
+  status-bar:
+    credentials: ["claude-*", "claude-console:work"]
+```
+
+Without `account-scope` nothing changes.
+
 ## What is new
 
 - [Pools](management-api-v8.md#pools): named sets of accounts that several client keys use, with an order of their

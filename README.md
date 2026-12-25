@@ -82,7 +82,7 @@ api-keys:
 | Anthropic | `/v1/messages`, `/v1/messages/count_tokens` |
 | Gemini | `/v1beta/models/*` (generateContent, streamGenerateContent), `/v1beta/interactions` |
 
-`/v1/claude/usage` returns the plan usage of your Claude logins, and `/v1/claude/credits` the Claude Console credit balance. AI Studio Build sessions can connect over the `/v1/ws` WebSocket.
+`/v1/claude/usage` returns the plan usage of your Claude logins, and `/v1/claude/credits` the Claude Console credit balance, each for the accounts the client key reaches. AI Studio Build sessions can connect over the `/v1/ws` WebSocket.
 
 ## Settings
 

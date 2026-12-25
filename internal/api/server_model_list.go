@@ -66,19 +66,31 @@ func (s *Server) unchecked() bool {
 // request, from the accounts and the config as they are now. That takes about
 // 10 microseconds with ten accounts, so no copy per key can be out of date.
 func (s *Server) modelsForClient(c *gin.Context) map[string]bool {
+	serves, all := s.accountsForClient(c)
+	if all {
+		return nil
+	}
+	return registry.GetGlobalRegistry().ModelsOfClients(serves)
+}
+
+// accountsForClient returns which accounts answer the client's key, as for a
+// request. all is set when account-scope is off and every key reaches every
+// account. While the gateway refuses all requests, no account does.
+func (s *Server) accountsForClient(c *gin.Context) (serves func(id string) bool, all bool) {
+	none := func(string) bool { return false }
 	if cfg := s.getConfig(); cfg != nil && cfg.Home.Enabled {
-		return nil // the home server picks the account, by its own rules
+		return nil, true // the home server picks the account, by its own rules
 	}
 	switch s.rulesState(c.Request.Context()) {
 	case ruleswatch.Running:
 	case ruleswatch.Closed, ruleswatch.Refused:
-		return map[string]bool{}
+		return none, false
 	default:
-		return nil
+		return nil, true
 	}
 	state := s.keyScopes.Load()
 	if state == nil {
-		return map[string]bool{}
+		return none, false
 	}
-	return registry.GetGlobalRegistry().ModelsOfClients(state.Serves(consumers.Sum(c.GetString("userApiKey"))))
+	return state.Serves(consumers.Sum(c.GetString("userApiKey"))), false
 }

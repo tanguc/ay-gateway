@@ -71,6 +71,10 @@ func (s *Server) claudeUsage(c *gin.Context) {
 		manager = s.handlers.AuthManager
 	}
 	auth := claudeUsageAuth(manager, ref, account)
+	// a login the key does not reach is like one that is not there
+	if serves, all := s.accountsForClient(c); auth != nil && !all && !serves(auth.ID) {
+		auth = nil
+	}
 	if auth == nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "no claude login on this gateway matches"})
 		return
