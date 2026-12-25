@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
-import { useMe } from "@/api/session";
+import { session, useMe } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
 import { Note } from "@/components/ui/note";
@@ -11,7 +11,13 @@ type Asking = Need & Words & { answer: (ok: boolean) => void };
 
 const asking = store<Asking | null>(null);
 
-function askInBox(need: Need, words: Words) {
+// an open box asks for the password of the person who was signed in
+session.watch(() => {
+  if (session.get().state === "out") asking.get()?.answer(false);
+});
+
+/** exported for its test */
+export function askInBox(need: Need, words: Words) {
   asking.get()?.answer(false);
   return new Promise<boolean>((done) => {
     asking.set({

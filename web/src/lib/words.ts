@@ -1,5 +1,7 @@
 // Codes of the gateway in plain words. A page never shows a code.
 
+import { session } from "@/api/session";
+
 const providers: Record<string, string> = {
   claude: "Claude",
   codex: "Codex",
@@ -49,6 +51,11 @@ export const keyEnd = (key?: { last4?: string; fingerprint: string }) => (key ? 
 export const noName = "No name";
 
 const ends = new Map<string, string>();
+
+// the keys of one person are not the next one's to see
+session.watch(() => {
+  if (session.get().state === "out") ends.clear();
+});
 
 /** The list of keys says how each key ends. Usage and logs only name a key by its fingerprint, so keyName looks here */
 export function rememberKeys(list: { unnamed_list?: { fingerprint: string; last4?: string }[] | null }) {
