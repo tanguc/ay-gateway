@@ -672,6 +672,13 @@ func normalizeConfigLayout(data []byte, migrate bool, originalSecrets map[string
 		if errComment != nil {
 			return nil, false, nil, errComment
 		}
+		// a comment block at the end of the file, like the one an earlier save
+		// left, belongs to the document. The encoder writes that one and leaves
+		// out the root's, so what was just archived has to join it
+		if doc.FootComment != "" && root.FootComment != "" {
+			doc.FootComment += "\n" + root.FootComment
+			root.FootComment = ""
+		}
 		setYAMLPath(root, "config-version", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "8"})
 		changed = true
 	}

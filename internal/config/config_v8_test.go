@@ -1025,3 +1025,27 @@ func TestV8ExampleDocumentsSessionAffinityCompactionGuidance(t *testing.T) {
 		}
 	}
 }
+
+// a save turns fields it doesn't know into comments at the end of the file. With
+// a comment block already there, as after an earlier save, they were dropped.
+func TestSaveArchivesUnknownFieldsBehindAnEarlierComment(t *testing.T) {
+	first := "config-version: 8\nserver:\n  port: 8317\n  supervized: true\naccess:\n  api-keys: [\"acme-key\"]\n\n# a note at the end\n# acme-notes: keep me\n"
+	saved, _, sections, err := NormalizeConfigLayoutSilent([]byte(first), true)
+	if err != nil || len(sections) != 1 {
+		t.Fatalf("first save: %v, %d sections\n%s", err, len(sections), saved)
+	}
+	// the next field nobody knows, on the file the gateway wrote itself
+	second := strings.Replace(string(saved), "access:\n", "access:\n  future-thing: {a: 1}\n", 1)
+	saved, _, sections, err = NormalizeConfigLayoutSilent([]byte(second), true)
+	if err != nil || len(sections) != 1 {
+		t.Fatalf("second save: %v, %d sections\n%s", err, len(sections), saved)
+	}
+	for _, want := range []string{"# a note at the end", "# acme-notes: keep me", "# server.supervized: true", "# access.future-thing: {a: 1}"} {
+		if strings.Count(string(saved), want) != 1 {
+			t.Errorf("%q is in the file %d times:\n%s", want, strings.Count(string(saved), want), saved)
+		}
+	}
+	if strings.Contains(string(saved), "\n  supervized") || strings.Contains(string(saved), "\n  future-thing") {
+		t.Errorf("an unknown field is still a setting:\n%s", saved)
+	}
+}
