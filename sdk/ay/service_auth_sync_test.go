@@ -1181,7 +1181,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 
 	// 1. Confirm models exist before disabling
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/v0/management/auth-files/models?name="+fileName, nil)
+	req := httptest.NewRequest(http.MethodGet, "http://localhost/v0/management/auth-files/models?name="+fileName, nil)
 	req.Header.Set("Authorization", "Bearer test-secret")
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -1196,7 +1196,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 
 	// 2. Disable credential via PATCH /v0/management/auth-files/status
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/status", strings.NewReader(`{"name":"`+fileName+`","disabled":true}`))
+	req = httptest.NewRequest(http.MethodPatch, "http://localhost/v0/management/auth-files/status", strings.NewReader(`{"name":"`+fileName+`","disabled":true}`))
 	req.Header.Set("Authorization", "Bearer test-secret")
 	req.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(rec, req)
@@ -1206,7 +1206,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 
 	// 3. Confirm GET /v0/management/auth-files/models returns empty list immediately
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/v0/management/auth-files/models?name="+fileName, nil)
+	req = httptest.NewRequest(http.MethodGet, "http://localhost/v0/management/auth-files/models?name="+fileName, nil)
 	req.Header.Set("Authorization", "Bearer test-secret")
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -1219,7 +1219,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 
 	// 4. Re-enable credential via PATCH /v0/management/auth-files/status
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/status", strings.NewReader(`{"name":"`+fileName+`","disabled":false}`))
+	req = httptest.NewRequest(http.MethodPatch, "http://localhost/v0/management/auth-files/status", strings.NewReader(`{"name":"`+fileName+`","disabled":false}`))
 	req.Header.Set("Authorization", "Bearer test-secret")
 	req.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(rec, req)
@@ -1229,7 +1229,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 
 	// 5. Confirm models are synchronously restored immediately without restart
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/v0/management/auth-files/models?name="+fileName, nil)
+	req = httptest.NewRequest(http.MethodGet, "http://localhost/v0/management/auth-files/models?name="+fileName, nil)
 	req.Header.Set("Authorization", "Bearer test-secret")
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -1758,7 +1758,7 @@ func TestEndToEndAuthFileReplacement_RestoresModelsInV1ModelsWithoutRestart(t *t
 	}
 
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/v0/management/auth-files", &body)
+	req = httptest.NewRequest(http.MethodPost, "http://localhost/v0/management/auth-files", &body)
 	req.Header.Set("Authorization", "Bearer test-secret")
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	handler.ServeHTTP(rec, req)
@@ -1905,7 +1905,7 @@ func TestEndToEndAuthFilePatch_RestoresModelsInV1ModelsWithoutRestart(t *testing
 	// 2. Patch auth file fields with fresh access token
 	patchBody := fmt.Sprintf(`{"name":%q,"access_token":"token-fresh","id_token":%q}`, fileName, teamIDToken)
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/fields", strings.NewReader(patchBody))
+	req = httptest.NewRequest(http.MethodPatch, "http://localhost/v0/management/auth-files/fields", strings.NewReader(patchBody))
 	req.Header.Set("Authorization", "Bearer test-secret")
 	req.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(rec, req)

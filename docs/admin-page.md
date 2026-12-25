@@ -72,6 +72,31 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
 - Browsers tell where a request comes from only over https and on `localhost`. Elsewhere the gateway
   compares `Origin` with `Host`, so a proxy in front over plain http has to pass `Host` on.
 
+## Names of the gateway
+
+A page on another website can give its own name the address of your gateway after it was loaded (DNS rebinding). The
+browser then treats the gateway as that page's own site, and the check above sees nothing wrong. So the same routes,
+and the page itself, answer only under a name the gateway knows to be its own. Anything else gets 421 `unknown_host`
+before a key is looked at or counted, with the name of the line to add.
+
+| Answers under | |
+|---|---|
+| an IP address | of this machine, the network or a VPN, with any port. A page can't point an address somewhere else |
+| `localhost` | and names that end in `.localhost` |
+| the machine's name | what `hostname` prints, its first part, and that with `.local` |
+| `server.host` | when it is a name |
+| the names of the certificate | with `server.tls` |
+| `management.people.address` and `local-address` | |
+| `management.hosts` | a list for every other name: `hosts: ["gateway.lan", "box.tail1234.ts.net"]`. It applies without a restart |
+
+A request that a proxy in `server.trusted-proxies` passes on is not checked: that proxy decides which names it serves.
+A proxy or tunnel that is not trusted and passes its own name on as `Host` needs that name in `management.hosts`.
+The model routes (`/v1/...`) answer under every name, and so does the address a provider sends the browser back to
+after a login.
+
+`ay`, `ay-bar`, `curl` and MCP clients follow the same rule: by `127.0.0.1`, `localhost` or an IP address nothing
+changes, by a name that is not on the list they get the 421 with the line to add.
+
 ## Sessions
 
 - The sign-in runs the same check as the management API, with the same limit: 5 wrong keys stop

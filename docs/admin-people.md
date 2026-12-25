@@ -49,6 +49,9 @@ All of this has to be true. Otherwise every request from elsewhere gets 403 with
 
 `other_devices.missing` in `GET /people` lists what is still to do.
 
+Before these, a request under a name the gateway does not know as its own gets 421 `unknown_host`, on this machine
+too: see [names of the gateway](admin-page.md#names-of-the-gateway). The name in `management.people.address` is known.
+
 `management.allow-remote` isn't needed. It is about the management key: while it is off, that key is
 refused from elsewhere, on the page too. As soon as a gateway has people or an address for them, `allow-remote` and
 `admin-page: remote` no longer open the page over plain http.

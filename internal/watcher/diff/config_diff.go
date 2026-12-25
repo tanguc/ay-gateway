@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -567,6 +568,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	}
 	if oldCfg.RemoteManagement.People != newCfg.RemoteManagement.People {
 		changes = append(changes, "remote-management.people: changed")
+	}
+	if !slices.Equal(oldCfg.RemoteManagement.Hosts, newCfg.RemoteManagement.Hosts) {
+		changes = append(changes, "remote-management.hosts: changed")
 	}
 	if oldCfg.RemoteManagement.AskAI != newCfg.RemoteManagement.AskAI {
 		changes = append(changes, "remote-management.ask-ai: changed")

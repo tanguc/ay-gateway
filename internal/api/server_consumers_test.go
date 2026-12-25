@@ -239,7 +239,7 @@ func newConsumersEnv(t *testing.T, doc string) *consumersEnv {
 	s.askModels = func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer {
 		return adminpage.ModelAnswer{Models: []string{"made-up-model"}}
 	}
-	s.engine.Use(originMiddleware())
+	s.engine.Use(s.originMiddleware())
 	s.managementRoutesEnabled.Store(true)
 	s.registerManagementRoutes()
 
