@@ -435,12 +435,14 @@ access:
         requests-per-minute: 60
 ```
 
+#### Older versions
+
 Versions up to 0.6 don't know `managed-keys` and refuse these keys. They also accept every request when
 `api-keys` is empty, which is why the gateway keeps the `not-a-client-key` entry there as long as there
 are keys with rules. When such an older version saves the config, it turns the block into a comment at
 the end of the file. The keys then stay refused in newer versions too, until the block is put back
 under `access`. `name` ties an entry to its pin; an entry without a pin is refused and listed in
-`rules_without_pin`.
+`rules_without_pin`. 0.7 knows these keys but not [templates](#key-templates), and doesn't start while a key uses one.
 
 ### Key templates
 
@@ -469,6 +471,14 @@ A key template is a named set of accounts, models and limits that consumers can 
 Templates are stored in `access.key-templates`. Every consumer holds a copy of the values in its pin and
 its entry of `access.managed-keys`, and only that copy is enforced. `differ` in `GET /key-templates`
 lists consumers whose copy was edited by hand.
+
+**Before going back to 0.7**, detach every consumer from its template: `DELETE /consumers/<name>/template`
+for each, or `DELETE /key-templates/<name>?detach=true`. Consumers keep their values either way. 0.7 doesn't
+start while a consumer uses a template and says `managed-keys has an unknown field`. If that has happened already,
+delete the `template:` lines under `access.managed-keys` in the config file. Templates that nobody uses don't stop
+0.7. It ignores them, and turns `key-templates` into a comment at the end of the file when it saves the config. To have
+them again in a newer version, put the block back under `access`. Versions up to 0.6 start, but refuse all keys with
+rules, see [older versions](#older-versions).
 
 ### Who answers
 

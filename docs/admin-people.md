@@ -189,7 +189,7 @@ management key every change takes `admin_key`:
 | `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
 | `POST /consumers` | `keys` change | takes `template` in place of `accounts`. Asks each time |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit` |
-| `GET /config-versions`, `GET /config-versions/<id>` | `settings` see | [earlier configs](management-api-v8.md#config-versions). The second says what going back would change, and has an `etag` |
+| `GET /config-versions`, `GET /config-versions/<id>` | `settings` see | [earlier configs](management-api-v8.md#config-versions). The list has `changed_by` and `replaced_by` only with `history` see. The second says what going back would change, and has an `etag` |
 | `POST /config-versions/<id>/restore` | `settings`, `providers` and `routing` change | `{"etag"}` from the route above. When the config changed since then it is refused with `config_changed`. Asks each time |
 
 Going back never changes who gets in: everything under `management`, `management.people` included, the addresses,
@@ -257,6 +257,9 @@ These four are fixed. Others are made with `POST /roles`:
 - Such a person sees and uses key templates whose accounts are all among theirs. A template changes every key that uses
   it, so they can change or remove one only while all those keys are theirs. Otherwise it is `template_shared`, and
   has `"shared": true` in the list, without the names of the other keys. They can't see logs or tries.
+- A template replaces the models and limits a key had. So such a person can lift a limit an owner set on a key among
+  their accounts: with a template of their own that has none, or by detaching the key and giving it another one. What
+  has to stay limited for them doesn't belong within their accounts.
 - Client keys belong to the gateway. Those a person made keep working when the person is gone, see `client_keys`.
 - Without `texts` the logs come without error texts, and log lines are cut where a quote begins.
 - `settings` with `change` includes plugins, `account-scope` among them, which decides what keys reach. Give it
@@ -282,6 +285,10 @@ The file has a size limit, so nobody may fill it as fast as they like:
 - Every change a person makes has a line, and so has every request the gateway failed on, which can happen after the
   change was saved. A person can make 100 changes in 10 minutes and 1000 in a day. After that they get 429
   `too_many_changes`. Signing out is never refused.
+- Shutting someone out has a limit of its own with the same numbers, so it works after all other changes are used up:
+  removing a person, switching one off, ending their sessions, removing a passkey (one's own, too), taking back a link,
+  and revoking a client key. Each still has its line. Switching off counts there only as `{"off": true}` alone, because
+  a name or a role in the same request is an ordinary change.
 - A request by a person that changes nothing leaves no line and doesn't count, like the same accounts or the same name
   again.
 - These lines are limited to 20 in 10 minutes and 100 in a day. A line every 10 minutes says how many were left out.
