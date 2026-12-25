@@ -70,6 +70,7 @@ type oauthSession struct {
 	VerifyError     string
 	AccountID       string
 	AccountNew      bool
+	StartOff        bool // start_off of the request that began it, see setStartOff
 	Committing      bool
 	SIWCCommitting  bool
 	Completed       bool

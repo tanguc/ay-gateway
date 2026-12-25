@@ -243,6 +243,7 @@ func (h *Handler) ServePluginAuthURL(c *gin.Context) bool {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "failed to generate authorization url"})
 		return true
 	}
+	oauthSessions.setStartOff(state, c.GetBool(oauthStartOffKey))
 	sessionTarget, hasSessionTarget := oauthSessionTargetFromContext(c)
 	if hasSessionTarget {
 		SetOAuthSessionTarget(state, sessionTarget)

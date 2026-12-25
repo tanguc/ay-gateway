@@ -70,6 +70,17 @@ func markNewLogin(ctx context.Context, record *coreauth.Auth) {
 	}
 }
 
+// setStartOff keeps start_off for the request that will save the account: a
+// plugin does that when the page asks how far the sign-in is.
+func (s *oauthSessionStore) setStartOff(state string, off bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if session, ok := s.sessions[strings.TrimSpace(state)]; ok {
+		session.StartOff = off
+		s.sessions[strings.TrimSpace(state)] = session
+	}
+}
+
 // SetAccount notes which account a sign-in was for, and whether it is a new one.
 func (s *oauthSessionStore) SetAccount(state, id string, made bool) {
 	s.mu.Lock()
