@@ -309,7 +309,7 @@ func TestAdminPageHeaders(t *testing.T) {
 	b := newAdminBrowser(e)
 	b.signIn(t)
 	for path, kind := range map[string]string{
-		"": "text/html", "/": "text/html", "/assets/app.js": "text/javascript", "/assets/app.css": "text/css",
+		"": "text/html", "/": "text/html", "/keys/bot": "text/html", "/old": "text/html", "/assets/app.js": "text/javascript", "/assets/app.css": "text/css",
 		"/assets/archivo.woff2": "font/woff2", "/api/consumers": "application/json", "/api/nothing": "",
 	} {
 		rec := b.do(t, "GET", path, "")
@@ -333,7 +333,8 @@ func TestAdminPageHeaders(t *testing.T) {
 			}
 		}
 		want := "no-store"
-		if kind != "application/json" {
+		// the document of the new page names files that change with each build
+		if kind != "application/json" && (kind != "text/html" || path == "/old") {
 			want = "no-cache"
 			if again := b.do(t, "GET", path, "", "If-None-Match", h.Get("ETag")); again.Code != http.StatusNotModified {
 				t.Errorf("%s again = %d", path, again.Code)

@@ -1,0 +1,262 @@
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { Link, Route, Switch, useLocation } from "wouter";
+import { useAccounts } from "@/api/accounts";
+import { api } from "@/api/client";
+import { end, useCan, useMe } from "@/api/session";
+import { useZone } from "@/api/usage";
+import { Icon, type IconName } from "@/components/icon";
+import { Logo } from "@/components/drawings";
+import { Button, IconButton } from "@/components/ui/button";
+import { Shape } from "@/components/ui/status";
+import { Skeleton } from "@/components/ui/skeleton";
+import { NotAllowed, State, useSlow } from "@/components/ui/states";
+import { Toaster } from "@/components/ui/toaster";
+import { ConfirmHost } from "@/confirm";
+import { cn } from "@/lib/cn";
+import { plural } from "@/lib/format";
+import { places } from "@/routes";
+import { Boundary } from "./boundary";
+import { Page } from "./page";
+import { ask, closeAsk, flipAsk, menuOpen, searchOpen, thumb } from "./state";
+
+const Search = lazy(() => import("./search").then((m) => ({ default: m.Search })));
+const AskPanel = lazy(() => import("@/pages/ask"));
+
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const shortcut = (key: string) => (isMac ? `⌘${key}` : `Ctrl ${key}`);
+
+const inPlace = (path: string, now: string) => (path === "/" ? now === "/" : now === path || now.startsWith(`${path}/`));
+
+function usePlaces() {
+  const can = useCan();
+  return places.filter((one) => !one.area.length || one.area.some((area) => can(area)));
+}
+
+export function Shell() {
+  const [now] = useLocation();
+  const can = useCan();
+  const panel = ask.use();
+  const searching = searchOpen.use();
+  const scroll = useRef<HTMLDivElement>(null);
+  const main = useRef<HTMLElement>(null);
+  useZone(can("usage"));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (key !== "k" && key !== "j") return;
+      e.preventDefault();
+      if (key === "k") searchOpen.set(!searchOpen.get());
+      else flipAsk();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+
+  // a new page starts at its top, also for a keyboard and a screen reader
+  const first = useRef(true);
+  useEffect(() => {
+    menuOpen.set(false);
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    scroll.current?.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  }, [now]);
+
+  return (
+    <>
+    <div className={cn("app", panel.open && "wai")}>
+      <a className="vh focus:not-sr-only" href="#main" onClick={(e) => (e.preventDefault(), main.current?.focus())}>
+        Skip to content
+      </a>
+      <Sidebar />
+      <div className="col">
+        <TopBar />
+        <div className="scrl" ref={scroll}>
+          <main className="main outline-none" id="main" ref={main} tabIndex={-1}>
+            <Boundary key={now}>
+              <Suspense fallback={<Waiting />}>
+                <Pages />
+              </Suspense>
+            </Boundary>
+          </main>
+        </div>
+        <div className="thumb" ref={thumb.set} />
+        <TabBar />
+      </div>
+      {panel.open && (
+        <Suspense fallback={<aside className="ai" />}>
+          <AskPanel ask={panel} onClose={closeAsk} />
+        </Suspense>
+      )}
+      {searching && (
+        <Suspense fallback={null}>
+          <Search />
+        </Suspense>
+      )}
+    </div>
+    <ConfirmHost />
+    <Toaster />
+    </>
+  );
+}
+
+function Pages() {
+  const open = usePlaces();
+  return (
+    <Switch>
+      {places.map((one) => (
+        <Route key={one.path} path={one.path === "/" ? "/" : `${one.path}/*?`}>
+          {open.includes(one) ? (
+            <one.page />
+          ) : (
+            <Page title={one.title}>
+              <section className="card">
+                <NotAllowed what={`Your role does not show ${one.title}`} />
+              </section>
+            </Page>
+          )}
+        </Route>
+      ))}
+      <Route>
+        <Page title="Not found">
+          <section className="card">
+            <State
+              icon="find"
+              title="There is no page at this address"
+              action={
+                <Link href="/" className="btn">
+                  Open Overview
+                </Link>
+              }
+            />
+          </section>
+        </Page>
+      </Route>
+    </Switch>
+  );
+}
+
+function Waiting() {
+  return useSlow(true) ? <Skeleton width={180} height={32} /> : null;
+}
+
+function Sidebar() {
+  const [now] = useLocation();
+  const open = menuOpen.use();
+  const panel = ask.use();
+  const shown = usePlaces();
+  return (
+    <nav className={cn("side", open && "open")} aria-label="Main" id="menu">
+      <Link className="brand" href="/">
+        <Logo />
+      </Link>
+      <Find icon="find" text="Search" keys={shortcut("K")} onClick={() => searchOpen.set(true)} />
+      <Find icon="spark" text="Ask AI" keys={shortcut("J")} onClick={flipAsk} open={panel.open} className="ask" />
+      {shown.map((one) => (
+        <span key={one.path} className={cn("contents", one.path === "/settings" && "last")}>
+          {one.path === "/settings" && <span className="min-h-4 grow" />}
+          {one.group && <div className="nl">{one.group}</div>}
+          <Link className="nav" href={one.path} aria-current={inPlace(one.path, now) ? "page" : undefined} onClick={() => menuOpen.set(false)}>
+            <Icon name={one.icon} />
+            <span className="grow">{one.title}</span>
+            {one.path === "/accounts" && <AccountsMark />}
+          </Link>
+        </span>
+      ))}
+      {!shown.some((one) => one.path === "/settings") && <span className="min-h-4 grow" />}
+      <Me />
+    </nav>
+  );
+}
+
+type FindProps = { icon: IconName; text: string; keys: string; onClick: () => void; open?: boolean; className?: string };
+
+function Find({ icon, text, keys, onClick, open, className }: FindProps) {
+  return (
+    <button type="button" className={cn("find", className)} aria-expanded={open} onClick={onClick}>
+      <Icon name={icon} size={14} />
+      <span className="grow">{text}</span>
+      <span className="kbd">{keys}</span>
+    </button>
+  );
+}
+
+function AccountsMark() {
+  const { data } = useAccounts();
+  const n = data?.filter((one) => one.state === "needs_sign_in" || one.state === "error").length ?? 0;
+  if (!n) return null;
+  return (
+    <span className="st">
+      <Shape tone="out" />
+      <span className="vh">{plural(n, "account needs you", "accounts need you")}</span>
+    </span>
+  );
+}
+
+function Me() {
+  const me = useMe();
+  if (!me) return null;
+  const name = me.person?.name ?? "Admin key";
+  const signOut = async () => {
+    // the cookie of a gateway that doesn't answer ends by itself
+    await api.delete("/session").catch(() => null);
+    end(false);
+  };
+  return (
+    <div className="me">
+      <span className="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-secondary font-bold" aria-hidden="true">
+        {me.person ? name.slice(0, 1).toUpperCase() : "K"}
+      </span>
+      <Link href={me.person ? "/access/me" : "/access"} className="flex min-w-0 grow flex-col">
+        <span className="b truncate">{name}</span>
+        <span className="sm dim truncate">{me.person?.role_name ?? "Every right"}</span>
+      </Link>
+      <Button small variant="ghost" onClick={signOut}>
+        Sign out
+      </Button>
+    </div>
+  );
+}
+
+function TopBar() {
+  const open = menuOpen.use();
+  return (
+    <div className="top">
+      <Link href="/" aria-label="Overview">
+        <Logo />
+      </Link>
+      <span className="grow" />
+      <IconButton icon="spark" label="Ask AI" variant="ghost" onClick={flipAsk} />
+      <IconButton icon="find" label="Search" variant="ghost" onClick={() => searchOpen.set(true)} />
+      <span className="hm flex">
+        <IconButton icon="menu" label="Menu" variant="ghost" aria-expanded={open} aria-controls="menu" onClick={() => menuOpen.set(!open)} />
+      </span>
+    </div>
+  );
+}
+
+function TabBar() {
+  const [now] = useLocation();
+  const open = menuOpen.use();
+  // the first four this person may see, the rest is behind More
+  const shown = usePlaces();
+  const main = ["/", "/usage", "/keys", "/accounts"].flatMap((path) => shown.find((one) => one.path === path) ?? []);
+  return (
+    <nav className="tbar" aria-label="Main, on a phone">
+      {main.map((one) => (
+        <Link key={one.path} href={one.path} aria-current={inPlace(one.path, now) ? "page" : undefined}>
+          <Icon name={one.icon} size={20} />
+          {one.title}
+        </Link>
+      ))}
+      <button type="button" aria-expanded={open} aria-controls="menu" onClick={() => menuOpen.set(!open)}>
+        <Icon name="menu" size={20} />
+        More
+      </button>
+    </nav>
+  );
+}

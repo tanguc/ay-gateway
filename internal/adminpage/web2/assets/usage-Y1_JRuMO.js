@@ -1,0 +1,1 @@
+import{t as e}from"./not-built-Sj3UcE27.js";import{xt as t}from"./index-Dip6Ne5h.js";var n=t();function r(){return n.jsx(e,{title:`Usage`,sub:`Tokens and requests by day.`})}export{r as default};

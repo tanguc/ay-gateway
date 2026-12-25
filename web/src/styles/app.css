@@ -1,0 +1,125 @@
+@import "tailwindcss" source("..");
+@import "./parts.css" layer(components);
+
+/* breaks of the design: the sidebar folds away, tables become lists */
+@custom-variant narrow (@media (max-width: 1100px));
+@custom-variant phone (@media (max-width: 640px));
+
+@font-face {
+  font-family: Archivo;
+  src: url("../fonts/archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/jetbrains-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/jetbrains-mono-600.woff2") format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+}
+
+:root {
+  --background: #0c0908;
+  --foreground: #f7efeb;
+  --sidebar: #120d0b;
+  --card: #1a1310;
+  --hover: #211814;
+  --secondary: #2e221d;
+  --border: #3a2c26;
+  --input: #6b5449;
+  --muted-foreground: #a99a92;
+  --secondary-foreground: #c7b8b1;
+  --primary: #ff6a45;
+  --primary-foreground: #17120f;
+  --accent: #3b1c12;
+  --destructive: #ff7a8a;
+  --warning: #f3bb62;
+  --success: #8ad9ae;
+  --ring: #f7efeb;
+  --chart-1: #f7efeb;
+  --chart-2: #b9927f;
+  --chart-3: #7a5546;
+  --chart-4: #ff6a45;
+  --chart-5: #a99a92;
+  --radius: 10px;
+  /* side space inside a card, use it as px-card */
+  --px: 20px;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (max-width: 640px) {
+  :root {
+    --px: 16px;
+  }
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar: var(--sidebar);
+  --color-card: var(--card);
+  --color-hover: var(--hover);
+  --color-secondary: var(--secondary);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --font-sans: Archivo, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--mono);
+  --spacing-card: var(--px);
+  --radius-tag: 5px;
+  --radius-btn: 7px;
+  --radius-note: 8px;
+  --radius-card: 10px;
+  --radius-dlg: 14px;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--background);
+  }
+  body {
+    margin: 0;
+    font: 400 14px/20px var(--font-sans);
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+    font-variant-ligatures: none;
+    color: var(--foreground);
+    background: var(--background);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #3a2c26 transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:not([aria-disabled="true"], :disabled) {
+    cursor: pointer;
+  }
+  a:hover {
+    color: #ffffff;
+  }
+}
