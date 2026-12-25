@@ -98,7 +98,8 @@ included. Everyone else goes on, so nobody can lock an owner out from somewhere 
   ends.
 - A request has to arrive within 15 seconds. After that it gets 408 `body_missing`, and a confirmation made for it
   can still be used.
-- A new password or ending someone's sessions also takes back the person's open links for a new password.
+- A new password or ending someone's sessions also takes back the person's open links for a new password. So does
+  another role, other accounts, and other rights in the role they have.
 
 A sign-in answers:
 
@@ -275,7 +276,9 @@ An invite:
 `accounts` has to be there: a list, or `null` for all of them. The link is shown this once and works once, for
 24 hours unless `hours` says otherwise (up to 168). Its secret stands behind the `#`, which a browser doesn't
 send, so no proxy logs it. Send it in the body of `/join`. A link ends early when it is taken back, or when who made it
-is gone, switched off, may no longer invite or could no longer give that role.
+is gone, switched off, may no longer invite or could no longer give that role. A link for a new password also ends
+when who made it has come down to the rights of the person it is for: the rule for an equal counts again when it is
+opened.
 
 `client_keys` are the keys this person was shown, when they made or renewed them, and that still work:
 

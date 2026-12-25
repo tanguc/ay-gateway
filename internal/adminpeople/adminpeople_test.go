@@ -898,3 +898,69 @@ func TestOnlyAnOwnerChangesTheRightsOfAnEqual(t *testing.T) {
 	_, err = e.Edit(bob, bob.ID, Edit{Grant: &Grant{Role: less}})
 	e.must(err)
 }
+
+func TestALinkEndsWhenTheRightsOfItsPersonChange(t *testing.T) {
+	e := newEnv(t)
+	ada := e.actor(e.first())
+	boss := e.role("Boss", Rights{People: {See, Change, Remove}, Keys: {See, Change, Remove}, Ask: {Use}})
+	half := Rights{People: {See, Change}, Keys: {See}}
+	lead, other := e.role("Lead", half), e.role("Other lead", half)
+	less := e.role("Keys", Rights{Keys: {See}})
+	bobIn := e.join(ada, "Bob", Grant{Role: boss})
+	bob := e.actor(bobIn)
+	link := func(id string) string {
+		t.Helper()
+		_, token, err := e.PasswordLink(bob, id, InviteTime)
+		e.must(err)
+		if _, ok := e.OpenInvite(token); !ok {
+			t.Fatal("a new link does not open")
+		}
+		return token
+	}
+	over := func(what, token string) {
+		t.Helper()
+		if _, ok := e.OpenInvite(token); ok {
+			t.Errorf("%s: the link still opens", what)
+		}
+		if _, err := e.open(token, "another long password"); !errors.Is(err, ErrInvite) {
+			t.Errorf("%s: the link gave a session: %v", what, err)
+		}
+	}
+
+	// made for someone with fewer rights, who then gets as many
+	carol := e.join(ada, "Carol", Grant{Role: less})
+	token := link(carol.Person.ID)
+	_, err := e.Edit(ada, carol.Person.ID, Edit{Grant: &Grant{Role: boss}})
+	e.must(err)
+	over("a new role", token)
+
+	// the role stays and gets other rights
+	dan := e.join(ada, "Dan", Grant{Role: less})
+	token = link(dan.Person.ID)
+	_, err = e.SaveRole(ada, less, "Keys", Rights{Keys: {See, Change}})
+	e.must(err)
+	over("other rights in the role", token)
+	token = link(dan.Person.ID)
+	_, err = e.SaveRole(ada, less, "Keys, some", Rights{Keys: {See, Change}})
+	e.must(err)
+	if _, ok := e.OpenInvite(token); !ok {
+		t.Error("a new name of the role took the link back")
+	}
+
+	// other accounts
+	eve := e.join(ada, "Eve", Grant{Role: KeyManager, Limited: true, Accounts: []string{"one.json"}})
+	token = link(eve.Person.ID)
+	_, err = e.Edit(ada, eve.Person.ID, Edit{Grant: &Grant{Role: KeyManager, Limited: true, Accounts: []string{"two.json"}}})
+	e.must(err)
+	over("other accounts", token)
+
+	// the one who made it comes down to the rights of the person
+	fay := e.join(ada, "Fay", Grant{Role: lead})
+	token = link(fay.Person.ID)
+	_, err = e.Edit(ada, bob.ID, Edit{Grant: &Grant{Role: other}})
+	e.must(err)
+	over("the maker is an equal now", token)
+	if !e.alive(fay) {
+		t.Error("Fay was signed out")
+	}
+}
