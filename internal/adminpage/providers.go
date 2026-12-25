@@ -440,6 +440,15 @@ type planned struct {
 	group, key *yaml.Node
 }
 
+// accounts are the accounts the new key makes. A compatible service that is
+// switched off makes none until it is on again.
+func (m planned) accounts(provider string) []string {
+	if provider == compatible && isOff(provider, m.group, m.key) {
+		return nil
+	}
+	return []string{m.id}
+}
+
 // keyText is a key as it can stand in a request header.
 func keyText(c *gin.Context, raw string) (string, bool) {
 	key := strings.TrimSpace(raw)
@@ -585,7 +594,7 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 		return
 	}
 	if p.takes(c, questionOf(f.root, req.Provider, one.group, one.key), req.SaveAnyway) {
-		p.commit(c, s, f, one.about+", key added", nil, []string{one.id})
+		p.commit(c, s, f, one.about+", key added", nil, one.accounts(req.Provider))
 	}
 }
 

@@ -72,7 +72,7 @@ func (p *Page) checkProviderKey(c *gin.Context, s session) {
 	}
 	next, err := f.bytes()
 	if err == nil {
-		err = checkAccounts(f.raw, next, nil, []string{made.id})
+		err = checkAccounts(f.raw, next, nil, made.accounts(req.Provider))
 	}
 	who, errReach := reachOf(f.root, made.id, live)
 	if err = errors.Join(err, errReach); err != nil {
