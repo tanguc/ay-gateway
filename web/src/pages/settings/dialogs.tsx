@@ -174,7 +174,7 @@ export function AdminKeyDialog({ onClose }: { onClose: () => void }) {
           </div>
         </DialogBody>
         <DialogFoot>
-          <Button variant="primary" onClick={onClose}>
+          <Button onClick={onClose}>
             I saved it
           </Button>
         </DialogFoot>
