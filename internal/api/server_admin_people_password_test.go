@@ -212,3 +212,34 @@ func TestConfirmChangesAlways(t *testing.T) {
 	ada.sure(t, "PATCH", "/people/"+bob.id, m{"name": "Bobby"})
 	ada.ok(t, "GET", "/people", nil)
 }
+
+// A link for a new password is a way around the old one. Nobody but an owner
+// makes one for themselves, so a session somebody else got hold of does not
+// become the account.
+func TestNobodyMakesTheirOwnPasswordLink(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	staff := ada.sure(t, "POST", "/roles", m{"name": "Staff", "rights": m{"people": []string{"see", "change", "remove"}, "keys": []string{"see"}}}).ID
+	eddy := e.member(t, ada, "Eddy", staff, nil)
+	guest := ada.sure(t, "POST", "/roles", m{"name": "Guest", "rights": m{"keys": []string{"see"}}}).ID
+	bob := e.member(t, ada, "Bob", guest, nil)
+	before, err := os.ReadFile(e.people)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eddy.sureNo(t, 403, "owner_only", "POST", "/people/"+eddy.id+"/link", m{"origin": localAddress})
+	if after, _ := os.ReadFile(e.people); string(after) != string(before) {
+		t.Error("a refused link changed the file with people")
+	}
+	// for somebody with less, with the old password, by an owner and with the admin key it works as before
+	eddy.sure(t, "POST", "/people/"+bob.id+"/link", m{"origin": localAddress})
+	next := passwordOf("Eddy, the second")
+	eddy.ok(t, "POST", "/me/password", m{"current": eddy.password, "password": next})
+	eddy.password = next
+	ada.sure(t, "POST", "/people/"+ada.id+"/link", m{"origin": localAddress})
+	e.keyUser(t).ok(t, "POST", "/people/"+eddy.id+"/link", m{"origin": localAddress, "admin_key": mcpTestKey})
+	// leaving is theirs, and asked for each time
+	eddy.no(t, 403, "confirm_needed", "POST", "/people/"+eddy.id+"/remove", m{"confirm_name": "Eddy"})
+	eddy.sure(t, "POST", "/people/"+eddy.id+"/remove", m{"confirm_name": "Eddy"})
+	eddy.no(t, 401, "signed_out", "GET", "/me", nil)
+}

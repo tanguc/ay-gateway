@@ -209,7 +209,7 @@ For people with the rights for `people`, and the management key. All but the lis
 | `POST /invites/<id>/cancel` | take a link back |
 | `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts` |
 | `POST /people/<id>/remove` | `{"confirm_name"}`. Answers with `client_keys` |
-| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself it is good for 15 minutes at most. For someone who may do as much as the one who asks, only an owner makes it: 403 `equal_rights` |
+| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself only an owner and the admin key make one, good for 15 minutes at most: 403 `owner_only` for everybody else, who change their password with the old one (`POST /me/password`). For someone who may do as much as the one who asks, only an owner makes it: 403 `equal_rights` |
 | `POST /people/<id>/sessions/end`, `.../sessions/<id>/end` | sign them out |
 | `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}` |
 | `POST /people/start-over` | put a damaged file aside, see below |

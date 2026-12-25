@@ -560,7 +560,16 @@ func (p *Page) passwordLink(c *gin.Context, s session) {
 		Origin   string `json:"origin"`
 		AdminKey string `json:"admin_key"`
 	}
-	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
+	if !readBody(c, &req) {
+		return
+	}
+	// a link for oneself is a new password without the old one, for whoever
+	// sits at this session. /me/password asks for the old one
+	if s.who != nil && !s.who.Access.Owner && s.who.Person.ID == c.Param("id") {
+		refuse(c, http.StatusForbidden, "owner_only", "You can't make a password link for yourself. Change your password with the one you have, or ask an owner for a link.")
+		return
+	}
+	if !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
 	if life, ok := hours(c, req.Hours); ok {
