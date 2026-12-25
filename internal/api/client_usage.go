@@ -15,7 +15,7 @@ import (
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
-// GET /v1/usage/stats, /v1/usage/prices and /v1/usage/live answer a client key.
+// GET /v1/usage/stats, /v1/usage/prices, /v1/usage/apps and /v1/usage/live answer a client key.
 // It sees its own usage, or that of everyone when it was given that.
 
 func (s *Server) usageStats(c *gin.Context) {
@@ -27,6 +27,12 @@ func (s *Server) usageStats(c *gin.Context) {
 func (s *Server) usagePrices(c *gin.Context) {
 	if key, view, ok := s.usageView(c); ok && key != "" {
 		management.ServeUsagePrices(c, view)
+	}
+}
+
+func (s *Server) usageApps(c *gin.Context) {
+	if key, view, ok := s.usageView(c); ok && key != "" {
+		management.ServeUsageApps(c, view)
 	}
 }
 

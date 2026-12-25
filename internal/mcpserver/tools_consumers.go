@@ -13,6 +13,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/tanguc/ay-gateway/internal/clientapp"
 )
 
 func init() { tools = append(tools, consumerTools...) }
@@ -390,10 +391,10 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "usage_stats", title: "Usage statistics", effect: read,
-		description: "Usage per client key, account, model or provider: requests, failed, refused, tokens, cost at the API list price (cost_usd, with unpriced_requests left out of it), average time to first token and duration. Gives totals, the top groups and what the rest adds up to. With a bucket each comes with a line over time. An account of (none) is a request no account took. For days the last 7 unless from and to are set.",
+		description: "Usage per client key, account, model, provider or program (app, app_kind): requests, failed, refused, tokens, cost at the API list price (cost_usd, with unpriced_requests left out of it), average time to first token and duration. Gives totals, the top groups and what the rest adds up to. With a bucket each comes with a line over time. An account of (none) is a request no account took, and an app of (not recorded) was counted before the gateway looked at programs. An app is what the client says about itself. For days the last 7 unless from and to are set.",
 		routes:      []string{"GET /v8/management/observability/usage/stats"},
 		props: props(
-			"group_by", pStr("Any of consumer, account, model and provider, separated by commas. Without it only totals."),
+			"group_by", pStr("Any of consumer, account, model, provider, app and app_kind, separated by commas. Without it only totals."),
 			"from", pStr("First day, like 2006-01-02, or an RFC 3339 time within the last 8 days."),
 			"to", pStr("Last day, included, or an RFC 3339 time."),
 			"bucket", pEnum("Adds a line over time. Minutes go back 3 hours.", "minute", "hour", "day"),
@@ -404,12 +405,14 @@ var consumerTools = []toolSpec{
 			"upstream_host", pStr("Only accounts whose requests go to this host, like api.acme.test."),
 			"model", pStr("Only this model."),
 			"provider", pStr("Only this provider."),
+			"app", pStr("Only this program, like claude-code."),
+			"app_kind", pStr("Only programs of this kind: coding-agent, ide, desktop, chat, sdk, automation, script or unknown."),
 			"order", pEnum("What ranks the groups. Default tokens.", "tokens", "requests", "failed", "refused"),
 			"top", pInt("Number of groups, 1 to 200. Default 10."),
 		),
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
 			return call(ctx, c, http.MethodGet, v8+"/observability/usage/stats",
-				a.query("group_by", "from", "to", "bucket", "tz", "consumer", "account", "model", "provider", "upstream_host", "activity", "order", "top"), nil)
+				a.query("group_by", "from", "to", "bucket", "tz", "consumer", "account", "model", "provider", "app", "app_kind", "upstream_host", "activity", "order", "top"), nil)
 		},
 	},
 	{
@@ -418,6 +421,36 @@ var consumerTools = []toolSpec{
 		routes:      []string{"GET /v8/management/observability/usage/prices"},
 		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
 			return call(ctx, c, http.MethodGet, v8+"/observability/usage/prices", nil, nil)
+		},
+	},
+	{
+		name: "usage_apps", title: "Programs per key", effect: read,
+		description: "The programs that use each client key, like claude-code or openai-python: first and last seen, last version, how it was recognized, and requests, tokens and cost of the last 30 days unless from and to are set. It is what a client says about itself, not proof. An unknown program has a fingerprint, which app_name_set gives a name.",
+		routes:      []string{"GET /v8/management/observability/usage/apps"},
+		props:       props("consumer", pStr("Only this consumer."), "from", pStr("First day, like 2006-01-02."), "to", pStr("Last day, included.")),
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodGet, v8+"/observability/usage/apps", a.query("consumer", "from", "to"), nil)
+		},
+	},
+	{
+		name: "app_name_set", title: "Name an unknown program", effect: write,
+		description: "Give the unknown program with a fingerprint a name in the usage, also for what was counted before. It replaces a name a model guessed. The name of a known program adds it to that one.",
+		routes:      []string{"PUT /v8/management/observability/usage/apps/:fingerprint"},
+		props: props("fingerprint", pStr("Fingerprint, from usage_apps."), "name", pStr("Name: lower-case letters, digits, dashes and underscores."),
+			"kind", pEnum("What it is.", clientapp.Kinds...)),
+		req: []string{"fingerprint", "name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPut, v8+"/observability/usage/apps/"+segment(a.str("fingerprint")), nil, a.pick("name", "kind"))
+		},
+	},
+	{
+		name: "app_name_remove", title: "Reject the name of a program", effect: write,
+		description: "Take the name of a fingerprint back, also one a model guessed. The program is unknown again, and no model is asked about it any more.",
+		routes:      []string{"DELETE /v8/management/observability/usage/apps/:fingerprint"},
+		props:       props("fingerprint", pStr("Fingerprint, from usage_apps.")),
+		req:         []string{"fingerprint"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodDelete, v8+"/observability/usage/apps/"+segment(a.str("fingerprint")), nil, nil)
 		},
 	},
 	{

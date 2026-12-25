@@ -44,6 +44,13 @@ ay-gateway usage access [--url URL] --fingerprint HASH --index N all|own
   Shows or sets which client keys see the usage of everyone. All others see
   their own only. The second form is for a key without a name.
 
+ay-gateway usage apps [--url URL] [CONSUMER]
+ay-gateway usage apps [--url URL] name FINGERPRINT NAME [KIND]
+ay-gateway usage apps [--url URL] reject FINGERPRINT
+  Shows the programs that use each client key, with their usage in the last 30
+  days. It is what a client says about itself. An unknown program has a
+  fingerprint: name gives it a name, reject takes away one that was guessed.
+
 The management key comes from ` + ManagementKeyEnv + `, or is asked for.
 `
 
@@ -100,10 +107,14 @@ func run(args []string, stdout io.Writer) error {
 		if want := 2; *fingerprint != "" && len(rest) != 1 || *fingerprint == "" && len(rest) != want && len(rest) != 0 {
 			return errors.New("give a consumer and all or own, see ay-gateway usage --help")
 		}
+	case "apps":
+		if err := checkApps(rest); err != nil {
+			return err
+		}
 	case "-h", "-help", "--help", "help":
 		return flag.ErrHelp
 	default:
-		return errors.New("usage takes import or access, see ay-gateway usage --help")
+		return errors.New("usage takes import, access or apps, see ay-gateway usage --help")
 	}
 	c, err := newClient(*base)
 	if err != nil {
@@ -111,6 +122,9 @@ func run(args []string, stdout io.Writer) error {
 	}
 	if args[0] == "import" {
 		return c.importFiles(rest, *keep, *fill, *replace, stdout)
+	}
+	if args[0] == "apps" {
+		return c.apps(rest, stdout)
 	}
 	return c.access(rest, *fingerprint, *index, stdout)
 }

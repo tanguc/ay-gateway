@@ -100,6 +100,7 @@ func (s *Server) setupRoutes() {
 		v1.GET("/claude/usage", s.claudeUsage)
 		v1.GET("/usage/stats", s.usageStats)
 		v1.GET("/usage/prices", s.usagePrices)
+		v1.GET("/usage/apps", s.usageApps)
 		v1.GET("/usage/live", s.usageLive)
 	}
 
