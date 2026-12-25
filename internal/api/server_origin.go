@@ -51,6 +51,12 @@ func originMiddleware() gin.HandlerFunc {
 			open(c)
 			return
 		}
+		if c.GetHeader(adminpage.CheckHeader) != "" {
+			// the gateway checking a provider key, led back to itself
+			closeUnconsumedRequestOnAbort(c)
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "own_check", "message": "This is a check of the gateway's own, and it does not ask itself."})
+			return
+		}
 		if opensFromElsewhere(c.Request) {
 			c.Next()
 			return

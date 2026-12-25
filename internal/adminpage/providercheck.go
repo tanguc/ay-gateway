@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -14,6 +16,53 @@ import (
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"gopkg.in/yaml.v3"
 )
+
+const (
+	maxChecks = 20
+	checkTime = time.Minute
+)
+
+// checks counts the keys one session has checked. Each check makes the gateway
+// call an address the person chose, so it is no tool to look around a network.
+type checks struct {
+	now func() time.Time
+
+	mu   sync.Mutex
+	from map[string]*window
+}
+
+func newChecks() *checks { return &checks{now: time.Now, from: map[string]*window{}} }
+
+// take counts one check, or says how long to wait.
+func (k *checks) take(who string) (wait time.Duration, ok bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	now := k.now()
+	w := k.from[who]
+	if w == nil || now.Sub(w.begun) >= checkTime {
+		for old, one := range k.from {
+			if now.Sub(one.begun) >= checkTime {
+				delete(k.from, old)
+			}
+		}
+		w = &window{begun: now}
+		k.from[who] = w
+	}
+	if w.count >= maxChecks {
+		return checkTime - now.Sub(w.begun), false
+	}
+	w.count++
+	return 0, true
+}
+
+// checker is who the checks are counted for: the person, so a second session
+// gives no more of them, or the session of the admin key.
+func checker(c *gin.Context, s session) string {
+	if s.who != nil {
+		return "person " + s.who.Person.ID
+	}
+	return sessionMark(cookieOf(c))
+}
 
 type foundModel struct {
 	Name string `json:"name"`
@@ -30,7 +79,7 @@ func found(names []string) []foundModel {
 // takes refuses to save a key its service does not take. With anyway a key goes
 // in that could not be checked, but never one that was refused.
 func (p *Page) takes(c *gin.Context, q ModelQuestion, anyway bool) bool {
-	reason := p.opts.AskModels(c.Request.Context(), q).Reason
+	reason := p.ask(c.Request.Context(), q).Reason
 	if reason == "" || anyway && reason != keyRefused && reason != addressNotAllowed {
 		return true
 	}
@@ -49,6 +98,12 @@ func (p *Page) checkProviderKey(c *gin.Context, s session) {
 		} `json:"replaces"`
 	}
 	if !readBody(c, &req) {
+		return
+	}
+	if wait, ok := p.checks.take(checker(c, s)); !ok {
+		c.Header("Retry-After", strconv.Itoa(seconds(wait)))
+		c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "too_many_checks", "retry_after": seconds(wait),
+			"message": "You checked many keys in a short time. Try again in a moment."})
 		return
 	}
 	f, ok := p.openKeys(c, s)
@@ -85,7 +140,7 @@ func (p *Page) checkProviderKey(c *gin.Context, s session) {
 		q.Proxy = was.Proxy
 	}
 	start := time.Now()
-	answer := p.opts.AskModels(c.Request.Context(), q)
+	answer := p.ask(c.Request.Context(), q)
 	out := gin.H{"id": made.id, "reach": who, "ok": answer.Reason == "", "ms": time.Since(start).Milliseconds()}
 	if answer.Reason == "" {
 		out["models"] = found(answer.Models)
@@ -124,7 +179,7 @@ func (p *Page) refreshModels(c *gin.Context, s session) {
 			refuse(c, http.StatusConflict, "account_off", "This account has no key that is switched on.")
 			return
 		}
-		got := p.opts.AskModels(c.Request.Context(), questionOf(f.root, row.Provider, group, keys[n]))
+		got := p.ask(c.Request.Context(), questionOf(f.root, row.Provider, group, keys[n]))
 		if got.Reason != "" {
 			refuse(c, http.StatusConflict, got.Reason, askMessages[got.Reason])
 			return

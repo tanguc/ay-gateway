@@ -5,8 +5,10 @@ package api
 
 import (
 	"context"
+	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tanguc/ay-gateway/internal/adminpage"
@@ -55,12 +57,28 @@ func (s *Server) registerAdminPage() {
 			}
 			return adminpage.AskModels(ctx, q)
 		},
+		OwnPort: s.ownPort,
 		OtherLogin: func() bool {
 			return slices.ContainsFunc(s.accessManager.Providers(), func(one sdkaccess.Provider) bool {
 				return one != nil && one.Identifier() != sdkaccess.DefaultAccessProviderName
 			})
 		},
 	}).Register(s.engine)
+}
+
+// ownPort is where the listener is: it stays there until a restart.
+func (s *Server) ownPort() int {
+	if s.server != nil {
+		if _, port, err := net.SplitHostPort(s.server.Addr); err == nil {
+			if n, errPort := strconv.Atoi(port); errPort == nil && n > 0 {
+				return n
+			}
+		}
+	}
+	if cfg := s.getConfig(); cfg != nil {
+		return cfg.Port
+	}
+	return 0
 }
 
 // trustsProxy goes by the list the engine was started with, like the client

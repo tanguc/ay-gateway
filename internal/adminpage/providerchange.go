@@ -248,7 +248,7 @@ func (p *Page) changeGroup(c *gin.Context, f *configFile, group *yaml.Node, req 
 	}
 	if req.BaseURL != nil {
 		base := strings.TrimSpace(*req.BaseURL)
-		if !validBase(req.Provider, base) || leadsAstray(c.Request.Context(), base) {
+		if !validBase(req.Provider, base) || leadsAstray(c.Request.Context(), base, p.opts.OwnPort()) {
 			return bad("invalid_address", "Give the address of the provider's API, starting with https://.")
 		}
 		set(group, "base-url", base)
@@ -256,7 +256,7 @@ func (p *Page) changeGroup(c *gin.Context, f *configFile, group *yaml.Node, req 
 	}
 	if req.Proxy != nil {
 		proxy := strings.TrimSpace(*req.Proxy)
-		if !validProxy(proxy) {
+		if !validProxy(proxy) || leadsAstray(c.Request.Context(), proxy, p.opts.OwnPort()) {
 			return bad("invalid_proxy", "Write the proxy as socks5://host:port, http://host:port or https://host:port, or direct for none.")
 		}
 		// one way out for the whole account

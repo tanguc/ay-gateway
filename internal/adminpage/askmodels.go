@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -57,7 +58,14 @@ type ModelQuestion struct {
 	// Proxy is the way out, "" for that of the machine
 	Proxy   string
 	Headers map[string]string
+	// OwnPort is where this gateway listens. It never asks itself: the key would
+	// be a wrong admin key there, and enough of them shut the admin key out
+	OwnPort int
 }
+
+// CheckHeader is on every request of AskModels. The admin routes refuse what
+// has it, before a key is counted: a relay could still lead back here.
+const CheckHeader = "X-Ay-Model-Check"
 
 // ModelAnswer has the models, or the reason why there are none.
 type ModelAnswer struct {
@@ -92,39 +100,76 @@ func forbidden(ip netip.Addr) bool {
 	return !ip.IsValid() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast()
 }
 
-// guardDial looks at the address a name led to, right before the connection.
-func guardDial(_, address string, _ syscall.RawConn) error {
-	at, err := netip.ParseAddrPort(address)
-	if err != nil || forbidden(at.Addr()) {
-		return errAddress
+// itself says whether an address is this machine at the gateway's own port.
+func itself(ip netip.Addr, port, own int) bool {
+	if own == 0 || port != own {
+		return false
 	}
-	return nil
+	ip = ip.Unmap().WithZone("")
+	if ip.IsLoopback() || ip.IsUnspecified() {
+		return true
+	}
+	here, _ := net.InterfaceAddrs()
+	for _, one := range here {
+		if n, ok := one.(*net.IPNet); ok {
+			if a, ok := netip.AddrFromSlice(n.IP); ok && a.Unmap() == ip {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// guardDial looks at the address a name led to, right before the connection.
+func guardDial(own int) func(string, string, syscall.RawConn) error {
+	return func(_, address string, _ syscall.RawConn) error {
+		at, err := netip.ParseAddrPort(address)
+		if err != nil || forbidden(at.Addr()) || itself(at.Addr(), int(at.Port()), own) {
+			return errAddress
+		}
+		return nil
+	}
 }
 
 // guardHost does the same for a host that a proxy will look up. When only the
 // proxy knows the name, the proxy decides.
-func guardHost(ctx context.Context, host string) error {
+func guardHost(ctx context.Context, host string, port, own int) error {
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 	if err != nil {
 		return nil
 	}
 	for _, ip := range ips {
-		if forbidden(ip) {
+		if forbidden(ip) || itself(ip, port, own) {
 			return errAddress
 		}
 	}
 	return nil
 }
 
-// leadsAstray says whether an address is one that is never asked.
-func leadsAstray(ctx context.Context, address string) bool {
+// portOf is the port a URL leads to.
+func portOf(u *url.URL) int {
+	if n, err := strconv.Atoi(u.Port()); err == nil {
+		return n
+	}
+	switch u.Scheme {
+	case "https":
+		return 443
+	case "socks5", "socks5h":
+		return 1080
+	}
+	return 80
+}
+
+// leadsAstray says whether an address is one that is never asked. own is the
+// gateway's port.
+func leadsAstray(ctx context.Context, address string, own int) bool {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	u, err := url.Parse(address)
-	return err == nil && u.Host != "" && guardHost(ctx, u.Hostname()) != nil
+	return err == nil && u.Host != "" && guardHost(ctx, u.Hostname(), portOf(u), own) != nil
 }
 
-func askClient(proxy string) (*http.Client, error) {
+func askClient(proxy string, own int) (*http.Client, error) {
 	transport, mode, err := proxyutil.BuildHTTPTransport(proxy)
 	if err != nil {
 		return nil, err
@@ -134,7 +179,7 @@ func askClient(proxy string) (*http.Client, error) {
 		transport.Proxy = http.ProxyFromEnvironment
 	}
 	if mode != proxyutil.ModeProxy {
-		transport.DialContext = (&net.Dialer{Timeout: askTime, Control: guardDial}).DialContext
+		transport.DialContext = (&net.Dialer{Timeout: askTime, Control: guardDial(own)}).DialContext
 	}
 	transport.DisableKeepAlives = true
 	return &http.Client{Transport: transport, Timeout: askTime, CheckRedirect: func(next *http.Request, via []*http.Request) error {
@@ -186,11 +231,12 @@ func AskModels(ctx context.Context, q ModelQuestion) ModelAnswer {
 			req.Header.Set(name, value)
 		}
 	}
-	client, err := askClient(q.Proxy)
+	req.Header.Set(CheckHeader, "1")
+	client, err := askClient(q.Proxy, q.OwnPort)
 	if err != nil {
 		return ModelAnswer{Reason: notReachable}
 	}
-	if guardHost(ctx, req.URL.Hostname()) != nil || leadsAstray(ctx, q.Proxy) {
+	if guardHost(ctx, req.URL.Hostname(), portOf(req.URL), q.OwnPort) != nil || leadsAstray(ctx, q.Proxy, q.OwnPort) {
 		return ModelAnswer{Reason: addressNotAllowed}
 	}
 	resp, err := client.Do(req)
@@ -273,6 +319,12 @@ func modelNames(raw []byte, key string) ([]string, bool) {
 	}
 	// a list of something else
 	return lines(out), len(out) > 0 || len(list) == 0
+}
+
+// ask asks a service, never this gateway.
+func (p *Page) ask(ctx context.Context, q ModelQuestion) ModelAnswer {
+	q.OwnPort = p.opts.OwnPort()
+	return p.opts.AskModels(ctx, q)
 }
 
 // questionOf is the question for one key as the config has it.

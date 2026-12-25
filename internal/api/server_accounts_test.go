@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -411,6 +412,49 @@ func TestANewAddressTakesAKeyOfTheAccount(t *testing.T) {
 	eddy.no(t, 403, "owner_only", "POST", "/accounts/settings", m{"name": "claude-dev.json", "proxy": "http://elsewhere.example.com:3128"})
 	if rec, out := ada.try(t, "POST", "/accounts/settings", m{"name": "claude-dev.json", "proxy": "direct"}); out.Error == "owner_only" {
 		t.Errorf("an owner = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A check makes the gateway call out, and a key sent to itself is a wrong admin key.
+func TestCheckingKeysNeverReachesTheGatewayItself(t *testing.T) {
+	m := rankedEnv(t)
+	now := `{"provider":"openai-compatibility","group":0,"name":"router",` + confirm
+	for body, code := range map[string]string{
+		`"base_url":"http://127.0.0.1:8317/v8/management"`: "invalid_address", `"base_url":"http://localhost:8317/v1"`: "invalid_address",
+		`"proxy":"http://127.0.0.1:8317"`: "invalid_proxy",
+	} {
+		m.refused(t, 400, code, "/api/providers/change", now+`,`+body+`}`)
+	}
+	var asked adminpage.ModelQuestion
+	m.server.askModels = func(_ context.Context, q adminpage.ModelQuestion) adminpage.ModelAnswer {
+		asked = q
+		return adminpage.ModelAnswer{}
+	}
+	check := `{"provider":"claude","group":1,"group_name":"spare","key":"` + upNew + `"}`
+	m.post(t, "/api/providers/check", check)
+	if asked.OwnPort != 8317 {
+		t.Errorf("asked with %+v", asked)
+	}
+	// what such a check sends is refused on the admin routes, and counts for nothing
+	for range 10 {
+		req := httptest.NewRequest("GET", "http://127.0.0.1:8317/v8/management/config", nil)
+		req.RemoteAddr = "127.0.0.1:9000"
+		req.Header.Set("Authorization", "Bearer "+upNew)
+		req.Header.Set(adminpage.CheckHeader, "1")
+		rec := httptest.NewRecorder()
+		m.server.engine.ServeHTTP(rec, req)
+		wantCode(t, rec, http.StatusForbidden, "own_check")
+	}
+	m.must(t, http.StatusOK, "GET", "/v8/management/server/server-id", "")
+	for range 19 {
+		m.post(t, "/api/providers/check", check)
+	}
+	rec := m.adminBrowser.do(t, "POST", "/api/providers/check", check)
+	if wantCode(t, rec, http.StatusTooManyRequests, "too_many_checks"); rec.Header().Get("Retry-After") == "" {
+		t.Error("no Retry-After")
+	}
+	if strings.Contains(rec.Body.String(), upNew) {
+		t.Errorf("the refusal has the key: %s", rec.Body)
 	}
 }
 
