@@ -4,65 +4,11 @@
 package util
 
 import (
-	"context"
 	"fmt"
-	"io"
 	"net"
-	"net/http"
-	"strings"
-	"time"
 
 	log "github.com/sirupsen/logrus"
 )
-
-var ipServices = []string{
-	"https://api.ipify.org",
-	"https://ifconfig.me/ip",
-	"https://icanhazip.com",
-	"https://ipinfo.io/ip",
-}
-
-// getPublicIP attempts to retrieve the public IP address from a list of external services.
-// It iterates through the ipServices and returns the first successful response.
-//
-// Returns:
-//   - string: The public IP address as a string
-//   - error: An error if all services fail, nil otherwise
-func getPublicIP() (string, error) {
-	for _, service := range ipServices {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		req, err := http.NewRequestWithContext(ctx, "GET", service, nil)
-		if err != nil {
-			log.Debugf("Failed to create request to %s: %v", service, err)
-			continue
-		}
-
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			log.Debugf("Failed to get public IP from %s: %v", service, err)
-			continue
-		}
-		defer func() {
-			if closeErr := resp.Body.Close(); closeErr != nil {
-				log.Warnf("Failed to close response body from %s: %v", service, closeErr)
-			}
-		}()
-
-		if resp.StatusCode != http.StatusOK {
-			log.Debugf("bad status code from %s: %d", service, resp.StatusCode)
-			continue
-		}
-
-		ip, err := io.ReadAll(resp.Body)
-		if err != nil {
-			log.Debugf("Failed to read response body from %s: %v", service, err)
-			continue
-		}
-		return strings.TrimSpace(string(ip)), nil
-	}
-	return "", fmt.Errorf("all IP services failed")
-}
 
 // getOutboundIP retrieves the preferred outbound IP address of this machine.
 // It uses a UDP connection to a public DNS server to determine the local IP
@@ -90,19 +36,10 @@ func getOutboundIP() (string, error) {
 	return localAddr.IP.String(), nil
 }
 
-// GetIPAddress attempts to find the best-available IP address.
-// It first tries to get the public IP address, and if that fails,
-// it falls back to getting the local outbound IP address.
-//
-// Returns:
-//   - string: The determined IP address (preferring public IPv4)
+// GetIPAddress returns the address this machine uses for outbound traffic.
+// It asks no outside service: the hint it is printed in is not worth telling
+// four of them that this machine runs a sign-in.
 func GetIPAddress() string {
-	publicIP, err := getPublicIP()
-	if err == nil {
-		log.Debugf("Public IP detected: %s", publicIP)
-		return publicIP
-	}
-	log.Warnf("Failed to get public IP, falling back to outbound IP: %v", err)
 	outboundIP, err := getOutboundIP()
 	if err == nil {
 		log.Debugf("Outbound IP detected: %s", outboundIP)

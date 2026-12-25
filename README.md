@@ -118,7 +118,7 @@ Your signed-in credentials are files in `~/.ay-gateway/`. Service logs are in `~
 
 ### What it connects to
 
-The providers you use. At startup and every few hours it also refreshes its model catalogs and looks up provider client versions. A gateway without `management.disable-control-panel: true` (the installer sets it) downloads a web control panel from GitHub. `-local-model` uses the built-in model catalogs instead.
+The providers you use. At startup and every few hours it also refreshes its model catalogs and looks up provider client versions. `-local-model` uses the built-in model catalogs instead.
 
 ## Everyday commands
 

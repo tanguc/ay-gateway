@@ -247,8 +247,8 @@ What each line removes:
 
 These are kept, because they hold your data. Delete them yourself for a clean slate:
 
-- `~/.config/ay-gateway/`: the config with your client keys, and `static/management.html`, the
-  management panel the gateway downloads next to it.
+- `~/.config/ay-gateway/`: the config with your client keys. A `static/management.html` in it is the
+  control panel a version before 0.11 downloaded. Nothing reads it any more.
 - `~/.ay-gateway/`: the auth dir with your signed-in credentials and `kv.db`. Removing it signs
   every account out of the gateway; the accounts themselves are untouched.
 

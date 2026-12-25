@@ -29,7 +29,6 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/githubauth"
 	"github.com/tanguc/ay-gateway/internal/logging"
-	"github.com/tanguc/ay-gateway/internal/managementasset"
 	"github.com/tanguc/ay-gateway/internal/pluginhost"
 	"github.com/tanguc/ay-gateway/internal/redisqueue"
 	"github.com/tanguc/ay-gateway/internal/ruleswatch"
@@ -279,7 +278,6 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		authManager.SetRetryConfig(cfg.RequestRetry, time.Duration(cfg.MaxRetryInterval)*time.Second, cfg.MaxRetryCredentials)
 	}
 	githubauth.SetToken(cfg.GitHubToken)
-	managementasset.SetCurrentConfig(cfg)
 	auth.SetQuotaCooldownDisabled(cfg.DisableCooling)
 	auth.SetTransientErrorCooldownSeconds(cfg.TransientErrorCooldownSeconds)
 	applySignatureCacheConfig(nil, cfg)
