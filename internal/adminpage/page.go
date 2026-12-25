@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/adminask"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
@@ -123,6 +124,8 @@ type Options struct {
 	// Restarter is nil when the gateway cannot be restarted from here
 	Restarter Restarter
 	Version   string
+	// Ask answers questions with a model, nil leaves it out
+	Ask *adminask.Assistant
 }
 
 // Page is the back office of one gateway.
@@ -167,6 +170,7 @@ func (p *Page) Register(engine *gin.Engine) {
 	p.registerPeople(api)
 	p.registerOpen(api)
 	p.registerRestart(api)
+	p.registerAsk(api)
 }
 
 // gate sets the headers of every answer and refuses clients the page is not

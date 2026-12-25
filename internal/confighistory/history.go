@@ -41,9 +41,11 @@ type Change struct {
 	// Person is who made it with their own password, as in the audit trail
 	Person   string `json:"person,omitempty"`
 	PersonID string `json:"person_id,omitempty"`
-	Method   string `json:"method"`
-	Route    string `json:"route"`
-	Target   string `json:"target,omitempty"`
+	// WithAI is set when Ask AI proposed it
+	WithAI bool   `json:"with_ai,omitempty"`
+	Method string `json:"method"`
+	Route  string `json:"route"`
+	Target string `json:"target,omitempty"`
 }
 
 // Version is one kept config.

@@ -31,6 +31,7 @@ func (s *Server) registerAdminPage() {
 			}
 			return adminpage.ConfirmAlways
 		},
+		Ask:    s.newAssistant(),
 		People: adminpeople.Default(),
 		Where: func() adminpage.Where {
 			cfg := s.getConfig()

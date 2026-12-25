@@ -163,7 +163,7 @@ func (p *Page) showLogs(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	if !s.may(adminpeople.Texts, adminpeople.See) {
+	if ai, _ := forAI(c); ai || !s.may(adminpeople.Texts, adminpeople.See) {
 		withoutTexts(entries, failed)
 	}
 	c.JSON(http.StatusOK, gin.H{

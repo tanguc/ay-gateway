@@ -128,6 +128,7 @@ POST /pools/:name/remove
 POST /providers
 POST /providers/remove
 POST /providers/replace
+PUT /ask/settings
 POST /roles
 POST /settings/admin-key/replace
 POST /settings/other-devices/open
@@ -135,7 +136,8 @@ POST /roles/:id/remove
 PUT /roles/:id`
 	some := `PATCH /people/:id
 POST /accounts/status`
-	set := `PATCH /key-templates/:name
+	set := `PATCH /consumers/:name/rules
+PATCH /key-templates/:name
 POST /accounts/settings
 POST /consumers
 POST /consumers/:name/template/remove

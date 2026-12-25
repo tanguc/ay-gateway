@@ -143,6 +143,13 @@ management:
   #   address: "https://gateway.example.com"       # for the phone and other devices, with admin-page: remote
   #   local-address: "http://localhost:8317"       # this machine, for links, only needed when the port differs (a tunnel)
 
+  # Ask AI, the chat in the back office. Off without this. It uses the key of the consumer, with its
+  # accounts and limits, and every change it proposes waits for the person. See docs/ask-ai.md.
+  # ask-ai:
+  #   model: "acme-large-1"
+  #   consumer: "ask-ai"
+  #   per-day: 100 # questions of one person in 24 hours
+
   # Disable the bundled management control panel asset download and HTTP route when true.
   disable-control-panel: false
 

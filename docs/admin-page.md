@@ -17,6 +17,8 @@ The API behind it also knows [people with roles and passwords](admin-people.md).
   are only shown, and so is what decides who gets in: `allow-remote`, `admin-page`,
   the address, `account-scope`, `plugins.require` and `request-log`.
 
+The API behind it also has [Ask AI](ask-ai.md), a chat that answers questions and prepares changes. It is off by default.
+
 ## Where it opens
 
 | `management.admin-page` | |

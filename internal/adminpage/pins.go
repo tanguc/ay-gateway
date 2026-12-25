@@ -164,6 +164,46 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 	})
 }
 
+// changeRules sets or takes away what limits a named key. A rule that is left
+// out stays, null takes it away.
+func (p *Page) changeRules(c *gin.Context, s session) {
+	var req map[string]json.RawMessage
+	if !readBody(c, &req) {
+		return
+	}
+	var confirmName, adminKey string
+	for field, into := range map[string]*string{"confirm_name": &confirmName, "admin_key": &adminKey} {
+		if raw, given := req[field]; given && json.Unmarshal(raw, into) != nil {
+			badBody(c)
+			return
+		}
+		delete(req, field)
+	}
+	if _, given := req["force"]; given {
+		badBody(c)
+		return
+	}
+	name := c.Param("name")
+	if confirmName != "" && confirmName != name {
+		refuse(c, http.StatusBadRequest, "name_mismatch", "The name you typed is not the name of this key.")
+		return
+	}
+	if !p.confirmed(c, s, strings.TrimSpace(adminKey)) {
+		return
+	}
+	var query url.Values
+	if confirmName != "" {
+		force, ok := p.mayForce(c, s, name, "/rules", 0)
+		if !ok {
+			return
+		}
+		if force {
+			query = url.Values{"force": {"true"}}
+		}
+	}
+	p.pass(c, s, http.MethodPatch, v8+"/consumers/"+url.PathEscape(name)+"/rules", query, req)
+}
+
 // mayForce says whether a change of this pin needs force. ok is false when it
 // answered: for what the gateway's own key does not allow, and when it cannot tell.
 func (p *Page) mayForce(c *gin.Context, s session, name, suffix string, overlap int64) (force, ok bool) {

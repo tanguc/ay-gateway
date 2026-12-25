@@ -64,6 +64,7 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 		}
 	}))
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
+	api.PATCH("/consumers/:name/rules", p.signedIn(p.changeRules))
 	api.POST("/consumers/:name/key", p.changeConsumer(http.MethodPost, "/key"))
 	api.POST("/consumers/:name/revoke", p.changeConsumer(http.MethodDelete, ""))
 	api.POST("/keys/:fingerprint/name", p.changeUnnamed(http.MethodPost, "/consumer"))

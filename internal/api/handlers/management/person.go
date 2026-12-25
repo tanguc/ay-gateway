@@ -78,7 +78,7 @@ func personFrom(ctx context.Context) (Person, bool) {
 // limitedRoutes are the only ones that know about Person.Accounts. A limited
 // person is refused on every other.
 var limitedRoutes = []string{
-	"GET /v8/management/consumers", "POST /v8/management/consumers", "PUT /v8/management/consumers/:name/accounts",
+	"GET /v8/management/consumers", "POST /v8/management/consumers", "PUT /v8/management/consumers/:name/accounts", "PATCH /v8/management/consumers/:name/rules",
 	"POST /v8/management/consumers/:name/key", "DELETE /v8/management/consumers/:name", "GET /v8/management/consumers/:name/answers",
 	"PUT /v8/management/consumers/:name/template", "DELETE /v8/management/consumers/:name/template",
 	"PUT /v8/management/consumers/:name/pool", "POST /v8/management/consumers/:name/undo", "GET /v8/management/consumers/:name/setup",

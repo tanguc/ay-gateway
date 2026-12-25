@@ -248,7 +248,7 @@ is replaced before that is not kept.
 
 - `GET /config-versions` lists them, newest first. `changed_by` is the management request that made a
   version and `replaced_by` the one that made the next, with `person` and `person_id` when somebody
-  signed in as a [person](admin-people.md) made it. Both are `null` for an edit outside the API, and
+  signed in as a [person](admin-people.md) made it, and `with_ai` when [Ask AI](ask-ai.md) prepared it. Both are `null` for an edit outside the API, and
   when several requests changed something at the same time.
 - `GET /config-versions/<id>` shows what going back would change as setting names with `added`, `removed`
   or `changed`, never a value. `widens` says in words what client keys could do afterwards that they can't
@@ -1165,7 +1165,8 @@ key a new consumer took over.
 `person` and `person_id` say who made a change in the back office, when they signed in as a
 [person](admin-people.md). Without them it was the management key. The lines about people, roles and sign-ins have a
 `route` below `/admin/api`. For people, refusals are limited and what changes nothing has no line, see
-[History](admin-people.md#history).
+[History](admin-people.md#history). `with_ai` is true for a change that [Ask AI](ask-ai.md) prepared and
+this person accepted.
 
 `front` is `mcp` for the gateway's own MCP tools. Other callers can name themselves `web`, `cli` or
 `ay-bar` in an `X-Ay-Front` header, and are `api` otherwise. Since they share one management key,

@@ -101,6 +101,17 @@ var rules = map[string]rule{
 	"POST /me/sessions/:id/end": {own: true},
 	"POST /me/password":         {own: true, counts: true, urgent: true}, // has the password in it
 
+	// each tool of the assistant is checked by the route it calls
+	"GET /ask":                      {own: true},
+	"POST /ask":                     {own: true},
+	"GET /ask/conversations/:id":    {own: true},
+	"DELETE /ask/conversations/:id": {own: true},
+	"POST /ask/cards/:id/accept":    {own: true},
+	"POST /ask/cards/:id/dismiss":   {own: true},
+	"GET /ask/settings":             {owner: true},
+	"PUT /ask/settings":             {owner: true, ask: askEach},
+	"GET /ask/models":               {owner: true},
+
 	"GET /usage":          right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /usage/stats":    right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /usage/apps":     right(adminpeople.Usage, adminpeople.See, askNever),
@@ -121,6 +132,7 @@ var rules = map[string]rule{
 	"PUT /consumers/:name/note":             right(adminpeople.Keys, adminpeople.Change, askNever),
 	"POST /consumers/:name/revoke":          right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"GET /consumers/:name/answers":          right(adminpeople.Keys, adminpeople.See, askNever),
+	"PATCH /consumers/:name/rules":          right(adminpeople.Keys, adminpeople.Change, askSet),
 	"PUT /consumers/:name/template":         right(adminpeople.Keys, adminpeople.Change, askSet),
 	"POST /consumers/:name/template/remove": right(adminpeople.Keys, adminpeople.Change, askSet),
 	"PUT /consumers/:name/pool":             right(adminpeople.Keys, adminpeople.Change, askSet),
@@ -252,6 +264,10 @@ func (r rule) allows(who adminpeople.Access) bool {
 // signedIn. A person is looked up once more where the change is made, see still.
 func (p *Page) access(c *gin.Context) {
 	if !takeBody(c) {
+		return
+	}
+	if _, allowed := forAI(c); !allowed {
+		refuse(c, http.StatusForbidden, "not_for_ai", "Ask AI can't do this.")
 		return
 	}
 	r, known := ruleOf(c)

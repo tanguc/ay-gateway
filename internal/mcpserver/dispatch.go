@@ -15,7 +15,6 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
-	"gopkg.in/yaml.v3"
 )
 
 // forwardedHeaders are copied from the MCP request to every in-process management
@@ -117,14 +116,5 @@ func (c *caller) knownSecrets(ctx context.Context) []string {
 	if err != nil || !res.ok() {
 		return out
 	}
-	out = append(out, commentSecrets(string(res.body))...)
-	dec := yaml.NewDecoder(bytes.NewReader(res.body))
-	for {
-		var v any
-		if dec.Decode(&v) != nil {
-			break
-		}
-		collectSecrets(v, taintNone, &out)
-	}
-	return out
+	return append(out, SecretsIn(res.body)...)
 }

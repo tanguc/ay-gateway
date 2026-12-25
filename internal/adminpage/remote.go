@@ -192,7 +192,7 @@ func (p *Page) failed(c *gin.Context, limit string, who adminpeople.Person, what
 }
 
 func entry(c *gin.Context, who adminpeople.Person, target, detail string) adminaudit.Entry {
-	return adminaudit.Entry{Person: who.Name, PersonID: who.ID, Method: c.Request.Method, Route: c.FullPath(), Target: target, Detail: detail, Status: http.StatusOK}
+	return adminaudit.Entry{Person: who.Name, PersonID: who.ID, WithAI: adminaudit.ByAI(c.Request.Context()), Method: c.Request.Method, Route: c.FullPath(), Target: target, Detail: detail, Status: http.StatusOK}
 }
 
 // recordedKey is set once a request has a line for a change, see access.

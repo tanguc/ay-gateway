@@ -565,6 +565,8 @@ type RemoteManagement struct {
 	ConfirmChanges string `yaml:"confirm-changes,omitempty"`
 	// People says at which addresses people sign in to the back office with a password.
 	People AdminPeople `yaml:"people,omitempty"`
+	// AskAI lets people ask a model about the gateway in the back office, see AskAI.
+	AskAI AskAI `yaml:"ask-ai,omitempty"`
 	// PanelGitHubRepository overrides the GitHub repository used to fetch the management panel asset.
 	// Accepts either a repository URL (https://github.com/org/repo) or an API releases endpoint.
 	PanelGitHubRepository string `yaml:"panel-github-repository"`

@@ -56,6 +56,8 @@ type consumerE2E struct {
 	// hold blocks upstream answers of one group until it is closed
 	hold     map[string]chan struct{}
 	failWith map[string]int
+	// assistant answers for the model behind Ask AI
+	assistant func(w http.ResponseWriter, asked string)
 }
 
 func (e *consumerE2E) upstream(w http.ResponseWriter, r *http.Request) {
@@ -67,13 +69,17 @@ func (e *consumerE2E) upstream(w http.ResponseWriter, r *http.Request) {
 	}
 	e.mu.Lock()
 	e.hits = append(e.hits, group)
-	hold, status := e.hold[group], e.failWith[group]
+	hold, status, assistant := e.hold[group], e.failWith[group], e.assistant
 	e.mu.Unlock()
 	if hold != nil {
 		<-hold
 	}
 	if status != 0 {
 		http.Error(w, `{"error":{"message":"upstream down"}}`, status)
+		return
+	}
+	if assistant != nil && strings.Contains(string(asked), "the assistant in the back office") {
+		assistant(w, string(asked))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

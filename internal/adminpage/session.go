@@ -318,6 +318,9 @@ func (p *Page) showSession(c *gin.Context, s session) {
 // end drops the session of a cookie, whichever kind it is.
 func (p *Page) end(cookie string) bool {
 	p.sessions.drop(cookie)
+	if p.opts.Ask != nil && cookie != "" {
+		p.opts.Ask.End(sessionMark(cookie))
+	}
 	return p.opts.People.SignOut(cookie) == nil
 }
 

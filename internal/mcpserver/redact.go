@@ -138,6 +138,8 @@ func isSecretKey(k string) bool {
 // values collected from the live config and the caller's own credentials.
 type redactor struct {
 	known []string
+	// hide is what is left of a secret
+	hide func(string) string
 }
 
 func newRedactor(known []string) *redactor {
@@ -156,12 +158,12 @@ func newRedactor(known []string) *redactor {
 	}
 	// longest first, so a secret that contains another is replaced whole
 	sort.Slice(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
-	return &redactor{known: out}
+	return &redactor{known: out, hide: mask}
 }
 
 // text scrubs free text: known literals first, then secret-shaped patterns.
 func (r *redactor) text(s string) string {
-	return r.patterns(scrubComments(s, mask))
+	return r.patterns(scrubComments(s, r.hide))
 }
 
 // patterns is text without a look at comments, for text that isn't laid out in
@@ -169,7 +171,7 @@ func (r *redactor) text(s string) string {
 func (r *redactor) patterns(s string) string {
 	for _, k := range r.known {
 		if strings.Contains(s, k) {
-			s = strings.ReplaceAll(s, k, mask(k))
+			s = strings.ReplaceAll(s, k, r.hide(k))
 		}
 	}
 	s = headerLine.ReplaceAllStringFunc(s, func(m string) string {
@@ -178,32 +180,32 @@ func (r *redactor) patterns(s string) string {
 		if value == "" || looksMasked(value) || alreadyMasked(value) {
 			return m
 		}
-		return sub[1] + sub[2] + mask(value)
+		return sub[1] + sub[2] + r.hide(value)
 	})
 	s = jsonSecretField.ReplaceAllStringFunc(s, func(m string) string {
 		sub := jsonSecretField.FindStringSubmatch(m)
 		if sub[2] == "" || looksMasked(sub[2]) {
 			return m
 		}
-		return sub[1] + mask(sub[2]) + sub[3]
+		return sub[1] + r.hide(sub[2]) + sub[3]
 	})
 	s = queryParam.ReplaceAllStringFunc(s, func(m string) string {
 		sub := queryParam.FindStringSubmatch(m)
 		if looksMasked(sub[2]) {
 			return m
 		}
-		return sub[1] + mask(sub[2])
+		return sub[1] + r.hide(sub[2])
 	})
 	s = bearerWord.ReplaceAllStringFunc(s, func(m string) string {
 		sub := bearerWord.FindStringSubmatch(m)
 		if looksMasked(sub[2]) {
 			return m
 		}
-		return sub[1] + mask(sub[2])
+		return sub[1] + r.hide(sub[2])
 	})
 	s = urlPassword.ReplaceAllString(s, "${1}****@")
 	for _, p := range valuePatterns {
-		s = p.ReplaceAllStringFunc(s, mask)
+		s = p.ReplaceAllStringFunc(s, r.hide)
 	}
 	return s
 }
@@ -236,7 +238,7 @@ func (r *redactor) value(v any, taint int) any {
 		return out
 	case string:
 		if taint != taintNone && t != "" {
-			return mask(t)
+			return r.hide(t)
 		}
 		return r.scalar(t)
 	default:
@@ -298,7 +300,7 @@ func (r *redactor) yamlNode(n *yaml.Node, taint int) {
 		if n.Tag == "!!str" || n.Tag == "" {
 			before := n.Value
 			if taint != taintNone && n.Value != "" {
-				n.Value = mask(n.Value)
+				n.Value = r.hide(n.Value)
 			} else {
 				n.Value = r.scalar(n.Value)
 			}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/adminask"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
@@ -45,7 +46,7 @@ func newTestPage(t *testing.T) (*Page, *gin.Engine) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	p := New(Options{Gateway: &fakeGateway{}, Router: http.NotFoundHandler(), Mode: func() string { return "" }, Available: func(*gin.Context) bool { return true },
-		People: adminpeople.New(filepath.Join(t.TempDir(), adminpeople.FileName)), Where: func() Where { return Where{Port: 8317} }})
+		People: adminpeople.New(filepath.Join(t.TempDir(), adminpeople.FileName)), Where: func() Where { return Where{Port: 8317} }, Ask: adminask.New(adminask.Options{})})
 	engine := gin.New()
 	p.Register(engine)
 	return p, engine
@@ -69,8 +70,9 @@ func TestEveryRouteHasARule(t *testing.T) {
 			t.Errorf("%s has no rule: add it to rules in access.go", name)
 		}
 		delete(left, name)
-		if kinds := len(one.any); ok && (one.open && (one.own || kinds > 0) || one.own && kinds > 0 || !one.open && !one.own && kinds == 0) {
-			t.Errorf("%s: the rule has to be one of open, own and rights", name)
+		// owners only can stand alone or narrow rights down
+		if kinds := len(one.any); ok && (one.open && (one.own || one.owner || kinds > 0) || one.own && (one.owner || kinds > 0) || !one.open && !one.own && !one.owner && kinds == 0) {
+			t.Errorf("%s: the rule has to be one of open, own, owner and rights", name)
 		}
 		for _, n := range one.any {
 			if !slices.ContainsFunc(adminpeople.AreaActs, func(a adminpeople.AreaRights) bool { return a.Area == n.area && slices.Contains(a.Acts, n.act) }) {
