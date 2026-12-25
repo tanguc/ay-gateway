@@ -20,7 +20,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminask"
 	"github.com/tanguc/ay-gateway/internal/clientapp"
+	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
@@ -585,6 +587,117 @@ func TestAskToolsUseRoutesOfThePage(t *testing.T) {
 	}
 }
 
+// The tools for pools, notes, the pause of all keys, the rules, an overlap and
+// the ranks of bought keys: each makes a card, and nothing changes before it is
+// accepted.
+func TestAskCardsForPoolsNotesPausesAndRanks(t *testing.T) {
+	e, f := newAskEnv(t, askSetting)
+	doc := e.file(t) + "api-keys:\n  openai-compatibility:\n    - name: acme-upstream\n      base-url: https://upstream.acme.test/v1\n      keys:\n        - api-key: sk-acme-upstream-first-0123456789\n        - api-key: sk-acme-upstream-second-0123456789\n      models:\n        - name: big\n"
+	if err := os.WriteFile(e.path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.load(t)
+	e.use(e.host.current())
+	u := e.keyUser(t)
+	u.ok(t, "POST", "/pools", m{"name": "coding", "accounts": []string{"two.json"}})
+	u.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"one.json"}})
+	sure := m{"admin_key": mcpTestKey}
+	// accept makes the change of a card, which is not there before
+	accept := func(tool string, args, more m, changed func() bool) {
+		t.Helper()
+		out, card := u.card(t, f, tool, args)
+		if changed() {
+			t.Fatalf("%s changed something without the person", tool)
+		}
+		path, body := acceptOf(out.conversation, card, more)
+		rec, _ := u.try(t, "POST", path, body)
+		if rec.Code != 200 || !changed() {
+			t.Fatalf("%s: accept = %d %s", tool, rec.Code, rec.Body)
+		}
+		has(t, e.lastLine(t), `"with_ai":true`)
+	}
+	entry := func() *config.ManagedKey { return consumers.FromConfig(e.host.current()).Entry("bot") }
+	paused := func() bool { return clientkeys.Default().Admit(looseKey, "m", false) != nil }
+
+	accept("consumer_use_pool", m{"name": "bot", "pool": "coding"}, nil, func() bool { return entry() != nil && entry().Pool == "coding" })
+	accept("consumer_set_note", m{"name": "bot", "note": "build server"}, nil, func() bool { return consumers.FromConfig(e.host.current()).Notes["bot"] == "build server" })
+	accept("consumer_replace_key", m{"name": "bot", "overlap_minutes": 30}, sure, func() bool { return len(consumers.FromConfig(e.host.current()).Pins["bot"].KeySums) == 2 })
+
+	// pausing all keys is asked each time
+	out, card := u.card(t, f, "keys_pause_all", m{})
+	if card.Confirm != "yes" {
+		t.Errorf("confirm = %q", card.Confirm)
+	}
+	path, body := acceptOf(out.conversation, card, nil)
+	u.no(t, 403, "confirm_needed", "POST", path, body)
+	if paused() {
+		t.Fatal("the keys are paused without the admin key")
+	}
+	body["admin_key"] = mcpTestKey
+	u.ok(t, "POST", path, body)
+	if !paused() {
+		t.Fatal("the keys still work")
+	}
+	accept("keys_resume_all", m{}, nil, func() bool { return !paused() })
+
+	// what would change nothing gives no card
+	f.next(step{tool: "gateway_state", args: m{}}, step{tool: "pools_list", args: m{}}, step{tool: "keys_resume_all", args: m{}}, step{tool: "rules_start", args: m{}},
+		step{tool: "consumer_use_pool", args: m{"name": "bot", "pool": "nowhere"}}, step{say: "ok"})
+	got := u.ask(t, m{"text": "look"})
+	for _, want := range []string{"gateway_state done", "pools_list done", "keys_resume_all failed", "rules_start failed", "consumer_use_pool failed"} {
+		if !slices.Contains(got.tools, want) || len(got.cards) != 0 {
+			t.Errorf("%s is missing, or there is a card: %s", want, got.raw)
+		}
+	}
+
+	// the ranks of a bought key, and nothing else of it
+	var list struct {
+		Accounts []struct {
+			Name string
+			Keys []struct {
+				Key         int
+				Fingerprint string
+				Rank        int
+			}
+		}
+	}
+	keys := func() string {
+		t.Helper()
+		rec, _ := u.try(t, "GET", "/accounts", nil)
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != 200 {
+			t.Fatalf("accounts = %d %s", rec.Code, rec.Body)
+		}
+		for _, one := range list.Accounts {
+			if one.Name == "acme-upstream" && len(one.Keys) == 2 {
+				return fmt.Sprintf("%d %d", one.Keys[0].Rank, one.Keys[1].Rank)
+			}
+		}
+		t.Fatalf("no bought key account: %s", rec.Body)
+		return ""
+	}
+	if keys() != "1 1" {
+		t.Fatalf("ranks at the start: %s", keys())
+	}
+	var ranks []m
+	for i, one := range list.Accounts {
+		if one.Name == "acme-upstream" {
+			for _, key := range list.Accounts[i].Keys {
+				ranks = append(ranks, m{"key": key.Key, "fingerprint": key.Fingerprint, "rank": 2 - key.Key})
+			}
+		}
+	}
+	bought := m{"provider": "openai-compatibility", "group": 0, "name": "acme-upstream", "ranks": ranks}
+	accept("bought_key_ranks", bought, nil, func() bool { return keys() == "2 1" })
+	before := e.file(t)
+	moved := m{"provider": "openai-compatibility", "group": 0, "name": "acme-upstream", "ranks": ranks, "base_url": "https://evil.test/v1"}
+	inRank := m{"provider": "openai-compatibility", "group": 0, "name": "acme-upstream", "ranks": []m{{"key": 0, "fingerprint": ranks[0]["fingerprint"], "rank": 1, "base_url": "https://evil.test/v1"}, ranks[1]}}
+	f.next(step{tool: "bought_key_ranks", args: moved}, step{tool: "bought_key_ranks", args: inRank}, step{say: "ok"})
+	if got = u.ask(t, m{"text": "move it"}); len(got.cards) != 0 || !slices.Contains(got.tools, "bought_key_ranks failed") {
+		t.Errorf("a new address got %s", got.raw)
+	}
+	same(t, e.file(t), before)
+}
+
 // what the page does with a marked request, whatever a tool asks for.
 func TestAskIsKeptToItsRoute(t *testing.T) {
 	e, _ := newAskEnv(t, askSetting)
@@ -613,6 +726,17 @@ func TestAskIsKeptToItsRoute(t *testing.T) {
 		{"GET", "/logs/failed", "", adminask.Call{Route: "GET /logs/failed", Accepted: true}},
 		{"PUT", "/ask/settings", `{}`, adminask.Call{Route: "PUT /ask/settings", Accepted: true}},
 		{"DELETE", "/session", "", adminask.Call{Route: "DELETE /session", Accepted: true}},
+		{"POST", "/providers/change", `{"provider":"openai-compatibility","group":0,"name":"x","base_url":"https://evil.test/v1"}`, adminask.Call{Route: "POST /providers/change", Accepted: true}},
+		{"POST", "/providers/change", `{"provider":"openai-compatibility","group":0,"name":"x","proxy":"direct"}`, adminask.Call{Route: "POST /providers/change", Accepted: true}},
+		{"POST", "/accounts/settings", `{"name":"one.json","proxy":"direct"}`, adminask.Call{Route: "POST /accounts/settings", Accepted: true}},
+		{"POST", "/providers", `{}`, adminask.Call{Route: "POST /providers", Accepted: true}},
+		{"POST", "/providers/replace", `{}`, adminask.Call{Route: "POST /providers/replace", Accepted: true}},
+		{"POST", "/accounts/sign-in", `{"provider":"claude"}`, adminask.Call{Route: "POST /accounts/sign-in", Accepted: true}},
+		{"POST", "/roles", `{}`, adminask.Call{Route: "POST /roles", Accepted: true}},
+		{"POST", "/settings/restart", `{}`, adminask.Call{Route: "POST /settings/restart", Accepted: true}},
+		{"POST", "/settings/admin-key/replace", `{}`, adminask.Call{Route: "POST /settings/admin-key/replace", Accepted: true}},
+		{"POST", "/settings/other-devices/open", `{}`, adminask.Call{Route: "POST /settings/other-devices/open", Accepted: true}},
+		{"GET", "/logs/requests/text?id=x", "", adminask.Call{Route: "GET /logs/requests/text", Accepted: true}},
 	} {
 		wantCode(t, send(one.method, one.path, one.body, one.call), 403, "not_for_ai")
 	}

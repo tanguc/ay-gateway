@@ -139,14 +139,17 @@ also send `"admin_key"` with the request itself. The key doesn't stand in for th
 |---|---|
 | inviting, links, removing people, their role, switching them off or on, ending their sessions | the name of a person |
 | what a role may do | |
-| signing in to an account, its `proxy`, removing it | its other settings, switching it off |
-| adding, replacing and removing a provider key | switching one off or on |
-| renewing and revoking a client key, naming the gateway's own | making a client key, its name, accounts and template |
+| signing in to an account, its `proxy`, its group, removing it | its other settings, switching it off |
+| adding, replacing and removing a provider key, a new address or proxy for one | switching one off or on, its ranks, models, note, name, priority and weight |
+| renewing and revoking a client key, naming the gateway's own | making a client key, its name, accounts, pool, rules and template, taking a change of them back, ending an overlap |
+| pausing all client keys | letting them work again, starting the access rules |
+| removing a pool | making and changing one, taking a change back |
 | removing a key template | making and changing one |
 | plugins, going back to an earlier config, putting a broken one right | settings |
-| opening the gateway to other devices, a new admin key | closing it |
+| opening the gateway to other devices, a new admin key, the settings of Ask AI | closing it |
 
-Reading, signing in and out, ending one's own sessions, switching an account on, clearing a cooldown and a test request
+Reading, signing in and out, ending one's own sessions, switching an account on, clearing a cooldown, a test request,
+asking an account for its models, what a move to another group would change, and the note and the usage access of a key
 never ask. `/me/password` has the current password in it.
 
 ## Routes
@@ -203,14 +206,16 @@ them ask is in [Confirming](#confirming):
 | `GET /consumers/<name>/setup?app=` | `keys` see | [what an app needs](management-api-v8.md#setup-of-an-app) |
 | `GET /accounts` | `accounts` see | `accounts` has [plans and bought keys](management-api-v8.md#accounts), `used_by` only with `keys` see. `list` is the same for older clients. While the config file can't be read, only the plans are there, and `list` is `null` with the code in `list_error`. `?logins=1` answers with the plans in the older form |
 | `POST /accounts/models/refresh` | `accounts` change | asks one account for its models again |
-| `POST /accounts/scope/check`, `POST /accounts/scope` | `accounts` change | [the group of an account](admin-page.md#the-group-of-an-account): what a move changes, and the move |
-| `POST /providers/change` | `accounts` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key, and `base_url`, `proxy`, `priority`, `weight`, `new_name` |
+| `POST /accounts/scope/check`, `POST /accounts/scope` | `accounts` change | [the group of an account](admin-page.md#the-group-of-an-account): what a move changes, and the move. The move asks each time |
+| `POST /providers/change` | `accounts` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key, and `base_url`, `proxy`, `priority`, `weight`, `new_name`. Asks each time with `base_url` or `proxy` |
 | `GET /key-templates` | `keys` see | the [key templates](management-api-v8.md#key-templates) |
 | `POST /key-templates`, `PATCH /key-templates/<name>` | `keys` change | `{"name", "accounts", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}`. `PATCH` takes no `name`, and `replace_edits` when asked for |
 | `POST /key-templates/<name>/remove` | `keys` remove | `{"detach"}`. Asks each time |
 | `PUT /consumers/<name>/template` | `keys` change | `{"template"}`. For a key made elsewhere also `confirm_name` |
 | `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
 | `POST /consumers` | `keys` change | takes `pool` or `template` in place of `accounts` |
+| `PATCH /consumers/<name>/rules` | `keys` change | the [rules](management-api-v8.md#rules) of a key. For a key made elsewhere also `confirm_name` |
+| `GET /ask`, `POST /ask` and below | everyone, the settings owners only | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit` |
 | `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules), and makes no key when one is wrong |
 | `POST /consumers/<name>/key` | `keys` change | takes `overlap_minutes`. For the gateway's own key: owners only (`owner_only`), with `confirm_name` and an overlap (`overlap_needed`). Asks each time |

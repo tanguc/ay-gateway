@@ -208,6 +208,9 @@ func (p *Page) listMessages(c *gin.Context, s session) {
 		return
 	}
 	texts, want, request := s.may(adminpeople.Texts, adminpeople.See), strings.ToLower(c.Query("q")), c.Query("request")
+	if ai, _ := forAI(c); ai {
+		texts = false
+	}
 	list := []message{}
 	for _, one := range slices.Backward(messagesOf(log.Lines)) {
 		if levels[one.Level] < least || request != "" && one.Request != logging.ShortRequestID(request) ||

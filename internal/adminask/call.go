@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/MoeForge/moego/json"
@@ -41,13 +42,19 @@ func CallOf(ctx context.Context) (Call, bool) {
 }
 
 // never are routes the assistant gets nothing from, whatever the tools say:
-// the texts of requests, sign-ins, sessions and passwords, and itself.
-var never = []string{"/logs/failed", "/logs/requests/text", "/ask", "/me", "/sign-in", "/join", "/accounts/sign-in"}
+// the texts of requests, sign-ins, sessions and passwords, itself, and who gets
+// into the gateway.
+var never = []string{"/logs/failed", "/logs/requests/text", "/ask", "/me", "/sign-in", "/join", "/accounts/sign-in",
+	"/settings/other-devices", "/settings/admin-key", "/settings/restart", "/people/first", "/people/start-over"}
+
+// neverChanged are changes it is kept from where reading is fine, or where a
+// route next to them is: new provider keys, roles, and links for a password.
+var neverChanged = []string{"POST /providers", "POST /providers/replace", "POST /providers/check", "POST /roles", "PUT /roles/:id", "POST /roles/:id/remove", "POST /people/:id/link"}
 
 // Allows is asked by the back office for the route it is about to run.
 func (c Call) Allows(route string) bool {
 	method, path, _ := strings.Cut(route, " ")
-	if route != c.Route || method != http.MethodGet && !c.Accepted {
+	if route != c.Route || method != http.MethodGet && !c.Accepted || slices.Contains(neverChanged, route) {
 		return false
 	}
 	for _, one := range never {

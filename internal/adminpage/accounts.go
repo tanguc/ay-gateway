@@ -295,6 +295,10 @@ func (p *Page) changeAccount(c *gin.Context, s session) {
 	if !readBody(c, &req) {
 		return
 	}
+	if ai, _ := forAI(c); ai && req.Proxy != nil {
+		notForAI(c)
+		return
+	}
 	confirmed := p.confirmed
 	if req.Proxy != nil {
 		// a proxy gets all traffic of the account

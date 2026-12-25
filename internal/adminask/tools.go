@@ -35,10 +35,11 @@ var labels = map[string]string{
 	"requests_per_minute": "Requests per minute", "priority": "Priority", "weight": "Weight", "note": "Note", "excluded_models": "Left-out models",
 }
 
-// Not here, because it takes or shows a secret, or belongs to the person alone:
-// adding and replacing a provider key, the proxy of an account, plugin values,
-// signing in, passwords and links for them, one's own sessions, the settings of
-// Ask AI, and opening a failed request.
+// Not here, because it takes or shows a secret, opens the gateway to someone,
+// or belongs to the person alone: adding and replacing a provider key, the
+// address and the proxy of an account, plugin values, signing in, passwords and
+// links for them, roles, one's own sessions, the settings of Ask AI, other
+// devices, the admin key, a restart, and opening a failed request.
 var tools = []*tool{
 	{name: "who_am_i", says: "Looking at your rights", route: "GET /session", about: "Who is signed in, with their role and rights. Without a person it is the admin key, which may do everything."},
 
@@ -55,11 +56,13 @@ var tools = []*tool{
 	{name: "consumers_list", says: "Looking at the client keys", route: "GET /consumers", mcp: "consumers_list"},
 	{name: "consumer_who_answers", says: "Working out who answers", route: "GET /consumers/:name/answers", mcp: "consumer_who_answers", take: []string{"name", "model", "account"}, need: []string{"name"}},
 	{name: "key_templates_list", says: "Looking at the key templates", route: "GET /key-templates", mcp: "key_templates_list"},
+	{name: "pools_list", says: "Looking at the pools", route: "GET /pools", mcp: "pools_list"},
+	{name: "gateway_state", says: "Looking at the gateway", route: "GET /gateway", about: "How the gateway does: its version and address, whether the access rules run and can be started, and whether all client keys are paused."},
 
-	{name: "accounts_list", says: "Looking at the accounts", route: "GET /accounts", about: "Every account of the gateway with its state: signed in or not, switched off, resting, limits. id is its id, name the one other tools take."},
+	{name: "accounts_list", says: "Looking at the accounts", route: "GET /accounts", about: "Every account of the gateway, plans and bought keys, with its state, limits, group, and the keys and pools that use it. Other tools take id, and for an account with a login file its file and auth_index. A bought key account has its keys with their ranks in keys."},
 	{name: "account_models", says: "Looking at the models of an account", route: "GET /accounts/models", about: "The models one account serves.", props: fields{"id": str("The id from accounts_list.")}, need: []string{"id"}},
 	{name: "account_settings", says: "Looking at the settings of an account", route: "GET /accounts/settings", about: "Priority, weight, note, model names and left-out models of an account with a login file.",
-		props: fields{"name": str("The name from accounts_list.")}, need: []string{"name"}},
+		props: fields{"name": str("The file from accounts_list.")}, need: []string{"name"}},
 	{name: "provider_keys_list", says: "Looking at the provider keys", route: "GET /providers", about: "The provider keys of the config by group. A key is shown by the first characters of its hash only."},
 
 	{name: "settings_get", says: "Looking at the settings", route: "GET /settings", about: "Settings with their kind and allowed values, plugins, and what can only be changed in the config file."},
@@ -80,10 +83,15 @@ var tools = []*tool{
 		typed: typedMaybe, destructive: true, plan: planAccounts},
 	{name: "consumer_set_rules", says: "Preparing the change", route: "PATCH /consumers/:name/rules", mcp: "consumer_set_rules", take: append([]string{"name", "clear"}, ruleNames...), need: []string{"name"},
 		typed: typedMaybe, destructive: true, plan: planRules},
-	{name: "consumer_replace_key", says: "Preparing a new key", route: "POST /consumers/:name/key", mcp: "consumer_replace_key", take: []string{"name"}, need: []string{"name"}, typed: typedMaybe, destructive: true,
-		about: "Give a consumer a new key. The old one stops working at once. The person sees the new key once, you never do.", plan: func(p *plan) error {
+	{name: "consumer_replace_key", says: "Preparing a new key", route: "POST /consumers/:name/key", mcp: "consumer_replace_key", take: []string{"name", "overlap_minutes"}, need: []string{"name"}, typed: typedMaybe, destructive: true,
+		about: "Give a consumer a new key. The old one stops working at once, or works on for overlap_minutes and then ends by itself. The person sees the new key once, you never do.", plan: func(p *plan) error {
 			_, err := p.consumer()
-			p.say("Replace the key of "+quoted(p.str("name")), "The key it has now stops working at once. The new one is shown once, after you accept.")
+			text := "The key it has now stops working at once."
+			if minutes, _ := p.args["overlap_minutes"].(float64); minutes > 0 {
+				text = "The key it has now works on for " + shown(minutes) + " minutes and then ends by itself."
+				p.change("Both keys work for", nil, shown(minutes)+" minutes")
+			}
+			p.say("Replace the key of "+quoted(p.str("name")), text+" The new one is shown once, after you accept.")
 			return err
 		}},
 	{name: "consumer_revoke", says: "Preparing the change", route: "POST /consumers/:name/revoke", mcp: "consumer_revoke", take: []string{"name"}, need: []string{"name"}, typed: typedMaybe, destructive: true, plan: func(p *plan) error {
@@ -109,6 +117,56 @@ var tools = []*tool{
 		p.say("Detach the key "+quoted(p.str("name"))+" from its template", "It keeps the values it has. Later changes of the template no longer reach it.")
 		p.change("Template", one.Template, nil)
 		return err
+	}},
+	{name: "consumer_use_pool", says: "Preparing the change", route: "PUT /consumers/:name/pool", mcp: "consumer_use_pool", take: []string{"name", "pool"}, need: []string{"name", "pool"},
+		typed: typedMaybe, destructive: true, plan: func(p *plan) error {
+			one, err := p.consumer()
+			if err == nil {
+				err = p.pool(p.str("pool"))
+			}
+			p.say("Let the key "+quoted(p.str("name"))+" use the pool "+quoted(p.str("pool")), "It reaches the accounts of the pool and no others, now and with each later change of it. Its key, rules and limits stay.")
+			p.change("Pool", one.Pool, p.str("pool"))
+			return err
+		}},
+	{name: "consumer_set_note", says: "Preparing the change", route: "PUT /consumers/:name/note", mcp: "consumer_note", take: []string{"name", "note"}, need: []string{"name", "note"}, typed: typedNo, plan: func(p *plan) error {
+		one, err := p.consumer()
+		p.say("Change the note of "+quoted(p.str("name")), "A note is for people. No client and no provider gets it.")
+		p.change("Note", one.Note, p.str("note"))
+		return err
+	}},
+	{name: "keys_pause_all", says: "Preparing the change", route: "POST /keys/pause-all", about: "Pause every client key of the gateway at once, for an emergency.", typed: typedNo, destructive: true, plan: func(p *plan) error {
+		now, err := p.gateway()
+		if err == nil && now.Paused != nil {
+			return fmt.Errorf("all keys are paused already")
+		}
+		p.say("Pause all client keys", "Every request of every client key is refused from then on, the gateway's own key too, also after a restart. Running requests finish. Resuming puts every key back as it was.")
+		p.change("All keys paused", false, true)
+		return err
+	}},
+	{name: "keys_resume_all", says: "Preparing the change", route: "POST /keys/resume-all", about: "End the pause of all client keys. A key that was paused by itself stays paused.", typed: typedNo, plan: func(p *plan) error {
+		now, err := p.gateway()
+		if err == nil && now.Paused == nil {
+			return fmt.Errorf("the keys are not paused")
+		}
+		p.say("Let all client keys work again", "Every key is as it was before the pause. One that was paused by itself stays paused.")
+		p.change("All keys paused", true, false)
+		return err
+	}},
+	{name: "rules_start", says: "Preparing the change", route: "POST /rules/start", about: "Start the access rules of the client keys when gateway_state says they are off and can be started.", typed: typedNo, destructive: true, plan: func(p *plan) error {
+		now, err := p.gateway()
+		switch {
+		case err != nil:
+			return err
+		case now.Rules == nil:
+			return fmt.Errorf("the state of the rules is not known")
+		case now.Rules.State == "running":
+			return fmt.Errorf("the rules run already")
+		case !now.Rules.CanStart:
+			return fmt.Errorf("the rules can't be started from here: %s", printable(short(now.Rules.CannotStart, 60)))
+		}
+		p.say("Start the access rules", "From then on every client key reaches only the accounts its rules allow, at once and without a restart. A key that used more than that is refused there.")
+		p.change("Access rules", now.Rules.State, "running")
+		return nil
 	}},
 	{name: "key_template_create", says: "Preparing the change", route: "POST /key-templates", mcp: "key_template_create", take: append([]string{"name", "accounts"}, limitNames...), need: []string{"name", "accounts"}, typed: typedNo, plan: func(p *plan) error {
 		p.say("Make the key template "+quoted(p.str("name")), "Nothing uses it until a key is given this template.")
@@ -137,7 +195,7 @@ var tools = []*tool{
 			return err
 		}},
 
-	{name: "account_switch", says: "Preparing the change", route: "POST /accounts/status", about: "Switch an account on or off.", props: fields{"name": str("The name from accounts_list."), "disabled": yes("true switches it off.")},
+	{name: "account_switch", says: "Preparing the change", route: "POST /accounts/status", about: "Switch an account with a login file on or off.", props: fields{"name": str("The file from accounts_list."), "disabled": yes("true switches it off.")},
 		need: []string{"name", "disabled"}, typed: typedNo, plan: func(p *plan) error {
 			one, err := p.account("name")
 			off := p.args["disabled"] == true
@@ -146,7 +204,7 @@ var tools = []*tool{
 			return err
 		}},
 	{name: "account_change_settings", says: "Preparing the change", route: "POST /accounts/settings", about: "Change the settings of an account with a login file. Only the ones given change.", props: fields{
-		"name": str("The name from accounts_list."), "priority": num("Accounts with a higher number are used first."), "weight": num("Share of the requests, with weighted-round-robin."),
+		"name": str("The file from accounts_list."), "priority": num("Accounts with a higher number are used first."), "weight": num("Share of the requests, with weighted-round-robin."),
 		"note": str("A note, 500 characters at most."), "excluded_models": list("The whole list of models this account must not serve.")},
 		need: []string{"name"}, typed: typedNo, destructive: true, plan: func(p *plan) error {
 			one, err := p.account("name")
@@ -177,7 +235,7 @@ var tools = []*tool{
 			}
 			return err
 		}},
-	{name: "account_remove", says: "Preparing the change", route: "POST /accounts/remove", about: "Remove an account and delete its login file.", props: fields{"name": str("The name from accounts_list.")}, need: []string{"name"},
+	{name: "account_remove", says: "Preparing the change", route: "POST /accounts/remove", about: "Remove an account and delete its login file.", props: fields{"name": str("The file from accounts_list.")}, need: []string{"name"},
 		typed: typedYes, destructive: true, plan: func(p *plan) error {
 			one, err := p.account("name")
 			p.typed = one.shown()
@@ -195,6 +253,10 @@ var tools = []*tool{
 			p.change("Switched off", off, to)
 			return err
 		}},
+	{name: "bought_key_ranks", says: "Preparing the change", route: "POST /providers/change", about: "Set which keys of a bought key account are used first. Take provider, group, name and the keys from accounts_list.",
+		props: fields{"provider": str("Provider of the account."), "group": num("Group of the account."), "name": str("Name of the account."),
+			"ranks": map[string]any{"type": "array", "description": "Every key of the account as {\"key\", \"fingerprint\", \"rank\"}. Rank 1 is used first, equal ranks share the work.", "items": map[string]any{"type": "object"}}},
+		need: []string{"provider", "group", "name", "ranks"}, typed: typedNo, plan: planRanks},
 	{name: "provider_key_remove", says: "Preparing the change", route: "POST /providers/remove", about: "Remove a provider key from the config.", props: providerKey(nil), need: []string{"provider", "group", "key", "fingerprint"},
 		typed: typedYes, destructive: true, plan: func(p *plan) error {
 			name, _, err := p.provider()
@@ -328,6 +390,8 @@ func orAll(v any) any {
 
 type consumerView struct {
 	Name     string `json:"name"`
+	Pool     string `json:"pool"`
+	Note     string `json:"note"`
 	Accounts []struct {
 		ID    string `json:"id"`
 		Label string `json:"label"`
@@ -523,11 +587,13 @@ func (a accountView) shown() string {
 	return strings.TrimSuffix(a.ID, ".json")
 }
 
+// account finds an account with a login file. Those are asked for in the form
+// the routes that change them take: name is the file there.
 func (p *plan) account(by string) (accountView, error) {
 	var now struct {
 		Accounts []accountView `json:"accounts"`
 	}
-	err := p.read("/accounts", "/accounts", nil, &now)
+	err := p.read("/accounts", "/accounts", url.Values{"logins": {"1"}}, &now)
 	for _, one := range now.Accounts {
 		if v := map[string]string{"id": one.ID, "name": one.Name, "auth_index": one.AuthIndex}[by]; v != "" && v == p.str(by) {
 			return one, err
@@ -697,4 +763,83 @@ func planPerson(p *plan) error {
 		return fmt.Errorf("name at least one value to change")
 	}
 	return nil
+}
+
+func (p *plan) pool(name string) error {
+	var now struct {
+		Pools []struct {
+			Name string `json:"name"`
+		} `json:"pools"`
+	}
+	err := p.read("/pools", "/pools", nil, &now)
+	for _, one := range now.Pools {
+		if one.Name == name {
+			return err
+		}
+	}
+	return or(err, "there is no pool with this name")
+}
+
+type gatewayView struct {
+	Paused *struct {
+		By string `json:"by"`
+	} `json:"paused"`
+	Rules *struct {
+		State       string `json:"state"`
+		CanStart    bool   `json:"can_start"`
+		CannotStart string `json:"cannot_start"`
+	} `json:"rules"`
+}
+
+func (p *plan) gateway() (gatewayView, error) {
+	var now gatewayView
+	return now, p.read("/gateway", "/gateway", nil, &now)
+}
+
+// planRanks shows the rank each key has and gets. The route wants every key of
+// the account, and refuses a list that changed since.
+func planRanks(p *plan) error {
+	var now struct {
+		Accounts []struct {
+			Kind     string   `json:"kind"`
+			Provider string   `json:"provider"`
+			Group    *float64 `json:"group"`
+			Name     string   `json:"name"`
+			Keys     []struct {
+				Key         float64 `json:"key"`
+				Fingerprint string  `json:"fingerprint"`
+				Rank        float64 `json:"rank"`
+			} `json:"keys"`
+		} `json:"accounts"`
+	}
+	if err := p.read("/accounts", "/accounts", nil, &now); err != nil {
+		return err
+	}
+	ranks, _ := p.args["ranks"].([]any)
+	for _, one := range now.Accounts {
+		if one.Group == nil || one.Provider != p.str("provider") || *one.Group != p.args["group"] || one.Name != p.str("name") {
+			continue
+		}
+		p.say("Change the order of the keys of "+quoted(one.Name), "A key with a lower rank is used only while the ones before it are refused or at their limit. Equal ranks share the work.")
+		if len(ranks) != len(one.Keys) {
+			return fmt.Errorf("name every key of the account, it has %d", len(one.Keys))
+		}
+		for _, key := range one.Keys {
+			found := false
+			for _, raw := range ranks {
+				want, _ := raw.(map[string]any)
+				rank, isNumber := want["rank"].(float64)
+				if len(want) != 3 || !isNumber || want["key"] != key.Key || want["fingerprint"] != key.Fingerprint {
+					continue
+				}
+				found = true
+				p.change("Key "+key.Fingerprint, "rank "+shown(key.Rank), "rank "+shown(rank))
+			}
+			if !found {
+				return fmt.Errorf("the key %s is missing, or has more than key, fingerprint and rank", quoted(key.Fingerprint))
+			}
+		}
+		return nil
+	}
+	return fmt.Errorf("there is no such bought key account")
 }

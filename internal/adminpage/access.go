@@ -271,7 +271,7 @@ func (p *Page) access(c *gin.Context) {
 		return
 	}
 	if _, allowed := forAI(c); !allowed {
-		refuse(c, http.StatusForbidden, "not_for_ai", "Ask AI can't do this.")
+		notForAI(c)
 		return
 	}
 	r, known := ruleOf(c)
@@ -318,6 +318,10 @@ func (p *Page) access(c *gin.Context) {
 		return
 	}
 	c.Next()
+}
+
+func notForAI(c *gin.Context) {
+	refuse(c, http.StatusForbidden, "not_for_ai", "Ask AI can't do this.")
 }
 
 func tooMany(c *gin.Context) {

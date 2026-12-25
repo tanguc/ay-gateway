@@ -76,6 +76,10 @@ func (p *Page) changeBought(c *gin.Context, s session) {
 	if !readBody(c, &req) {
 		return
 	}
+	if ai, _ := forAI(c); ai && (req.BaseURL != nil || req.Proxy != nil) {
+		notForAI(c)
+		return
+	}
 	confirmed := p.confirmed
 	if req.BaseURL != nil || req.Proxy != nil {
 		// the key goes to the new place

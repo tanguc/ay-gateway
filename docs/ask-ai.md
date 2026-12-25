@@ -29,8 +29,13 @@ limit what it costs. The model needs tool calls. The gateway translates them for
   request to that one operation.
 - **The history shows it.** Such a change has `with_ai` next to the name of the person.
 
-It can't add or replace provider keys, set a proxy or plugin values, sign in accounts, make sign-in links for people who are
-there already, change passwords or its own settings, or open a failed request.
+Besides keys, accounts, settings and people it can prepare: a key's pool and note, a new key with a time in which the old
+one still works, the pause of all keys and its end, the start of the access rules, and the order of the keys of a bought
+account.
+
+It can't add or replace provider keys, set an address, a proxy or plugin values, sign in accounts, make sign-in links for
+people who are there already, change passwords, roles or its own settings, open the back office to other devices, replace
+the admin key, restart the gateway, or open a failed request. The back office refuses these to it even if a tool asked.
 
 ## What the model gets to see
 
@@ -144,7 +149,7 @@ the request that runs. `changes[].before` is left out when there is none.
 | Field | |
 |---|---|
 | `state` | `open`, `running`, `done`, `failed`, `dismissed`, `expired` |
-| `confirm` | whether accepting asks for the password or the admin key: `no`, `yes`, `maybe`. A hint, the answer to accept decides |
+| `confirm` | whether accepting asks for the password or the admin key: `no`, `yes`, or `maybe` where it depends on what changes. A hint, the answer to accept decides |
 | `destructive` | something is lost or stops working: mark the button |
 | `type_name` | `yes`: ask for the name of what goes and send it as `confirm_name`. `maybe`: only after `protected` or `name_mismatch`. `no` |
 | `typed_name` | the name to type, left out with `no` |
@@ -217,4 +222,4 @@ The assistant needed them, and the page can use them too:
 | Route | Right | |
 |---|---|---|
 | `GET /usage/stats`, `/usage/apps`, `/usage/prices`, `/usage/limits` | usage see | as [the management routes](management-api-v8.md) below `/v8/management/observability/usage` |
-| `PATCH /consumers/<name>/rules` | keys change | body as in the management API, with `admin_key` and `confirm_name` as for the accounts. Can be undone, so the admin key is not asked for |
+| `PATCH /consumers/<name>/rules` | keys change | body as in the management API, with `admin_key` and `confirm_name` as for the accounts. Asks only with `management.confirm-changes: always` |
