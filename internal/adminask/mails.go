@@ -33,6 +33,10 @@ const (
 var (
 	mailShape    = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+`)
 	standInShape = regexp.MustCompile(`mail-[0-9]+@hidden`)
+	// a text that comes in can have something in it that looks like a stand-in.
+	// It is hidden like an address, or it would come back as the address of
+	// another stand-in
+	hiddenShape = regexp.MustCompile(standInShape.String() + "|" + mailShape.String())
 )
 
 // hide is the last step of every text for the model.
@@ -42,7 +46,7 @@ func (m *mails) hide(text string) string {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return mailShape.ReplaceAllStringFunc(text, func(found string) string {
+	return hiddenShape.ReplaceAllStringFunc(text, func(found string) string {
 		// the name of a login file is the address and .json
 		address, end := strings.CutSuffix(found, ".json")
 		rest := ""
