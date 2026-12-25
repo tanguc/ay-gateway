@@ -1,0 +1,155 @@
+@layer components {
+  /* two letters of an app */
+  .ap {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--secondary);
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .pr {
+    margin: 0;
+    padding: 12px 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 236px;
+    overflow-y: auto;
+    font-size: 12.5px;
+    line-height: 19px;
+    color: var(--secondary-foreground);
+  }
+  .kt {
+    table-layout: fixed;
+  }
+  .kt .bl {
+    margin-top: 4px;
+  }
+  .kt tbody :is(td, th) {
+    height: 56px;
+  }
+  .bulk {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 10px var(--px);
+    background: var(--accent);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  /* a key in the list on a phone */
+  .kc {
+    width: 100%;
+    border-top: 1px solid var(--border);
+    padding: 13px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    text-decoration: none;
+  }
+  .kc > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .kc > .st {
+    justify-content: flex-start;
+    gap: 7px;
+  }
+  /* the key, its cables and its accounts */
+  .wire {
+    display: grid;
+    grid-template-columns: 150px 110px minmax(0, 1fr);
+    align-items: center;
+    padding: 6px 20px 14px;
+  }
+  .plug {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-radius: 9px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+  }
+  .cab {
+    width: 110px;
+    height: 100%;
+    min-height: 64px;
+    display: block;
+  }
+  .so {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 64px;
+  }
+  .so > .nam {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .so > .lft {
+    flex: 0 1 150px;
+    min-width: 0;
+  }
+  .so > .thn {
+    width: 168px;
+    flex-shrink: 0;
+  }
+  .sock {
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    border: 5px solid var(--foreground);
+    background: var(--foreground);
+    flex-shrink: 0;
+  }
+  .sock.lo {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+  .sock.no {
+    border-color: var(--destructive);
+    background: #000;
+  }
+  .abt > div {
+    display: flex;
+    gap: 12px;
+    padding: 9px var(--px);
+  }
+  .abt dt {
+    width: 92px;
+    flex-shrink: 0;
+    color: var(--muted-foreground);
+  }
+  .abt dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 640px) {
+    .wire {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+      padding: 4px 16px 14px;
+    }
+    .so {
+      height: auto;
+      padding: 8px 0;
+      flex-wrap: wrap;
+    }
+    .so > .lft {
+      flex: 1 1 100%;
+      margin-left: 40px;
+    }
+    .so > .thn {
+      width: auto;
+      flex: 1 1 100%;
+      margin-left: 40px;
+    }
+  }
+}

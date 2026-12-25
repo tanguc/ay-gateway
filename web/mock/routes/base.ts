@@ -1,15 +1,7 @@
-import { accountList, keyList } from "../data";
+import { accountList } from "../data";
 import { ago, asks, refuse, type Routes } from "../lib";
 
 export const routes: Routes = {
-  "GET /consumers": ({ flags }) => {
-    const list = keyList();
-    if (flags.has("empty")) return { ...list, consumers: [], unnamed_list: list.unnamed_list.slice(0, 1) };
-    if (flags.has("open")) return { ...list, active: false, limits: "unlimited" };
-    if (flags.has("off")) return { ...list, active: false, limits: "closed" };
-    if (flags.has("fine")) return { ...list, consumers: list.consumers.filter((k) => k.name !== "nightly-report"), unnamed_list: list.unnamed_list.slice(0, 1) };
-    return list;
-  },
   "GET /accounts": ({ flags }) => {
     if (flags.has("empty")) return { accounts: [] };
     const all = accountList();
@@ -24,5 +16,5 @@ export const routes: Routes = {
     flags.delete("bad");
     return { status: "ok", kept_as: "config.broken-1.yaml" };
   }),
-  "GET /gateway": () => ({ started_at: ago((6 * 24 + 4) * 60), address: "https://gateway.acme.test", added_ms_p95: 38, latest_version: "1.10.0" }),
+  "GET /gateway": ({ flags }) => ({ ...(flags.has("paused") && { paused: { at: ago(22), by: "Alex" } }), started_at: ago((6 * 24 + 4) * 60), address: "https://gateway.acme.test", added_ms_p95: 38, latest_version: "1.10.0" }),
 };
