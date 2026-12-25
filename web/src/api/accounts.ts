@@ -21,8 +21,6 @@ export type Account = {
   plan?: string;
   limits: Limit[];
   priority: number;
-  /** the share, 1 when missing. Only a plan has one */
-  weight?: number;
   /** its name for /accounts/settings, when that is not the id */
   file?: string;
   account_ids: string[];
@@ -43,19 +41,29 @@ export type Account = {
   models?: { name: string; alias?: string; on: boolean }[];
 };
 
-/** `list` has plans and bought keys. `accounts` is the earlier form with the plans alone, which knows the shares */
-export type AccountAnswer = { list?: Account[]; accounts?: (Partial<Account> & { id: string })[] };
+type SignInRow = { id: string; name?: string; weight?: number };
+export type AccountsAnswer = { accounts: (Account | SignInRow)[]; list?: Account[] };
 
-export function accountsOf({ list, accounts = [] }: AccountAnswer): Account[] {
-  if (!list) return accounts as Account[];
-  const earlier = new Map(accounts.map((a) => [a.id, a]));
-  return list.map((a) => ({ ...a, weight: a.weight ?? earlier.get(a.id)?.weight, file: earlier.get(a.id)?.name }));
+/** An older gateway sends the rows of the sign-ins as accounts, and this list beside them */
+export function accountsOf({ accounts, list }: AccountsAnswer): Account[] {
+  if (!list || accounts.some((row) => "kind" in row)) return accounts as Account[];
+  const files = new Map(accounts.map((row) => [row.id, row]));
+  return list.map((a) => ({ ...a, file: files.get(a.id)?.name }));
 }
 
 export function useAccounts(enabled = true) {
   return useQuery({
     queryKey: ["accounts"],
-    queryFn: ({ signal }) => api.get<AccountAnswer>("/accounts", { signal }).then(accountsOf),
+    queryFn: ({ signal }) => api.get<AccountsAnswer>("/accounts", { signal }).then(accountsOf),
+    enabled,
+  });
+}
+
+/** The share of each plan by its id. Only the list of the sign-ins has it */
+export function useShares(enabled = true) {
+  return useQuery({
+    queryKey: ["accounts", "shares"],
+    queryFn: ({ signal }) => api.get<{ accounts: SignInRow[] }>("/accounts", { query: { logins: 1 }, signal }).then((a) => new Map(a.accounts.map((one) => [one.id, one.weight ?? 1]))),
     enabled,
   });
 }
