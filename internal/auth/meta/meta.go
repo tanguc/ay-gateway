@@ -20,6 +20,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 const (
@@ -245,7 +246,7 @@ func NewMetaAuthWithProxyURL(cfg *config.Config, proxyURL string) *MetaAuth {
 	sdkCfg.ProxyURL = effectiveProxyURL
 	return &MetaAuth{
 		cfg:        cfg,
-		httpClient: util.SetProxy(&sdkCfg, &http.Client{Timeout: httpClientTimeout}),
+		httpClient: util.SetProxy(&sdkCfg, &http.Client{Timeout: httpClientTimeout, CheckRedirect: proxyutil.CheckRedirect}),
 		proxyURL:   proxyURL,
 	}
 }

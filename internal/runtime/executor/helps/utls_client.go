@@ -544,6 +544,7 @@ func NewUtlsHTTPClient(ctx context.Context, cfg *config.Config, auth *ayauth.Aut
 	}
 
 	client := &http.Client{
+		CheckRedirect: proxyutil.CheckRedirect,
 		Transport: &fallbackRoundTripper{
 			anthropic:   anthropicRT,
 			anthropicFn: anthropicFn,

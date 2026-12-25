@@ -250,5 +250,5 @@ func (t *utlsRoundTripper) CloseIdleConnections() {
 }
 
 func NewAnthropicHttpClient(cfg *config.SDKConfig) *http.Client {
-	return &http.Client{Transport: newUtlsRoundTripper(cfg)}
+	return &http.Client{Transport: newUtlsRoundTripper(cfg), CheckRedirect: proxyutil.CheckRedirect}
 }

@@ -208,7 +208,8 @@ func (h *Handler) APICall(c *gin.Context) {
 	}
 
 	httpClient := &http.Client{
-		Timeout: defaultAPICallTimeout,
+		Timeout:       defaultAPICallTimeout,
+		CheckRedirect: proxyutil.CheckRedirect,
 	}
 	httpClient.Transport = h.apiCallTransport(auth, requestProxyURL)
 
@@ -564,8 +565,9 @@ func (h *Handler) refreshAntigravityOAuthAccessToken(ctx context.Context, auth *
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	httpClient := &http.Client{
-		Timeout:   defaultAPICallTimeout,
-		Transport: h.apiCallTransport(auth, requestProxyURL),
+		Timeout:       defaultAPICallTimeout,
+		Transport:     h.apiCallTransport(auth, requestProxyURL),
+		CheckRedirect: proxyutil.CheckRedirect,
 	}
 	resp, errDo := httpClient.Do(req)
 	if errDo != nil {

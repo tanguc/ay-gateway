@@ -25,6 +25,14 @@ pins:
 
 Without `account-scope` nothing changes.
 
+A third one, for providers behind an address of your own: **the gateway no longer follows a provider's redirect to
+another host, port or scheme with the key or the request**. Up to 0.10 only `Authorization` was left out there, and
+`x-api-key`, `x-goog-api-key`, configured `headers` and the body went along. A request with a body now ends with the
+provider's redirect as its answer (a 307 or 308). A download (a `GET`) is still followed, without the headers of the
+first request. Redirects on the same host, port and scheme work as before. So a `base-url` with `http://` whose host
+sends everything on to `https://` has to be written with `https://`, and one that sends on to another host has to name
+that host.
+
 ## What is new
 
 - [Pools](management-api-v8.md#pools): named sets of accounts that several client keys use, with an order of their

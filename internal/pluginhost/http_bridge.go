@@ -164,7 +164,7 @@ func (c *hostHTTPClient) doHTTP(ctx context.Context, req pluginapi.HTTPRequest) 
 		return nil, cfg, nil, errClient
 	}
 	if client == nil {
-		client = &http.Client{}
+		client = &http.Client{CheckRedirect: proxyutil.CheckRedirect}
 	}
 	ayexecutor.MarkUpstreamAttempt(ctx)
 	resp, errDo := client.Do(httpReq)
@@ -221,6 +221,9 @@ func (c *hostHTTPClient) newHTTPClientForRequest(ctx context.Context, cfg *confi
 		if client == nil {
 			client = &http.Client{}
 		}
+		// the rule for plugins takes the place of the helper's: a plugin sets
+		// headers of its own that are no credentials and go along
+		client.CheckRedirect = nil
 		installPluginRedirectPolicy(client)
 		return client, nil, nil
 	}
@@ -543,6 +546,10 @@ func checkPluginRedirect(req *http.Request, via []*http.Request, previous func(*
 				// would miss non-canonical keys such as "x-api-key".
 				delete(req.Header, name)
 			}
+		}
+		// the body does not go to a host the provider's answer names
+		if req.Method != http.MethodGet && req.Method != http.MethodHead || req.Body != nil && req.Body != http.NoBody {
+			return http.ErrUseLastResponse
 		}
 	}
 	if previous != nil {
