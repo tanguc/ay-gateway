@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { setZone } from "@/lib/format";
 import { api } from "./client";
 import { isCode } from "./errors";
@@ -86,7 +86,11 @@ export function tokenSeries(series: Series | undefined): number[] {
   return input_tokens.map((n, i) => n + (output_tokens[i] ?? 0) + (cache_write_tokens[i] ?? 0) + (other_tokens[i] ?? 0));
 }
 
-/** keep: the last answer stays until the next one is there. fresh: for how long it is not asked again, in ms */
+// rows of another split or another stretch of time would stand under the wrong heading
+const alike = (before: unknown, now: StatsQuery) =>
+  !!before && (["group_by", "bucket", "from", "to", "activity"] as const).every((f) => (before as StatsQuery)[f] === now[f]);
+
+/** keep: the last answer stays while other filters or another order load. fresh: for how long it is not asked again, in ms */
 export function useStats(query: StatsQuery, options: { enabled?: boolean; every?: number; keep?: boolean; fresh?: number } = {}) {
   return useQuery({
     queryKey: ["usage", "stats", query],
@@ -95,7 +99,7 @@ export function useStats(query: StatsQuery, options: { enabled?: boolean; every?
     // an undefined one would take the place of the default
     ...(options.every && { refetchInterval: (query: { state: { error: Error | null } }) => (isCode(query.state.error, "unreachable") ? 10_000 : options.every) }),
     ...(options.fresh !== undefined && { staleTime: options.fresh }),
-    ...(options.keep && { placeholderData: keepPreviousData }),
+    ...(options.keep && { placeholderData: (last: UsageStats | undefined, before?: { queryKey: readonly unknown[] }) => (alike(before?.queryKey[2], query) ? last : undefined) }),
   });
 }
 
