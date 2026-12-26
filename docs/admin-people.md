@@ -196,11 +196,12 @@ such an account: `POST /providers` into it, `/providers/replace`, `/providers/ch
 `/providers/remove`, `/accounts/scope`, `/accounts/status`, `/accounts/remove` and `/accounts/settings`. An account the
 key names that is not there counts too, so nobody makes it anew. `GET /accounts` marks these rows with `"ask_ai": true`.
 Signing in again to such an account (`POST /accounts/sign-in` with its `name`) answers the same, because a new login
-decides who answers there. Going back to an [earlier config](management-api-v8.md) that changes such an account answers
+decides who answers there. The sign-in of a new account (`provider`) that turns out to be for such an account saves
+nothing: its status ends with `"status": "error"` and a text that says only an owner can sign in to it again. Going back to an [earlier config](management-api-v8.md) that changes such an account answers
 403 `owner_only` with `paths`, and taking back a change of the key or of its pool (`POST /consumers/<name>/undo`,
 `POST /pools/<name>/undo`) answers 409 `ask_key_owner_only`.
-Asking an account for its models, testing it, ending its cooldown and the sign-in of a new account change nothing of
-it and stay with the role. A new account starts switched off, and switching one on that the key names is for owners.
+Asking an account for its models, testing it, ending its cooldown and the sign-in of an account the gateway does not
+have change nothing of it and stay with the role. A new account starts switched off, and switching one on that the key names is for owners.
 
 ## Routes
 

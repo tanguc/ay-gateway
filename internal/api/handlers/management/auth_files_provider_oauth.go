@@ -572,6 +572,10 @@ func (h *Handler) commitAndCompleteBuiltinOAuthSession(ctx context.Context, stat
 	}
 	savedPath, errSave := h.saveTokenRecord(ctx, record)
 	oauthSessions.SetAccount(state, record.ID, newLoginFrom(ctx).made)
+	if errors.Is(errSave, errAskLogin) {
+		// the one failure whose reason the person can act on
+		failSaveMessage = errAskLogin.message
+	}
 	if !alwaysTrackOutcome && !isTargeted {
 		if errSave != nil {
 			log.Errorf("%s: %v", failSaveMessage, errSave)

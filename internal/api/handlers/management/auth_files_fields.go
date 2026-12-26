@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1081,6 +1082,42 @@ func isTargetedOAuthSave(ctx context.Context) bool {
 	return targeted
 }
 
+// keepsAskLogin refuses new tokens for a login that is there and that the key
+// of Ask AI reaches, to everybody but owners and the management key. A sign-in
+// that names no account can turn out to be for this one, and only the save
+// knows.
+func (h *Handler) keepsAskLogin(ctx context.Context, logins ...*coreauth.Auth) error {
+	p, _ := personFrom(ctx)
+	if p, _ = p.now(); p.ID == "" || p.Owner {
+		return nil
+	}
+	_, _, doc, _, err := h.readConfigV8()
+	if err != nil {
+		return err
+	}
+	reach := AskReach(doc.Content[0])
+	if reach == nil {
+		return nil
+	}
+	for _, login := range logins {
+		if login == nil {
+			continue
+		}
+		ids := []string{strings.TrimSpace(login.ID), strings.TrimSpace(login.FileName)}
+		if h.authManager != nil && login.FileName != "" {
+			for _, auth := range h.authManager.List() {
+				if auth != nil && auth.FileName == login.FileName {
+					ids = append(ids, auth.ID)
+				}
+			}
+		}
+		if slices.ContainsFunc(ids, reach) {
+			return errAskLogin
+		}
+	}
+	return nil
+}
+
 func (h *Handler) saveTokenRecord(ctx context.Context, record *coreauth.Auth) (string, error) {
 	if record == nil {
 		return "", fmt.Errorf("token record is nil")
@@ -1146,6 +1183,11 @@ func (h *Handler) saveTokenRecord(ctx context.Context, record *coreauth.Auth) (s
 	// whoever began this sign-in may be gone by now
 	if err := personStill(ctx); err != nil {
 		return "", err
+	}
+	if known || legacyClaudeCredential != nil || legacyXAICredential != nil {
+		if err := h.keepsAskLogin(ctx, record, legacyClaudeCredential, legacyXAICredential); err != nil {
+			return "", err
+		}
 	}
 	savedPath, errSave := store.Save(coreauth.WithAuthCreationIntent(ctx), record)
 	if errSave != nil {

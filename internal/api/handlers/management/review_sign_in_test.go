@@ -23,7 +23,7 @@ import (
 // The page refuses a new login of an account Ask AI answers through when it is
 // asked for by name. The sign-in of a new account that turns out to be this one
 // writes the same file, and only the save can tell.
-func TestReviewANewSignInNeverRenewsAnAccountOfAskAI(t *testing.T) {
+func TestANewSignInNeverRenewsAnAccountOfAskAI(t *testing.T) {
 	account, stop := management.FakeClaudeSignIn()
 	defer stop()
 	account("new@acme.test", "acc-9", "org-9")
@@ -115,7 +115,9 @@ plugins:
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Logf("the sign-in ended with %v", out)
+	if text, _ := out["error"].(string); out["status"] != "error" || !strings.Contains(text, "Only an owner") {
+		t.Errorf("the sign-in ended with %v, want an error that names owners", out)
+	}
 	after, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)

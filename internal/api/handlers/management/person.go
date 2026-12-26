@@ -84,6 +84,8 @@ const AskKeyOwnerOnly = "ask_key_owner_only"
 
 var errAskKey = &updateError{http.StatusConflict, AskKeyOwnerOnly, "Ask AI answers with this client key, and what answers there reads everybody's questions. Only an owner can change it, or what its accounts come from"}
 
+var errAskLogin = &updateError{http.StatusConflict, AskKeyOwnerOnly, "Ask AI answers through this account, and what answers there reads everybody's questions. Only an owner can sign in to it again"}
+
 // askConsumer is the name of the client key Ask AI answers with, "" without one.
 func askConsumer(root *yaml.Node) string {
 	if n := yamlAt(root, "management", "ask-ai", "consumer"); n != nil && n.Kind == yaml.ScalarNode {
