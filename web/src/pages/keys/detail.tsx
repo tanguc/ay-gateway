@@ -1,38 +1,32 @@
 import { type ReactNode, useState } from "react";
-import { Icon } from "@/components/icon";
 import { useAccounts } from "@/api/accounts";
 import { isCode, say } from "@/api/errors";
-import { type KeyList, useKeys } from "@/api/keys";
-import { useCan, useMe, useNamesAccounts } from "@/api/session";
+import { askFollows, type KeyList, useKeys } from "@/api/keys";
+import { useCan, useMe, useNamesAccounts, useNoOwner } from "@/api/session";
 import { type StatsQuery, tokenSeries, tokensOf, type UsageStats, useStats } from "@/api/usage";
-import { api, part } from "@/api/client";
-import { useReadAgain } from "@/api/gateway";
 import { Button, TextButton, TextLink } from "@/components/ui/button";
 import { Card, Fact, Facts } from "@/components/ui/card";
 import { LegendItem, seriesColors, StackedBars } from "@/components/ui/charts";
 import { Segmented } from "@/components/ui/choice";
 import { copyText } from "@/components/ui/copy";
-import { Left, LimitBar } from "@/components/ui/limit";
+import { LimitBar } from "@/components/ui/limit";
 import { Note } from "@/components/ui/note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Loaded } from "@/components/ui/states";
 import { Status } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
-import { useConfirmed } from "@/confirm";
-import { cn } from "@/lib/cn";
 import { addDays, count, dayName, money, ms, percent, plural, tokens, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { app as appWord, keyEnd, list as listed } from "@/lib/words";
+import { app as appWord, keyEnd } from "@/lib/words";
 import { useAudit } from "@/api/audit";
-import { type Forecast, useForecast } from "@/api/usage";
 import { type Program, usePrograms, useSetup } from "./data";
+import { WhoAnswers } from "./answers";
 import { OldKey } from "./dialogs";
 import { setupPrompt } from "./setup";
-import { TypeName } from "./fields";
-import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
-import { appOf, auditWords, blindNote, blindText, type Choice, endsIn, howFull, mainProgram, noteOf, type Row, stateOf, warningOf, works } from "./logic";
+import { appOf, auditWords, endsIn, mainProgram, noteOf, type Row, stateOf, warningOf } from "./logic";
+import { canFollow, followersOf } from "./turns";
 
-export type Ask = "renew" | "pause" | "revoke" | "access" | "edit" | "sees" | "label" | "name";
+export type Ask = "renew" | "pause" | "revoke" | "access" | "same" | "edit" | "sees" | "label" | "name";
 type Props = { row: Row; list: KeyList; onAsk: (what: Ask) => void; mayChange: boolean; /** false: the key sees all usage, so a new or kept key for it is for owners */ mayKey: boolean; /** the config file is broken */ locked: boolean };
 
 /** Everything about one key */
@@ -47,6 +41,10 @@ export function KeyDetail({ row, list, onAsk, mayChange, mayKey, locked }: Props
   const warn = warningOf(row, state, times, full.data?.totals.refused);
   const old = key?.key_list.find((one) => one.present && one.ends_at && Date.parse(one.ends_at) > now.getTime());
   const free = mayChange && row.kind === "named" && !row.own;
+  const names = useNamesAccounts();
+  // what the key of Ask AI follows is for owners, as that key is
+  const asker = list.consumers.find((one) => one.ask_ai)?.name;
+  const forOwners = useNoOwner() && askFollows(list) === row.name;
   return (
     <>
       {warn && (
@@ -60,10 +58,9 @@ export function KeyDetail({ row, list, onAsk, mayChange, mayKey, locked }: Props
         </Note>
       )}
       {old && <OldKey row={row} code={keyEnd(old)} ends={old.ends_at!} mayChange={mayChange && mayKey && !locked} />}
-      {free && !locked && <Undo row={row} />}
       <div className="kd">
         <div className="flex min-w-0 flex-col gap-5">
-          <Access row={row} action={free && !key?.template && <Button small onClick={() => onAsk("access")}>Change access</Button>} />
+          <WhoAnswers row={row} may={free && !locked && !key?.template && !forOwners && (names || !followersOf(row).length)} owners={forOwners ? `Ask AI answers with ${asker}, which follows this key. So only an owner changes these accounts.` : undefined} mayFollow={canFollow(list, [row.name]).length > 0} onChange={(asSame) => onAsk(asSame ? "same" : "access")} />
           {can("usage") && row.kind !== "group" && (
             <>
               <Used row={row} />
@@ -79,178 +76,6 @@ export function KeyDetail({ row, list, onAsk, mayChange, mayKey, locked }: Props
         </div>
       </div>
     </>
-  );
-}
-
-/** The change of accounts can be taken back for a day */
-function Undo({ row }: { row: Row }) {
-  const now = useNow();
-  const times = useTimes();
-  const readAgain = useReadAgain();
-  const confirmed = useConfirmed();
-  const undo = row.key?.undo;
-  const [kept, setKept] = useState("");
-  // a key made outside of the back office changes only with its name typed
-  const typing = !!row.key?.protected;
-  const [asking, setAsking] = useState(false);
-  const [typed, setTyped] = useState("");
-  if (!undo || kept === undo.at || now.getTime() - Date.parse(undo.at) > 24 * 3600_000) return null;
-  const back = async () => {
-    if (typing && typed !== row.name) return setAsking(true);
-    try {
-      if (!(await confirmed.run(() => api.post(`/consumers/${part(row.name)}/undo`, typing ? { confirm_name: typed } : undefined)))) return;
-      setAsking(false);
-      toast(undo.pool ? `${row.name} uses the pool ${undo.pool} again` : `${row.name} has its accounts from before again`);
-      void readAgain("keys", "accounts", "pools", "models", "audit");
-    } catch (e) {
-      toast({ text: say(e), tone: "warn" });
-      void readAgain("keys");
-    }
-  };
-  const fresh = now.getTime() - Date.parse(undo.at) < 120_000;
-  return (
-    <div className="note flex-wrap items-center bg-card" role="status">
-      <Icon name="check" size={16} className="shrink-0 text-success" />
-      <div className="min-w-0 flex-[1_1_300px]">
-        <p className="b">The accounts changed {fresh ? "just now" : times.ago(undo.at, now)}</p>
-        <p className="sec">Now: {row.key?.pool ? `the pool ${row.key.pool}` : row.blind ? blindText(row) : listed(row.accounts.map((a) => a.name), 4)}. Open sessions on an account that is gone move at their next request.</p>
-      </div>
-      <Button small busy={confirmed.busy} onClick={back}>
-        Undo
-      </Button>
-      <Button small variant="ghost" onClick={() => setKept(undo.at)}>
-        Keep it
-      </Button>
-      {asking && (
-        <Dialog title={`Take back the change of ${row.name}?`} onClose={() => setAsking(false)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void back();
-            }}
-          >
-            <DialogBody>
-              <p className="sec">This key was made outside of the back office, so type its name.</p>
-              <TypeName word={row.name} value={typed} onChange={setTyped} />
-            </DialogBody>
-            <DialogFoot>
-              <Button variant="ghost" onClick={() => setAsking(false)}>
-                Cancel
-              </Button>
-              <Button variant="primary" type="submit" busy={confirmed.busy} disabled={typed !== row.name}>
-                Undo
-              </Button>
-            </DialogFoot>
-          </form>
-        </Dialog>
-      )}
-    </div>
-  );
-}
-
-const most = 10;
-
-function Access({ row, action }: { row: Row; action: ReactNode }) {
-  const can = useCan();
-  const forecast = useForecast(can("usage") && can("accounts"));
-  const [all, setAll] = useState(false);
-  const { key } = row;
-  const shown = all ? row.accounts : row.accounts.slice(0, most);
-  const height = shown.length * 64;
-  const from = key?.pool ? (
-    <>
-      Comes from the pool {key.pool}. A change there reaches every key that uses it. <TextLink to={`/pools/${part(key.pool)}`} className="underline">Open the pool</TextLink>
-    </>
-  ) : key?.template ? (
-    `Its accounts, models and limits come from the template ${key.template} in the config file. A change there reaches every key that uses it.`
-  ) : row.kind === "named" ? (
-    "You picked these accounts by hand."
-  ) : (
-    `Nobody chose these accounts, so it reaches all of ${row.group}, also accounts you add later.`
-  );
-  return (
-    <Card title="Accounts it can use" action={action}>
-      {row.blind && (shown.length || row.kind !== "named") ? (
-        <p className="sec px-card pb-4">
-          {blindText(row)}. {blindNote}
-        </p>
-      ) : shown.length ? (
-        <div className="wire">
-          <div className="plug">
-            <span className="b">{row.name}</span>
-            <span className="num text-[12px]">{row.shown}</span>
-          </div>
-          <svg className="cab hm" viewBox={`0 0 110 ${height}`} preserveAspectRatio="none" aria-hidden="true" fill="none">
-            {shown.map((a, i) => {
-              const [mid, y, tone] = [height / 2, i * 64 + 32, sockOf(a)];
-              return <path key={a.id} d={`M0 ${mid}C55 ${mid} 55 ${y} 110 ${y}`} stroke={tone === "no" ? "var(--destructive)" : tone === "lo" ? "var(--primary)" : "var(--foreground)"} strokeWidth="4" vectorEffect="non-scaling-stroke" strokeDasharray={tone === "no" ? "3 8" : undefined} />;
-            })}
-          </svg>
-          <ul className="min-w-0">
-            {shown.map((a) => (
-              <Socket key={a.id} account={a} forecast={forecast.data} seen={can("accounts")} />
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className="sec px-card pb-4">No account. Every request of this key is refused.</p>
-      )}
-      {row.accounts.length > most && !row.blind && (
-        <p className="px-card pb-4">
-          <TextButton className="underline" onClick={() => setAll(!all)}>
-            {all ? "Show fewer" : `Show all ${row.accounts.length} accounts`}
-          </TextButton>
-        </p>
-      )}
-      <p className="sm sec border-t border-border px-card py-3">{from}</p>
-    </Card>
-  );
-}
-
-function sockOf(a: Choice): "no" | "lo" | "" {
-  const { tone } = howFull(a);
-  return !works(a) ? "no" : tone === "low" ? "lo" : "";
-}
-
-function Socket({ account: a, forecast, seen }: { account: Choice; forecast?: Forecast[]; seen: boolean }) {
-  const now = useNow();
-  const times = useTimes();
-  const full = howFull(a);
-  const tone = sockOf(a);
-  const week = a.account?.limits.find((l) => ["7d", "week", "weekly", "seven_day"].includes(l.window));
-  const five = a.account?.limits.find((l) => ["5h", "five_hour"].includes(l.window));
-  const limit = week ?? five;
-  // the window that ends first is the one that matters
-  const mine = (forecast ?? []).filter((f) => f.account === a.id || f.account === a.account?.id);
-  const out = mine.filter((f) => f.state === "runs_out" && f.runs_out_at).sort((x, y) => x.runs_out_at!.localeCompare(y.runs_out_at!))[0];
-  const done = mine.find((f) => f.state === "used_up");
-  let then: { text: string; className: string };
-  if (tone === "no") then = { text: full.text, className: "bad" };
-  else if (done) then = { text: `Limit reached, resets ${times.until(done.resets_at, now)}`, className: "low b" };
-  else if (out) then = { text: `Out ${times.until(out.runs_out_at, now)}`, className: "low b" };
-  else if (limit?.resets_at) then = { text: `${mine.some((f) => f.state === "lasts") ? "Lasts, resets" : "Resets"} ${times.until(limit.resets_at, now)}`, className: "sec" };
-  else then = { text: seen && a.account ? "Works" : "", className: "sec" };
-  return (
-    <li className="so">
-      <span className={cn("sock", tone)} aria-hidden="true" />
-      <span className="nam">
-        <span className="b block [overflow-wrap:anywhere]">{a.name}</span>
-        <span className="sm dim block">
-          {a.kind}
-          {a.account?.plan && `, ${a.account.plan}`}
-        </span>
-      </span>
-      {seen && (
-        <span className="lft">
-          {limit ? (
-            <Left left={Math.max(0, 100 - limit.used_percent)}>{week ? "of the week left" : "of 5 hours left"}</Left>
-          ) : (
-            <span className="sm dim">{tone === "no" ? "No numbers" : "No limit known"}</span>
-          )}
-        </span>
-      )}
-      <span className={cn("thn sm", then.className)}>{then.text}</span>
-    </li>
   );
 }
 

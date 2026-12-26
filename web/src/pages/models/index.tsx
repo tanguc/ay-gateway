@@ -68,7 +68,7 @@ export default function ModelsPage() {
           <span className="grow" />
           {shown.dataUpdatedAt > 0 && <span className="sm dim hm">Lists asked at {times.clock(shown.dataUpdatedAt)}</span>}
         </div>
-        {key && some.data && <Why rules={one?.rules?.models} pool={one?.pool} accounts={one ? one.accounts.map((a) => accounts.data?.find((b) => b.account_ids.includes(a.id))?.name ?? "") : []} />}
+        {key && some.data && <Why rules={one?.rules?.models} accounts={one ? one.accounts.map((a) => accounts.data?.find((b) => b.account_ids.includes(a.id))?.name ?? "") : []} />}
         {!everything && keys.data && !names.length ? (
           <Empty icon="model" title="No key yet">
             Every key has a list of its own here.
@@ -97,9 +97,9 @@ export default function ModelsPage() {
 }
 
 /** Why a key sees these and not others */
-function Why({ rules, pool, accounts }: { rules?: string[] | null; pool?: string; accounts: string[] }) {
+function Why({ rules, accounts }: { rules?: string[] | null; accounts: string[] }) {
   const from = [...new Set(accounts.filter(Boolean))];
-  const text = rules?.length ? `This key may use only ${list(rules, 5)}.` : pool ? `All models of the pool ${pool}.` : from.length ? `All models of ${list(from, 5)}.` : "";
+  const text = rules?.length ? `This key may use only ${list(rules, 5)}.` : from.length ? `All models of ${list(from, 5)}.` : "";
   return text && <p className="sec px-card pb-3.5 [overflow-wrap:anywhere]">{text}</p>;
 }
 

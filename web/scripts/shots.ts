@@ -15,7 +15,7 @@ import type { Shot } from "./shots.list";
 
 process.env.MOCK_NOW ||= "2026-12-24T16:22:00+01:00";
 const gateway = process.env.GATEWAY?.replace(/\/+$/, "");
-const pages = ["", "/usage", "/usage/live", "/keys", "/access", "/access?tab=roles", "/accounts", "/pools", "/models", "/routing", "/logs", "/logs?tab=gateway", "/history", "/settings"];
+const pages = ["", "/usage", "/usage/live", "/keys", "/access", "/access?tab=roles", "/accounts", "/models", "/routing", "/logs", "/logs?tab=gateway", "/history", "/settings"];
 const real: Shot[] = pages.map((path) => ({ name: `real-${path.slice(1).replace(/\?tab=|\//, "-") || "overview"}`, path, sizes: ["wide", "phone"] }));
 const shots: Shot[] = gateway ? real : (await import("./shots.list")).shots;
 

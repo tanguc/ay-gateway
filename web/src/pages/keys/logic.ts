@@ -1,10 +1,10 @@
 import { type Account, leftOf } from "@/api/accounts";
-import type { Key, KeyList, KeyRules } from "@/api/keys";
+import { type Key, type KeyList, type KeyRules, reachOf } from "@/api/keys";
 import type { Tone } from "@/components/ui/status";
 import { percent, plural, type Times, tokens } from "@/lib/format";
 import { app as appWord, keyEnd, labelOf, list, noName, plainNote, provider } from "@/lib/words";
 import type { AuditEntry } from "@/api/audit";
-import type { Pool, Program } from "./data";
+import type { Program } from "./data";
 
 const day = 24 * 3600_000;
 
@@ -98,7 +98,7 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       own: !!keys.gateway_key && k.key_list.some((one) => one.fingerprint === keys.gateway_key),
       key: k,
       group: k.scope,
-      accounts: k.accounts.map((a) => byId.get(a.id) ?? { id: a.id, name: a.label || a.id.replace(/\.json$/, ""), kind: a.id ? provider(a.provider) : "", group: k.scope, off: a.disabled }),
+      accounts: reachOf(k).map((a) => byId.get(a.id) ?? { id: a.id, name: a.label || a.id.replace(/\.json$/, ""), kind: a.id ? provider(a.provider) : "", group: k.scope, off: a.disabled }),
       blind: !named || k.accounts.some((a) => !a.id),
       lastUsed: k.last_used_at,
       sees: k.usage_access,
@@ -147,7 +147,7 @@ export function stateOf(row: Row, now: Date): State {
   if (key?.state === "paused") return { tone: "paused", text: "Paused", look: false };
   if (key?.state === "expired") return look("out", "Expired");
   if (key?.state === "no_key") return look("out", "Has no key");
-  if (key?.state === "no_pool") return look("out", "Its pool is gone");
+  if (key?.state === "no_accounts") return look("out", "Has no account");
   const left = limitLeft(key);
   if (left && left.left <= 0) return look("full", "Limit reached");
   // a key without a name reaches its group, and what is in it is not known here
@@ -246,13 +246,6 @@ export const inDays = (days: number, now = Date.now()) => new Date(now + days * 
 export const blindText = (row: Pick<Row, "kind" | "group" | "accounts">) => (row.kind === "named" ? plural(row.accounts.length, "account") : `All of ${row.group}`);
 export const blindNote = "Their names are for people who see accounts.";
 
-export const poolText = (pool: Pool, choices: Choice[]) => {
-  // without the right to see accounts the gateway says how many, not which
-  if (pool.accounts.some((a) => !a.id)) return plural(pool.accounts.length, "account");
-  const names = pool.accounts.map((a) => choices.find((c) => c.id === a.id)?.name ?? a.id.replace(/\.json$/, ""));
-  return pool.order === "fill-first" ? names.join(", then ") || "No account" : list(names, 6) || "No account";
-};
-
 /** A line of the history: "Alex paused it" */
 export function auditWords(e: AuditEntry, times: Times): string {
   const who = (e.person || "The admin key") + (e.with_ai ? ", with AI," : "");
@@ -260,9 +253,9 @@ export function auditWords(e: AuditEntry, times: Times): string {
   const detail = e.detail ?? "";
   const said: Record<string, string> = {
     "POST /consumers": "made the key",
-    "PUT /consumers/:name/accounts": "changed its accounts",
-    "PUT /consumers/:name/pool": detail.startsWith("pool=") ? `gave it the pool ${detail.slice(5)}` : "gave it a pool",
-    "POST /consumers/:name/undo": "undid the change of its accounts",
+    "PUT /consumers/:name/accounts": "changed who answers",
+    "PUT /consumers/:name/pool": "changed who answers",
+    "POST /consumers/:name/undo": "undid the change of who answers",
     "POST /consumers/:name/key": "renewed the key",
     "DELETE /consumers/:name/overlap": "ended the old key",
     "PUT /consumers/:name/note": "changed its note",
@@ -303,7 +296,7 @@ export function warningOf(row: Row, state: State, times: Times, refused?: number
   if (key?.state === "paused") return "It is paused. Every request is refused until you start it again.";
   if (key?.state === "expired") return `It expired on ${times.longDate(key.rules?.expires_at)}. Every request is refused. Renew it, or set a later end date.`;
   if (key?.state === "no_key") return "Its key is not in the gateway any more. Renew it to get a new one.";
-  if (key?.state === "no_pool") return "The pool it uses is gone. Every request is refused until you change its access.";
+  if (key?.state === "no_accounts") return "It has no account. Every request is refused until you give it one.";
   if (state.tone === "full") {
     const limit = limitLeft(key);
     const no = refused ? ` ${plural(refused, "request was", "requests were")} refused today.` : "";

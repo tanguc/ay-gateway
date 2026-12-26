@@ -58,8 +58,7 @@ test("texts of plugins and payers", () => {
   const plugin = { id: "account-scope", registered: true, enabled: true, effective_enabled: true };
   expect(pluginText({ ...plugin, locked: "required" }, true)).toBe("Keeps keys to their accounts. The gateway does not start without it");
   expect(pluginText({ ...plugin, id: "own", metadata: { version: "1.2" }, effective_enabled: false }, true)).toBe("Version 1.2. It is on, but does not run. The log says why");
-  expect(payerText("bot", { pool: "work", accounts: ["one"] })).toBe("bot uses the pool work");
-  expect(payerText("bot", { accounts: ["one", "two", "three"] })).toBe("bot uses one, two and three");
+  expect(payerText("bot", ["one", "two", "three"])).toBe("bot uses one, two and three");
   expect(payerText("bot", undefined)).toBe("");
   const kept = { fixed: {}, plugins: [{ ...plugin, id: "archive" }], plugins_enabled: false };
   expect(answeredText(kept)).toContain("never kept");
@@ -76,7 +75,7 @@ test("a switch, a number or a choice says what it is now and what comes back", (
 });
 
 test("what follows an account to its earlier id is named once", () => {
-  const one = { account: "api-keys.claude[]", consumers: ["team-app"], pools: ["work"], templates: [] };
-  expect(followText([one])).toBe("client key team-app; pool work");
-  expect(followText([one, { account: "api-keys.gemini[]", consumers: ["bot", "team-app"], pools: [], templates: ["editors"] }])).toBe("client keys bot, team-app; pool work; key template editors");
+  const one = { account: "api-keys.claude[]", consumers: ["team-app"], templates: [] };
+  expect(followText([one])).toBe("client key team-app");
+  expect(followText([one, { account: "api-keys.gemini[]", consumers: ["bot", "team-app"], templates: ["editors"] }])).toBe("client keys bot, team-app; key template editors");
 });

@@ -119,7 +119,7 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
                     </Note>
                   )}
                   {!!data.follows?.length && !data.refused && (
-                    <Note title="Keys and pools keep their accounts">
+                    <Note title="Keys keep their accounts">
                       An account gets the id it had then, and what names it goes along{followText(data.follows) && `: ${followText(data.follows)}`}.
                     </Note>
                   )}

@@ -8,21 +8,16 @@ import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFoot, Sheet } from "@/components/ui/dialog";
 import { Field, Select, TextField } from "@/components/ui/field";
 import { useConfirmed } from "@/confirm";
-import { usePools } from "./data";
-import { type Expiry, ExpiryField, expiryRule, LimitsField, limitRules, limitsText, limitsWrong, ModelsField, noSource, Problem, SourceField, sourceBody, sourceMissing, sourceText } from "./fields";
+import { ChooseField, namesIn } from "./choose";
+import { type Expiry, ExpiryField, expiryRule, LimitsField, limitRules, limitsText, limitsWrong, ModelsField, Problem } from "./fields";
 import { badName, type Choice, rulesDiff } from "./logic";
 import { KeySecret } from "./secret";
+import { bodyOf, canFollow, draftLine, missing, noDraft, reachOfDraft, refusals } from "./turns";
 
 const ready = ["Claude Code", "Codex", "Cursor", "OpenCode"];
 const mine = "My own app";
 
 type Made = { name: string; secret: string; app: string };
-
-/** The accounts a source stands for */
-export function useReach(source: { by: string; ids: string[]; pool: string }) {
-  const pools = usePools(source.by === "pool");
-  return source.by === "pool" ? (pools.data?.pools.find((p) => p.name === source.pool)?.accounts.map((a) => a.id) ?? []) : source.ids;
-}
 
 /** The form for a new key, then the key. Draw it outside of what a new answer of the gateway can replace */
 export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Choice[]; onClose: () => void }) {
@@ -33,7 +28,7 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
   const [app, setApp] = useState("");
   const [own, setOwn] = useState("");
   const [person, setPerson] = useState("");
-  const [source, setSource] = useState(noSource);
+  const [draft, setDraft] = useState(noDraft);
   const [models, setModels] = useState<string[] | null>(null);
   const [limits, setLimits] = useState(limitsText());
   const [expiry, setExpiry] = useState<Expiry>("90");
@@ -42,14 +37,14 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [made, setMade] = useState<Made | null>(null);
-  const reach = useReach(source);
+  const reach = reachOfDraft(draft, list);
 
   const taken = !!list?.consumers.some((k) => k.name === name);
   const wrongName = taken ? "This name is taken. Pick another one." : badName(name) ? "Use lower-case letters, digits, dashes and underscores. Start with a letter or a digit." : "";
   const noModel = models?.length === 0 ? "Pick at least one model, or allow all." : "";
-  const missing = sourceMissing(source);
+  const gap = missing(draft);
   const called = (app === mine ? own.trim() : app) || "";
-  const complete = !wrongName && !missing && !noModel && !limitsWrong(limits);
+  const complete = !wrongName && !gap && !noModel && !limitsWrong(limits);
 
   // one request: the key exists with its rules and note, or not at all
   const make = async () => {
@@ -60,15 +55,16 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
     try {
       const note = [called, person.trim()].filter(Boolean).join(", ");
       const rules = rulesDiff(null, { models, ...limitRules(limits), ...expiryRule(expiry) });
-      const answer = await confirmed.run(() => api.post<{ name: string; key: string }>("/consumers", { name, ...sourceBody(source), ...(note && { note }), ...rules }));
+      const answer = await confirmed.run(() => api.post<{ name: string; key: string }>("/consumers", { name, ...bodyOf(draft), ...(note && { note }), ...rules }));
       if (!answer) return;
       setMade({ name, secret: answer.key, app: called || "my app" });
-      void readAgain("keys", "accounts", "pools", "models");
+      void readAgain("keys", "accounts", "models");
     } catch (e) {
       // the answer of the first try may be lost, not the key
       if (isCode(e, "unreachable")) setLost(true);
       setProblem(
         say(e, {
+          ...refusals,
           ...(lost && { name_in_use: `The key ${name} is there already, maybe from the try before. Open it and renew it to get a key you can see.` }),
           invalid_note: "The gateway does not take this app name or person as a note. Keep it to one line, without anything shaped like a key. No key was made.",
           no_local_store: "This gateway has no place to count tokens, so a key can't have a token limit. Take the limit out. No key was made.",
@@ -111,7 +107,7 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
           </div>
           <p className="sm sec -mt-2">This goes into the setup prompt and the note. After the first request, Keys shows the app the gateway sees.</p>
           {app === mine && <TextField label="What is your app called?" value={own} onChange={setOwn} placeholder="Shop bot" maxLength={80} />}
-          <SourceField value={source} onChange={setSource} choices={choices} main={list?.default_scope ?? "main"} />
+          <ChooseField value={draft} onChange={setDraft} choices={choices} main={list?.default_scope ?? "main"} follow={canFollow(list)} />
           <ModelsField value={models} onChange={setModels} reach={reach} mayList={can("accounts")} error={tried ? noModel : ""} />
           <LimitsField value={limits} onChange={setLimits} noStore={list?.limits_available === false} />
           <ExpiryField value={expiry} onChange={setExpiry} />
@@ -122,8 +118,8 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
           </div>
         )}
         <DialogFoot>
-          <span className={`sm grow self-center [overflow-wrap:anywhere] ${tried && missing ? "bad" : "sec"}`} role={tried && missing ? "alert" : undefined}>
-            <span className="line-clamp-2">{tried && !missing && wrongName ? "Look at the name" : sourceText(source, choices)}</span>
+          <span className={`sm grow self-center [overflow-wrap:anywhere] ${tried && gap ? "bad" : "sec"}`} role={tried && gap ? "alert" : undefined}>
+            <span className="line-clamp-2">{tried && !gap && wrongName ? "Look at the name" : gap || draftLine(draft, namesIn(choices))}</span>
           </span>
           <Button variant="ghost" onClick={onClose}>
             Cancel

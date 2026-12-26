@@ -1,4 +1,4 @@
-import { accountList, bought, type Changed, catalog, changed, keys, pools, second, unnamed } from "../data";
+import { accountList, bought, type Changed, catalog, changed, keys, second, unnamed } from "../data";
 import { refuse, type Routes } from "../lib";
 
 const covers = (pattern: string, id: string) => (pattern.endsWith("*") ? id.startsWith(pattern.slice(0, -1)) : pattern === id);
@@ -57,4 +57,4 @@ export const routes: Routes = {
   },
 };
 
-export const poolOf = (name: string) => pools.find((p) => p.name === keys.find((k) => k.name === name)?.pool);
+export const keyOf = (name: string) => keys.find((k) => k.name === name);

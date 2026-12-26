@@ -37,7 +37,8 @@ const named: Record<string, string> = {
 const deeds: Record<string, Said> = {
   "POST /consumers": ["keys", "made the key $"],
   "PUT /consumers/:name/accounts": ["keys", "changed the accounts of $"],
-  "PUT /consumers/:name/pool": ["keys", (what, detail) => (after(detail, "pool") ? `gave ${what} the pool ${after(detail, "pool")}` : `changed the pool of ${what}`)],
+  // of 0.11, where several keys shared accounts by a name
+  "PUT /consumers/:name/pool": ["keys", "changed the accounts of $"],
   "PUT /consumers/:name/template": ["keys", (what, detail) => (after(detail, "template") ? `gave ${what} the template ${after(detail, "template")}` : `changed the template of ${what}`)],
   "DELETE /consumers/:name/template": ["keys", "took the template from $"],
   "PATCH /consumers/:name/rules": ["keys", "changed the rules of $"],
@@ -55,10 +56,10 @@ const deeds: Record<string, Said> = {
   "POST /key-templates": ["keys", "made the template $"],
   "PATCH /key-templates/:name": ["keys", "changed the template $"],
   "DELETE /key-templates/:name": ["keys", "removed the template $"],
-  "POST /pools": ["keys", "made the pool $"],
-  "PATCH /pools/:name": ["keys", "changed the pool $"],
-  "DELETE /pools/:name": ["keys", "removed the pool $"],
-  "POST /pools/:name/undo": ["keys", "took back the last change of the pool $"],
+  "POST /pools": ["keys", "made the shared accounts $"],
+  "PATCH /pools/:name": ["keys", "changed the shared accounts $"],
+  "DELETE /pools/:name": ["keys", "removed the shared accounts $"],
+  "POST /pools/:name/undo": ["keys", "took back the last change of the shared accounts $"],
   "PUT /access/pause": ["keys", "paused all keys"],
   "DELETE /access/pause": ["keys", "let all keys go on"],
   "POST /access/rules/start": ["rules", "started the access rules"],
@@ -156,6 +157,7 @@ export function deed(e: Pick<Entry, "method" | "route" | "target" | "detail">): 
     if (typeof text === "function") return { topic, text: text(what, detail).trim() };
     return { topic, text: text.replace("$", () => what).replace("the bought key an account", "a bought key").trim() };
   }
+  if (/^\/pools\b/.test(route)) return { topic: "keys", text: `changed the shared accounts ${what}`.trim() };
   // one the page doesn't know yet: say what was asked, not what it means
   return { topic: topicOf(route), text: `used ${name}${what && ` on ${what}`}` };
 }

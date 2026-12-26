@@ -31,12 +31,6 @@ export function useDay(day: string, enabled: boolean) {
   });
 }
 
-export type Pool = { name: string; note?: string; order: string; accounts: { id: string; present?: boolean }[]; shared?: boolean };
-
-export function usePools(enabled: boolean) {
-  return useQuery({ queryKey: ["pools"], queryFn: ({ signal }) => api.get<{ pools: Pool[] }>("/pools", { signal }), enabled });
-}
-
 /** Never has the key in it */
 export type Setup = {
   addresses: { base: string; claude: string; openai: string; gemini: string };

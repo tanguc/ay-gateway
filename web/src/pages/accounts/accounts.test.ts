@@ -20,11 +20,11 @@ const account = (name: string, more: Partial<Account> = {}): Account => ({
   limits: [],
   priority: 0,
   account_ids: [`${name}.json`],
-  used_by: { consumers: [], pools: [] },
+  used_by: { consumers: [] },
   ...more,
 });
 const week = (used: number) => ({ limits: [{ window: "7d", used_percent: used }] });
-const uses = (...consumers: string[]) => ({ used_by: { consumers, pools: [] } });
+const uses = (...consumers: string[]) => ({ used_by: { consumers } });
 
 describe("the list", () => {
   test("signed out first, then the least left, no limits and turned off last", () => {

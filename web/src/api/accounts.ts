@@ -6,7 +6,7 @@ export type AccountState = "active" | "off" | "needs_sign_in" | "limit_reached" 
 
 export type Limit = { window: string; used_percent: number; resets_at?: string };
 
-/** One line of the list with plans and bought keys, see "Accounts" of the pools contract */
+/** One line of the list with plans and bought keys, see "Accounts" in docs/management-api-v8.md */
 export type Account = {
   id: string;
   kind: "plan" | "bought_key";
@@ -38,7 +38,7 @@ export type Account = {
   weight?: number;
   account_ids: string[];
   /** missing without the right to see keys */
-  used_by?: { consumers: string[]; pools: string[] };
+  used_by?: { consumers: string[] };
   address?: string;
   /** its way out */
   proxy?: string;
@@ -51,7 +51,7 @@ export type Account = {
     enabled: boolean;
     state: AccountState;
     until: string | null;
-    used_by?: { consumers: string[]; pools: string[] };
+    used_by?: { consumers: string[] };
   }[];
   models?: { name: string; alias?: string; on: boolean }[];
 };

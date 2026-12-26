@@ -1,9 +1,8 @@
 import { Dialog as Base } from "@base-ui/react/dialog";
 import { type KeyboardEvent, useId, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { useQuery } from "@tanstack/react-query";
 import { useAccounts } from "@/api/accounts";
-import { api, part } from "@/api/client";
+import { part } from "@/api/client";
 import { useKeys } from "@/api/keys";
 import { type Act, type Area, useCan, useMe } from "@/api/session";
 import { Icon, type IconName } from "@/components/icon";
@@ -20,7 +19,6 @@ const deeds: { text: string; to: string; area: Area; act: Act }[] = [
   { text: "Make a new key", to: "/keys?new", area: "keys", act: "change" },
   { text: "Add an account", to: "/accounts?add", area: "accounts", act: "change" },
   { text: "Invite a person", to: "/access?invite", area: "people", act: "change" },
-  { text: "Make a new pool", to: "/pools?new", area: "keys", act: "change" },
   { text: "Why can a key reach an account?", to: "/access?tab=keys", area: "keys", act: "see" },
   { text: "Who answers a request?", to: "/routing", area: "routing", act: "see" },
   { text: "Watch the usage live", to: "/usage/live", area: "usage", act: "see" },
@@ -48,8 +46,6 @@ export function Search() {
   const id = useId();
   const keys = useKeys(can("keys"));
   const accounts = useAccounts(can("accounts"));
-  // the same question as the Pools page, so one answer serves both
-  const pools = useQuery({ queryKey: ["pools"], queryFn: ({ signal }) => api.get<{ pools: { name: string; note?: string }[] }>("/pools", { signal }), enabled: can("keys") });
   const person = !!useMe()?.person;
 
   const all = useMemo<Group[]>(
@@ -76,7 +72,6 @@ export function Search() {
         name: "Accounts",
         rows: (accounts.data ?? []).map((a) => ({ text: a.name, note: provider(a.provider), icon: "acct" as const, to: `/accounts/one?id=${part(a.id)}` })),
       },
-      { name: "Pools", rows: (pools.data?.pools ?? []).map((p) => ({ text: p.name, note: p.note, icon: "pool" as const, to: `/pools/${part(p.name)}` })) },
       {
         name: "Go to",
         rows: places
@@ -84,7 +79,7 @@ export function Search() {
           .map((p) => ({ text: p.title, icon: "right" as const, to: p.path })),
       },
     ],
-    [keys.data, accounts.data, pools.data, person, can],
+    [keys.data, accounts.data, person, can],
   );
   const groups = find(all, text);
   const flat = groups.flatMap((g) => g.rows);

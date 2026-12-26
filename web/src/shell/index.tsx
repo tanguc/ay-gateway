@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
-import { Link, type NavigateOptions, Route, Router, Switch, useLocation, useRouter } from "wouter";
+import { Link, type NavigateOptions, Redirect, Route, Router, Switch, useLocation, useRouter } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { api } from "@/api/client";
 import { isCode } from "@/api/errors";
@@ -152,6 +152,10 @@ function Pages() {
           )}
         </Route>
       ))}
+      {/* a page of 0.11, gone since. Its links lead to where it went */}
+      <Route path="/pools/*?">
+        <Redirect to="/keys" replace />
+      </Route>
       <Route>
         <Page title="Not found">
           <section className="card">

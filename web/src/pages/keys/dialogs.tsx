@@ -3,7 +3,7 @@ import { api, part } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
 import { useMe } from "@/api/session";
-import { Button, TextButton } from "@/components/ui/button";
+import { Button, TextButton, TextLink } from "@/components/ui/button";
 import { RadioCards, Segmented } from "@/components/ui/choice";
 import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
 import { Note } from "@/components/ui/note";
@@ -11,10 +11,12 @@ import { ConfirmField, useConfirmed } from "@/confirm";
 import { confirm, missing, whyNot } from "@/confirm/core";
 import { plural, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
+import { list as listed } from "@/lib/words";
 import { forEach } from "./access";
 import { type Expiry, ExpiryField, expiryRule, Problem, TypeName } from "./fields";
 import { appOf, endsIn, type Row } from "./logic";
 import { KeySecret } from "./secret";
+import { followersOf } from "./turns";
 
 const graces = { "0": "Now", "60": "1 hour", "1440": "1 day", "10080": "7 days", "43200": "30 days" };
 type Grace = keyof typeof graces;
@@ -283,8 +285,10 @@ type RevokeProps = { rows: Row[]; onPause?: () => void; onClose: () => void; onD
 
 /** Takes one or several keys away for good */
 export function RevokeDialog({ rows, onPause, onClose, onDone }: RevokeProps) {
-  const [left, setLeft] = useState(rows);
+  // the ones that follow go first: a key can't go while another one follows it
+  const [left, setLeft] = useState(() => [...rows].sort((a, b) => followersOf(a).length - followersOf(b).length));
   const many = rows.length > 1;
+  const behind = [...new Set(rows.flatMap(followersOf))].filter((name) => !rows.some((r) => r.name === name));
   const first = rows[0]!;
   const label = first.kind === "named" ? first.name : `${first.name} ${first.shown}`;
   const word = many ? `revoke ${left.length}` : label;
@@ -323,7 +327,7 @@ export function RevokeDialog({ rows, onPause, onClose, onDone }: RevokeProps) {
     c.refuse(wrong);
     setBusy(false);
     const rest = left.slice(gone);
-    if (gone) void readAgain("keys", "accounts", "pools", "models", "audit");
+    if (gone) void readAgain("keys", "accounts", "models", "audit");
     if (many) onDone(rest.map((r) => r.id));
     if (rest.length) {
       setLeft(rest);
@@ -338,6 +342,32 @@ export function RevokeDialog({ rows, onPause, onClose, onDone }: RevokeProps) {
   };
 
   const names = left.map((r) => r.name);
+  if (behind.length) {
+    const kept = rows.filter((r) => followersOf(r).some((name) => behind.includes(name))).map((r) => r.name);
+    return (
+      <Dialog title={many ? `Revoke ${rows.length} keys?` : `Revoke ${label}?`} onClose={onClose}>
+        <DialogBody>
+          <Note tone="out" title={`${listed(kept)} can't go yet: ${listed(behind, 4)} ${behind.length === 1 ? "uses" : "use"} the same accounts.`}>
+            To keep {behind.length === 1 ? "it" : "them"} working, give {behind.length === 1 ? "it" : "them"} accounts of {behind.length === 1 ? "its" : "their"} own first.
+          </Note>
+          <ul className="flex max-h-[240px] flex-col gap-1 overflow-y-auto">
+            {behind.map((name) => (
+              <li key={name}>
+                <TextLink to={`/keys/${part(name)}`} className="underline [overflow-wrap:anywhere]">
+                  {name}
+                </TextLink>
+              </li>
+            ))}
+          </ul>
+        </DialogBody>
+        <DialogFoot>
+          <Button variant="primary" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFoot>
+      </Dialog>
+    );
+  }
   return (
     <Dialog title={many ? `Revoke ${left.length} keys?` : `Revoke ${label}?`} onClose={onClose}>
       <form

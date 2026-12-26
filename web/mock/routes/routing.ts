@@ -1,6 +1,6 @@
 import { accountList, type Changed, changed } from "../data";
 import { ahead, refuse, type Routes } from "../lib";
-import { accountsOfKey, offers, poolOf } from "./models";
+import { accountsOfKey, keyOf, offers } from "./models";
 
 function answers(now: Changed, key: string, model: string) {
   const { settings, rules } = now;
@@ -9,31 +9,32 @@ function answers(now: Changed, key: string, model: string) {
   const accounts = accountList(now).flatMap((a) =>
     a.account_ids.map((id) => {
       const reasons: { reason: string; until?: string }[] = [];
-      if (!mine.includes(id)) reasons.push({ reason: poolOf(key) ? "not_in_pool" : "not_in_accounts" });
+      if (!mine.includes(id)) reasons.push({ reason: "not_in_accounts" });
       if (a.state === "needs_sign_in") reasons.push({ reason: "needs_sign_in" });
       if (!offers(now, id, model)) reasons.push({ reason: settings.get(id)?.excluded_models.length && model.includes("haiku") ? "model_left_out" : "model_not_offered" });
       return { id, name: a.name, provider: a.provider, answers: false, reachable: mine.includes(id), reasons, rank: a.priority };
     }),
   );
   const free = accounts.filter((a) => !a.reasons.length);
+  const own = keyOf(key)?.order;
+  // the order of a key goes by its list
+  if (own) for (const a of free) a.rank = own === "fill-first" ? -mine.indexOf(a.id) : 0;
   const best = Math.max(...free.map((a) => a.rank));
   let first = true;
   for (const a of free) {
-    a.answers = a.rank === best && (first || rules["routing.strategy"] !== "fill-first");
+    a.answers = a.rank === best && (first || (own ?? rules["routing.strategy"]) !== "fill-first");
     if (a.answers) first = false;
     else a.reasons.push({ reason: "lower_priority" });
   }
   const names = accounts.filter((a) => a.answers).map((a) => a.id);
-  const pool = poolOf(key);
   return {
     consumer: key,
     model,
     result: names.length > 1 ? "one_of" : names.length ? "one" : "nobody",
     answers: names,
     accounts: accounts.map(({ rank: _, ...a }) => a),
-    strategy: pool?.order === "fill-first" ? "fill-first" : rules["routing.strategy"],
+    strategy: own ?? rules["routing.strategy"],
     conversations_stay: true,
-    ...(pool && { pool: pool.name }),
     ...(!names.length && { error_code: "auth_unavailable", retry_after_seconds: 0 }),
     until: ahead(60),
   };

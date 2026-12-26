@@ -58,25 +58,25 @@ Every page has its folder and its line in `src/routes.tsx` already. `src/pages/o
 2. **Data.** One hook per question, in the folder of the page, or in `src/api` when a second page needs it:
 
    ```tsx
-   const pools = useQuery({ queryKey: ["pools"], queryFn: ({ signal }) => api.get<Pools>("/pools", { signal }) });
-   <Loaded what="The pools" query={pools}>{(data) => <PoolTable pools={data.pools} />}</Loaded>
+   const keys = useQuery({ queryKey: ["keys"], queryFn: ({ signal }) => api.get<KeyList>("/consumers", { signal }) });
+   <Loaded what="The keys" query={keys}>{(data) => <KeyTable keys={data.consumers} />}</Loaded>
    ```
 
-   `Loaded` draws the skeleton, the refusal and "try again". After a change call `useReadAgain()("pools", "keys")`
+   `Loaded` draws the skeleton, the refusal and "try again". After a change call `useReadAgain()("keys", "accounts")`
    with the first word of each query key that is old now.
 
 3. **Changes.** Every change goes through `useConfirmed()`, also when it asks nothing today. The gateway decides:
 
    ```tsx
    const confirmed = useConfirmed();
-   const done = await confirmed.run(() => api.post("/pools", body));
+   const done = await confirmed.run(() => api.put("/consumers/laptop/accounts", body));
    if (!done) return; // the person closed the box
-   toast({ text: "Pool made", undo: () => api.post("/pools/work/remove") });
+   toast({ text: "Saved", undo: () => api.post("/consumers/laptop/undo") });
    ```
 
    Where the design has the password field inside the dialog, pass the route it is for,
-   `useConfirmed({ action: "POST /pools/:name/remove" })`, and draw `<ConfirmField c={confirmed} />`. See
-   `PutBackDialog` in `src/shell/broken.tsx`. Show a refusal with `say(error)`; `say(error, { pool_in_use: "..." })`
+   `useConfirmed({ action: "POST /consumers/:name/revoke" })`, and draw `<ConfirmField c={confirmed} />`. See
+   `PutBackDialog` in `src/shell/broken.tsx`. Show a refusal with `say(error)`; `say(error, { followed: "..." })`
    gives a code words of its own.
 
 4. **Rights.** `const can = useCan()`, then `can("keys", "change") && <Button>New key</Button>`. Hide what would be
@@ -109,10 +109,10 @@ A page can also export `warm`, which asks for what the page shows first. The men
 keyboard comes to the link, so the answer is there with the click:
 
 ```tsx
-export const warm: Warm = (client, can) => void (can("keys") && client.prefetchQuery(poolsQuery));
+export const warm: Warm = (client, can) => void (can("keys") && client.prefetchQuery(keysQuery));
 ```
 
-Give the hook and `warm` the same object (`poolsQuery`) and the same right, or the page asks a second time.
+Give the hook and `warm` the same object (`keysQuery`) and the same right, or the page asks a second time.
 `scripts/first-visit.ts` prints what the main area holds after each first click, with the milliseconds.
 
 `openAsk("question")` from `src/shell/state.ts` opens Ask AI with a first question. `useLive()` has the numbers

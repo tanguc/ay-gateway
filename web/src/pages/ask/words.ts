@@ -60,11 +60,11 @@ export function undoOf(card: Card): { path: string; body: Record<string, unknown
 }
 
 type Named = { name?: string; id?: string };
-export type Loaded = { keys?: { consumers?: Named[] }; accounts?: { accounts?: Named[]; list?: Named[] | null }; pools?: { pools?: Named[] } };
+export type Loaded = { keys?: { consumers?: Named[] }; accounts?: { accounts?: Named[]; list?: Named[] | null } };
 
-/** The names of the keys, accounts and pools the page has loaded */
-export function namesOf({ keys, accounts, pools }: Loaded): Set<string> {
-  const rows = [...(keys?.consumers ?? []), ...(accounts?.accounts ?? []), ...(accounts?.list ?? []), ...(pools?.pools ?? [])];
+/** The names of the keys and accounts the page has loaded */
+export function namesOf({ keys, accounts }: Loaded): Set<string> {
+  const rows = [...(keys?.consumers ?? []), ...(accounts?.accounts ?? []), ...(accounts?.list ?? [])];
   return new Set(rows.flatMap((row) => [row.name, row.id]).filter((name): name is string => !!name));
 }
 

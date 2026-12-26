@@ -68,19 +68,20 @@ const words: Record<string, string> = {
   write_failed: "The gateway can't write its config file. Nothing was saved.",
   not_saved: "The gateway could not save this.",
   read_failed: "The gateway can't read this from its disk. Its log says why.",
-  invalid_order: "Pick how the pool chooses an account.",
-  invalid_shares: "The shares must add up to 100.",
-  pool_in_use: "Keys still use this pool.",
-  pool_shared: "Keys you can't see use this pool too, so you can't change it.",
-  no_pool: "This pool is gone.",
+  invalid_order: "Pick how the accounts take turns.",
+  invalid_shares: "The shares must be whole numbers that add up to 100.",
+  mixed_scopes: "These accounts belong to groups that stay apart, so one key can't have them all. Take some out.",
+  followed: "Other keys use the same accounts as this one. Give them accounts of their own first.",
+  follows_another: "That key follows another one itself. Pick a key with accounts of its own.",
+  follows_itself: "A key can't follow itself. Pick another key.",
   nothing_to_undo: "There is nothing left to undo.",
-  undo_outdated: "The accounts or the pool from before are gone or have changed since, so this can't be undone.",
+  undo_outdated: "The accounts from before are gone or have changed since, so this can't be undone. Pick them by hand.",
   undo_expired: "This change is more than 7 days old, so it can't be taken back any more.",
   daily_limit: "You asked as much as is allowed in a day. Try again tomorrow.",
   answer_running: "One answer at a time. Stop the running one first.",
 };
 
-// The gateway says these for the key, the pool, the account or the person at
+// The gateway says these for the key, the account or the person at
 // hand, which is more than one text here could. These are for an answer without one.
 const unless: Record<string, string> = {
   ask_key_owner_only: "Ask AI runs on this, and what answers for it reads everybody's questions. So only an owner changes it.",

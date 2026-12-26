@@ -1,5 +1,5 @@
 import type { Account } from "@/api/accounts";
-import type { Key, KeyList, KeyRules, UnnamedKey } from "@/api/keys";
+import { type Key, type KeyList, type KeyRules, reachOf, type UnnamedKey } from "@/api/keys";
 import type { Act, Area, Rights } from "@/api/session";
 import { keyEnd, labelOf, list, provider } from "@/lib/words";
 
@@ -42,7 +42,7 @@ const known: Record<string, { about: string; bold: string; text: string }> = {
   owner: { about: "Everything", bold: "may then do everything.", text: "Also change people, and take rights away from you." },
   admin: {
     about: "All but people and gateway settings",
-    bold: "may then change keys, accounts, pools and routing.",
+    bold: "may then change keys, accounts and routing.",
     text: "Also see what was asked in failed requests. Not people, and not the gateway settings.",
   },
   [manager]: { about: "Keys only, for chosen accounts", bold: "may then make and revoke keys.", text: "Only for the accounts you choose. Nothing else." },
@@ -51,7 +51,7 @@ const known: Record<string, { about: string; bold: string; text: string }> = {
 
 const areas: Record<Area, { name: string; about?: string }> = {
   usage: { name: "Usage" },
-  keys: { name: "Keys", about: "Make, renew, pause, revoke, pools" },
+  keys: { name: "Keys", about: "Make, renew, pause, revoke, choose accounts" },
   accounts: { name: "Accounts", about: "Plans and keys you bought" },
   routing: { name: "Routing" },
   logs: { name: "Logs", about: "What failed and why, no texts" },
@@ -170,8 +170,11 @@ export type KeyRow = {
   code: string;
   key: Key | null;
   unnamed: UnnamedKey | null;
+  /** in the order they answer */
   accounts: Set<string>;
-  pool: string;
+  /** the key it follows */
+  same: string;
+  followers: string[];
   rules: KeyRules | null;
   own: boolean;
   lastUsed?: string;
@@ -186,8 +189,9 @@ export function keyRows(keys: KeyList): KeyRow[] {
       code: "",
       key,
       unnamed: null,
-      accounts: new Set(key.accounts.map((one) => one.id)),
-      pool: key.pool ?? "",
+      accounts: new Set(reachOf(key).map((one) => one.id)),
+      same: key.answers?.same_as ?? "",
+      followers: key.answers?.followed_by ?? [],
       rules: key.rules,
       own: key.key_list.some((one) => one.fingerprint === keys.gateway_key),
       lastUsed: key.last_used_at,
@@ -199,7 +203,8 @@ export function keyRows(keys: KeyList): KeyRow[] {
       key: null,
       unnamed: key,
       accounts: shared,
-      pool: "",
+      same: "",
+      followers: [],
       rules: null,
       own: key.fingerprint === keys.gateway_key,
       lastUsed: key.last_used_at,
@@ -219,13 +224,17 @@ export const badState = (account: Reachable) => broken[account.state] ?? "";
 
 export type Step = { title: string; text: string; look?: "cut" | "dead" | "err" };
 
-export type Why = { title: string; bad: boolean; steps: Step[]; sum: string; may?: "give" | "take"; pool?: string };
+export type Why = { title: string; bad: boolean; steps: Step[]; sum: string; may?: "give" | "take"; /** the key whose accounts it uses */ same?: string };
 
 /** The way from a key to an account, or where it ends */
 export function whyOf(row: KeyRow, account: Reachable, accounts: Reachable[], scopes: Map<string, string>, shared: string | undefined, used: string): Why {
   const yes = row.accounts.has(account.id);
   const bad = badState(account);
   const given = [...row.accounts];
+  // a share for the new one, or of the one that goes, is for a person to decide
+  const shares = row.key?.answers?.order === "by-share";
+  const elsewhere = row.same ? `It uses the same accounts as ${row.same}. Change them there, or give this key accounts of its own.` : shares ? "Its accounts have shares, so change them on the page of the key." : "";
+  const along = row.followers.length ? ` ${list(row.followers, 4)} ${row.followers.length === 1 ? "follows" : "follow"} this key and ${row.followers.length === 1 ? "changes" : "change"} too.` : "";
   const start: Step = { title: row.code ? `${row.name} ${row.code}` : row.name, text: row.own ? "The gateway's own key" : used };
   if (!yes) {
     const mine = scopes.get(account.id);
@@ -245,15 +254,16 @@ export function whyOf(row: KeyRow, account: Reachable, accounts: Reachable[], sc
       sum: other
         ? `Accounts of ${mine} and ${scopes.get(other)} never share a key. Make a second key instead.`
         : row.key
-          ? "Giving it works at once."
+          ? elsewhere || `Giving it works at once.${along}`
           : "Give the key a name to choose its accounts.",
-      may: row.key && !other ? "give" : undefined,
+      may: row.key && !other && !elsewhere ? "give" : undefined,
+      same: row.same || undefined,
     };
   }
   const how: Step = !row.key
     ? { title: "No name, no limits", text: `So it reaches everything in ${shared || "the shared group"}` }
-    : row.pool
-      ? { title: `Pool ${row.pool}`, text: `It holds ${list(given.map((id) => nameIn(accounts, id)), 4)}` }
+    : row.same
+      ? { title: `Same accounts as ${row.same}`, text: list(given.map((id) => nameIn(accounts, id)), 4) }
       : { title: "Picked by hand", text: "For this key alone" };
   const models = row.rules?.models;
   return {
@@ -271,12 +281,10 @@ export function whyOf(row: KeyRow, account: Reachable, accounts: Reachable[], sc
     ],
     sum: !row.key
       ? "Give the key a name to choose its accounts."
-      : row.pool
-        ? "To take only this away, change the pool or pick the accounts of this key by hand."
-        : given.length < 2
-          ? "It is the only account of this key. Pause or revoke the key to stop it."
-          : "",
-    may: row.key && !row.pool && given.length > 1 ? "take" : undefined,
-    pool: row.pool || undefined,
+      : given.length < 2 && !row.same
+        ? "It is the only account of this key. Pause or revoke the key to stop it."
+        : elsewhere || along.trim(),
+    may: row.key && !elsewhere && given.length > 1 ? "take" : undefined,
+    same: row.same || undefined,
   };
 }

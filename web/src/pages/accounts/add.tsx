@@ -316,7 +316,7 @@ function AddBought({ onBack, onClose }: { onBack: () => void; onClose: () => voi
     try {
       if (!(await adding.run(() => addBought(body(chosen), found!.reach, anyway)))) return;
       onClose();
-      toast(`${name.trim()} is connected. Now give it to a key or a pool.`);
+      toast(`${name.trim()} is connected. Now give it to a key.`);
       await readAgain("accounts");
     } catch (e) {
       refused(e);

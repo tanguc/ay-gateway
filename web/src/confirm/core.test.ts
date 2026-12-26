@@ -37,9 +37,9 @@ test("asks once, and passes other refusals on", async () => {
   await Bun.sleep(1);
   expect(asked).toBe(1);
   const other = async () => {
-    throw new ApiError(409, "pool_in_use", "Keys use it.");
+    throw new ApiError(409, "followed", "Other keys follow it.");
   };
-  expect(runConfirmed(other, async () => true)).rejects.toThrow("Keys use it.");
+  expect(runConfirmed(other, async () => true)).rejects.toThrow("Other keys follow it.");
 });
 
 test("says how long a lock lasts", () => {

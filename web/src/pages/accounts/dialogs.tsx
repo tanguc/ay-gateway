@@ -52,7 +52,7 @@ export function TurnOff({ a, after, onClose }: { a: Account; after: After[]; onC
       if (!(await confirmed.run(() => switchAccount(a, false)))) return;
       onClose();
       toast(`${a.name} is off`);
-      await readAgain("accounts", "pools");
+      await readAgain("accounts");
     } catch (e) {
       setProblem(say(e));
     }
@@ -100,7 +100,7 @@ export function Remove({ a, after, onClose, onOff, onDone }: { a: Account; after
       if (!(await confirmed.run(() => removeAccount(a, typed.trim())))) return;
       onDone();
       toast(`${a.name} is removed`);
-      await readAgain("accounts", "pools", "keys");
+      await readAgain("accounts", "keys");
     } catch (e) {
       setProblem(say(e));
     }
@@ -244,7 +244,7 @@ export function KeyDialog({ a, old, onClose }: { a: Account; old?: BoughtKey; on
     const last = !old && (await putLast());
     onClose();
     toast(old ? anyway ? "The new key is in. The old one is gone from the gateway." : "The new key works. The old one is gone from the gateway." : last ? "The key is saved. It is used when the first is refused or at its limit." : "The key is saved. It is used in turn with the others.");
-    await readAgain("accounts", "pools");
+    await readAgain("accounts");
   };
   return (
     <Dialog title={old ? `Replace a key of ${a.name}` : `Add a key to ${a.name}`} onClose={onClose}>
@@ -394,7 +394,7 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
       if (changed && !(await confirmed.run(() => (plan ? changePlan(a, change) : changeBought(a, keyField ? { ...change, current_key: key.trim() } : change))))) return;
       onClose();
       toast("Saved. It works at once.");
-      await readAgain("accounts", "accounts-settings", "pools");
+      await readAgain("accounts", "accounts-settings");
     } catch (e) {
       const at = { invalid_name: "name", name_in_use: "name", group_known: "name", invalid_group: "name", invalid_proxy: "proxy", invalid_address: "address", invalid_number: "share", too_long: "note", key_needed: "key", key_mismatch: "key" }[(e as { code?: string }).code ?? ""];
       setWrong({ at: (at as keyof Form | "key") ?? "all", text: say(e, { ...scopeWords, ...changeWords(e, plan), key_twice: "Another account has the same key at this address." }) });

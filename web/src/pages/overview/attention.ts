@@ -52,8 +52,8 @@ export function needsYou({ accounts = [], keys, refused = [], forecasts, times, 
 
   for (const k of keys?.consumers ?? []) {
     const ends = k.rules?.expires_at ? Date.parse(k.rules.expires_at) : Number.NaN;
-    if (k.state === "no_pool") {
-      out.push({ id: `pool:${k.name}`, tone: "out", title: `${k.name} has no pool`, text: "Its pool is gone or empty, so every request is refused.", button: "Look at it", to: `/keys/${part(k.name)}` });
+    if (k.state === "no_accounts") {
+      out.push({ id: `none:${k.name}`, tone: "out", title: `${k.name} has no account`, text: "Every request is refused until you give it one.", button: "Look at it", to: `/keys/${part(k.name)}` });
     } else if (k.state === "active" && ends > now.getTime() && ends - now.getTime() < 7 * day) {
       out.push({ id: `end:${k.name}`, tone: "soon", title: `${k.name} expires on ${times.longDate(ends)}`, text: "It stops working on that day.", button: "Renew key", to: `/keys/${part(k.name)}?renew` });
     }

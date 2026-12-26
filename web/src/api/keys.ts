@@ -15,6 +15,23 @@ export type KeyRules = {
 };
 
 type Period = { period: string; tokens: number; cache_read_tokens: number; estimated_tokens?: number };
+export type Order = "gateway" | "fill-first" | "in-turn" | "by-share";
+export type NextModels = { on: boolean; models: string[] };
+/** id is "" for someone who does not see accounts: they get how many there are */
+export type Answerer = { id: string; share?: number | null };
+/** Who answers for a key. A key that follows another one shows what that one has */
+export type Answers = {
+  /** gateway: what the page Routing says for all */
+  order: Order;
+  accounts: Answerer[] | null;
+  next_models?: NextModels | null;
+  /** the key it follows, "" for accounts of its own */
+  same_as?: string;
+  followed_by?: string[] | null;
+  /** somebody changed its accounts by hand in the config file */
+  differs?: boolean;
+};
+
 /** what a key with rules has used, as the gateway counts it for the limits */
 export type KeyUse = { day: Period; month: Period; requests_last_minute: number; saved: boolean };
 
@@ -28,7 +45,7 @@ export type Key = {
   key_list: { fingerprint: string; last4?: string; present: boolean; ends_at?: string }[];
   created_at?: string;
   last_used_at?: string;
-  state: "active" | "paused" | "expired" | "no_key" | "no_pool";
+  state: "active" | "paused" | "expired" | "no_key" | "no_accounts";
   rules: KeyRules | null;
   use?: KeyUse;
   /** free text of the person who made it: what the app is, whose it is */
@@ -36,9 +53,10 @@ export type Key = {
   /** its accounts, models and limits come from there */
   template?: string;
   usage_access?: "own" | "all";
-  pool?: string;
-  undo?: { at: string; pool: string; accounts: string[] } | null;
-  /** Ask AI answers with this key: only owners and the admin key change it, its pool and its template */
+  answers?: Answers;
+  /** null when there is no change of who answers to take back */
+  undo?: { at: string } | null;
+  /** Ask AI answers with this key: only owners and the admin key change it, the key it follows and its template */
   ask_ai?: boolean;
 };
 
@@ -84,5 +102,11 @@ export function useKeys(enabled = true) {
   });
 }
 
-/** The pool the key of Ask AI follows, "" when it follows none */
-export const askPool = (list?: Pick<KeyList, "consumers">) => list?.consumers.find((one) => one.ask_ai)?.pool ?? "";
+/** The key that the one of Ask AI follows, "" when it follows none */
+export const askFollows = (list?: Pick<KeyList, "consumers">) => list?.consumers.find((one) => one.ask_ai)?.answers?.same_as ?? "";
+
+/** What a key reaches, in the order its accounts answer */
+export function reachOf(key: Pick<Key, "accounts" | "answers">) {
+  const at = new Map((key.answers?.accounts ?? []).map((one, i) => [one.id, i]));
+  return [...key.accounts].sort((a, b) => (at.get(a.id) ?? at.size) - (at.get(b.id) ?? at.size));
+}

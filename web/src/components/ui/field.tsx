@@ -39,7 +39,7 @@ type NumberProps = Omit<ComponentProps<"input">, "onChange" | "value" | "min" | 
   onChange: (value: string) => void;
   min: number;
   max: number;
-  /** instead of onChange for a step: the pool form moves the other shares too */
+  /** instead of onChange for a step: the form for shares moves the other shares too */
   onStep?: (to: number) => void;
   /** outer width, like w-20 */
   className?: string;

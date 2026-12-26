@@ -217,7 +217,7 @@ function Detail({ id }: { id: string }) {
       {asking.what === "renew" && <RenewDialog row={asking.row} onName={() => setAsking({ ...asking, what: "name" })} onClose={close} />}
       {asking.what === "pause" && <PauseDialog row={asking.row} onClose={close} />}
       {asking.what === "revoke" && <RevokeDialog rows={[asking.row]} onPause={asking.row.kind === "named" && asking.row.key?.state !== "paused" ? () => ask("pause") : undefined} onClose={close} onDone={() => go("/keys")} />}
-      {asking.what === "access" && <AccessSheet rows={[asking.row]} list={keys.data} choices={choices} onClose={close} />}
+      {(asking.what === "access" || asking.what === "same") && <AccessSheet rows={[asking.row]} list={keys.data} choices={choices} asSame={asking.what === "same"} onClose={close} />}
       {asking.what === "edit" && <EditSheet row={asking.row} list={keys.data} onClose={close} />}
       {asking.what === "sees" && <SeesDialog row={asking.row} onClose={close} />}
       {asking.what === "label" && <LabelDialog of={nameless(asking.row)} onClose={close} />}

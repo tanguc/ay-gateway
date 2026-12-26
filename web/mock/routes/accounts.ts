@@ -1,4 +1,4 @@
-import { accountList, catalog, changed, pools } from "../data";
+import { accountList, catalog, changed, keys } from "../data";
 import { ahead, asks, asksIfSet, noOwner, refuse, type Routes } from "../lib";
 
 // Besides the flags of the server: `many` for 500 accounts with odd names,
@@ -12,11 +12,11 @@ export function all(flags: Set<string>) {
     const from = list[1]!;
     for (let i = 0; i < 500; i++) {
       const id = `many-${i}.json`;
-      list.push({ ...from, id, file: id, auth_index: `ix-${i}`, name: names[i] ?? `claude-team-${i}`, account_ids: [id], limits: [{ window: "7d", used_percent: (i * 7) % 101, resets_at: ahead(i * 9 + 5) }], used_by: { consumers: i % 9 ? [] : ["laptop", "acme-ci"], pools: [] } });
+      list.push({ ...from, id, file: id, auth_index: `ix-${i}`, name: names[i] ?? `claude-team-${i}`, account_ids: [id], limits: [{ window: "7d", used_percent: (i * 7) % 101, resets_at: ahead(i * 9 + 5) }], used_by: { consumers: i % 9 ? [] : ["laptop", "acme-ci"] } });
     }
   }
-  // askon: Ask AI answers with family-app, which uses the pool home
-  if (flags.has("askon")) for (const a of list) if (pools.find((p) => p.name === "home")!.accounts.some((id) => a.account_ids.includes(id))) a.ask_ai = true;
+  // askon: Ask AI answers with family-app
+  if (flags.has("askon")) for (const a of list) if (keys.find((k) => k.name === "family-app")!.accounts.some((id) => a.account_ids.includes(id))) a.ask_ai = true;
   if (flags.has("fine")) return list.filter((a) => !["copilot-work", "claude-client"].includes(a.name));
   return list;
 }
