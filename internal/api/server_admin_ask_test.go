@@ -673,6 +673,14 @@ func TestAskCardsForAccountsNotesPausesAndRanks(t *testing.T) {
 	accept("consumer_set_accounts", m{"name": "bot", "accounts": []m{{"id": "one.json", "share": 60}, {"id": "two.json", "share": 40}}, "order": "by-share"}, nil,
 		func() bool { return own() != nil && own().OrderOf() == "by-share" })
 	accept("consumer_set_accounts", m{"name": "bot", "next_models": m{"on": true, "models": []string{"small"}}}, nil, func() bool { return own() != nil && own().NextModels.On })
+	// neither would the gateway take
+	for _, args := range []m{{"order": "gateway"}, {"order": "in-turn", "accounts": []m{{"id": "one.json", "share": 60}, {"id": "two.json", "share": 40}}}} {
+		args["name"] = "bot"
+		f.next(step{tool: "consumer_set_accounts", args: args}, step{say: "ok"})
+		if got := u.ask(t, m{"text": "change it"}); !slices.Contains(got.tools, "consumer_set_accounts failed") || len(got.cards) != 0 {
+			t.Errorf("%v: %s", args, got.raw)
+		}
+	}
 	accept("consumer_set_accounts", m{"name": "bot", "same_as": "coding"}, nil, func() bool { return own() != nil && own().SameAs == "coding" })
 	accept("consumer_set_note", m{"name": "bot", "note": "build server"}, nil, func() bool { return consumers.FromConfig(e.host.current()).Notes["bot"] == "build server" })
 	accept("consumer_replace_key", m{"name": "bot", "overlap_minutes": 30}, sure, func() bool { return len(consumers.FromConfig(e.host.current()).Pins["bot"].KeySums) == 2 })

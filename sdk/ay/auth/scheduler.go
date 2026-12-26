@@ -45,8 +45,8 @@ type scheduledGenerationMeta struct {
 type authScheduler struct {
 	mu       sync.Mutex
 	strategy schedulerStrategy
-	// orderOf is the order of the client key behind a request, see Manager.eligibility
-	orderOf             func(context.Context, map[string]any) *keyOrder
+	// rulesOf is what holds for the client key behind a request, see Manager.eligibility
+	rulesOf             func(context.Context, map[string]any) (*keyOrder, *keyLeader)
 	weightedSelector    *WeightedRoundRobinSelector
 	providers           map[string]*providerScheduler
 	authProviders       map[string]string
@@ -158,8 +158,8 @@ func restoreReadyViewCursors(view *readyView, state readyViewCursorState) {
 
 func (s *authScheduler) eligibility(ctx context.Context, opts ayexecutor.Options) authSelectionEligibility {
 	e := authSelectionEligibilityForRequest(ctx, opts)
-	if s.orderOf != nil {
-		e.order = s.orderOf(ctx, opts.Metadata)
+	if s.rulesOf != nil {
+		e.order, e.leader = s.rulesOf(ctx, opts.Metadata)
 	}
 	return e
 }

@@ -61,6 +61,10 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 		parts = strings.Split(path, "/")
 	}
 	yamlRequest := strings.HasSuffix(c.FullPath(), "/config.yaml")
+	if c.Request.Method != http.MethodGet && underOldPools(parts) {
+		refuseConsumer(c, errPoolsGone)
+		return
+	}
 	if c.Request.Method == http.MethodGet {
 		id, errID := config.ProjectConfigServerID(root, managementRequestIdentity(c).id)
 		if errID != nil {
@@ -138,6 +142,10 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 		stripAPIKeysAuthIndexesFromUpdate(parts, update)
 		if len(parts) == 0 && update.Content[0].Kind != yaml.MappingNode {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "config_must_be_object"})
+			return
+		}
+		if c.Request.Method == http.MethodPatch && patchesOldPools(parts, update.Content[0]) {
+			refuseConsumer(c, errPoolsGone)
 			return
 		}
 		if len(parts) == 0 {
@@ -291,6 +299,30 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 	c.Header("ETag", configV8ETag(next.SourceHash))
 	useConfigServerID(c, id)
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "config-version": 8, "server-id": id})
+}
+
+var errPoolsGone = &updateError{http.StatusBadRequest, "pools_gone", "access.pools and access.pool-keys are gone, nothing was saved. The accounts, order and shares of a client key are in access.key-accounts; change them with PUT /v8/management/consumers/<name>/accounts"}
+
+// underOldPools reports whether a path is that of the pools of 0.11 and 0.12.
+// They only come in with a whole config, which UpgradePools converts: one of the
+// two blocks alone says nothing about any key.
+func underOldPools(parts []string) bool {
+	if len(parts) > 0 && parts[0] == "access" {
+		parts = parts[1:]
+	}
+	return len(parts) > 0 && (parts[0] == "pools" || parts[0] == "pool-keys")
+}
+
+func patchesOldPools(parts []string, update *yaml.Node) bool {
+	for _, old := range []string{"pools", "pool-keys"} {
+		switch {
+		case len(parts) == 0 && (configV8Node(update, []string{"access", old}) != nil || configV8Node(update, []string{old}) != nil):
+			return true
+		case len(parts) == 1 && parts[0] == "access" && configV8Node(update, []string{old}) != nil:
+			return true
+		}
+	}
+	return false
 }
 
 func configYAMLContentType(data []byte) string {

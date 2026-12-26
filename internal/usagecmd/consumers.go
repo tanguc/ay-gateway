@@ -23,7 +23,7 @@ const consumersHelp = `ay-gateway consumers accounts [options] CONSUMER
                        next account only when the one before is refused or at
                        its limit), in-turn or by-share
   --next-models M,M    go on with these models when no account can serve the
-                       asked one. "off" turns that off
+                       asked one. "off" turns that off. Not with gateway
   --same-as NAME       follow another client key, with none of the others: its
                        accounts, order and next models count, now and later
   --force              for a protected key

@@ -559,6 +559,9 @@ func (p *plan) answers(one consumerView, had any) error {
 	if p.args["accounts"] == nil && p.args["order"] == nil && p.args["next_models"] == nil {
 		return fmt.Errorf("name at least one of accounts, order, next_models and same_as")
 	}
+	if err := p.fits(now.Order, now.NextModels); err != nil {
+		return err
+	}
 	if now.SameAs != "" && (p.args["accounts"] != nil || p.args["order"] != nil) {
 		p.change("Follows", now.SameAs, nil)
 	}
@@ -596,6 +599,31 @@ func (p *plan) answers(one consumerView, had any) error {
 	if len(now.FollowedBy) > 0 {
 		p.text += " The keys that follow it change with it."
 		p.change("Also changes", nil, now.FollowedBy)
+	}
+	return nil
+}
+
+// fits refuses shares and next models that the order of the key would not have
+// after the change, as the gateway does.
+func (p *plan) fits(order string, had nextModels) error {
+	if given := p.str("order"); given != "" {
+		order = given
+	}
+	list, _ := p.args["accounts"].([]any)
+	shared := slices.ContainsFunc(list, func(one any) bool {
+		account, _ := one.(map[string]any)
+		return account["share"] != nil
+	})
+	if shared && order != "by-share" {
+		return fmt.Errorf("shares need the order by-share; set the order too, or leave the shares out")
+	}
+	next, _ := p.args["next_models"].(map[string]any)
+	on, said := next["on"].(bool)
+	if !said {
+		on = had.On != nil && *had.On
+	}
+	if on && (order == "" || order == "gateway") {
+		return fmt.Errorf("next models need an order other than gateway; set one of the others, or send next_models with on false")
 	}
 	return nil
 }

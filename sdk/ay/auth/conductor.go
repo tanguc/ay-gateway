@@ -337,7 +337,7 @@ func NewManager(store Store, selector Selector, hook Hook) *Manager {
 		manager.ApplyHomeInFlightPublisherConfig(defaultInFlightConfig)
 	}
 	manager.scheduler = newAuthScheduler(selector)
-	manager.scheduler.orderOf = manager.orderFor
+	manager.scheduler.rulesOf = manager.rulesFor
 	return manager
 }
 

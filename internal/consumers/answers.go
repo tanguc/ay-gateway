@@ -94,9 +94,21 @@ func (s *State) FollowersOf(name string) []string {
 	return out
 }
 
+// LeaderPin returns the pin of the key a consumer follows: it reaches nothing
+// that is not in there, too. follows is false for one that follows nobody, and
+// for one without a pin of its own. A leader without a pin gives an empty one.
+func (s *State) LeaderPin(name string) (pin Pin, follows bool) {
+	leader := s.SameAs(name)
+	if _, pinned := s.Pins[name]; leader == "" || !pinned {
+		return Pin{}, false
+	}
+	return s.Pins[leader], true
+}
+
 // Serves returns which accounts answer the key with this hash: those it
-// reaches, and of them only the ones in its order when it has one. The order
-// counts on its own because a pin can be from before an edit by hand.
+// reaches, and of them only the ones in its order when it has one and the ones
+// the key it follows reaches. All of them count because an edit by hand can
+// change one and not the others.
 func (s *State) Serves(sum string) func(id string) bool {
 	reach := s.Reach(sum)
 	kind, name := s.Owner(sum)
@@ -104,11 +116,14 @@ func (s *State) Serves(sum string) func(id string) bool {
 		return reach
 	}
 	order, ruled := s.Order(name)
-	if !ruled {
+	leader, follows := s.LeaderPin(name)
+	if !ruled && !follows {
 		return reach
 	}
 	ids := order.IDs()
-	return func(id string) bool { return slices.Contains(ids, id) && reach(id) }
+	return func(id string) bool {
+		return (!ruled || slices.Contains(ids, id)) && reach(id) && (!follows || s.Reaches(leader, id))
+	}
 }
 
 // Differs reports whether the pin of a consumer has other accounts than its
@@ -117,12 +132,14 @@ func (s *State) Serves(sum string) func(id string) bool {
 func (s *State) Differs(name string) bool {
 	pin := s.Pins[name]
 	order, ruled := s.Order(name)
-	if !ruled {
-		leader := s.SameAs(name)
-		return leader != "" && !samePlaces(s.Pins[leader], pin)
-	}
-	if len(order.Accounts) == 0 {
+	if ruled && len(order.Accounts) == 0 {
 		return false // it reaches nothing, whatever the pin has
+	}
+	if leader, follows := s.LeaderPin(name); follows && !samePlaces(leader, pin) {
+		return true
+	}
+	if !ruled {
+		return false
 	}
 	want, err := s.Place(order.IDs())
 	return err != nil || !samePlaces(want, pin)
@@ -172,7 +189,7 @@ func unglob(glob string) string {
 
 // Answers is an edit of who answers a consumer. What is nil stays as it is.
 type Answers struct {
-	// Accounts is the whole list. A share counts with by-share only
+	// Accounts is the whole list. Shares go with by-share only
 	Accounts *[]config.KeyAccount
 	// Order is one of the orders of the config, or OrderGateway
 	Order      *string
@@ -260,6 +277,9 @@ func (s *State) arrange(name string, pin Pin, a Answers, live []string) (Pin, *c
 		}
 	}
 	if a.Accounts != nil {
+		if order != config.OrderByShare && slices.ContainsFunc(*a.Accounts, func(one config.KeyAccount) bool { return one.Share != nil }) {
+			return pin, nil, refuse("invalid_shares", "shares need the order by-share")
+		}
 		next.Accounts = slices.Clone(*a.Accounts)
 	} else if !ruled {
 		next.Accounts = nil
@@ -270,6 +290,9 @@ func (s *State) arrange(name string, pin Pin, a Answers, live []string) (Pin, *c
 	if order == OrderGateway {
 		if a.NextOn != nil && *a.NextOn || a.NextModels != nil && len(*a.NextModels) > 0 {
 			return pin, nil, refuse("invalid_order", "next models need an order of the key's own: fill-first, in-turn or by-share")
+		}
+		if had.NextModels.On && a.NextOn == nil {
+			return pin, nil, refuse("invalid_order", "this key goes on with next models, which the order of the gateway does not have. Turn them off with the same change, or use fill-first, in-turn or by-share")
 		}
 		if a.Accounts == nil && !ruled {
 			return pin, nil, nil // the pin says it all, with its patterns

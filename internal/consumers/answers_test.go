@@ -99,7 +99,7 @@ func TestAnswersChangeWithEveryFollowerInOneWrite(t *testing.T) {
 			func(s *State) bool { return s.Own("lead").Accounts[0].Share == nil }},
 		"next models of the leader": {"lead", Answers{NextOn: ptr(false)}, nil, "by-share",
 			func(s *State) bool { return !s.Own("lead").NextModels.On && len(s.Own("lead").NextModels.Models) == 1 }},
-		"the leader back to the gateway's order": {"lead", Answers{Order: ptr("gateway")}, nil, "",
+		"the leader back to the gateway's order": {"lead", Answers{Order: ptr("gateway"), NextOn: ptr(false)}, nil, "",
 			func(s *State) bool {
 				return s.Own("lead") == nil && s.Entry("lead") == nil && s.SameAs("tail") == "lead"
 			}},
@@ -123,7 +123,7 @@ func TestAnswersChangeWithEveryFollowerInOneWrite(t *testing.T) {
 			}},
 		"an order ends the tie": {"tail", Answers{Order: ptr("fill-first")}, nil, "fill-first",
 			func(s *State) bool { return s.SameAs("tail") == "" && s.Own("tail").NextModels.On }},
-		"the gateway's order ends the tie": {"tail", Answers{Order: ptr("gateway")}, nil, "",
+		"the gateway's order ends the tie": {"tail", Answers{Order: ptr("gateway"), NextOn: ptr(false)}, nil, "",
 			func(s *State) bool { return s.Own("tail") == nil && s.Entry("tail").Paused }},
 	} {
 		t.Run(name, func(t *testing.T) {

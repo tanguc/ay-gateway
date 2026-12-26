@@ -102,7 +102,7 @@ func TestAChangedKeyChangesItsFollowersInOneWrite(t *testing.T) {
 	if state = stateOfFile(t, e.file(t)); !slices.Equal(state.FollowersOf("lead"), []string{"acme", "app", "bot"}) || state.Differs("lead") || state.Own("lead").Order != config.OrderByShare {
 		t.Errorf("after a new key: %+v", state.Accounts)
 	}
-	e.must(t, http.StatusOK, "PUT", v8c+"/acme/accounts", `{"order":"gateway","force":true}`)
+	e.must(t, http.StatusOK, "PUT", v8c+"/acme/accounts", `{"order":"gateway","next_models":{"on":false},"force":true}`)
 	if out = e.must(t, http.StatusOK, "DELETE", v8c+"/bot", ""); out["revoked"] != true {
 		t.Errorf("delete of a follower = %v", out)
 	}
@@ -570,7 +570,13 @@ func TestKeyAccountToolsAndCommands(t *testing.T) {
 	if out := cli(keys, 0, "undo", "p"); !strings.Contains(out, "next models: small") {
 		t.Error(out)
 	}
-	cli(keys, 0, "accounts", "bot", "--order", "gateway")
+	if out := cli(keys, 1, "accounts", "bot", "--order", "gateway"); !strings.Contains(out, "invalid_order") {
+		t.Error(out)
+	}
+	if out := cli(keys, 1, "accounts", "bot", "--accounts", "one.json=60,two.json=40", "--order", "in-turn"); !strings.Contains(out, "shares need the order by-share") {
+		t.Error(out)
+	}
+	cli(keys, 0, "accounts", "bot", "--order", "gateway", "--next-models", "off")
 	cli(keys, 0, "accounts", "bot", "--same-as", "p")
 	first, second := consumers.Short(consumers.Sum("up-acme-router")), consumers.Short(consumers.Sum(upRanked))
 	if out := cli(accounts, 0, "rank", "openai-compatibility/0", second+"=1", first+"=2"); !strings.Contains(out, "rank 2: key "+first) {

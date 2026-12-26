@@ -259,7 +259,9 @@ func TestKeysOfOneAddressGoByRank(t *testing.T) {
 		{"fill-first", []string{"k2", "a", "k1"}, map[string]int{"k1": 100}, map[string]int{"k2": 100}},
 		{"in-turn", []string{"a", "k1", "k2"}, map[string]int{"a": 50, "k1": 50}, map[string]int{"a": 50, "k2": 50}},
 		{"by-share", []string{"a=40", "k1=30", "k2=30"}, map[string]int{"a": 40, "k1": 60}, map[string]int{"a": 40, "k2": 60}},
-		{"by-share", []string{"a=40", "k1=60", "k2=0"}, map[string]int{"a": 40, "k1": 60}, map[string]int{"a": 40, "k2": 60}},
+		// a share of 0 leaves a key out, also when the one it stands next to is gone
+		{"by-share", []string{"a=40", "k1=60", "k2=0"}, map[string]int{"a": 40, "k1": 60}, map[string]int{"a": 100}},
+		{"by-share", []string{"a=40", "k1=0", "k2=60"}, map[string]int{"a": 40, "k2": 60}, map[string]int{"a": 40, "k2": 60}},
 	} {
 		t.Run(c.order+strings.Join(c.accounts, ","), func(t *testing.T) {
 			s := newOrderSetup(t, &RoundRobinSelector{})

@@ -115,6 +115,8 @@ type authSelectionEligibility struct {
 	disallowFreeAuth bool
 	// order holds the client key to its accounts, nil for one with the gateway's order
 	order *keyOrder
+	// leader is there for a key that follows another one, also with the gateway's order
+	leader *keyLeader
 }
 
 func withRequiredAuthKind(ctx context.Context, requiredKind string) context.Context {
@@ -143,7 +145,7 @@ func authSelectionEligibilityForRequest(ctx context.Context, opts ayexecutor.Opt
 }
 
 func (e authSelectionEligibility) allows(auth *Auth) bool {
-	if auth == nil || e.order != nil && !e.order.has(auth.ID) {
+	if auth == nil || !e.lists(auth.ID) {
 		return false
 	}
 	if e.requiredKind != "" && auth.AuthKind() != e.requiredKind {

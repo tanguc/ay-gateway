@@ -60,6 +60,16 @@ type stickySelector struct {
 
 type keyOrders struct {
 	byScope map[string]*keyOrder
+	// leaders is there for the keys that follow another one
+	leaders map[string]*keyLeader
+}
+
+// keyLeader keeps a key to what the pin of the one it follows has, whatever its
+// own pin and the order say after an edit by hand.
+type keyLeader struct {
+	pin     consumers.Pin
+	reaches func(id string) bool
+	changed time.Time
 }
 
 func (p *keyOrder) has(id string) bool {
@@ -88,8 +98,22 @@ func (m *Manager) rebuildKeyOrders(cfg *internalconfig.Config) {
 			before[order.name] = order
 		}
 	}
-	made, table := map[string]*keyOrder{}, &keyOrders{byScope: map[string]*keyOrder{}}
+	made, table := map[string]*keyOrder{}, &keyOrders{byScope: map[string]*keyOrder{}, leaders: map[string]*keyLeader{}}
 	for _, entry := range cfg.ManagedKeys {
+		if pin, follows := state.LeaderPin(entry.Name); follows {
+			pin.KeySums = nil
+			leader := &keyLeader{pin: pin, reaches: func(id string) bool { return state.Reaches(pin, id) }, changed: time.Now()}
+			for _, key := range entry.Keys {
+				scope := aysession.CallerScope(key.Key)
+				if scope == "" {
+					continue
+				}
+				if old != nil && old.leaders[scope] != nil && consumers.SamePlace(old.leaders[scope].pin, pin) {
+					leader.changed = old.leaders[scope].changed
+				}
+				table.leaders[scope] = leader
+			}
+		}
 		from, ruled := state.Order(entry.Name)
 		if !ruled {
 			continue
@@ -110,7 +134,7 @@ func (m *Manager) rebuildKeyOrders(cfg *internalconfig.Config) {
 			}
 		}
 	}
-	if len(table.byScope) == 0 {
+	if len(table.byScope)+len(table.leaders) == 0 {
 		table = nil
 	}
 	m.keyOrders.Store(table)
@@ -152,18 +176,25 @@ func newKeyOrder(from internalconfig.KeyOrder, before *keyOrder) *keyOrder {
 
 // orderFor returns the order of the client key behind a request.
 func (m *Manager) orderFor(ctx context.Context, metadata map[string]any) *keyOrder {
+	order, _ := m.rulesFor(ctx, metadata)
+	return order
+}
+
+// rulesFor returns the order of the client key behind a request, and the key it
+// follows.
+func (m *Manager) rulesFor(ctx context.Context, metadata map[string]any) (*keyOrder, *keyLeader) {
 	if m == nil {
-		return nil
+		return nil, nil
 	}
 	orders := m.keyOrders.Load()
 	if orders == nil {
-		return nil
+		return nil, nil
 	}
 	scope, _ := metadata[ayexecutor.CallerScopeMetadataKey].(string)
 	if scope = strings.TrimSpace(scope); scope == "" {
 		scope = aysession.CallerScope(coreusage.APIKeyFromContext(ctx))
 	}
-	return orders.byScope[scope]
+	return orders.byScope[scope], orders.leaders[scope]
 }
 
 // NextModels returns what a request of a client key goes on with when none of
@@ -198,8 +229,13 @@ func AnotherModelMayServe(err error) bool {
 // key. Every place that looks for an account has to use this one.
 func (m *Manager) eligibility(ctx context.Context, opts ayexecutor.Options) authSelectionEligibility {
 	e := authSelectionEligibilityForRequest(ctx, opts)
-	e.order = m.orderFor(ctx, opts.Metadata)
+	e.order, e.leader = m.rulesFor(ctx, opts.Metadata)
 	return e
+}
+
+// lists says whether the client key can have this account.
+func (e authSelectionEligibility) lists(id string) bool {
+	return (e.order == nil || e.order.has(id)) && (e.leader == nil || e.leader.reaches(id))
 }
 
 // weight is the share of an account for this key, or its own weight for a key
@@ -255,6 +291,9 @@ func (p *keyOrder) arrange(candidates []*Auth, free func(*Auth) bool) []*Auth {
 	}
 	addresses := map[string][]*Auth{}
 	for _, auth := range candidates {
+		if p.kind == internalconfig.OrderByShare && p.share[auth.ID] == 0 {
+			continue // it gets nothing, also not from the keys next to it
+		}
 		if address := keyAddress(auth); address != "" {
 			addresses[address] = append(addresses[address], auth)
 		}
@@ -301,21 +340,12 @@ func (p *keyOrder) arrange(candidates []*Auth, free func(*Auth) bool) []*Auth {
 				active += p.share[auth.ID]
 			}
 		}
-		same := int64(0)
 		for _, auth := range byRank {
-			if authPriority(auth) == rank {
-				same++
-			}
-		}
-		for _, auth := range byRank {
-			switch {
-			case authPriority(auth) != rank:
+			if authPriority(auth) != rank {
 				priority[auth.ID] = -1 // waits, but an open session on it can stay
 				weight[auth.ID] = min(weight[auth.ID], 1)
-			case active > 0:
+			} else if active > 0 {
 				weight[auth.ID] = p.share[auth.ID] * all * shareScale / active
-			default:
-				weight[auth.ID] = all * shareScale / same
 			}
 		}
 	}
@@ -369,17 +399,22 @@ func (m *Manager) realAuth(order *keyOrder, selected *Auth) *Auth {
 // change of the accounts the plugin can still have the pins from before. They
 // allow what left the list and not what is new, so for a moment nobody is in both.
 func (m *Manager) orderSettles(ctx context.Context, opts ayexecutor.Options, model string, tried map[string]struct{}, err error) bool {
-	p := m.orderFor(ctx, opts.Metadata)
-	if p == nil || ctx == nil || len(tried) > 0 || !isAuthNotFoundError(err) || time.Since(p.changed) > orderSettleTime {
+	e := m.eligibility(ctx, opts)
+	recent := e.order != nil && time.Since(e.order.changed) <= orderSettleTime || e.leader != nil && time.Since(e.leader.changed) <= orderSettleTime
+	if !recent || ctx == nil || len(tried) > 0 || !isAuthNotFoundError(err) {
 		return false
 	}
-	serves := false
-	for id := range p.at {
-		if auth, ok := m.GetByID(id); ok && !serves {
-			serves = m.authSupportsRouteModel(registry.GetGlobalRegistry(), auth, model)
+	m.mu.RLock()
+	var listed []*Auth
+	for id, auth := range m.auths {
+		if e.lists(id) {
+			listed = append(listed, auth.Clone())
 		}
 	}
-	if !serves {
+	m.mu.RUnlock()
+	if !slices.ContainsFunc(listed, func(auth *Auth) bool {
+		return m.authSupportsRouteModel(registry.GetGlobalRegistry(), auth, model)
+	}) {
 		return false
 	}
 	timer := time.NewTimer(orderSettleSteps)

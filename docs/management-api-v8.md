@@ -570,8 +570,8 @@ Each consumer has its own list of accounts, plans and bought keys of any provide
 | Field | |
 | --- | --- |
 | `accounts` | the whole new list, in the order they answer. Each is an id or `{"id": "claude-acme.json", "share": 80}` |
-| `order` | `gateway`: as `routing.strategy` and the priority and weight of the accounts say, the same for every key. `fill-first`: the first account until it is refused or at its limit, then the next. `in-turn`. `by-share`: whole percents that add up to 100 (`invalid_shares`), and 0 leaves an account out |
-| `next_models` | `{"on": true, "models": ["gpt-6-luna"]}`, see [below](#going-on-with-another-model). They need an order other than `gateway` (`invalid_order`) |
+| `order` | `gateway`: as `routing.strategy` and the priority and weight of the accounts say, the same for every key. `fill-first`: the first account until it is refused or at its limit, then the next. `in-turn`. `by-share`: whole percents that add up to 100, and 0 leaves an account out. Shares without this order are refused (`invalid_shares`) |
+| `next_models` | `{"on": true, "models": ["gpt-6-luna"]}`, see [below](#going-on-with-another-model). They need an order other than `gateway` (`invalid_order`), also when the consumer has one account. Going back to `gateway` while they are on takes `{"on": false}` in the same request |
 | `same_as` | the name of a consumer to follow. It goes with none of the others |
 
 - `POST /consumers` and `POST /unnamed-keys/<fingerprint>/consumer` take the same fields.
@@ -581,6 +581,8 @@ Each consumer has its own list of accounts, plans and bought keys of any provide
   refused with `follows_another`.
 - A change reaches the consumer and all that follow it in one write, without a restart. `consumers_changed` names the
   followers. Requests that are under way end where they are.
+- A follower reaches only what the pin of the one it follows has as well, also after an edit of the config by hand. When
+  that one has no pin, the follower reaches nothing.
 - `same_as` is refused with `not_found`, `follows_itself`, `follows_another` (that one follows somebody itself),
   `followed` (others follow this one) and `cannot_be_followed`: the one with the gateway's first client key, one with a
   [key template](#key-templates) and one without accounts.
@@ -592,7 +594,7 @@ Each consumer has its own list of accounts, plans and bought keys of any provide
   `account-scope` to run.
 - With an order of its own, the priority and weight of an account don't count for the consumer. The [ranks](#accounts)
   of the keys of one address do: a key with a lower rank waits, and the keys that work have the shares of that address
-  together.
+  together. A key with a share of 0 stays out, also when the others of its address are at their limit.
 - With session affinity a conversation stays on its account. New shares or another order don't move it. When its account
   is taken away it goes on with another one at once, also with `rebind-on: never`. A restart forgets where the
   conversations were.
@@ -622,7 +624,8 @@ access:
 
 A consumer without an entry has the accounts of its pin and the gateway's order. An entry without its key in
 `managed-keys` has no effect, and `warnings` in `GET /consumers` names it. After an edit by hand the pin is from before
-it, so the consumer reaches only what is in both. `differs` is true then, and saving its accounts puts it right.
+it, so the consumer reaches only what is in both. `differs` is true then, and saving its accounts puts it right, also
+when they are the same. For a follower, save those of the one it follows.
 
 On the command line, `ay-gateway consumers accounts laptop` shows this and changes it with options, for example
 `--accounts claude-acme.json=80,claude-acme2.json=20 --order by-share`, `--next-models gpt-6-luna` or `--same-as desk`.
@@ -751,7 +754,9 @@ The file changes with the first save. **Keep a copy of it before the update**: t
 don't hold client keys and pools.
 
 `PUT /consumers/<name>/pool`, `/pools`, `ay-gateway pools` and the MCP tools `pools_list`, `pool_*` and
-`consumer_use_pool` are gone. A script that uses them has to change.
+`consumer_use_pool` are gone. A script that uses them has to change. `/config/access/pools` and
+`/config/access/pool-keys` can't be written any more, and a `PATCH` of `/config` can't bring them in (`pools_gone`). A
+whole config that still has them can be saved, and is converted.
 
 ### Going back to 0.12 or older
 

@@ -136,7 +136,7 @@ func (m *Manager) skipReasonLocked(ref *registry.ModelRegistry, auth *Auth, elig
 		}
 		return OutDisabled
 	}
-	if eligibility.order != nil && !eligibility.order.has(auth.ID) {
+	if !eligibility.lists(auth.ID) {
 		return OutNotListed
 	}
 	if !eligibility.allows(auth) {
