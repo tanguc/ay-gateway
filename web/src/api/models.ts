@@ -17,12 +17,13 @@ export type Model = {
 };
 
 /** All models, or those one key sees */
+export const modelsQuery = (consumer = "") => ({
+  queryKey: ["models", consumer],
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.get<{ models: Model[] }>("/models", { query: { consumer }, signal }).then((a) => a.models),
+});
+
 export function useModels(consumer = "", enabled = true) {
-  return useQuery({
-    queryKey: ["models", consumer],
-    queryFn: ({ signal }) => api.get<{ models: Model[] }>("/models", { query: { consumer }, signal }).then((a) => a.models),
-    enabled,
-  });
+  return useQuery({ ...modelsQuery(consumer), enabled });
 }
 
 /** What a login file holds next to the login, as GET /accounts/settings gives it */

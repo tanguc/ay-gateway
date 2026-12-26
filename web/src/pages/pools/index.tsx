@@ -14,12 +14,15 @@ import { plural, tokens, useNow, useTimes } from "@/lib/format";
 import { list } from "@/lib/words";
 import { Page } from "@/shell/page";
 import { useForecast } from "@/api/usage";
-import { type Pool, type PoolList, usePools } from "./api";
+import type { Warm } from "@/routes";
+import { type Pool, type PoolList, poolsQuery, usePools } from "./api";
 import { PoolForm } from "./form";
 import { membersOf, orderOf, statusOf, unnamedIn, unnamedText } from "./logic";
 import { MemberRow } from "./member";
 import { PoolPage } from "./one";
 import "./pools.css";
+
+export const warm: Warm = (client, can) => void (can("keys") && client.prefetchQuery(poolsQuery));
 
 export default function PoolsPage() {
   const [one, at] = useRoute("/pools/:name");

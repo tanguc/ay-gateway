@@ -8,8 +8,12 @@ import { useConfirmed } from "@/confirm";
 import { toast } from "@/lib/toast";
 import { type AskSettings, type Preview, type Settings, type Value, valueOf, type Versions } from "./model";
 
+type Asked = { signal: AbortSignal };
+export const settingsQuery = { queryKey: ["settings"], queryFn: ({ signal }: Asked) => api.get<Settings>("/settings", { signal }) };
+export const versionsQuery = { queryKey: ["config-versions"], queryFn: ({ signal }: Asked) => api.get<Versions>("/config-versions", { signal }) };
+
 export function useSettings() {
-  return useQuery({ queryKey: ["settings"], queryFn: ({ signal }) => api.get<Settings>("/settings", { signal }) });
+  return useQuery(settingsQuery);
 }
 
 /** Saves some settings at once, with a way back */
@@ -45,7 +49,7 @@ export function useSave() {
 }
 
 export function useVersions() {
-  return useQuery({ queryKey: ["config-versions"], queryFn: ({ signal }) => api.get<Versions>("/config-versions", { signal }) });
+  return useQuery(versionsQuery);
 }
 
 /** What going back would change now. Read again at every look, it is worth nothing later */

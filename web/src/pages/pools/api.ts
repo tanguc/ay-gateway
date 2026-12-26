@@ -20,8 +20,10 @@ export type Pool = {
 };
 export type PoolList = { pools: Pool[]; keys_without_pool: string[] };
 
+export const poolsQuery = { queryKey: ["pools"], queryFn: ({ signal }: { signal: AbortSignal }) => api.get<PoolList>("/pools", { signal }) };
+
 export function usePools(enabled: boolean) {
-  return useQuery({ queryKey: ["pools"], queryFn: ({ signal }) => api.get<PoolList>("/pools", { signal }), enabled });
+  return useQuery({ ...poolsQuery, enabled });
 }
 
 export type PoolBody = Partial<{ name: string; note: string; order: Order; accounts: { id: string; share?: number }[]; next_models: NextModels }>;

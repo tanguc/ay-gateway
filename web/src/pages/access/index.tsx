@@ -18,7 +18,8 @@ import { useConfirmed } from "@/confirm";
 import { toast } from "@/lib/toast";
 import { Page } from "@/shell/page";
 import { thumb } from "@/shell/state";
-import { usePeople, useRoles } from "./data";
+import type { Warm } from "@/routes";
+import { peopleQuery, rolesQuery, usePeople, useRoles } from "./data";
 import { InviteDialog, NewLinkDialog } from "./invite";
 import { LinkDialog, type Sent } from "./link";
 import { Matrix } from "./matrix";
@@ -31,6 +32,12 @@ import "./access.css";
 type Tab = "people" | "roles" | "keys";
 
 type Box = { on: "invite" } | { on: "again"; invite: Invite } | { on: "link"; sent: Sent } | { on: "removed"; name: string; keys: string[] };
+
+export const warm: Warm = (client, can) => {
+  if (!can("people")) return;
+  void client.prefetchQuery(peopleQuery);
+  void client.prefetchQuery(rolesQuery);
+};
 
 export default function Access() {
   const can = useCan();

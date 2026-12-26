@@ -9,7 +9,8 @@ import { cn } from "@/lib/cn";
 import { addDays, count, plural, type Times, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { Page } from "@/shell/page";
-import { most, useHistory } from "./data";
+import type { Warm } from "@/routes";
+import { historyQuery, most, useHistory } from "./data";
 import { csv, detailOf, type Line, linesOf, through, type Topic } from "./words";
 
 const topics: { value: Topic | "all"; label: string }[] = [
@@ -22,6 +23,8 @@ const topics: { value: Topic | "all"; label: string }[] = [
 
 // rows at once
 const step = 150;
+
+export const warm: Warm = (client) => void client.prefetchQuery(historyQuery);
 
 export default function HistoryPage() {
   const times = useTimes();

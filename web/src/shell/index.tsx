@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
-import { Link, Route, Switch, useLocation } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef } from "react";
+import { Link, type NavigateOptions, Route, Router, Switch, useLocation, useRouter } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { api } from "@/api/client";
 import { isCode } from "@/api/errors";
@@ -9,25 +10,35 @@ import { Icon, type IconName } from "@/components/icon";
 import { Logo } from "@/components/drawings";
 import { Button, IconButton } from "@/components/ui/button";
 import { Shape } from "@/components/ui/status";
-import { Skeleton } from "@/components/ui/skeleton";
-import { NotAllowed, State, useSlow } from "@/components/ui/states";
+import { NotAllowed, State } from "@/components/ui/states";
 import { Toaster } from "@/components/ui/toaster";
 import { ConfirmHost } from "@/confirm";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
+import { holdNav, lazyPage, loadWhenIdle } from "@/lib/lazy-page";
 import { toast } from "@/lib/toast";
-import { places } from "@/routes";
+import { type Place, placeAt, places } from "@/routes";
 import { Boundary } from "./boundary";
 import { Page } from "./page";
-import { ask, closeAsk, flipAsk, menuOpen, searchOpen, thumb } from "./state";
+import { type Ask, ask, closeAsk, flipAsk, menuOpen, searchOpen, thumb } from "./state";
 
-const Search = lazy(() => import("./search").then((m) => ({ default: m.Search })));
-const AskPanel = lazy(() => import("@/pages/ask"));
+const Search = lazyPage(async () => ({ default: (await import("./search")).Search }));
+const AskPanel = lazyPage<{ ask: Ask; onClose: () => void }>(() => import("@/pages/ask"), <aside className="ai" />);
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const shortcut = (key: string) => (isMac ? `⌘${key}` : `Ctrl ${key}`);
 
 const inPlace = (path: string, now: string) => (path === "/" ? now === "/" : now === path || now.startsWith(`${path}/`));
+
+/** For a link to a page: what the page shows first is asked for when the pointer comes to the link, or the keyboard */
+function useWarm() {
+  const client = useQueryClient();
+  const can = useCan();
+  return (one: Place) => {
+    const warm = () => one.page.warm(client, can);
+    return { onPointerEnter: warm, onPointerDown: warm, onFocus: warm };
+  };
+}
 
 function usePlaces() {
   const can = useCan();
@@ -35,6 +46,17 @@ function usePlaces() {
 }
 
 export function Shell() {
+  const { base } = useRouter();
+  // a click on a page whose code is still on its way keeps the page on screen until it is there
+  const around = useMemo(() => holdNav<NavigateOptions>((to) => placeAt(to.slice(base.length))?.page), [base]);
+  return (
+    <Router aroundNav={around}>
+      <Frame />
+    </Router>
+  );
+}
+
+function Frame() {
   const [now] = useLocation();
   const can = useCan();
   const panel = ask.use();
@@ -56,6 +78,15 @@ export function Shell() {
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [mayAsk]);
+
+  // the code of every page this person can open, in the order of the menu, so that no first click waits for it
+  const open = usePlaces();
+  const own = !!useMe()?.person;
+  useEffect(
+    () => loadWhenIdle([...places.filter((one) => open.includes(one) || (own && one.path === "/access")).map((one) => one.page), Search, ...(mayAsk ? [AskPanel] : [])]),
+    // usePlaces makes a new list every time, the rights behind it change with the session
+    [open.map((one) => one.path).join(), own, mayAsk],
+  );
 
   // a new page starts at its top, also for a keyboard and a screen reader
   const first = useRef(true);
@@ -81,9 +112,7 @@ export function Shell() {
         <div className="scrl" ref={scroll}>
           <main className="main outline-none" id="main" ref={main} tabIndex={-1}>
             <Boundary key={now}>
-              <Suspense fallback={<Waiting />}>
-                <Pages />
-              </Suspense>
+              <Pages />
             </Boundary>
           </main>
         </div>
@@ -91,14 +120,10 @@ export function Shell() {
         <TabBar />
       </div>
       {panel.open && mayAsk && (
-        <Suspense fallback={<aside className="ai" />}>
-          <AskPanel ask={panel} onClose={closeAsk} />
-        </Suspense>
+        <AskPanel ask={panel} onClose={closeAsk} />
       )}
       {searching && (
-        <Suspense fallback={null}>
-          <Search />
-        </Suspense>
+        <Search />
       )}
     </div>
     <ConfirmHost />
@@ -146,16 +171,13 @@ function Pages() {
   );
 }
 
-function Waiting() {
-  return useSlow(true) ? <Skeleton width={180} height={32} /> : null;
-}
-
 function Sidebar() {
   const [now] = useLocation();
   const can = useCan();
   const open = menuOpen.use();
   const panel = ask.use();
   const shown = usePlaces();
+  const warm = useWarm();
   return (
     <nav className={cn("side", open && "open")} aria-label="Main" id="menu">
       <Link className="brand" href="/">
@@ -167,7 +189,7 @@ function Sidebar() {
         <span key={one.path} className={cn("contents", one.path === "/settings" && "last")}>
           {one.path === "/settings" && <span className="min-h-4 grow" />}
           {one.group && <div className="nl">{one.group}</div>}
-          <Link className="nav" href={one.path} aria-current={inPlace(one.path, now) ? "page" : undefined} onClick={() => menuOpen.set(false)}>
+          <Link className="nav" href={one.path} aria-current={inPlace(one.path, now) ? "page" : undefined} onClick={() => menuOpen.set(false)} {...warm(one)}>
             <Icon name={one.icon} />
             <span className="grow">{one.title}</span>
             {one.path === "/accounts" && <AccountsMark />}
@@ -258,10 +280,11 @@ function TabBar() {
   // the first four this person may see, the rest is behind More
   const shown = usePlaces();
   const main = ["/", "/usage", "/keys", "/accounts"].flatMap((path) => shown.find((one) => one.path === path) ?? []);
+  const warm = useWarm();
   return (
     <nav className="tbar" aria-label="Main, on a phone">
       {main.map((one) => (
-        <Link key={one.path} href={one.path} aria-current={inPlace(one.path, now) ? "page" : undefined}>
+        <Link key={one.path} href={one.path} aria-current={inPlace(one.path, now) ? "page" : undefined} {...warm(one)}>
           <Icon name={one.icon} size={20} />
           {one.title}
         </Link>

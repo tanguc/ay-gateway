@@ -20,7 +20,8 @@ import { useOwnPerson } from "../access/data";
 import { PasswordDialog } from "../access/password";
 import { AskCard } from "./ask";
 import { BackDialog, changedBy, versionName } from "./back";
-import { useAskSettings, useSave, useSettings, useVersions } from "./data";
+import type { Warm } from "@/routes";
+import { settingsQuery, useAskSettings, useSave, useSettings, useVersions, versionsQuery } from "./data";
 import { openText, openWord, useAdminKey, useOtherDevices } from "./control";
 import { AdminKeyDialog, OpenDialog, useClose } from "./dialogs";
 import { UpdateGuide } from "./guides";
@@ -28,6 +29,11 @@ import { answeredText, type Plugin, pluginText, type Settings, sizes, valueOf, t
 import { RestartDialog } from "./restart";
 
 type Box = "" | "restart" | "update" | "open" | "admin" | "password";
+
+export const warm: Warm = (client) => {
+  void client.prefetchQuery(settingsQuery);
+  void client.prefetchQuery(versionsQuery);
+};
 
 export default function SettingsPage() {
   const me = useMe();

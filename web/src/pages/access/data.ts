@@ -5,8 +5,12 @@ import { useCan, useMe } from "@/api/session";
 import { useMemo } from "react";
 import { type People, reachables, type Roles, type Someone } from "./model";
 
+type Asked = { signal: AbortSignal };
+export const peopleQuery = { queryKey: ["people"], queryFn: ({ signal }: Asked) => api.get<People>("/people", { signal }) };
+export const rolesQuery = { queryKey: ["roles"], queryFn: ({ signal }: Asked) => api.get<Roles>("/roles", { signal }) };
+
 export function usePeople(enabled = true) {
-  return useQuery({ queryKey: ["people"], queryFn: ({ signal }) => api.get<People>("/people", { signal }), enabled });
+  return useQuery({ ...peopleQuery, enabled });
 }
 
 /** One person with the keys they were shown */
@@ -21,7 +25,7 @@ export function useOwnPerson(enabled = true) {
 }
 
 export function useRoles(enabled = true) {
-  return useQuery({ queryKey: ["roles"], queryFn: ({ signal }) => api.get<Roles>("/roles", { signal }), enabled });
+  return useQuery({ ...rolesQuery, enabled });
 }
 
 const none: Account[] = [];

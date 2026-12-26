@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { useKeys } from "@/api/keys";
-import { type Model, useModels } from "@/api/models";
+import { type Model, modelsQuery, useModels } from "@/api/models";
 import { useCan } from "@/api/session";
 import { tokensOf, useStats } from "@/api/usage";
 import { Button, TextButton } from "@/components/ui/button";
@@ -13,9 +13,12 @@ import { Tag } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
 import { count, plural, tokens, useNow, useTimes } from "@/lib/format";
 import { keyName, list } from "@/lib/words";
+import type { Warm } from "@/routes";
 import { Page } from "@/shell/page";
 import { leavingOut, offering } from "./logic";
 import { ModelSheet } from "./sheet";
+
+export const warm: Warm = (client, can) => void (can("accounts") && client.prefetchQuery(modelsQuery()));
 
 export default function ModelsPage() {
   const can = useCan();

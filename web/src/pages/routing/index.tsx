@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
 import { useCan, useNoOwner } from "@/api/session";
+import type { Warm } from "@/routes";
 import { Button, TextLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { RadioCards, Switch } from "@/components/ui/choice";
@@ -22,6 +23,13 @@ import "./routing.css";
 
 /** Only what differs from the gateway: settings by path, accounts by id. Numbers stay as they were typed */
 type Draft = { settings: Record<string, string | boolean>; ranks: Record<string, string>; shares: Record<string, string> };
+const settingsQuery = {
+  queryKey: ["settings", "routing"],
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.get<{ settings: Setting[] }>("/settings", { signal }).then((a) => a.settings.filter((one) => one.path.startsWith("routing."))),
+};
+
+export const warm: Warm = (client) => void client.prefetchQuery(settingsQuery);
+
 const nothing: Draft = { settings: {}, ranks: {}, shares: {} };
 
 export default function RoutingPage() {
@@ -33,10 +41,7 @@ export default function RoutingPage() {
   const [draft, setDraft] = useState(nothing);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const settings = useQuery({
-    queryKey: ["settings", "routing"],
-    queryFn: ({ signal }) => api.get<{ settings: Setting[] }>("/settings", { signal }).then((a) => a.settings.filter((one) => one.path.startsWith("routing."))),
-  });
+  const settings = useQuery(settingsQuery);
   const accounts = useAccounts(can("accounts"));
   const saved = settings.data?.find((one) => one.path === paths.strategy)?.value;
   const strategy = String(draft.settings[paths.strategy] ?? saved ?? "");

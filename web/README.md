@@ -12,6 +12,7 @@ bun run build                               # types, build, sizes
 bun run shots                               # every screen at 1440, 1000 and 380, needs Chrome and a build
 GATEWAY=http://127.0.0.1:8318 ADMIN_KEY=... bun run shots   # the main pages of a test gateway, in full height
 bun run check                               # does the committed build fit the source? CI runs it too
+GATEWAY=http://127.0.0.1:8318 NAME=... PASSWORD=... bun scripts/first-visit.ts   # how long the first visit of each page takes
 ```
 
 The mock signs in with `example-password` or the admin key `example-admin-key`. Add `?mock=bad`,
@@ -23,6 +24,7 @@ The mock signs in with `example-password` or the admin key `example-admin-key`. 
 | Path | What |
 | --- | --- |
 | `src/routes.tsx` | the one list of pages: address, sidebar, rights, code splitting |
+| `src/lib/lazy-page.tsx` | a page with its code in a file of its own, see "How pages load" |
 | `src/pages/<name>/` | one folder per page, all its files in it. `pages/ask` is the Ask AI panel |
 | `src/shell/` | sidebar, search, banner for a broken config file, and `Page`, the frame of every page |
 | `src/components/ui/` | the common parts. `icon.tsx` and `drawings.tsx` are one level up |
@@ -93,6 +95,25 @@ Every page has its folder and its line in `src/routes.tsx` already. `src/pages/o
    that runs out of its box; `=<name>` takes that one screen only and `SHOTS_TEXT=1` writes its words next to the
    picture. What a page changes in the mock belongs to one browser: keep it with `perBrowser()` from
    `mock/lib.ts`, never in a variable of the module, or one screen changes the picture of another.
+
+## How pages load
+
+The first load has the sign-in and the frame only, `bun run build` fails above 150 kB. Every page, the search and
+Ask AI have a file of their own through `lazyPage`. The shell gets these files one by one, in the order of the menu,
+while the browser has nothing else to do, so a first click finds the code and draws the page in the same frame.
+Don't use `React.lazy` with `Suspense` for something a click opens: React keeps the fallback for 300 ms, also when
+the file took 5. A click that comes before the file keeps the page on screen until the file is there
+(`holdNav`). What stands in `<main>` while it waits is seen only after a reload onto a page.
+
+A page can also export `warm`, which asks for what the page shows first. The menu calls it when the pointer or the
+keyboard comes to the link, so the answer is there with the click:
+
+```tsx
+export const warm: Warm = (client, can) => void (can("keys") && client.prefetchQuery(poolsQuery));
+```
+
+Give the hook and `warm` the same object (`poolsQuery`) and the same right, or the page asks a second time.
+`scripts/first-visit.ts` prints what the main area holds after each first click, with the milliseconds.
 
 `openAsk("question")` from `src/shell/state.ts` opens Ask AI with a first question. `useLive()` has the numbers
 of the event stream.

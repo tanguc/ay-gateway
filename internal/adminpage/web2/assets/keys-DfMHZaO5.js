@@ -1,1 +1,0 @@
-import{H as e}from"./shell-CE75l_w8.js";import{k as t,rt as n}from"./index-DdOKcb-Y.js";import{s as r}from"./words-C3LnCEZW.js";function i(i=!0){return e({queryKey:[`keys`],queryFn:async({signal:e})=>{let i=await t.get(`/consumers`,{signal:e});return n(void 0,i.time_zone),r(i),i},enabled:i})}var a=e=>e?.consumers.find(e=>e.ask_ai)?.pool??``;export{i as n,a as t};
