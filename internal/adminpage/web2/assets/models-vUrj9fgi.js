@@ -1,1 +1,0 @@
-import{H as e}from"./shell-a0NrwE8y.js";import{k as t}from"./index-C4shgDWO.js";function n(n=``,r=!0){return e({queryKey:[`models`,n],queryFn:({signal:e})=>t.get(`/models`,{query:{consumer:n},signal:e}).then(e=>e.models),enabled:r})}var r=(e,n)=>t.get(`/accounts/settings`,{query:{name:e},signal:n});export{n,r as t};

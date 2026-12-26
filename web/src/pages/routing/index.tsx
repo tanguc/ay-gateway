@@ -4,7 +4,7 @@ import { type Account, useAccounts } from "@/api/accounts";
 import { api } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
-import { useCan } from "@/api/session";
+import { useCan, useNoOwner } from "@/api/session";
 import { Button, TextLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { RadioCards, Switch } from "@/components/ui/choice";
@@ -26,6 +26,7 @@ const nothing: Draft = { settings: {}, ranks: {}, shares: {} };
 
 export default function RoutingPage() {
   const can = useCan();
+  const noOwner = useNoOwner();
   const locked = useLocked();
   const readAgain = useReadAgain();
   const confirmed = useConfirmed();
@@ -156,7 +157,7 @@ export default function RoutingPage() {
                   <Ranks
                     accounts={all}
                     shares={strategy === byShare ? shares : undefined}
-                    mayChange={() => can("accounts", "change") && !locked}
+                    mayChange={(a) => can("accounts", "change") && !locked && !(noOwner && a.ask_ai)}
                     draft={draft}
                     onRank={(id, value) => setDraft({ ...draft, ranks: { ...draft.ranks, [id]: value } })}
                     onShare={(id, value) => setDraft({ ...draft, shares: { ...draft.shares, [id]: value } })}
@@ -209,6 +210,7 @@ function Ranks({ accounts, shares, mayChange, draft, onRank, onShare }: RankProp
               <span className="b">{a.name}</span>
               <br />
               <span className={cn("sm", tone)}>{text}</span>
+              {a.ask_ai && <span className="sm sec block">Ask AI runs on it{may ? "" : ", so only an owner changes it"}</span>}
               {wrong && (
                 <span className="sm bad block" role="alert">
                   {wrong}

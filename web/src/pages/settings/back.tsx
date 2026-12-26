@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { api, part } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
+import { useNoOwner } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
 import { Note } from "@/components/ui/note";
@@ -36,6 +37,9 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
   const confirmed = useConfirmed({ action: `POST ${route}` });
   const [stale, setStale] = useState(false);
   const [problem, setProblem] = useState("");
+  // the gateway said so at the restore: the version changed, or the page is older than the rule
+  const [refused, setRefused] = useState<string[] | null>(null);
+  const noOwner = useNoOwner();
   const name = versionName(version.time, times, now);
   const damaged = isCode(preview.error, "version_damaged");
 
@@ -55,6 +59,7 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
         return;
       }
       if (isCode(e, "version_damaged")) onDamaged();
+      if (isCode(e, "owner_only")) return setRefused(Array.isArray(e.data.paths) ? e.data.paths.filter((one): one is string => typeof one === "string") : []);
       setProblem(
         say(e, {
           account_lost_its_group: "An account in there would lose its group, and keys could then reach more than they should. Nothing was changed.",
@@ -68,6 +73,8 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
   };
 
   const newest = versions.data?.versions.find((one) => one.current) ?? versions.data?.versions[0];
+  const moves = refused ?? preview.data?.owner_only ?? [];
+  const forOwners = !!refused || (noOwner && moves.length > 0);
   return (
     <Dialog title={`Go back to ${name}?`} width={540} onClose={onClose}>
       <form onSubmit={go}>
@@ -111,12 +118,32 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
                       ))}
                     </Note>
                   )}
+                  {moves.length > 0 && !data.refused && (
+                    <Note tone={forOwners ? "out" : "look"} role={forOwners ? "alert" : undefined} title={forOwners ? "Only an owner can go back to this version" : "This changes where keys, requests or questions go"}>
+                      <p>
+                        {forOwners
+                          ? "It changes where provider keys and requests go (an address, a proxy or headers), or an account Ask AI answers through. These lines differ:"
+                          : "An address, a proxy, headers or an account Ask AI answers through differ in these lines. Keys, requests and questions follow them."}
+                      </p>
+                      {moves.map((one) => (
+                        <p key={one} className="num text-[12px] [overflow-wrap:anywhere]">
+                          {one}
+                        </p>
+                      ))}
+                    </Note>
+                  )}
+                  {forOwners && !moves.length && !data.refused && (
+                    <Note tone="out" role="alert" title="Only an owner can go back to this version">
+                      It changes where provider keys and requests go, or an account Ask AI answers through.
+                    </Note>
+                  )}
                   {data.refused ? (
                     <Note tone="out" role="alert" title="The gateway would not take this version">
                       {data.refused.message}
                     </Note>
                   ) : (
-                    data.changes.length > 0 && (
+                    data.changes.length > 0 &&
+                    !forOwners && (
                       <>
                         <p className="sm sec">Keys, access rules, people, the admin key and the address stay as they are. The version you have now is kept too.</p>
                         {may ? <ConfirmField c={confirmed} note="Asked every time you go back." /> : <Note>Your role can look at this, but not go back. That needs the rights to change settings, accounts and routing.</Note>}
@@ -135,9 +162,9 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
         </DialogBody>
         <DialogFoot>
           <Button variant="ghost" onClick={onClose}>
-            {may && !damaged && !preview.data?.refused ? "Cancel" : "Close"}
+            {may && !damaged && !preview.data?.refused && !forOwners ? "Cancel" : "Close"}
           </Button>
-          {may && !damaged && !!preview.data?.changes.length && !preview.data.refused && (
+          {may && !damaged && !forOwners && !!preview.data?.changes.length && !preview.data.refused && (
             <Button variant="primary" type="submit" busy={confirmed.busy || preview.isFetching}>
               Go back
             </Button>

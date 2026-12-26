@@ -230,6 +230,12 @@ export const scopeWords: Record<string, string> = {
 /** People show a key of a bought account when its address or way out changes: the key goes there. The admin key does not */
 export const wantsKey = (plan: boolean, person: boolean, moves: boolean) => !plan && person && moves;
 
+/** Why someone who is no owner can't move a bought account: there is no one key to show for all that goes along */
+export const severalWords = "A new address or way out gets every key and header of this account, and it has several keys or headers of its own. So only an owner can change where it goes.";
+
+/** Somebody who is no owner shows the one key of a bought account. With several keys there is none that stands for all */
+export const moveLocked = (a: { kind: string; keys?: unknown[] }, noOwner: boolean) => a.kind === "bought_key" && noOwner && (a.keys?.length ?? 0) > 1;
+
 /** Refusals of a new address or way out. key_needed and key_mismatch say which keys would do */
 export function changeWords(e: unknown, plan: boolean): Record<string, string> {
   const marks = ((e as { data?: { fingerprints?: unknown } }).data?.fingerprints as string[] | undefined) ?? [];
@@ -237,6 +243,6 @@ export function changeWords(e: unknown, plan: boolean): Record<string, string> {
   return {
     key_needed: `Paste a key of this account to change where it goes.${which}`,
     key_mismatch: `That is not a key of this account.${which}`,
-    owner_only: plan ? "Only an owner can change the way out of this account: its sign-in goes through it." : "This account has no key, only headers, so only an owner can change where it goes.",
+    owner_only: plan ? "Only an owner can change the way out of this account: its sign-in goes through it." : severalWords,
   };
 }

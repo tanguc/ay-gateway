@@ -51,3 +51,14 @@ test("asking the assistant is a right of its own, without a look", () => {
   // the admin key
   expect(allows({ state: "in", version: "1", idle_minutes: 1 }, "ask", "use")).toBe(true);
 });
+
+test("the gateway says why something is for owners, and that text wins", () => {
+  const said = "Ask AI answers through this account, and what answers there reads everybody's questions. Only an owner can change it.";
+  expect(wordsFor(409, { error: "ask_key_owner_only", message: said }).message).toBe(said);
+  expect(wordsFor(403, { error: "owner_only", message: "this version changes where provider keys and requests go" }).message).toContain("this version");
+  for (const code of ["equal_role", "sees_all_usage"]) expect(wordsFor(403, { error: code }).message).toMatch(/only an owner/i);
+});
+
+test("too many checks says how long to wait, whatever route it came from", () => {
+  expect(wordsFor(429, { error: "too_many_checks", message: "x" }, 40).message).toBe("Too many checks in a row. Try again in 1 min.");
+});

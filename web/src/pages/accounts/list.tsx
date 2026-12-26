@@ -41,7 +41,8 @@ export function AccountList() {
     <Page
       title="Accounts"
       sub="Everything that can answer a request: plans you sign in to, like Claude Max, and keys you bought and pay by use."
-      main={may && add}
+      // an empty list has the button in its middle, and a page has one orange button
+      main={may && !(accounts.data && !accounts.data.length) && add}
       locks
     >
       {partly && (
@@ -119,6 +120,7 @@ function Accounts({ all }: { all: Account[] }) {
           </TextLink>
           <br />
           <span className="sm dim">{kindOf(a)}</span>
+          {a.ask_ai && <span className="sm sec block">Ask AI runs on it</span>}
         </>
       ),
     },

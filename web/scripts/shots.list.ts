@@ -188,6 +188,7 @@ export const shots: Shot[] = [
   { name: "ask-off", path: "", mock: "askoff", act: (page) => page.keyboard.press("ControlOrMeta+j") },
   { name: "ask-off-viewer", path: "", mock: "askoff,viewer", sizes: ["wide"], act: (page) => page.keyboard.press("ControlOrMeta+j") },
   { name: "ask-limit", path: "", mock: "asklimit", sizes: ["wide", "phone"], act: (page) => page.keyboard.press("ControlOrMeta+j") },
+  { name: "ask-count-failed", path: "", mock: "askcount", sizes: ["wide"], act: askFor("Why were requests refused today?", "can't save how often") },
   { name: "ask-lost", path: "", mock: "asklost", sizes: ["wide", "phone"], act: askFor("why", "The connection was lost") },
   { name: "ask-hang", path: "", mock: "askhang", sizes: ["wide", "phone"], act: askFor("why", "GitHub ended") },
   { name: "ask-fails", path: "", mock: "askfails", sizes: ["wide"], act: askFor("why", "Ask again") },
@@ -437,6 +438,11 @@ export const shots: Shot[] = [
   { name: "key-ask-owner-only", path: "/keys/family-app", mock: "manager,askon" },
   { name: "key-ask-owner", path: "/keys/family-app", mock: "askon", sizes: ["wide"] },
   { name: "pool-ask-owner-only", path: "/pools/home", mock: "manager,askon" },
+  // so are the accounts it answers through
+  { name: "accounts-ask", path: "/accounts", mock: "askon", sizes: ["wide"] },
+  { name: "account-ask-owner-only", path: "/accounts/one?id=claude-personal.json", mock: "manager,askon" },
+  { name: "account-ask-owner", path: "/accounts/one?id=claude-personal.json", mock: "askon", sizes: ["wide"] },
+  { name: "routing-ask-owner-only", path: "/routing", mock: "deputy,askon", sizes: ["wide"] },
   { name: "key-detail-bad", path: report, mock: "bad", sizes: ["wide", "phone"] },
   { name: "key-detail-odd", path: "/keys/protected-key", mock: "odd" },
   { name: "key-detail-gone", path: "/keys/nobody", sizes: ["wide"] },
@@ -469,16 +475,9 @@ export const shots: Shot[] = [
       await page.getByRole("dialog", { name: "New key for nightly-report" }).waitFor();
     },
   },
-  {
-    name: "key-renew-refused",
-    path: `${report}?renew`,
-    mock: "manager,sees",
-    act: async (page) => {
-      await page.getByLabel("Your password").fill("example-password");
-      await page.getByRole("button", { name: "Make the new key" }).click();
-      await page.getByRole("dialog", { name: /^You can't renew/ }).waitFor();
-    },
-  },
+  // a key that sees all usage: a new or kept key for it is for owners
+  { name: "key-sees-all-owner-only", path: report, mock: "manager,sees" },
+  { name: "key-sees-all-owner", path: report, mock: "sees", sizes: ["wide"], act: (page) => page.getByRole("button", { name: "Change what it sees" }).click() },
   { name: "key-own", path: "/keys/unnamed%3A86f4aa10?renew" },
   { name: "key-own-named", path: "/keys/gateway?renew", mock: "named", sizes: ["wide"], act: button("Go on") },
   { name: "key-pause", path: report, sizes: ["wide", "phone"], act: inKey("Pause") },
@@ -608,6 +607,18 @@ export const shots: Shot[] = [
     },
   },
   { name: "account-way-out-owner-only", path: client, mock: "manager", sizes: ["wide"], act: button("Edit") },
+  // two keys: nobody but an owner has one key to show for both
+  { name: "account-address-owner-only", path: bought, mock: "manager", sizes: ["wide", "phone"], act: button("Edit") },
+  {
+    name: "account-test-too-many",
+    path: client,
+    mock: "toomany",
+    sizes: ["wide"],
+    act: async (page) => {
+      await button("Test")(page);
+      await page.getByText("Too many checks").waitFor();
+    },
+  },
   { name: "account-off", path: client, act: button("Turn off") },
   { name: "account-remove", path: client, act: button("Remove") },
   { name: "account-test", path: client, act: button("Test"), wait: 900 },
@@ -658,6 +669,18 @@ export const shots: Shot[] = [
   { name: "access-reset", path: "/access?person=7a1b", act: button("Send a new link") },
   { name: "access-role-change", path: "/access?person=7a1b", act: (page) => page.getByRole("radio", { name: "Admin" }).click() },
   { name: "access-role-accounts", path: "/access?person=9c2d", act: (page) => page.getByRole("radio", { name: "Key manager" }).click() },
+  {
+    name: "access-role-equal",
+    path: "/access?person=3d44",
+    mock: "deputy",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("radio", { name: "Viewer" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await button("Change the role")(page);
+      await page.getByText("may do as much as you").waitFor();
+    },
+  },
   { name: "access-invite", path: "/access?invite", act: (page) => page.getByLabel("Name").fill("Mia") },
   {
     name: "access-link",
@@ -893,6 +916,9 @@ export const shots: Shot[] = [
   },
   { name: "settings-back-damaged", path: "/settings", sizes: ["wide"], act: button("Look at 14 September") },
   { name: "settings-back-refused", path: "/settings", mock: "refused", sizes: ["wide"], act: button("Look at 2 November") },
+  // a version with another address or proxy is for owners
+  { name: "settings-back-owner-only", path: "/settings", mock: "deputy", sizes: ["wide", "phone"], act: button("Look at 2 November") },
+  { name: "settings-ask-none", path: "/settings", mock: "asknone", sizes: ["wide"], act: (page) => page.getByRole("switch", { name: "Ask AI" }).click() },
   { name: "settings-broken", path: "/settings", mock: "bad" },
   { name: "settings-ask-off", path: "/settings", mock: "askoff", sizes: ["wide", "phone"], act: (page) => page.getByRole("switch", { name: "Ask AI" }).click() },
   {

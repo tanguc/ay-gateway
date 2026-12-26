@@ -30,8 +30,18 @@ export type Settings = {
 export type Change = { front: string; person?: string; person_id?: string; with_ai?: boolean; method: string; route: string; target?: string };
 export type Version = { id: string; time: string; current: boolean; /** missing when the role may not read the history */ changed_by?: Change | null; replaced_by?: Change | null; replaced_at?: string | null };
 export type Versions = { versions: Version[]; kept: number };
-export type Difference = { path: string; change: "added" | "removed" | "changed"; count?: number };
-export type Preview = { id: string; changes: Difference[]; not_shown?: number; widens: string[]; refused: { code: string; message: string } | null; etag: string };
+/** before is the value in use, after the one going back brings. Only switches, numbers and choices have them */
+export type Difference = { path: string; change: "added" | "removed" | "changed"; count?: number; before?: string; after?: string };
+export type Preview = {
+  id: string;
+  changes: Difference[];
+  not_shown?: number;
+  widens: string[];
+  refused: { code: string; message: string } | null;
+  /** settings that say where provider keys and requests go, and accounts Ask AI answers through. With one of them the version is for owners */
+  owner_only?: string[];
+  etag: string;
+};
 
 export type AskSettings = { consumer: string; model: string; per_day: number; state: "ready" | "off" | "no_key"; consumers: string[] };
 
@@ -86,10 +96,15 @@ export function pathName(path: string) {
   return path;
 }
 
-/** The gateway says that a setting differs, not what it was: it could hold a secret */
-export function changeText({ path, change, count }: Difference) {
+const plain = (value: string) => ({ true: "on", false: "off" })[value] ?? value;
+
+/** The gateway says that a setting differs. What it was comes only for switches, numbers and choices: anything else could hold a secret */
+export function changeText({ path, change, count, before, after }: Difference) {
   const n = count ?? 1;
   if (path.endsWith("[]")) return change === "added" ? `${n} ${n === 1 ? "entry comes" : "entries come"} back` : `${n} ${n === 1 ? "entry goes" : "entries go"} away`;
+  const now = before === undefined ? "" : ` It is ${plain(before)} now.`;
+  if (after !== undefined) return `${change === "added" ? "Comes back as" : "Goes back to"} ${plain(after)}.${now}`;
+  if (now) return `${change === "removed" ? "Goes away." : "Goes back to what it was."}${now}`;
   return { added: "Comes back", removed: "Goes away", changed: "Goes back to what it was" }[change] ?? "Changes";
 }
 

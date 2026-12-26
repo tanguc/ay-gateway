@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type Account, accountsOf } from "@/api/accounts";
 import { timesIn } from "@/lib/format";
 import type { Forecast } from "@/api/usage";
-import { changeWords, goesOn, historyOf, inOrder, nowOf, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, wantsKey, without } from "./logic";
+import { changeWords, moveLocked, goesOn, historyOf, inOrder, nowOf, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, wantsKey, without } from "./logic";
 
 const now = new Date("2026-01-10T12:00:00Z");
 const times = timesIn("UTC");
@@ -126,7 +126,16 @@ test("a refused key says which key is meant", () => {
   expect(one.key_mismatch).toBe("That is not a key of this account. It is the key marked a916031a.");
   expect(changeWords({ data: { fingerprints: ["a916031a", "0d5258c8"] } }, false).key_mismatch).toContain("One of the keys marked a916031a and 0d5258c8 will do.");
   expect(changeWords({}, false).key_needed).toBe("Paste a key of this account to change where it goes.");
-  // headers only, and the way out of a plan
-  expect(changeWords({}, false).owner_only).toContain("only headers");
+  // several keys or headers, and the way out of a plan
+  expect(changeWords({}, false).owner_only).toContain("headers");
   expect(changeWords({}, true).owner_only).toContain("sign-in");
+});
+
+test("with several keys there is no one key to show, so the address is for owners", () => {
+  const keys = [{}, {}];
+  expect(moveLocked({ kind: "bought_key", keys }, true)).toBe(true);
+  expect(moveLocked({ kind: "bought_key", keys }, false)).toBe(false);
+  expect(moveLocked({ kind: "bought_key", keys: [{}] }, true)).toBe(false);
+  expect(moveLocked({ kind: "plan" }, true)).toBe(false);
+  expect(changeWords({}, false).owner_only).toContain("several keys or headers");
 });

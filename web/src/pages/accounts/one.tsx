@@ -4,7 +4,7 @@ import { type Account, leftOf, useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
-import { useCan } from "@/api/session";
+import { useCan, useNoOwner } from "@/api/session";
 import { tokensOf, useStats } from "@/api/usage";
 import { Icon } from "@/components/icon";
 import { Button, ButtonLink, TextLink } from "@/components/ui/button";
@@ -98,7 +98,12 @@ function One({ a, all, stale, signIn }: { a: Account; all: Account[]; stale: boo
   const [open, setOpen] = useState<Open>(null);
   const [problem, setProblem] = useState("");
   const forecast = useForecast(can("usage"));
-  const change = can("accounts", "change");
+  // what answers for Ask AI reads everybody's questions, so its accounts are for owners
+  const ownersOnly = useNoOwner() && !!a.ask_ai;
+  const change = can("accounts", "change") && !ownersOnly;
+  const mayRemove = can("accounts", "remove") && !ownersOnly;
+  // a test changes nothing, so it stays with the role
+  const mayTest = can("accounts", "change");
   const signing = useConfirmed({ title: `Sign in ${a.name} again`, button: "Next" });
   const turning = useConfirmed({ title: `Turn on ${a.name}`, button: "Turn it on" });
   const state = nowOf(a, forecast.data, times, now);
@@ -134,7 +139,7 @@ function One({ a, all, stale, signIn }: { a: Account; all: Account[]; stale: boo
     });
 
   const test = (variant?: "primary") =>
-    change && (
+    mayTest && (
       <Button onClick={() => setOpen({ at: "test" })} variant={variant}>
         Test
       </Button>
@@ -146,7 +151,7 @@ function One({ a, all, stale, signIn }: { a: Account; all: Account[]; stale: boo
   );
   const flip = change && (a.enabled ? <Button onClick={() => setOpen({ at: "off" })}>Turn off</Button> : <Button busy={turning.busy} onClick={turnOn}>Turn on</Button>);
   const remove = (variant: "ghost" | "danger") =>
-    can("accounts", "remove") && (
+    mayRemove && (
       <Button variant={variant} onClick={() => setOpen({ at: "remove" })}>
         Remove
       </Button>
@@ -160,7 +165,7 @@ function One({ a, all, stale, signIn }: { a: Account; all: Account[]; stale: boo
       back={{ to: "/accounts", label: "Accounts" }}
       locks
       main={
-        (change || can("accounts", "remove")) && (
+        (mayTest || mayRemove) && (
           <>
             <span className="contents phone:hidden">
               {remove("ghost")}
@@ -177,6 +182,13 @@ function One({ a, all, stale, signIn }: { a: Account; all: Account[]; stale: boo
         )
       }
     >
+      {a.ask_ai && (
+        <Note onPage tone="look" title="Ask AI runs on it" role="status">
+          {ownersOnly
+            ? "What answers here reads everybody's questions. So only an owner changes this account: its name and note, its keys, where they go, its group, and whether it is on."
+            : "The key Ask AI answers with reaches this account. What answers here reads everybody's questions."}
+        </Note>
+      )}
       {problem && (
         <Note tone="out" role="alert" onPage>
           {problem}
@@ -206,7 +218,7 @@ function One({ a, all, stale, signIn }: { a: Account; all: Account[]; stale: boo
         <div className="stk">
           {a.kind === "bought_key" ? <Keys a={a} onKey={(key) => setOpen({ at: "key", key })} may={change} /> : <Limits a={a} forecasts={forecast.data} />}
           {a.used_by && <UsedBy a={a} after={after} />}
-          <Models a={a} may={change} />
+          <Models a={a} may={change} mayAsk={mayTest} />
         </div>
         <div className="stk">
           <About a={a} onEdit={change ? () => setOpen({ at: "edit" }) : undefined} />
@@ -444,7 +456,7 @@ function UsedBy({ a, after }: { a: Account; after: After[] }) {
   );
 }
 
-function Models({ a, may }: { a: Account; may: boolean }) {
+function Models({ a, may, mayAsk }: { a: Account; may: boolean; mayAsk: boolean }) {
   const plan = a.kind === "plan";
   const listed = !plan && !!a.models?.length;
   const readAgain = useReadAgain();
@@ -497,7 +509,7 @@ function Models({ a, may }: { a: Account; may: boolean }) {
       title="Models"
       action={
         <>
-          {may && (
+          {mayAsk && (
             <Button small busy={asking.busy} onClick={again}>
               Ask again
             </Button>

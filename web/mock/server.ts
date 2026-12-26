@@ -8,6 +8,7 @@ import { type Ctx, type Handler, now, Refusal, type Routes, wantsConfirm } from 
 //   empty, fine           nothing connected yet, nothing needs anybody
 //   bad, open, off        broken config file, access rules stopped, nobody gets in
 //   manager, viewer       another role (an owner otherwise), adminkey: signed in with it
+//   deputy                a role with every right, held by somebody who is no owner
 //   out, first            signed out, first start
 //   blocked:<code>        /entry refuses with this code
 //   always                every change is confirmed, as with management.confirm-changes: always
@@ -34,6 +35,15 @@ const roles = {
   owner: { id: "5f0c", name: "Alex", role: "owner", role_name: "Owner", owner: true, rights: {}, accounts: null },
   manager: { id: "7a1b", name: "Sam", role: "manager", role_name: "Key manager", owner: false, rights: { usage: see, keys: ["see", "change", "remove"], accounts: ["see", "change"], ask: ["use"] }, accounts: null },
   viewer: { id: "9c2d", name: "Lee", role: "viewer", role_name: "Viewer", owner: false, rights: { usage: see, logs: see }, accounts: null },
+  deputy: {
+    id: "4d3e",
+    name: "Noor",
+    role: "r-9f8e",
+    role_name: "Deputy",
+    owner: false,
+    rights: { usage: see, keys: ["see", "change", "remove"], accounts: ["see", "change", "remove"], routing: ["see", "change"], logs: see, texts: see, history: see, people: ["see", "change", "remove"], settings: ["see", "change"], ask: ["use"] },
+    accounts: null,
+  },
 };
 
 // kept in the cookie, so two browsers at once do not use up each other's
@@ -42,7 +52,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const no = (status: number, error: string, message = error, more = {}) => json({ error, message, ...more }, status);
 
 function who(flags: Set<string>) {
-  const role = flags.has("viewer") ? "viewer" : flags.has("manager") ? "manager" : "owner";
+  const role = flags.has("viewer") ? "viewer" : flags.has("manager") ? "manager" : flags.has("deputy") ? "deputy" : "owner";
   return { version: "1.9.2", idle_minutes: 10_080, ...(!flags.has("adminkey") && { person: { ...roles[role], session: "91ab" } }) };
 }
 

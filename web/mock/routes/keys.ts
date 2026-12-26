@@ -1,5 +1,5 @@
 import { keyList, keys as made, main, notes, pools, scopeOf, scopes } from "../data";
-import { ago, ahead, asks, asksIfSet, type Ctx, perBrowser, refuse, type Routes } from "../lib";
+import { ago, ahead, asks, asksIfSet, type Ctx, noOwner, perBrowser, refuse, type Routes } from "../lib";
 
 // Keys, what they may do, and what was seen with them. More flags of the cookie:
 //   many, odd     500 keys, names and texts nobody should trust
@@ -69,7 +69,7 @@ const change = (run: (key: Body, ctx: Ctx, list: Body) => unknown, withRole = fa
   const list = mine(ctx, true);
   const key = list.consumers.find((k: Body) => k.name === ctx.params.name);
   if (!key) return gone();
-  if (key.ask_ai && (ctx.flags.has("manager") || ctx.flags.has("viewer")) && !withRole) return refuse(409, "ask_key_owner_only", "Ask AI answers with this key, so only an owner or the admin key changes it.");
+  if (key.ask_ai && noOwner(ctx.flags) && !withRole) return refuse(409, "ask_key_owner_only", "Ask AI answers with this key, so only an owner or the admin key changes it.");
   if (key.protected && ctx.body.confirm_name !== key.name) return refuse(409, "protected", "Type the name of this key.");
   return run(key, ctx, list) ?? { status: "ok", consumer: key };
 };
@@ -144,7 +144,7 @@ export const routes: Routes = {
   }),
   "POST /consumers/:name/key": asks(
     change((key, { body, flags }, list) => {
-      if (key.usage_access === "all" && flags.has("manager")) return refuse(409, "sees_all_usage", "This key sees the usage of everyone.");
+      if (key.usage_access === "all" && noOwner(flags)) return refuse(409, "sees_all_usage", "This key sees the usage of everyone, and a new key for it would too. Only an owner can make one.");
       if (key.key_list.length > 1) return refuse(409, "overlap_running", "An old key still works.");
       const own = key.key_list[0].fingerprint === list.gateway_key;
       if (own && !(body.overlap_minutes >= 1)) return refuse(400, "overlap_needed", "The old key has to work for a while.");

@@ -34,7 +34,7 @@ import {
   useSettings,
 } from "./api";
 import { CheckResult, GroupField, Optional, Problem, RankField, refusals, whoReaches } from "./form";
-import { type After, priorities, type Rank, rankOf, scopeWords, whatStops, changeWords, wantsKey } from "./logic";
+import { type After, priorities, type Rank, rankOf, scopeWords, whatStops, changeWords, moveLocked, severalWords, wantsKey } from "./logic";
 
 const submit = (go: () => unknown) => (e: { preventDefault: () => void }) => {
   e.preventDefault();
@@ -341,6 +341,7 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
   const person = useMe()?.person;
   // a proxy of a plan gets the login, so only owners and the admin key set it
   const proxyLocked = plan && !!person && !person.owner;
+  const moveOff = moveLocked(a, !!person && !person.owner);
   const [key, setKey] = useState("");
   const action = plan ? "POST /accounts/settings" : "POST /providers/change";
   const confirmed = useConfirmed({ action, title: `Save ${a.name}`, button: "Save" });
@@ -422,9 +423,10 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
               value={form.address}
               onChange={set("address")}
               error={error("address")}
-              hint={newAddress ? "Requests then go to the new address, with everything in them." : undefined}
+              hint={moveOff ? severalWords : newAddress ? "Requests then go to the new address, with everything in them." : undefined}
               inputMode="url"
               spellCheck={false}
+              disabled={moveOff}
             />
           )}
           {keyField && newAddress && !newWay && keyAsk}
@@ -459,10 +461,10 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
             value={form.proxy}
             onChange={set("proxy")}
             error={error("proxy")}
-            hint={proxyLocked ? "Only an owner can change it: the sign-in of this account goes through it." : newWay && form.proxy.trim() ? "Requests of this account then go through the new address, with everything in them." : "Leave empty to go straight to the internet."}
+            hint={proxyLocked ? "Only an owner can change it: the sign-in of this account goes through it." : moveOff ? "Only an owner can change it, like the address." : newWay && form.proxy.trim() ? "Requests of this account then go through the new address, with everything in them." : "Leave empty to go straight to the internet."}
             inputMode="url"
             spellCheck={false}
-            disabled={proxyLocked}
+            disabled={proxyLocked || moveOff}
           />
           {keyField && newWay && keyAsk}
           {newWay && <ConfirmField c={confirmed} note={`Asked every time you change the way out${newAddress ? " or the address" : ""}.`} />}

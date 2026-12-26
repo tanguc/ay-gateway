@@ -1,4 +1,4 @@
-import { ahead, type Ctx, Refusal, refuse, type Routes } from "../lib";
+import { ahead, type Ctx, noOwner, Refusal, refuse, type Routes } from "../lib";
 import { routes as base } from "./base";
 import { routes as keys } from "./keys";
 
@@ -193,6 +193,8 @@ const from = "c-before";
 
 export const routes: Routes = {
   "GET /ask": ({ flags }) => {
+    // without the right to ask, nothing of Ask AI is readable
+    if (flags.has("viewer")) return { may_ask: false };
     const state = flags.has("askoff") ? "off" : flags.has("askkey") ? "no_key" : "ready";
     if (flags.has("asktalk") && !talks.has(from)) {
       // asklong: a conversation that lost its beginning
@@ -205,14 +207,16 @@ export const routes: Routes = {
       per_day: 100,
       left_today: flags.has("asklimit") ? 0 : flags.has("askfew") ? 3 : 97,
       running: false,
-      may_set: !flags.has("viewer") && !flags.has("manager"),
-      may_ask: !flags.has("viewer"),
+      may_set: !noOwner(flags),
+      may_ask: true,
       conversations: flags.has("asktalk") ? [{ id: from, title: "Why were requests refused today?", updated: ahead(-2) }] : [],
     };
   },
   "POST /ask": (ctx) => {
     if (ctx.flags.has("viewer")) return refuse(403, "no_right", "Your role does not allow this.");
     if (ctx.flags.has("askoff")) return refuse(409, "ask_off", "Ask AI is not set up.");
+    // askcount: the file with the counts takes nothing
+    if (ctx.flags.has("askcount")) return refuse(503, "count_failed", "The gateway can't save how often people ask, so Ask AI takes no questions for now. Its file may be read-only or the disk full.");
     if (ctx.flags.has("asklimit")) return refuse(429, "daily_limit", "You have asked as often as this gateway allows in a day.");
     if (ctx.body.conversation && !talks.has(ctx.body.conversation)) return refuse(404, "conversation_gone", "This conversation is over. Start a new one.");
     return stream(ctx);

@@ -164,13 +164,15 @@ function Start({ overview, onAsk, onLink }: StartProps) {
       )
     );
   }
+  // the panel closes right after: nothing to say in between
+  if (data.may_ask === false) return null;
   if (data.state !== "ready") {
     const noKey = data.state === "no_key";
     return (
       <Off title={noKey ? "Ask AI has no key" : "Ask AI is not set up yet"}>
         <p>
           {noKey
-            ? "The key it used is gone, so it can't reach a model."
+            ? "The key it used is gone, or it no longer has a pool or accounts chosen one by one. So it can't reach a model."
             : "It answers questions about this gateway and prepares changes, which you accept or not. It needs one of your own keys and a model."}
         </p>
         {data.may_set ? (

@@ -66,3 +66,11 @@ test("texts of plugins and payers", () => {
   expect(answeredText({ ...kept, plugins_enabled: true })).toContain("archive keeps");
   expect(answeredText({ ...kept, fixed: { "observability.logs.request-log": true } })).toContain("request-log is on");
 });
+
+test("a switch, a number or a choice says what it is now and what comes back", () => {
+  expect(changeText({ path: "routing.strategy", change: "changed", before: "round-robin", after: "fill-first" })).toBe("Goes back to fill-first. It is round-robin now.");
+  expect(changeText({ path: "routing.session-affinity", change: "added", after: "true" })).toBe("Comes back as on.");
+  expect(changeText({ path: "routing.session-affinity", change: "removed", before: "false" })).toBe("Goes away. It is off now.");
+  // anything else could hold a secret, so the gateway sends no value
+  expect(changeText({ path: "requests.proxy-url", change: "changed" })).toBe("Goes back to what it was");
+});

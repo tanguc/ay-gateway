@@ -68,9 +68,11 @@ const mine = (flags: Set<string>) => {
   if (flags.has("adminkey")) return refuse(409, "no_person", "You are signed in with the admin key, not as a person.");
   const [alex, , sam, kim] = people();
   if (flags.has("viewer")) return { ...kim!, name: "Lee", sessions: [device("91ab", "Safari on MacBook", 0, { this_one: true })] };
+  if (flags.has("deputy")) return { ...sam!, id: "4d3e", name: "Noor", role: "r-9f8e", role_name: "Deputy", sessions: [device("91ab", "Safari on MacBook", 0, { this_one: true })] };
   if (flags.has("manager")) return { ...sam!, sessions: [device("91ab", "Safari on MacBook", 0, { this_one: true }), ...sam!.sessions] };
   return alex;
 };
+const equal = "This person may do as much as you. Only an owner can change their role or make a link for a new password for them.";
 const secret = (kind: string, flags: Set<string>) => `${flags.has("local") ? "http://localhost:8317" : "https://gateway.acme.test"}/admin#join=EXAMPLE-${kind}-7k2m`;
 
 export const routes: Routes = {
@@ -85,9 +87,15 @@ export const routes: Routes = {
     };
   },
   "GET /people/:id": needsPerson((_, one) => ({ ...one, client_keys: keysOf(one.id) })),
-  "PATCH /people/:id": asks(needsPerson((_, one) => (one.role === "owner" ? refuse(409, "last_owner", "This is the last owner.") : { status: "ok" }))),
+  // a deputy may do more than Robin, who is an admin, and still is no owner
+  "PATCH /people/:id": asks(
+    needsPerson(({ flags, body }, one) => {
+      if (flags.has("deputy") && "role" in body && one.role === "admin") return refuse(403, "equal_rights", equal);
+      return one.role === "owner" ? refuse(409, "last_owner", "This is the last owner.") : { status: "ok" };
+    }),
+  ),
   "POST /people/:id/remove": asks(needsPerson((_, one) => ({ status: "ok", client_keys: keysOf(one.id) }))),
-  "POST /people/:id/link": asks(needsPerson(({ flags, body }) => flags.has("manager") ? refuse(403, "equal_rights", "This person may do as much as you. An owner has to make this link.") : ({ status: "ok", id: "77d2", link: secret("password", flags), expires: ahead((body.hours ?? 24) * 60) }))),
+  "POST /people/:id/link": asks(needsPerson(({ flags, body }) => flags.has("manager") || flags.has("deputy") ? refuse(403, "equal_rights", equal) : ({ status: "ok", id: "77d2", link: secret("password", flags), expires: ahead((body.hours ?? 24) * 60) }))),
   "POST /people/:id/sessions/end": asks(needsPerson((_, one) => ({ status: "ok", ended: one.sessions.length }))),
   "POST /people/:id/sessions/:session/end": asks(needsPerson(() => ({ status: "ok", ended: 1 }))),
   "POST /people/start-over": asks(() => ({ status: "ok" })),
@@ -100,7 +108,7 @@ export const routes: Routes = {
   "POST /invites/:id/cancel": asks(() => ({ status: "ok" })),
   "GET /roles": ({ flags }) => ({ roles: flags.has("custom") ? [...roles, own] : roles, areas }),
   "POST /roles": asks(() => ({ status: "ok", id: own.id })),
-  "PUT /roles/:id": asks(() => ({ status: "ok", id: own.id })),
+  "PUT /roles/:id": asks(({ flags }) => (flags.has("deputy") ? refuse(403, "equal_role", "You have this role yourself, or someone who may do as much as you has it. Only an owner can change it.") : { status: "ok", id: own.id })),
   "POST /roles/:id/remove": asks(() => ({ status: "ok" })),
   "GET /me": ({ flags }) => mine(flags),
   "POST /me/password": ({ body }) => {

@@ -48,7 +48,7 @@ export type Overview = {
   may_set: boolean;
   /** false: the role has no right to ask. Missing on a gateway from before that right */
   may_ask?: boolean;
-  conversations: { id: string; title: string; updated: string }[];
+  conversations?: { id: string; title: string; updated: string }[];
 };
 
 export type Context = { page: string; object?: string };
@@ -161,7 +161,8 @@ function refusal(e: ApiError) {
     unreachable: "The gateway does not answer. Your question is still here, try again in a moment.",
     conversation_gone: "This chat is over, it was not used for a while. Your question starts a new one when you send it again.",
     ask_off: "Ask AI was switched off.",
-    ask_no_key: "The key Ask AI used is gone.",
+    ask_no_key: "The key Ask AI used is gone, or it no longer names its accounts one by one. An owner can pick another in Settings.",
+    count_failed: "The gateway can't save how often people ask, so Ask AI takes no questions for now. Its disk may be full or read-only.",
     answer_running: "Another answer is still being written, maybe in another tab. Try again when it is done.",
   });
 }
@@ -207,7 +208,8 @@ let restored = false;
 export async function restore(overview: Overview) {
   if (restored) return;
   restored = true;
-  const newest = overview.conversations[0];
+  // someone without the right gets may_ask: false and nothing else
+  const newest = overview.conversations?.[0];
   const now = chat.get();
   if (!newest || now.id || now.items.length || run) return;
   await look(newest.id).catch(() => null);

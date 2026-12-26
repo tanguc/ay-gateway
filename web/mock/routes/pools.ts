@@ -1,5 +1,5 @@
 import { keys, pools } from "../data";
-import { ago, asks, refuse, type Routes } from "../lib";
+import { ago, asks, noOwner, refuse, type Routes } from "../lib";
 
 // Besides the flags of the server: `share` for shares, `next` for going on with
 // another model, `shared` for a pool with keys this person can't see, `lost` for
@@ -32,7 +32,7 @@ function list(flags: Set<string>) {
 
 // askon: Ask AI answers with family-app, which uses the pool home
 const askOnly = (pool: string, flags: Set<string>) =>
-  pool === "home" && flags.has("askon") && (flags.has("manager") || flags.has("viewer")) ? refuse(409, "ask_key_owner_only", "The key Ask AI answers with uses this pool, so only an owner or the admin key changes or removes it.") : null;
+  pool === "home" && flags.has("askon") && noOwner(flags) ? refuse(409, "ask_key_owner_only", "The key Ask AI answers with uses this pool, so only an owner or the admin key changes or removes it.") : null;
 
 export const routes: Routes = {
   "GET /pools": ({ flags }) => (flags.has("empty") ? { pools: [], keys_without_pool: [] } : { pools: list(flags), keys_without_pool: flags.has("lost") ? ["photo-tagger"] : [] }),

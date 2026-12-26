@@ -54,7 +54,8 @@ function List() {
     <Page
       title="Pools"
       sub="A pool puts accounts of different providers together under one name. Give a key the pool, and it goes on when one account is full."
-      main={may && add}
+      // an empty list has the button in its middle, and a page has one orange button
+      main={may && !(pools.data && !pools.data.pools.length) && add}
       locks
     >
       {!can("keys") ? (

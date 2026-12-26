@@ -32,10 +32,10 @@ import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
 import { appOf, auditWords, type Choice, endsIn, howFull, mainProgram, noteOf, type Row, setupPrompt, stateOf, warningOf, works } from "./logic";
 
 export type Ask = "renew" | "pause" | "revoke" | "access" | "edit" | "sees" | "name";
-type Props = { row: Row; list: KeyList; onAsk: (what: Ask) => void; mayChange: boolean; /** the config file is broken */ locked: boolean };
+type Props = { row: Row; list: KeyList; onAsk: (what: Ask) => void; mayChange: boolean; /** false: the key sees all usage, so a new or kept key for it is for owners */ mayKey: boolean; /** the config file is broken */ locked: boolean };
 
 /** Everything about one key */
-export function KeyDetail({ row, list, onAsk, mayChange, locked }: Props) {
+export function KeyDetail({ row, list, onAsk, mayChange, mayKey, locked }: Props) {
   const can = useCan();
   const now = useNow();
   const times = useTimes();
@@ -53,12 +53,12 @@ export function KeyDetail({ row, list, onAsk, mayChange, locked }: Props) {
           onPage
           tone={state.tone === "out" ? "out" : state.tone === "soon" ? "soon" : state.tone === "paused" ? "paused" : "look"}
           role="status"
-          action={mayChange && !locked && row.kind === "open" && !row.own ? <Button small onClick={() => onAsk("name")}>Give it a name</Button> : undefined}
+          action={mayChange && mayKey && !locked && row.kind === "open" && !row.own ? <Button small onClick={() => onAsk("name")}>Give it a name</Button> : undefined}
         >
           {warn}
         </Note>
       )}
-      {old && <OldKey row={row} code={keyEnd(old)} ends={old.ends_at!} mayChange={mayChange && !locked} />}
+      {old && <OldKey row={row} code={keyEnd(old)} ends={old.ends_at!} mayChange={mayChange && mayKey && !locked} />}
       {free && !locked && <Undo row={row} />}
       <div className="kd">
         <div className="flex min-w-0 flex-col gap-5">

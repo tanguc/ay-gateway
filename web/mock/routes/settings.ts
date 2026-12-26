@@ -1,5 +1,5 @@
 import { changed, keys } from "../data";
-import { ago, asks, asksIfSet, type Ctx, refuse, type Routes } from "../lib";
+import { ago, asks, asksIfSet, type Ctx, noOwner, refuse, type Routes } from "../lib";
 
 const kinds: Record<string, object> = {
   "routing.strategy": { kind: "choice", choices: ["round-robin", "weighted-round-robin", "fill-first"] },
@@ -28,7 +28,8 @@ const versions = () => {
 const changes: Record<string, object[]> = {
   v4: [{ path: "routing.strategy", change: "changed" }],
   v3: [
-    { path: "routing.strategy", change: "changed" },
+    { path: "routing.strategy", change: "changed", before: "round-robin", after: "fill-first" },
+    { path: "routing.session-affinity", change: "changed", before: "true", after: "false" },
     { path: "requests.proxy-url", change: "added" },
   ],
   v2: [
@@ -37,6 +38,10 @@ const changes: Record<string, object[]> = {
     { path: "oauth.excluded-models.copilot[]", change: "removed", count: 2 },
   ],
 };
+// every version here brings a proxy back, so each is one for owners
+const moves = ["api-keys.openai-compatibility[].base-url", "requests.proxy-url"];
+// Ask AI answers only with a key of chosen accounts or a pool. asknone: no key is one
+const exact = (flags: Set<string>) => (flags.has("asknone") ? [] : keys.filter((k) => k.name !== "phone").map((k) => k.name));
 // a browser with the flag `stale` finds the settings changed at its first try
 const etagOf = (flags: Set<string>) => (flags.has("stale") ? '"old"' : '"new"');
 
@@ -117,6 +122,7 @@ export const routes: Routes = {
       widens: params.id === "v2" ? ["the models that are left out change, so some may become usable again"] : [],
       stays_as_now: ["access", "management"],
       refused: flags.has("refused") ? { code: "account_lost_its_group", message: "An account would lose its group." } : null,
+      owner_only: params.id === "v1" ? [] : moves,
       etag: etagOf(flags),
     };
   },
@@ -126,10 +132,12 @@ export const routes: Routes = {
       flags.add("changed");
       return refuse(409, "config_changed", "The config changed.");
     }
+    if (noOwner(flags)) return refuse(403, "owner_only", "this version changes where provider keys and requests go (an address, a proxy or headers), so only an owner can go back to it", { paths: moves });
     return body.etag === etagOf(flags) ? { status: "ok" } : refuse(409, "config_changed", "The config changed.");
   }),
-  "GET /ask/settings": ({ flags }) => (flags.has("askoff") ? { consumer: "", model: "", per_day: 100, state: "off", consumers: keys.map((k) => k.name) } : { ...changed(flags).ask, state: askState(flags), consumers: keys.map((k) => k.name) }),
+  "GET /ask/settings": ({ flags }) => (flags.has("askoff") || flags.has("asknone") ? { consumer: "", model: "", per_day: 100, state: "off", consumers: exact(flags) } : { ...changed(flags).ask, state: askState(flags), consumers: exact(flags) }),
   "PUT /ask/settings": asks(({ body, flags }) => {
+    if (body.consumer && !exact(flags).includes(body.consumer)) return refuse(409, "ask_key_not_exact", "Ask AI answers only with a client key that has a name and uses a pool or accounts chosen one by one.");
     flags.delete("askoff");
     Object.assign(changed(flags, true).ask, body);
     if (!body.consumer) flags.add("askoff");

@@ -68,7 +68,7 @@ function Editor({ data }: { data: AskSettings }) {
       await readAgain("ask", "config-versions", "history");
     } catch (e) {
       if (!next.consumer) setOn(true);
-      setProblem(say(e, { consumer_gone: "This key is gone. Pick another one.", invalid_value: "The gateway does not take these values. Look at them again." }));
+      setProblem(say(e, { consumer_gone: "This key is gone. Pick another one.", invalid_value: "The gateway does not take these values. Look at them again.", ask_key_not_exact: notExact }));
       void readAgain("ask");
     } finally {
       setBusy(false);
@@ -94,11 +94,13 @@ function Editor({ data }: { data: AskSettings }) {
         <div className="set">
           <div>
             <span className="b">Who pays for it</span>
-            <p className="sm sec">It asks with one of your keys, and there is none yet</p>
+            <p className="sm sec">Ask AI needs a named key with chosen accounts or a pool, and there is none yet</p>
           </div>
-          <ButtonLink small to="/keys?new">
-            Make a key
-          </ButtonLink>
+          {can("keys", "change") && (
+            <ButtonLink small to="/keys?new">
+              Make a key
+            </ButtonLink>
+          )}
         </div>
       )}
       {on && data.consumers.length > 0 && (
@@ -106,7 +108,7 @@ function Editor({ data }: { data: AskSettings }) {
           <div className="set wr">
             <div>
               <span className="b">Who pays for it</span>
-              <p className="sm sec">It asks with one of your keys{uses ? `. ${uses}` : ", so it uses the accounts or the pool of that key"}</p>
+              <p className="sm sec">A named key with chosen accounts or a pool{uses ? `. ${uses}` : ". Ask AI uses the accounts or the pool of that key"}</p>
             </div>
             <Select
               label="Who pays for it"
@@ -120,7 +122,7 @@ function Editor({ data }: { data: AskSettings }) {
               <span className="b">Model</span>
               {models.isError && (
                 <p className="sm bad" role="alert">
-                  {say(models.error, { models_unavailable: "The models of this key can't be read right now.", consumer_gone: "This key is gone. Pick another one." })}{" "}
+                  {say(models.error, { models_unavailable: "The models of this key can't be read right now.", consumer_gone: "This key is gone. Pick another one.", ask_key_not_exact: notExact })}{" "}
                   <button type="button" className="lnk" onClick={() => void models.refetch()}>
                     Try again
                   </button>
@@ -152,7 +154,9 @@ function Editor({ data }: { data: AskSettings }) {
       {on && isOn && data.state === "no_key" && !dirty && (
         <div className="px-card pb-4">
           <Note tone="out" title="Ask AI does not work now">
-            The key {data.consumer} has no working secret. Pick another key, or renew this one.
+            {data.consumers.includes(data.consumer)
+              ? `The key ${data.consumer} has no working secret. Pick another key, or renew this one.`
+              : `The key ${data.consumer} is gone, or it no longer has a pool or accounts chosen one by one. Pick another key.`}
           </Note>
         </div>
       )}
@@ -183,6 +187,8 @@ function Editor({ data }: { data: AskSettings }) {
     </>
   );
 }
+
+const notExact = "Ask AI needs a named key with chosen accounts or a pool. This key reaches accounts by a pattern or by its group, so pick another one.";
 
 /** The gateway takes the change a second or two later. Not longer than it is worth waiting for */
 async function follow(state: "ready" | "off") {

@@ -149,7 +149,9 @@ function List() {
     if (rows.length) setBulk({ what, rows });
   };
   const close = () => setBulk(null);
-  const add = mayChange && !down && (
+  // an empty list has the button in its middle, and a page has one orange button
+  const none = !!keys.data && !rowsOf(keys.data, accounts.data).length;
+  const add = mayChange && !down && !none && (
     <Button variant="primary" icon="plus" onClick={() => !locked && setMaking(true)}>
       New key
     </Button>
@@ -192,9 +194,12 @@ function Detail({ id }: { id: string }) {
   const [asking, setAsking] = useState<{ what: Ask; row: Row } | null>(null);
   const row = useMemo(() => (keys.data ? rowsOf(keys.data, accounts.data, programs.data?.apps).find((r) => r.id === id) : undefined), [keys.data, accounts.data, programs.data, id]);
   // the key Ask AI answers with is for owners
-  const ownersOnly = useNoOwner() && !!row?.askAi;
+  const noOwner = useNoOwner();
+  const ownersOnly = noOwner && !!row?.askAi;
   const mayChange = can("keys", "change") && !ownersOnly;
-  const mayRenew = mayChange && !!row && (row.kind === "named" || (row.own && row.kind === "open"));
+  // a key made or kept for one that sees all usage sees it too, so that is for owners
+  const seesAll = noOwner && row?.sees === "all";
+  const mayRenew = mayChange && !seesAll && !!row && (row.kind === "named" || (row.own && row.kind === "open"));
   const down = isCode(keys.error, "unreachable");
   useAsked("renew", mayRenew && !locked, () => row && setAsking({ what: "renew", row }));
 
@@ -256,7 +261,12 @@ function Detail({ id }: { id: string }) {
             {ownersOnly ? "Only an owner changes this key, renews it or revokes it." : "Ask AI answers with this key. A change here changes what Ask AI can reach."}
           </Note>
         )}
-        <KeyDetail row={row} list={keys.data!} onAsk={ask} mayChange={mayChange} locked={locked} />
+        {seesAll && mayChange && (
+          <Note onPage tone="look" title="This key sees all usage" role="status">
+            So only an owner renews it, ends the overlap of a renewal or gives it a name: a key made or kept for it sees everything too. You can still pause it, change its accounts and revoke it.
+          </Note>
+        )}
+        <KeyDetail row={row} list={keys.data!} onAsk={ask} mayChange={mayChange} mayKey={!seesAll} locked={locked} />
       </Page>
     );
   }

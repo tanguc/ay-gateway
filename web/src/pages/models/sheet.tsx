@@ -4,7 +4,7 @@ import { api } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
 import { type AccountSettings, type Model, readSettings } from "@/api/models";
-import { useCan } from "@/api/session";
+import { useCan, useNoOwner } from "@/api/session";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/choice";
@@ -30,6 +30,7 @@ const fileOf = (a: Account) => a.file ?? a.id;
 /** One model: which accounts offer it, who may use it, and what else it is called */
 export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
   const can = useCan();
+  const noOwner = useNoOwner();
   const locked = useLocked();
   const readAgain = useReadAgain();
   const confirmed = useConfirmed();
@@ -58,7 +59,8 @@ export function ModelSheet({ model, models, accounts, keys, onClose }: Props) {
       name: one.name,
       account: one.account,
       on,
-      can: changeable && (bought ? linesOf(one.account, model.id).length > 0 : one.account?.kind === "plan"),
+      // an account Ask AI runs on is for owners
+      can: changeable && !(noOwner && one.account?.ask_ai) && (bought ? linesOf(one.account, model.id).length > 0 : one.account?.kind === "plan"),
       status: on ? standing(one.account, one.enabled) : { tone: "paused", text: "Left out" },
     };
   });

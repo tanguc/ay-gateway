@@ -209,8 +209,8 @@ function Refused({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <Dialog title={title} onClose={onClose}>
       <DialogBody>
-        <Note tone="out" title="This key sees all usage, and you don't.">
-          A new key would show you the numbers of everyone. Ask an owner to renew it, or to let it see only its own usage first.
+        <Note tone="out" title="This key sees all usage, so only an owner renews it.">
+          A new key would show the numbers, limits and credit of everyone. Ask an owner to renew it, or to let it see only its own usage first.
         </Note>
       </DialogBody>
       <DialogFoot>
@@ -452,12 +452,12 @@ export function SeesDialog({ row, onClose }: { row: Row; onClose: () => void }) 
           onChange={setAccess}
           items={[
             { value: "own", label: "Own usage only", note: "Its own requests, tokens and limits. This is the default" },
-            { value: "all", label: "All usage", note: "The numbers of every key, person and account" },
+            { value: "all", label: "All usage", note: "The numbers of every key, person and account. It also sees the limits and credit of every account" },
           ]}
         />
         {access === "all" && (
           <Note tone="out" title="This key then sees everyone.">
-            Whoever has it can read the usage of all keys, people and accounts. It never sees what people asked.
+            Whoever has it can read the usage of all keys, people and accounts, and the limits and credit of every account. It never sees what people asked, and it sends no request to an account it does not reach.
           </Note>
         )}
         <p className="sm sec">Only an owner can change this. Renewing the key keeps the choice.</p>

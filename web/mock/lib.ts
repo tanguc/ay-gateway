@@ -57,6 +57,9 @@ export function perBrowser<T>(name: string, fresh: (flags: Set<string>) => T) {
   };
 }
 
+/** Signed in as somebody who is no owner. deputy: every right an owner has, and still none */
+export const noOwner = (flags: Set<string>) => flags.has("manager") || flags.has("viewer") || flags.has("deputy");
+
 /** The time of the mock. MOCK_NOW fixes it, for screenshots */
 export const now = () => new Date(process.env.MOCK_NOW || Date.now());
 

@@ -30,6 +30,8 @@ export type Account = {
   /** its name for /accounts/settings, when that is not the id */
   file?: string;
   can_sign_in?: boolean;
+  /** the key of Ask AI reaches it, so only owners and the admin key change it */
+  ask_ai?: boolean;
   limits: Limit[];
   priority: number;
   /** the share, which counts while requests are split by share. Missing on a bought key whose keys differ */
