@@ -27,6 +27,11 @@ test("every change the gateway offers has words of its own", async () => {
   expect(all.map(([, method, path]) => deed(entry({ method, route: `/v8/management${path}`, target: "x" })).text).filter((text) => text.startsWith("used "))).toEqual([]);
 });
 
+test("apps and accounts by name", () => {
+  expect(deed(entry({ method: "PUT", route: "/v8/management/observability/usage/apps/:fingerprint", target: "app:0a1b2c3d" })).text).toBe("gave the app 0a1b2c3d a name");
+  expect(deed(entry({ route: "/v8/management/credentials/refresh", target: "all" })).text).toBe("renewed the sign-in of every account");
+});
+
 test("a route the page doesn't know keeps its own name", () => {
   expect(deed(entry({ route: "/v8/management/something/new", target: "" }))).toEqual({ topic: "rules", text: "used POST /something/new" });
   expect(deed(entry({ route: "/v8/management/pools/:name/later", target: "x" })).topic).toBe("keys");

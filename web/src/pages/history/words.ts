@@ -69,7 +69,7 @@ const deeds: Record<string, Said> = {
   "PATCH /credentials/fields": ["accounts", "changed the settings of $"],
   "GET /credentials/download": ["accounts", "opened the sign-in file of $"],
   "POST /credentials/verify": ["accounts", "tested $"],
-  "POST /credentials/refresh": ["accounts", "renewed the sign-ins of the accounts"],
+  "POST /credentials/refresh": ["accounts", (what) => (what === "all" ? "renewed the sign-in of every account" : `renewed the sign-in of ${what}`)],
   "POST /oauth/import": ["accounts", "brought in a sign-in from a file"],
   "POST /oauth/siwc/bind": ["accounts", "started a sign-in"],
   "GET /oauth/auth-url": ["accounts", "started a sign-in to $"],
@@ -170,7 +170,7 @@ function topicOf(route: string): Topic {
 function clean(target = "") {
   // a key that is gone has nothing left but its fingerprint
   if (/^unnamed:\w+$/.test(target)) return shortKeyName(target) === noName ? keyCode(target) : keyName(target);
-  return target.replace(/\.json$/, "");
+  return target.replace(/^app:/, "").replace(/\.json$/, "");
 }
 
 type Actor = { person?: string; with_ai?: boolean; detail?: string };
