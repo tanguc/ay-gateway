@@ -425,7 +425,7 @@ var consumerTools = []toolSpec{
 			"provider", pStr("Only this provider."),
 			"app", pStr("Only this program, like claude-code."),
 			"app_kind", pStr("Only programs of this kind: coding-agent, ide, desktop, chat, sdk, automation, script or unknown."),
-			"order", pEnum("What ranks the groups. Default tokens.", "tokens", "requests", "failed", "refused"),
+			"order", pEnum("What ranks the groups. Default tokens, which leaves cache reads out.", "tokens", "requests", "failed", "refused"),
 			"top", pInt("Number of groups, 1 to 200. Default 10."),
 		),
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {

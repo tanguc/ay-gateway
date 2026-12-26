@@ -853,7 +853,7 @@ then new accounts and at last new consumers. A stored day that can't be read is 
 | `bucket` | `minute`, `hour` or `day` adds `buckets` and a `series` with one value per bucket to the totals, each group and the rest. |
 | `activity` | `1` adds `working_seconds` and `sessions`. |
 | `tz` | The viewer's time zone, like `Europe/Paris`. |
-| `order` | `tokens` (default), `requests`, `failed` or `refused`. |
+| `order` | What decides which groups are the top ones, and their order: `tokens` (default), `requests`, `failed` or `refused`. `tokens` is what a limit counts: input, output, cache writes and unsplit tokens, without cache reads. |
 | `top` | Number of groups, 10 by default, 200 at most. |
 
 ```json

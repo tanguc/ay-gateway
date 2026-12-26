@@ -243,3 +243,34 @@ func FuzzDecodeSlot(f *testing.F) {
 	f.Add(slotRows{{"bot", "a", "m", ""}: {Totals: Totals{Requests: 3, LastAt: noon}}}.encode())
 	f.Fuzz(func(_ *testing.T, raw []byte) { _ = decodeSlot(raw, map[string]string{}, func(rowID, *Totals) {}) })
 }
+
+func TestTheTopGroupsAreThoseWithTheMostTokensShown(t *testing.T) {
+	store := openStore(t)
+	ctx := context.Background()
+	r := recorder(store)
+	r.SetAccounts(acmeAccounts)
+	r.SetNames(map[string]string{consumers.Sum("busy-key"): "busy", consumers.Sum("cached-key"): "cached", consumers.Sum("warm-key"): "warm"})
+	use := func(key, account, model string, written, cacheReads int64) {
+		rec := via(account, record(key, model, noon))
+		rec.Detail = coreusage.Detail{InputTokens: 1, OutputTokens: written, CacheReadTokens: cacheReads}
+		r.HandleUsage(ctx, rec)
+	}
+	// with cache reads the order would be cached, warm, busy
+	use("busy-key", "a.json", "m-busy", 82_800, 10)
+	use("cached-key", "b.json", "m-cached", 29_100, 900_000)
+	use("warm-key", "c.json", "m-warm", 19_400, 500_000)
+	flush(t, r)
+	for by, want := range map[string][]string{"consumer": {"busy", "cached", "warm"}, "model": {"m-busy", "m-cached", "m-warm"}, "account": {"a.json", "b.json", "c.json"}} {
+		for top := 1; top <= 3; top++ {
+			q := lastDays(1)
+			q.GroupBy, q.Top, q.Order = []string{by}, top, "tokens"
+			var got []string
+			for _, g := range r.Query(ctx, q).Groups {
+				got = append(got, g.Consumer+g.Account+g.Model)
+			}
+			if !slices.Equal(got, want[:top]) {
+				t.Errorf("top %d by %s = %v, want %v", top, by, got, want[:top])
+			}
+		}
+	}
+}

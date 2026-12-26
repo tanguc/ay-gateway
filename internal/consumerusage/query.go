@@ -308,7 +308,9 @@ func (t *tally) rank(order string) int64 {
 	case "refused":
 		return t[2]
 	}
-	return t[3] + t[4] + t[5] + t[6] + t[7]
+	// what a limit counts and what every list shows. Cache reads stand apart:
+	// they are many times more and would decide the order alone
+	return t[3] + t[4] + t[6] + t[7]
 }
 
 // view is a query with what it needs to look at a row.
