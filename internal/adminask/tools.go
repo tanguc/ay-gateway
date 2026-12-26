@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/MoeForge/moego/json"
 )
 
 func str(about string) map[string]any { return map[string]any{"type": "string", "description": about} }
@@ -56,10 +58,9 @@ var tools = []*tool{
 	{name: "consumers_list", says: "Looking at the client keys", route: "GET /consumers", mcp: "consumers_list"},
 	{name: "consumer_who_answers", says: "Working out who answers", route: "GET /consumers/:name/answers", mcp: "consumer_who_answers", take: []string{"name", "model", "account"}, need: []string{"name"}},
 	{name: "key_templates_list", says: "Looking at the key templates", route: "GET /key-templates", mcp: "key_templates_list"},
-	{name: "pools_list", says: "Looking at the pools", route: "GET /pools", mcp: "pools_list"},
 	{name: "gateway_state", says: "Looking at the gateway", route: "GET /gateway", about: "How the gateway does: its version and address, whether the access rules run and can be started, and whether all client keys are paused."},
 
-	{name: "accounts_list", says: "Looking at the accounts", route: "GET /accounts", about: "Every account of the gateway, plans and bought keys, with its state, limits, group, and the keys and pools that use it. Other tools take id, and for an account with a login file its file and auth_index. A bought key account has its keys with their ranks in keys."},
+	{name: "accounts_list", says: "Looking at the accounts", route: "GET /accounts", about: "Every account of the gateway, plans and bought keys, with its state, limits, group, and the keys that use it. Other tools take id, and for an account with a login file its file and auth_index. A bought key account has its keys with their ranks in keys."},
 	{name: "account_models", says: "Looking at the models of an account", route: "GET /accounts/models", about: "The models one account serves.", props: fields{"id": str("The id from accounts_list.")}, need: []string{"id"}},
 	{name: "account_settings", says: "Looking at the settings of an account", route: "GET /accounts/settings", about: "Priority, weight, note, model names and left-out models of an account with a login file.",
 		props: fields{"name": str("The file from accounts_list.")}, need: []string{"name"}},
@@ -77,9 +78,9 @@ var tools = []*tool{
 	{name: "person_show", says: "Looking at a person", route: "GET /people/:id", about: "One person, with the client keys they were shown.", props: fields{"id": str("The id from people_list.")}, need: []string{"id"}},
 	{name: "roles_list", says: "Looking at the roles", route: "GET /roles", about: "The roles and what each may do."},
 
-	{name: "consumer_create", says: "Preparing a new key", route: "POST /consumers", mcp: "consumer_create", take: []string{"name", "accounts", "template"}, need: []string{"name"}, typed: typedNo,
+	{name: "consumer_create", says: "Preparing a new key", route: "POST /consumers", mcp: "consumer_create", take: []string{"name", "accounts", "order", "next_models", "same_as", "template"}, need: []string{"name"}, typed: typedNo,
 		about: "Make a client key that reaches only the chosen accounts. The person sees the key once, you never do.", plan: planCreate},
-	{name: "consumer_set_accounts", says: "Preparing the change", route: "PUT /consumers/:name/accounts", mcp: "consumer_set_accounts", take: []string{"name", "accounts"}, need: []string{"name", "accounts"},
+	{name: "consumer_set_accounts", says: "Preparing the change", route: "PUT /consumers/:name/accounts", mcp: "consumer_set_accounts", take: []string{"name", "accounts", "order", "next_models", "same_as"}, need: []string{"name"},
 		typed: typedMaybe, destructive: true, plan: planAccounts},
 	{name: "consumer_set_rules", says: "Preparing the change", route: "PATCH /consumers/:name/rules", mcp: "consumer_set_rules", take: append([]string{"name", "clear"}, ruleNames...), need: []string{"name"},
 		typed: typedMaybe, destructive: true, plan: planRules},
@@ -118,16 +119,6 @@ var tools = []*tool{
 		p.change("Template", one.Template, nil)
 		return err
 	}},
-	{name: "consumer_use_pool", says: "Preparing the change", route: "PUT /consumers/:name/pool", mcp: "consumer_use_pool", take: []string{"name", "pool"}, need: []string{"name", "pool"},
-		typed: typedMaybe, destructive: true, plan: func(p *plan) error {
-			one, err := p.consumer()
-			if err == nil {
-				err = p.pool(p.str("pool"))
-			}
-			p.say("Let the key "+quoted(p.str("name"))+" use the pool "+quoted(p.str("pool")), "It reaches the accounts of the pool and no others, now and with each later change of it. Its key, rules and limits stay.")
-			p.change("Pool", one.Pool, p.str("pool"))
-			return err
-		}},
 	{name: "consumer_set_note", says: "Preparing the change", route: "PUT /consumers/:name/note", mcp: "consumer_note", take: []string{"name", "note"}, need: []string{"name", "note"}, typed: typedNo, plan: func(p *plan) error {
 		one, err := p.consumer()
 		p.say("Change the note of "+quoted(p.str("name")), "A note is for people. No client and no provider gets it.")
@@ -189,12 +180,17 @@ var tools = []*tool{
 		}
 		return err
 	}},
-	{name: "unnamed_key_name", says: "Preparing the change", route: "POST /keys/:fingerprint/name", mcp: "unnamed_key_name", take: []string{"fingerprint", "index", "name", "accounts"}, need: []string{"fingerprint", "index", "name", "accounts"},
+	{name: "unnamed_key_name", says: "Preparing the change", route: "POST /keys/:fingerprint/name", mcp: "unnamed_key_name", take: []string{"fingerprint", "index", "name", "accounts", "order", "next_models", "same_as"}, need: []string{"fingerprint", "index", "name"},
 		typed: typedMaybe, destructive: true, plan: func(p *plan) error {
 			err := p.unnamed()
 			p.say("Name the key "+quoted(p.str("fingerprint"))+" "+quoted(p.str("name")), "The key stays the same, but from then on it reaches only these accounts.")
-			p.change("Accounts", "every account of its group", p.accounts(texts(p.args["accounts"])))
-			return err
+			if err != nil {
+				return err
+			}
+			if err = p.oneOf("accounts", "same_as"); err != nil {
+				return err
+			}
+			return p.answers(consumerView{}, "every account of its group")
 		}},
 	{name: "unnamed_key_revoke", says: "Preparing the change", route: "POST /keys/:fingerprint/revoke", mcp: "unnamed_key_revoke", take: []string{"fingerprint", "index"}, need: []string{"fingerprint", "index"},
 		typed: typedYes, destructive: true, plan: func(p *plan) error {
@@ -395,7 +391,6 @@ func orAll(v any) any {
 
 type consumerView struct {
 	Name     string `json:"name"`
-	Pool     string `json:"pool"`
 	Note     string `json:"note"`
 	Accounts []struct {
 		ID    string `json:"id"`
@@ -405,20 +400,53 @@ type consumerView struct {
 	Shared   []string       `json:"shared_globs"`
 	Template string         `json:"template"`
 	Rules    map[string]any `json:"rules"`
+	Answers  struct {
+		Order      string     `json:"order"`
+		Accounts   []any      `json:"accounts"`
+		NextModels nextModels `json:"next_models"`
+		SameAs     string     `json:"same_as"`
+		FollowedBy []string   `json:"followed_by"`
+	} `json:"answers"`
 }
+
+type nextModels struct {
+	On     *bool     `json:"on"`
+	Models *[]string `json:"models"`
+}
+
+// orderNames are the words of the page.
+var orderNames = map[string]string{"gateway": "as the gateway does", "fill-first": "one after the other", "in-turn": "in turn", "by-share": "by share"}
 
 func (p *plan) consumer() (consumerView, error) {
 	p.typed = p.str("name")
+	return p.keyNamed(p.typed)
+}
+
+func (p *plan) keyNamed(name string) (consumerView, error) {
 	var now struct {
 		Consumers []consumerView `json:"consumers"`
 	}
 	err := p.read("/consumers", "/consumers", nil, &now)
 	for _, one := range now.Consumers {
-		if one.Name == p.str("name") {
+		if one.Name == name {
 			return one, err
 		}
 	}
 	return consumerView{}, or(err, "there is no client key with this name")
+}
+
+// follows says why no key can follow this one. The gateway checks again.
+func (p *plan) follows(name string) error {
+	one, err := p.keyNamed(name)
+	switch {
+	case err != nil:
+		return fmt.Errorf("same_as: %w", err)
+	case one.Answers.SameAs != "":
+		return fmt.Errorf("the key in same_as follows %s itself; name that one", one.Answers.SameAs)
+	case one.Template != "":
+		return fmt.Errorf("the key in same_as has a key template, so no key can follow it")
+	}
+	return nil
 }
 
 func (p *plan) unnamed() error {
@@ -460,27 +488,142 @@ func (p *plan) accounts(ids []string) []string {
 	return out
 }
 
+// oneOf wants one of these arguments and no other of them.
+func (p *plan) oneOf(names ...string) error {
+	given := 0
+	for _, name := range names {
+		if v := p.args[name]; v != nil && v != "" {
+			given++
+		}
+	}
+	if given != 1 {
+		return fmt.Errorf("give one of these: %s", strings.Join(names, ", "))
+	}
+	return nil
+}
+
 func planCreate(p *plan) error {
 	name, template := p.str("name"), p.str("template")
-	if (template == "") == (p.args["accounts"] == nil) {
-		return fmt.Errorf("give accounts or a template, one of them")
+	if err := p.oneOf("accounts", "same_as", "template"); err != nil {
+		return err
 	}
 	p.say("Make a client key named "+quoted(name), "The key is shown once, after you accept.")
 	if template != "" {
+		if p.args["order"] != nil || p.args["next_models"] != nil {
+			return fmt.Errorf("a key with a template has no order and no next models of its own")
+		}
 		_, err := p.template(template)
 		p.change("Template", nil, template)
 		return err
 	}
-	p.change("Accounts", nil, p.accounts(texts(p.args["accounts"])))
-	return nil
+	return p.answers(consumerView{}, nil)
 }
 
 func planAccounts(p *plan) error {
 	one, err := p.consumer()
-	p.say("Change the accounts of "+quoted(p.str("name")), "Accounts that are left out stop working for this key at once. The key stays the same.")
-	// what it has can be a pattern that also reaches accounts of later
-	p.change("Accounts", p.accounts(append(one.Globs, one.Shared...)), p.accounts(texts(p.args["accounts"])))
-	return err
+	if err != nil {
+		return err
+	}
+	text := "The key stays the same."
+	if p.args["accounts"] != nil {
+		text = "Accounts that are left out stop working for this key at once. " + text
+	}
+	p.say("Change who answers "+quoted(p.str("name")), text)
+	var had any
+	if one.Answers.Order != "gateway" || one.Answers.SameAs != "" {
+		list, _ := p.withShares(one.Answers.Accounts)
+		had = list
+	} else {
+		// what it has can be a pattern that also reaches accounts of later
+		had = p.accounts(append(one.Globs, one.Shared...))
+	}
+	return p.answers(one, had)
+}
+
+// answers puts who answers a key on the card: the accounts with their shares,
+// the order, the next models, and the key it follows. had is what stands there
+// for the accounts of now.
+func (p *plan) answers(one consumerView, had any) error {
+	leader, now := p.str("same_as"), one.Answers
+	if leader != "" {
+		if p.args["accounts"] != nil || p.args["order"] != nil || p.args["next_models"] != nil {
+			return fmt.Errorf("a key that follows another one takes no accounts, order or next models of its own")
+		}
+		if err := p.follows(leader); err != nil {
+			return err
+		}
+		p.text += " It uses the accounts, the order and the next models of the key it follows, now and with each later change of them."
+		p.change("Follows", now.SameAs, leader)
+		return nil
+	}
+	if p.args["accounts"] == nil && p.args["order"] == nil && p.args["next_models"] == nil {
+		return fmt.Errorf("name at least one of accounts, order, next_models and same_as")
+	}
+	if now.SameAs != "" && (p.args["accounts"] != nil || p.args["order"] != nil) {
+		p.change("Follows", now.SameAs, nil)
+	}
+	if v, given := p.args["accounts"].([]any); given {
+		list, err := p.withShares(v)
+		if err != nil {
+			return err
+		}
+		p.change("Accounts", had, list)
+	}
+	if order := p.str("order"); order != "" {
+		var before any
+		if now.Order != "" {
+			before = orderNames[now.Order]
+		}
+		p.change("Order", before, orderNames[order])
+	}
+	if v, given := p.args["next_models"].(map[string]any); given {
+		var next nextModels
+		raw, _ := json.Marshal(v)
+		if json.Unmarshal(raw, &next) != nil || next.On == nil && next.Models == nil {
+			return fmt.Errorf("the argument next_models has the wrong form")
+		}
+		if next.On != nil {
+			p.change("Goes on with other models", now.NextModels.On != nil && *now.NextModels.On, *next.On)
+		}
+		if next.Models != nil {
+			var before any
+			if now.NextModels.Models != nil {
+				before = *now.NextModels.Models
+			}
+			p.change("Next models", before, *next.Models)
+		}
+	}
+	if len(now.FollowedBy) > 0 {
+		p.text += " The keys that follow it change with it."
+		p.change("Also changes", nil, now.FollowedBy)
+	}
+	return nil
+}
+
+// withShares writes a list of accounts for a card.
+func (p *plan) withShares(list []any) ([]string, error) {
+	ids, shares := []string{}, []string{}
+	for _, one := range list {
+		id, share := "", ""
+		switch t := one.(type) {
+		case string:
+			id = t
+		case map[string]any:
+			id, _ = t["id"].(string)
+			if n, ok := t["share"].(float64); ok {
+				share = ": " + shown(n) + "%"
+			}
+		}
+		if id == "" {
+			return nil, fmt.Errorf("an account has no id")
+		}
+		ids, shares = append(ids, id), append(shares, share)
+	}
+	out := p.accounts(ids)
+	for i := range out {
+		out[i] += shares[i]
+	}
+	return out, nil
 }
 
 func planRules(p *plan) error {
@@ -815,21 +958,6 @@ func planPerson(p *plan) error {
 		return fmt.Errorf("name at least one value to change")
 	}
 	return nil
-}
-
-func (p *plan) pool(name string) error {
-	var now struct {
-		Pools []struct {
-			Name string `json:"name"`
-		} `json:"pools"`
-	}
-	err := p.read("/pools", "/pools", nil, &now)
-	for _, one := range now.Pools {
-		if one.Name == name {
-			return err
-		}
-	}
-	return or(err, "there is no pool with this name")
 }
 
 type gatewayView struct {

@@ -94,6 +94,12 @@ func (t *tool) check(args map[string]any) error {
 }
 
 func fits(v any, schema map[string]any) bool {
+	if choices, several := schema["anyOf"].([]any); several {
+		return slices.ContainsFunc(choices, func(one any) bool {
+			choice, _ := one.(map[string]any)
+			return fits(v, choice)
+		})
+	}
 	switch schema["type"] {
 	case "string":
 		s, ok := v.(string)

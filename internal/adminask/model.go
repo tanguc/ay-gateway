@@ -228,7 +228,7 @@ func (a *Assistant) model(ctx context.Context, set Settings, messages []message,
 func (a *Assistant) HasKey(consumer string) bool { return a.opts.KeyOf(consumer) != "" }
 
 // KeyNotExact is the error of a key Ask AI can't answer with.
-var KeyNotExact = &Refusal{http.StatusConflict, "ask_key_not_exact", "Ask AI answers only with a client key that has a name and uses a pool or accounts chosen one by one. This key reaches accounts by a pattern or by its group."}
+var KeyNotExact = &Refusal{http.StatusConflict, "ask_key_not_exact", "Ask AI answers only with a client key that has a name and accounts chosen one by one. This key reaches accounts by a pattern or by its group."}
 
 // Fits says whether a consumer can be chosen.
 func (a *Assistant) Fits(consumer string) bool {
