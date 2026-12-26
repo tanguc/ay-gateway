@@ -163,6 +163,9 @@ type UsageView struct {
 	Public bool
 	// Own limits the view to the usage of one consumer
 	Own string
+	// Unnamed is the view of a person who does not see accounts: each account
+	// is a line without id, ref, name and host
+	Unnamed bool
 }
 
 // RefuseUsage answers a key that asks for more than its own usage. It is the
@@ -181,6 +184,10 @@ func (v UsageView) access() string {
 
 // account hides what a view may not show of an account.
 func (v UsageView) account(id, ref, name, host *string, provider string) {
+	if v.Unnamed {
+		*id, *ref, *name, *host = "", "", "", ""
+		return
+	}
 	if !v.Public {
 		return
 	}

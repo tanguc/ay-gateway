@@ -152,7 +152,7 @@ export function stepsOf(one: Entry, name: Names): Step[] {
     const next = one.tries[i + 1];
     const text = t.error ? (Object.hasOwn(steps, t.error.kind) ? steps[t.error.kind]! : "Did not work") : one.result === "canceled" ? "Started to answer" : "Answered";
     const model = t.model && t.model !== one.model ? `, with ${t.model}` : "";
-    const again = next && t.error ? `, ${next.account === t.account ? "tried again" : "went on"} ${waited(Date.parse(next.started) - end)}` : "";
+    const again = next && t.error ? `, ${!t.account ? "tried once more" : next.account === t.account ? "tried again" : "went on"} ${waited(Date.parse(next.started) - end)}` : "";
     out.push({ title: name(t.account), text: text + model + again, tone: t.error ? "bad" : "ok", at: Math.max(0, end - start) });
   });
   if (one.tries_left_out) out.push({ title: plural(one.tries_left_out, "more try", "more tries"), text: "Only the first ones are kept", tone: "end" });
@@ -236,7 +236,8 @@ export function tell(one: Entry, name: Names, key: Key | undefined, accounts: Ac
   const times = one.tries.length + (one.tries_left_out ?? 0);
   const tried = times > 1 ? ` The gateway tried ${count(times)} times, then gave up.` : "";
   const used = new Set(one.tries.map((t) => t.account));
-  const alone = key && key.accounts.length > 0 && key.accounts.every((a) => used.has(a.id)) ? ` ${who} has no other account to go to.` : "";
+  // without names nothing says whether these were all of its accounts
+  const alone = key && key.accounts.length > 0 && key.accounts.every((a) => a.id && used.has(a.id)) ? ` ${who} has no other account to go to.` : "";
   const look = account && { text: `Open ${account.name}`, to: accountPage(account.id) };
   const kind = one.error?.kind ?? last?.error?.kind ?? "";
   switch (kind) {

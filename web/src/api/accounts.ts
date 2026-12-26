@@ -118,8 +118,9 @@ export function namesOf(accounts: Account[] = []): Names {
     if ((one.keys?.length ?? 0) > 1) one.keys!.forEach((key, i) => names.set(key.id, `${one.name}, ${places[i] ?? `${i + 1}th`} key`));
     names.set(one.id, one.name);
   }
-  // without the list, for a role that may not see accounts: a bought key is "provider:name:mark"
-  return (id) => names.get(id) ?? /^[^:]+:(.+):[0-9a-f]{12}$/.exec(id)?.[1] ?? id.replace(/\.json$/, "");
+  // without the list, for a key manager with accounts of their own: a bought key is "provider:name:mark".
+  // The gateway sends "" to a role that does not see accounts
+  return (id) => (id ? (names.get(id) ?? /^[^:]+:(.+):[0-9a-f]{12}$/.exec(id)?.[1] ?? id.replace(/\.json$/, "")) : "An account");
 }
 
 const isWeek = (window: string) => window !== "5h" && window !== "five_hour";

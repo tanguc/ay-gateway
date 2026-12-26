@@ -266,8 +266,23 @@ then shows `2 accounts` where it has names for others.
 | `consumer` in the answer of `POST /consumers` and of every change of a key: its accounts, pool, template, rules, note, a new key, the end of an overlap, an undo, a name for a key without one | the same as in the list |
 | `GET /key-templates`, `template` in the answer of a change | `"accounts": [{"id": "", "present": true}]` |
 | `GET /pools`, `pool` in the answer of a change and of an undo | `"accounts": [{"id": "", "share": null, "present": true}]`, no `provider` or `kind` |
-| `GET /consumers/<name>/answers`, `GET /routing/answers` | `""` for each id in `answers` and `next_answers`. `accounts` has the accounts of the key with `"id": ""`, `disabled`, `answers`, `reachable` and `reasons`. Accounts the key does not reach (`not_in_accounts`, `other_group`) are left out, so the list does not say how many accounts the gateway has. With `account=` the answer is 403 `no_right` |
+| `GET /consumers/<name>/answers`, `GET /routing/answers` | `""` for each id in `answers` and `next_answers`. `accounts` has the accounts of the key with `"id": ""`, `disabled`, `answers`, `reachable` and `reasons`. Accounts the key does not reach (`"reachable": false`) are left out, so the list does not say how many accounts the gateway has. With `account=` the answer is 403 `no_right` |
 | `GET /people`, `GET /people/<id>` | `accounts` of someone limited to accounts, and of an invite, has `""` for each. `GET /me` and the session keep one's own list |
+| `GET /usage/stats` | a line of `groups` by account has `""` for `account`, `account_ref` and `account_name` and no `upstream_host`. `provider` and the numbers stay. With `account=` the answer is 403 `no_right` |
+| `GET /usage/limits`, `GET /usage/forecast` | `""` for `account` and `account_name` of each line. With `account=` 403 `no_right` |
+| `GET /usage/live` | the same for each of `accounts`. With `set=` 403 `no_right`. The stream ends with `no_right` when the person gets or loses `accounts` see, and the page opens it again |
+| `GET /limits/claude`, `GET /limits/copilot` | `""` for `name`, `email` and `auth_index` of each login, and for the name of a Console account and the `name` and `uuid` of its organizations |
+| `GET /tries`, `GET /logs/requests` | `""` for `account` of each of `tries`, so a request says how many accounts it tried and what each answered. With `account=` 403 `no_right` |
+| `GET /logs` | no `account` in `failed`. In `entries`, and in `route` and `error` of `failed`, `(an account)` stands where the text has the id, name, email or label of an account of the gateway |
+| `GET /logs/messages`, `GET /logs/failed`, `GET /logs/requests/text` | `(an account)` in the texts, the same way. `q` searches what is left, so the name of an account finds nothing |
+| `GET /audit` | `"target": ""` for a line of a route that acts on an account: all but those below `access`, `config`, `config-file`, `config-versions`, `consumers`, `gateway`, `key-templates`, `observability`, `plugins`, `pools`, `server` and `unnamed-keys`, and the lines of the page about people. `(an account)` in `target` and `detail` of the others |
+
+A name is taken out of a text as a whole word of 4 characters or more, so an account called `work` leaves `network`
+as it is. What a provider wrote about an account in other words stays: the text of a request is for `texts` see.
+
+Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /gateway`, `GET /roles`, `GET /settings`,
+`GET /session`, `GET /usage`, `GET /usage/apps`, `GET /usage/prices`, `GET /config-versions` and `GET /config-file`
+(paths of the config and counts, `follows` names the kind of account and never its key).
 
 | Route | Right | |
 |---|---|---|
@@ -293,7 +308,7 @@ then shows `2 accounts` where it has names for others.
 | `PUT /consumers/<name>/accounts`, `POST /keys/<fingerprint>/name` | `keys` change, with `accounts` also `accounts` see | the second takes `pool` in place of `accounts` |
 | `PATCH /consumers/<name>/rules` | `keys` change | the [rules](management-api-v8.md#rules) of a key. For a key made elsewhere also `confirm_name` |
 | `GET /ask`, `POST /ask` and below | `ask` use, the settings owners only. Without it `GET /ask` says only `{"may_ask": false}` | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
-| `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit` |
+| `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit`. `account` takes `accounts` see |
 | `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules), and makes no key when one is wrong |
 | `POST /consumers/<name>/key` | `keys` change | takes `overlap_minutes`. For the gateway's own key: owners only (`owner_only`), with `confirm_name` and an overlap (`overlap_needed`). Asks each time |
 | `POST /consumers/<name>/overlap/end` | `keys` change | the old key stops now |
@@ -407,13 +422,13 @@ right of its own, `use`, and is no role alone.
 
 | Area | | Owner | Admin | Key manager | Viewer |
 |---|---|---|---|---|---|
-| `usage` | overview, tokens, limits | see | see | | see |
+| `usage` | overview, tokens, limits. By account only with `accounts` see | see | see | | see |
 | `keys` | client keys, pools, templates, who would answer | all | all | all, own accounts | |
 | `accounts` | signed-in accounts and provider keys | all | all | | |
 | `routing` | routing, retries, cooldowns | see, change | see, change | | |
-| `logs` | warnings, errors, failed requests, accounts tried | see | see | | see |
+| `logs` | warnings, errors, failed requests, how many accounts were tried. Which ones only with `accounts` see | see | see | | see |
 | `texts` | the prompts and answers in them | see | see | | |
-| `history` | the audit trail | see | see | | |
+| `history` | the audit trail. Which account a line is about only with `accounts` see | see | see | | |
 | `people` | people and roles | all | | | |
 | `settings` | everything else, plugins, earlier configs | see, change | | | |
 | `ask` | asking Ask AI | use | use | use | |

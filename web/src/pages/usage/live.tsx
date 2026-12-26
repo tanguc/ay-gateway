@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNamesAccounts } from "@/api/session";
 import { type LiveUsage, useLive } from "@/api/live";
 import { tokensOf, type UsageTotals } from "@/api/usage";
 import { Button } from "@/components/ui/button";
@@ -125,7 +126,9 @@ function Numbers({ title, row, none }: { title: string; row: UsageTotals; none: 
 const most = 50;
 
 function Split({ usage }: { usage: LiveUsage }) {
-  const [by, setBy] = useState<"account" | "model">("account");
+  const named = useNamesAccounts();
+  const [picked, setBy] = useState<"account" | "model">("account");
+  const by = named ? picked : "model";
   const [all, setAll] = useState(false);
   const rows = liveRows(usage, by);
   const number = (id: string, head: string, cell: (r: LiveRow) => string, wide = true): Column<LiveRow> => ({ id, head, cell, right: true, wide });
@@ -143,15 +146,17 @@ function Split({ usage }: { usage: LiveUsage }) {
       className="ug"
       title="Last 5 minutes and today"
       action={
-        <Segmented
-          label="Split by"
-          value={by}
-          items={[
-            { value: "account", label: "Account" },
-            { value: "model", label: "Model" },
-          ]}
-          onChange={setBy}
-        />
+        named && (
+          <Segmented
+            label="Split by"
+            value={by}
+            items={[
+              { value: "account", label: "Account" },
+              { value: "model", label: "Model" },
+            ]}
+            onChange={setBy}
+          />
+        )
       }
     >
       {rows.length ? (

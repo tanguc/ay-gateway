@@ -41,12 +41,22 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	api.GET("/consumers", p.signedIn(p.listConsumers))
 	read("/usage", v8+"/observability/usage/consumers", "from", "to")
 	// neither has a text of a request or an error
-	read("/tries", v8+"/observability/requests/tries", "consumer", "account", "result", "request_id", "limit")
-	read("/audit", v8+"/observability/audit", "limit")
+	api.GET("/tries", p.signedIn(func(c *gin.Context, s session) {
+		q := url.Values{}
+		for _, name := range []string{"consumer", "account", "result", "request_id", "limit"} {
+			if v := c.Query(name); v != "" {
+				q.Set(name, v)
+			}
+		}
+		p.passUnnamed(c, s, v8+"/observability/requests/tries", q, "requests")
+	}))
+	api.GET("/audit", p.signedIn(p.listAudit))
 	// ask the provider for what is left, a minute from the cache
-	read("/limits/claude", v0+"/account-usage")
+	api.GET("/limits/claude", p.signedIn(func(c *gin.Context, s session) {
+		p.passUnnamed(c, s, v0+"/account-usage", nil, "data")
+	}))
 	api.GET("/limits/copilot", p.signedIn(func(c *gin.Context, s session) {
-		p.pass(c, s, http.MethodGet, v0+"/account-info", url.Values{"provider": {"copilot"}}, nil)
+		p.passUnnamed(c, s, v0+"/account-info", url.Values{"provider": {"copilot"}}, "logins")
 	}))
 	p.registerSignIn(api)
 

@@ -1,5 +1,6 @@
 import path from "node:path";
-import { type Ctx, type Handler, now, Refusal, type Routes, wantsConfirm, withoutAccounts } from "./lib";
+import { type Ctx, type Handler, now, Refusal, type Routes, seesNoAccounts, wantsConfirm } from "./lib";
+import { withoutAccounts } from "./unnamed";
 
 // A gateway that isn't one: answers the API of the back office with made-up
 // data. It also serves the built page with the headers of the real gateway.
@@ -124,8 +125,7 @@ async function answer(req: Request, url: URL, flags: Set<string>): Promise<Respo
   if (out instanceof Response) return out;
   if (out instanceof Refusal) return json(out.body, out.status);
   // pools.ts does its own
-  const named = flags.has("adminkey") || !(flags.has("recruiter") || flags.has("auditor"));
-  return json(named || !out || typeof out !== "object" || Array.isArray(out) ? out : withoutAccounts(hit.name, out as Record<string, any>));
+  return json(!seesNoAccounts(flags) || !out || typeof out !== "object" || Array.isArray(out) ? out : withoutAccounts(hit.name, out as Record<string, any>));
 }
 
 const built = path.resolve(import.meta.dir, "../../internal/adminpage/web2");

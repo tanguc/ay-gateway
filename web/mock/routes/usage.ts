@@ -1,5 +1,6 @@
 import { accountList, keys, notes, unnamed } from "../data";
-import { ago, ahead, type Ctx, dayOf, now, offset, refuse, rng, type Routes, startOf } from "../lib";
+import { ago, ahead, type Ctx, dayOf, now, offset, refuse, rng, type Routes, seesNoAccounts, startOf } from "../lib";
+import { unnamedLine } from "../unnamed";
 
 type Cell = Record<string, number>;
 const fields = ["requests", "failed", "refused", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "other_tokens", "cost", "unpriced_requests"];
@@ -180,6 +181,7 @@ function live({ flags }: Ctx) {
   const all = today("account");
   const accounts: Record<string, unknown>[] = all.groups.map((g, i) => ({ account_ref: g.account_ref, account_name: g.account_name, provider: g.provider, models: [], ...row(g, i) }));
   if (flags.has("many")) for (let i = 0; i < 500; i++) accounts.push({ account_ref: `ref-${i}`, account_name: i % 9 ? `account-${i}@example.com` : `a-very-long-account-name-without-any-break-in-it-${i}@subsidiary.example.com`, provider: "claude", models: [], today: part(500 - i), recent: part(i % 7) });
+  if (seesNoAccounts(flags)) accounts.splice(0, accounts.length, ...accounts.map(unnamedLine));
   const totals = { today: all.totals, recent: quiet ? { seconds: 300, ...nothing } : recent, models: today("model").groups.map((g, i) => ({ model: g.model, ...row(g, i) })) };
   const say = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   let timer: ReturnType<typeof setInterval>;

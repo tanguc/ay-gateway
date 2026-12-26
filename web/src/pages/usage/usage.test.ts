@@ -88,3 +88,15 @@ test("live rows stay in order with thousands of events, the busiest first", () =
   expect(rows).toHaveLength(500);
   expect(rows[0]!.name).toBe("a499");
 });
+
+test("without the right to see accounts nothing is split or filtered by account", () => {
+  // as the gateway answers then: each account without ref and name
+  const account = (n: number) => ({ account_ref: "", account_name: "", provider: "claude", today: row({ requests: n }), recent: row({ requests: n }), models: [] });
+  const totals = { today: row({}), recent: { ...row({}), seconds: 300 }, models: [{ model: "m", today: row({ requests: 3 }), recent: row({ requests: 3 }) }] };
+  const usage = merge(null, { full: true, at: "", day: "", timezone: "", totals, accounts: [account(1), account(2)] });
+  expect(liveRows(usage, "account")).toEqual([]);
+  expect(liveRows(usage, "model")).toHaveLength(1);
+  const typed = new URLSearchParams("by=account&account=claude-work.json&model=m");
+  expect(readView(typed, false)).toMatchObject({ by: "key", filters: { model: "m" } });
+  expect(readView(typed)).toMatchObject({ by: "account", filters: { account: "claude-work.json", model: "m" } });
+});

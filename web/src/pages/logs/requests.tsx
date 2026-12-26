@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useSearchParams } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { useKeys } from "@/api/keys";
-import { useCan } from "@/api/session";
+import { useCan, useNamesAccounts } from "@/api/session";
 import { useStats } from "@/api/usage";
 import { Button, TextButton, TextLink } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/choice";
@@ -31,7 +31,9 @@ export function Requests() {
   const name = useMemo(() => namesOf(accounts.data), [accounts.data]);
 
   const what = (["failed", "refused"].includes(query.get("what") ?? "") ? query.get("what") : "all") as What;
-  const [key, account, open] = [query.get("key") ?? "", query.get("account") ?? "", query.get("request")];
+  // a filter by account takes the right to see accounts
+  const named = useNamesAccounts();
+  const [key, account, open] = [query.get("key") ?? "", named ? (query.get("account") ?? "") : "", query.get("request")];
   // the sheet goes into the history of the browser, a filter does not
   const set = (next: Record<string, string>, replace = true) => {
     setQuery(
@@ -73,9 +75,11 @@ export function Requests() {
         <label className="min-w-0">
           <Select label="Key" value={key} options={[{ value: "", label: "Every key" }, ...keyNames.map((one) => ({ value: one, label: keyName(one) }))]} onChange={(to) => set({ key: to })} />
         </label>
-        <label className="min-w-0">
-          <Select label="Account" value={account} options={[{ value: "", label: "Every account" }, ...accountIds.map((id) => ({ value: id, label: name(id) }))]} onChange={(to) => set({ account: to })} />
-        </label>
+        {named && (
+          <label className="min-w-0">
+            <Select label="Account" value={account} options={[{ value: "", label: "Every account" }, ...accountIds.map((id) => ({ value: id, label: name(id) }))]} onChange={(to) => set({ account: to })} />
+          </label>
+        )}
       </div>
       <section className="card" aria-label={heading}>
         <div className="ch flex-wrap">

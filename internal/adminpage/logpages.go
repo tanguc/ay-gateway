@@ -59,9 +59,17 @@ func (p *Page) listRequests(c *gin.Context, s session) {
 			query[name] = v
 		}
 	}
+	// a filter by account names one
+	if !s.namesAccounts() && len(query["account"]) > 0 {
+		noRight(c)
+		return
+	}
 	var out map[string]json.RawMessage
 	if !p.read(c, s, v8+"/observability/requests/tries", query, &out) {
 		return
+	}
+	if !s.namesAccounts() {
+		out["requests"] = inEach(out["requests"], withoutAccountName)
 	}
 	var list []map[string]any
 	if err := json.Unmarshal(out["requests"], &list); err != nil {
@@ -207,6 +215,10 @@ func (p *Page) listMessages(c *gin.Context, s session) {
 	if !p.read(c, s, v8+"/observability/logs", url.Values{"limit": {strconv.Itoa(messageLines)}}, &log) {
 		return
 	}
+	names, ok := p.hidden(c, s)
+	if !ok {
+		return
+	}
 	texts, want, request := s.may(adminpeople.Texts, adminpeople.See), strings.ToLower(c.Query("q")), c.Query("request")
 	if ai, _ := forAI(c); ai {
 		texts = false
@@ -217,8 +229,9 @@ func (p *Page) listMessages(c *gin.Context, s session) {
 			before != "" && (one.Time > before || one.Time == before && one.nth >= nth) {
 			continue
 		}
-		// masked before the search: finding a part of a secret would give it away
-		one.Text = hideSecrets(one.Text, who.secrets...)
+		// masked before the search: finding a part of a secret would give it away,
+		// and so would finding the name of an account
+		one.Text = names.hide(hideSecrets(one.Text, who.secrets...))
 		if !texts {
 			one.Text = withoutQuote(one.Text)
 		}

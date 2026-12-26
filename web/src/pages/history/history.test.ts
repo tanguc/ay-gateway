@@ -64,3 +64,13 @@ test("the same refusal is one line, newest first", () => {
 test("a file that a spreadsheet opens safely", () => {
   expect(csv([["a", 'say "hi", you'], ["=1+1", "-x"]])).toBe('a,"say ""hi"", you"\r\n\'=1+1,\'-x\r\n');
 });
+
+test("without the name of an account a line still says what was done", () => {
+  // as the gateway answers for a role that does not see accounts
+  const blank = (method: string, route: string, detail = "") => deed({ method, route: `/v8/management${route}`, target: "", detail }).text;
+  expect(blank("PATCH", "/credentials/status", "disabled")).toBe("switched off an account");
+  expect(blank("DELETE", "/credentials")).toBe("removed an account");
+  expect(blank("PATCH", "/bought-keys", "ranks=2 models=1")).toBe("changed a bought key");
+  // a key without a target stays as it was
+  expect(blank("POST", "/consumers")).toBe("made the key");
+});

@@ -128,15 +128,16 @@ function role(detail: string) {
 }
 
 export function deed(e: Pick<Entry, "method" | "route" | "target" | "detail">): { topic: Topic; text: string } {
-  const what = clean(e.target);
   const detail = e.detail ?? "";
   const route = e.route.replace(/^\/(v\d+\/management|admin\/api)(?=\/)/, "").replace(/^\/observability/, "");
+  // the gateway leaves the name of an account out for a role that does not see accounts
+  const what = clean(e.target) || (topicOf(route) === "accounts" ? "an account" : "");
   if (/^(password|admin key) refused/.test(detail)) return { topic: "people", text: detail.startsWith("password") ? "tried a wrong password" : "tried a wrong admin key" };
   const name = `${e.method} ${route}`;
   if (Object.hasOwn(deeds, name)) {
     const [topic, text] = deeds[name]!;
     if (typeof text === "function") return { topic, text: text(what, detail).trim() };
-    return { topic, text: text.replace("$", () => what).trim() };
+    return { topic, text: text.replace("$", () => what).replace("the bought key an account", "a bought key").trim() };
   }
   // one the page doesn't know yet: say what was asked, not what it means
   return { topic: topicOf(route), text: `used ${name}${what && ` on ${what}`}` };

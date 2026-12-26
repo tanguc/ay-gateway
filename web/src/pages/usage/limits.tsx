@@ -74,8 +74,9 @@ function Lines({ data, window, today }: { data: LimitHistory; window: keyof type
   }
   return (
     <>
-      {(all ? lines : lines.slice(0, most)).map((line) => (
-        <Line key={line.account} line={line} plan={plans.get(line.account)} names={names} starts={starts} now={usedNow(line.points, now) ?? 0} />
+      {(all ? lines : lines.slice(0, most)).map((line, i) => (
+        // an account comes without its id to a role that does not see accounts
+        <Line key={line.account || i} line={line} plan={plans.get(line.account)} names={names} starts={starts} now={usedNow(line.points, now) ?? 0} />
       ))}
       <div className="lr border-t-0! pt-1.5! pb-2.5!" aria-hidden="true">
         <div className="lh hm" />
@@ -108,7 +109,7 @@ const Line = memo(function Line({ line, plan, names, starts, now }: LineProps) {
   const [at, setAt] = useState<number | null>(null);
   const highs = useMemo(() => daily(line.points, starts), [line, starts]);
   const used = at === null ? now : highs[at]!;
-  const name = line.account_name || "Account not known";
+  const name = line.account_name || (line.account ? "Account not known" : "An account");
   return (
     <div className="lr">
       <div className="lh">

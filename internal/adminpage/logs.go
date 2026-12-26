@@ -169,6 +169,19 @@ func (p *Page) showLogs(c *gin.Context, s session) {
 	if ai, _ := forAI(c); ai || !s.may(adminpeople.Texts, adminpeople.See) {
 		withoutTexts(entries, failed)
 	}
+	names, ok := p.hidden(c, s)
+	if !ok {
+		return
+	}
+	if names != nil {
+		for i := range entries {
+			entries[i].Text = names.hide(entries[i].Text)
+		}
+		for i := range failed {
+			one := &failed[i]
+			one.Account, one.Route, one.Error = "", names.hide(one.Route), names.hide(one.Error)
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"to_file": cfg.LoggingToFile, "keeps_failed": cfg.ErrorRequestLogs, "keeps_all": cfg.RequestLog, "keeps": cfg.ErrorLogsMaxFiles,
 		"entries": entries, "failed": failed,
@@ -434,11 +447,15 @@ func (p *Page) openKept(c *gin.Context, s session, id string, is func(keptFile) 
 		refuse(c, http.StatusNotFound, "log_gone", "This request is no longer kept.")
 		return nil, false
 	}
+	names, ok := p.hidden(c, s)
+	if !ok {
+		return nil, false
+	}
 	list = parts(rec.Body.String())
 	for i := range list {
 		one := &list[i]
 		// masked before it is cut, so no secret is cut in half and missed
-		one.Text = hideHeaders(hideSecrets(one.Text, who.secrets...))
+		one.Text = names.hide(hideHeaders(hideSecrets(one.Text, who.secrets...)))
 		if strings.HasPrefix(one.Title, "API REQUEST") {
 			one.Text = plainHeaders(one.Text)
 		}

@@ -63,3 +63,13 @@ test("times of the log are those of the gateway already", () => {
   expect(timeOf("2026-01-01T16:19:04", "2026-01-02")).toBe("1 Jan 16:19");
   expect(timeOf("", "2026-01-02")).toBe("");
 });
+
+test("without the right to see accounts a request says that an account failed, not which", () => {
+  // as the gateway answers then: "" for each account that was tried
+  const blank: Entry = { ...failed, tries: failed.tries.map((t) => ({ ...t, account: "" })) };
+  const unnamed = { name: "bot", accounts: [{ id: "" }] } as unknown as Key;
+  expect(stepsOf(blank, namesOf()).map((s) => s.title)).toEqual(["bot", "An account", "An account", "Failed"]);
+  expect(stepsOf(blank, namesOf())[1]!.text).toContain("tried once more");
+  // nothing says whether these were all the accounts of the key
+  expect(tell(blank, namesOf(), unnamed)).toEqual({ text: "An account had a fault of its own. The gateway tried 2 times, then gave up.", fix: undefined });
+});

@@ -27,12 +27,24 @@ func (p *Page) registerObserve(api *gin.RouterGroup) {
 			p.pass(c, s, http.MethodGet, target, q, nil)
 		}))
 	}
+	// unnamed is read for an answer that names accounts in the lines of list
+	unnamed := func(route, target, list string, query ...string) {
+		api.GET(route, p.signedIn(func(c *gin.Context, s session) {
+			q := url.Values{}
+			for _, name := range query {
+				if v := c.QueryArray(name); len(v) > 0 {
+					q[name] = v
+				}
+			}
+			p.passUnnamed(c, s, target, q, list)
+		}))
+	}
 	const usage = v8 + "/observability/usage"
-	read("/usage/stats", usage+"/stats", "group_by", "from", "to", "bucket", "activity", "tz", "consumer", "account", "model", "provider", "app", "app_kind", "order", "top")
+	unnamed("/usage/stats", usage+"/stats", "groups", "group_by", "from", "to", "bucket", "activity", "tz", "consumer", "account", "model", "provider", "app", "app_kind", "order", "top")
 	read("/usage/apps", usage+"/apps", "consumer", "from", "to")
 	read("/usage/prices", usage+"/prices")
-	read("/usage/limits", usage+"/limits", "from", "to", "account")
-	read("/usage/forecast", usage+"/forecast")
+	unnamed("/usage/limits", usage+"/limits", "limits", "from", "to", "account")
+	unnamed("/usage/forecast", usage+"/forecast", "forecasts")
 	api.GET("/usage/live", p.signedIn(p.liveUsage))
 	api.GET("/gateway", p.signedIn(p.showGateway))
 	api.GET("/models", p.signedIn(p.listModels))
@@ -86,6 +98,7 @@ func (p *Page) liveUsage(c *gin.Context, s session) {
 		}
 		return ""
 	}
+	named := s.namesAccounts()
 	if s.who != nil {
 		viewer = "person " + s.who.Person.ID
 		check = func() string {
@@ -93,7 +106,8 @@ func (p *Page) liveUsage(c *gin.Context, s session) {
 			switch {
 			case !signedIn:
 				return "signed_out"
-			case !may || who.Access.Limited:
+			// with other rights the stream starts again, with or without the names
+			case !may || who.Access.Limited || (session{who: &who}).namesAccounts() != named:
 				return "no_right"
 			}
 			return ""
@@ -104,5 +118,10 @@ func (p *Page) liveUsage(c *gin.Context, s session) {
 		noRight(c)
 		return
 	}
-	management.ServeUsageLive(c, management.UsageView{}, viewer, check)
+	// a set is a choice of accounts
+	if !named && len(c.QueryArray("set")) > 0 {
+		noRight(c)
+		return
+	}
+	management.ServeUsageLive(c, management.UsageView{Unnamed: !named}, viewer, check)
 }

@@ -4,15 +4,24 @@
 package api
 
 import (
+	"bufio"
 	"context"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tanguc/ay-gateway/internal/consumers"
+	"github.com/tanguc/ay-gateway/internal/consumerusage"
+	"github.com/tanguc/ay-gateway/internal/tries"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
 // noAccountsEnv has two accounts, a pool, a template and a key of each kind,
@@ -216,4 +225,269 @@ func TestTheAccountsOfAPersonAreNamedOnlyToWhoSeesAccounts(t *testing.T) {
 	has(t, get(t, bob, "/people"), `"accounts":[""]`, `"name":"Eve"`, `"accounts":null`)
 	// one's own list stays
 	has(t, get(t, dan, "/me"), `"accounts":["one.json","two.json"]`)
+}
+
+// unnamedIn fails when an answer has one of the words that name an account.
+func unnamedIn(t *testing.T, what, body string, words ...string) {
+	t.Helper()
+	for _, word := range append([]string{"one.json", "two.json", "label of"}, words...) {
+		if strings.Contains(body, word) {
+			t.Errorf("%s has %q: %s", what, word, body)
+		}
+	}
+}
+
+// usageOfOne records two requests on one.json, with a limit of it.
+func usageOfOne(t *testing.T) {
+	t.Helper()
+	now := time.Now()
+	r := consumerusage.New()
+	before := consumerusage.SetDefault(r)
+	r.SetActive(func() bool { return true })
+	r.SetAccounts(func() []consumerusage.Account {
+		return []consumerusage.Account{{ID: "one.json", Name: "label of one.json", Provider: "claude", ObservedAt: now,
+			Signals: map[string]string{"Anthropic-Ratelimit-Unified-5h-Utilization": "0.5"}}}
+	})
+	t.Cleanup(func() {
+		_ = r.Flush(context.Background())
+		r.SetActive(nil)
+		r.SetAccounts(nil)
+		consumerusage.SetDefault(before)
+	})
+	for range 2 {
+		r.HandleUsage(context.Background(), coreusage.Record{APIKey: "k", Provider: "claude", AuthID: "one.json", Model: "stats-m", RequestedAt: now,
+			Detail: coreusage.Detail{InputTokens: 3, OutputTokens: 5}})
+	}
+	if err := r.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The usage by account takes the right to see usage, and named each account.
+func TestUsageNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
+	_, _, bob, cara, _ := noAccountsEnv(t)
+	usageOfOne(t)
+	const by = "/usage/stats?group_by=account&model=stats-m"
+	has(t, get(t, cara, by), `"account":"one.json"`, `"account_name":"label of one.json"`, `"requests":2`)
+	body := get(t, bob, by)
+	unnamedIn(t, "the usage by account", body, "upstream_host")
+	// one line for the account, with what it used and from which provider
+	has(t, body, `"account":""`, `"account_ref":""`, `"account_name":""`, `"provider":"claude"`, `"requests":2`)
+	// the totals and the other splits are as they were
+	has(t, get(t, bob, "/usage/stats?group_by=model&model=stats-m"), `"model":"stats-m"`, `"requests":2`)
+
+	has(t, get(t, cara, "/usage/limits"), `"account":"one.json"`, `"points":[[`)
+	body = get(t, bob, "/usage/limits")
+	unnamedIn(t, "the limits", body)
+	has(t, body, `"account":""`, `"account_name":""`, `"points":[[`)
+	unnamedIn(t, "the forecast", get(t, bob, "/usage/forecast"))
+
+	// a filter by account says that there is one of that name
+	for _, path := range []string{by + "&account=one.json", by + "&account=nobody.json", "/usage/limits?account=one.json", "/usage/live?set=a:" + strings.Repeat("0", 64)} {
+		bob.no(t, http.StatusForbidden, "no_right", "GET", path, nil)
+	}
+	if rec, _ := cara.try(t, "GET", by+"&account=one.json", nil); rec.Code != http.StatusOK {
+		t.Errorf("who sees accounts filters by one: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The live usage is a stream, so it is asked here over a real connection.
+func TestTheLiveUsageNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
+	e, ada, bob, cara, _ := noAccountsEnv(t)
+	usageOfOne(t)
+	srv := httptest.NewServer(e.server.engine)
+	t.Cleanup(srv.Close)
+	open := func(u *user) func() string {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		t.Cleanup(cancel)
+		req, err := http.NewRequestWithContext(ctx, "GET", srv.URL+"/admin/api/usage/live", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = "127.0.0.1:8317"
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("X-Ay-Admin-Token", u.token)
+		req.AddCookie(u.cookie)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = res.Body.Close() })
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("stream = %d", res.StatusCode)
+		}
+		lines := bufio.NewScanner(res.Body)
+		lines.Buffer(nil, 1<<20)
+		return func() string {
+			event := ""
+			for lines.Scan() {
+				if name, ok := strings.CutPrefix(lines.Text(), "event: "); ok {
+					event = name
+				}
+				if data, ok := strings.CutPrefix(lines.Text(), "data: "); ok {
+					return event + " " + data
+				}
+			}
+			return "closed"
+		}
+	}
+	has(t, open(cara)(), `"account":"one.json"`, `"account_name":"label of one.json"`)
+	next := open(bob)
+	first := next()
+	unnamedIn(t, "the live usage", first, "upstream_host")
+	has(t, first, `"account_ref":""`, `"account_name":""`, `"provider":"claude"`, `"requests":2`)
+
+	// with the right to see accounts the stream starts again, with the names
+	role := ada.sure(t, "POST", "/roles", m{"name": "More", "rights": m{"usage": []string{"see"}, "accounts": []string{"see"}}}).ID
+	ada.sure(t, "PATCH", "/people/"+bob.id, m{"role": role, "accounts": nil})
+	consumerusage.Default().RecheckLive()
+	for range 5 {
+		got := next()
+		if strings.HasPrefix(got, "usage ") {
+			unnamedIn(t, "the stream that was open", got)
+			continue
+		}
+		if got != `end {"reason":"no_right"}` {
+			t.Errorf("end = %s", got)
+		}
+		return
+	}
+	t.Error("the stream goes on without the names")
+}
+
+// A request lists the accounts it tried. Those are for who sees accounts, how
+// many it tried is for who sees the logs.
+func TestTriesNameAccountsOnlyToWhoSeesAccounts(t *testing.T) {
+	_, _, bob, cara, _ := noAccountsEnv(t)
+	tries.Default().Forget()
+	t.Cleanup(tries.Default().Forget)
+	_, run := tries.Default().Start(context.Background(), "aaaa1111", "k", "stats-m", false)
+	run.Begin()
+	run.Fail("one.json", "claude", "stats-m", tries.Error{Kind: "upstream", Status: 529})
+	run.Fail("two.json", "claude", "stats-m", tries.Error{Kind: "upstream", Status: 529})
+	run.End(&tries.Error{Kind: "upstream", Status: 529}, false)
+	if err := tries.Default().Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/tries", "/logs/requests"} {
+		has(t, get(t, cara, path), `"account":"one.json"`, `"account":"two.json"`)
+		body := get(t, bob, path)
+		unnamedIn(t, path, body)
+		if strings.Count(body, `"account":""`) != 2 || !strings.Contains(body, `"provider":"claude"`) || !strings.Contains(body, `"status":529`) {
+			t.Errorf("%s does not say that two accounts were tried: %s", path, body)
+		}
+		bob.no(t, http.StatusForbidden, "no_right", "GET", path+"?account=one.json", nil)
+		if rec, _ := cara.try(t, "GET", path+"?account=one.json", nil); rec.Code != http.StatusOK {
+			t.Errorf("who sees accounts filters %s by one: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+}
+
+// What the providers say is left names each login.
+func TestLimitsOfProvidersNameAccountsOnlyToWhoSeesAccounts(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := "http://" + l.Addr().String()
+	_ = l.Close()
+	usage, user := claudeUsageBaseURL, copilotUserURL
+	claudeUsageBaseURL, copilotUserURL = closed, func(string) string { return closed + "/copilot_internal/user" }
+	t.Cleanup(func() { claudeUsageBaseURL, copilotUserURL = usage, user })
+
+	e, _, bob, cara, _ := noAccountsEnv(t)
+	e.login(t, coreauth.Auth{ID: "limit.json", Metadata: map[string]any{"access_token": "t", "email": "ada@example.com"}})
+	copilot := &coreauth.Auth{ID: "copilot.json", FileName: "copilot.json", Provider: "copilot", Metadata: map[string]any{"refresh_token": "gh"}}
+	if _, err = e.server.handlers.AuthManager.Register(coreauth.WithSkipPersist(context.Background()), copilot); err != nil {
+		t.Fatal(err)
+	}
+	for path, name := range map[string]string{"/limits/claude": "limit.json", "/limits/copilot": "copilot.json"} {
+		has(t, get(t, cara, path), `"name":"`+name+`"`)
+		body := get(t, bob, path)
+		unnamedIn(t, path, body, "limit.json", "copilot.json", "ada@example.com")
+		// a login stays a line, with its provider and what came back
+		has(t, body, `"name":""`, `"auth_index":""`, `"provider":"`)
+	}
+}
+
+// Log lines and kept requests are texts of the gateway, and name the account a
+// request went to.
+func TestLogsNameAccountsOnlyToWhoSeesAccounts(t *testing.T) {
+	e, _ := newAskEnv(t, askSetting+"\nobservability:\n  logs:\n    logging-to-file: true\n    error-request-logs: true")
+	ada := e.owner(t)
+	rights := m{"logs": []string{"see"}, "texts": []string{"see"}}
+	bob := e.member(t, ada, "Bob", ada.sure(t, "POST", "/roles", m{"name": "Logs", "rights": rights}).ID, nil)
+	rights["accounts"] = []string{"see"}
+	cara := e.member(t, ada, "Cara", ada.sure(t, "POST", "/roles", m{"name": "Logs and accounts", "rights": rights}).ID, nil)
+	dir := filepath.Join(filepath.Dir(e.path), "logs")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.server.mgmt.SetLogDirectory(dir)
+	for name, text := range map[string]string{
+		"error-v1-messages-aaaa1111.log": "=== REQUEST INFO ===\nURL: /v1/messages\nMethod: POST\n=== REQUEST BODY ===\n{\"model\":\"m\"}\n" +
+			"=== API REQUEST 1 ===\nAuth: provider=claude, auth_id=one.json, label=label of one.json, type=oauth\n" +
+			"=== RESPONSE ===\nStatus: 529\nError: one.json is overloaded\n",
+		"main.log": "[2026-12-25 10:00:00] [aaaa1111] [warn ] [b.go:2] one.json rests until noon\n" +
+			"[2026-12-25 10:00:01] [aaaa1111] [error] [b.go:3] no answer from two.json, the gateway goes on\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const kept = "/logs/failed?name=error-v1-messages-aaaa1111.log"
+	for _, path := range []string{"/logs", "/logs/messages", kept, "/logs/requests/text?id=aaaa1111"} {
+		if body := get(t, cara, path); !strings.Contains(body, "one.json") {
+			t.Errorf("who sees accounts reads no name on %s: %s", path, body)
+		}
+		unnamedIn(t, path, get(t, bob, path))
+	}
+	// the rest of each text is there
+	has(t, get(t, bob, "/logs"), `(an account) rests until noon`, `no answer from (an account), the gateway goes on`, `"error":"(an account) is overloaded"`, `"status":529`)
+	if body := get(t, bob, "/logs"); strings.Contains(body, `"account":`) {
+		t.Errorf("the kept request names its account: %s", body)
+	}
+	has(t, get(t, cara, "/logs"), `"account":"one.json"`)
+	has(t, get(t, bob, kept), `auth_id=(an account), label=(an account), type=oauth`)
+	// a search for a name finds nothing, so it does not say that the name is there
+	has(t, get(t, cara, "/logs/messages?q=one.json"), "rests until noon")
+	if body := get(t, bob, "/logs/messages?q=one.json"); strings.Contains(body, "rests") {
+		t.Errorf("a search by the name of an account finds %s", body)
+	}
+	has(t, get(t, bob, "/logs/messages?q=rests"), "(an account) rests until noon")
+}
+
+// The history says who changed what. For an account that is its name.
+func TestTheHistoryNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
+	_, ada, bob, cara, _ := noAccountsEnv(t)
+	ada.ok(t, "POST", "/accounts/status", m{"name": "one.json", "disabled": true})
+	ada.ok(t, "POST", "/accounts/status", m{"name": "one.json", "disabled": false})
+	has(t, get(t, cara, "/audit"), `"target":"one.json"`)
+	body := get(t, bob, "/audit")
+	unnamedIn(t, "the history", body)
+	has(t, body,
+		// that an account was switched off stays, by whom and when
+		`{"detail":"disabled","front":"web","method":"PATCH","person":"Ada"`, `"route":"/v8/management/credentials/status","status":200,"target":""`,
+		// keys, pools, templates and people keep their names
+		`"target":"direct"`, `"target":"pooled"`, `"target":"tpl"`, `"target":"Bob"`)
+}
+
+// A name is taken out of a text as a word.
+func TestNamesOfAccountsAreWordsOfTheirOwn(t *testing.T) {
+	e, _ := newAskEnv(t, askSetting+"\nobservability:\n  logs:\n    logging-to-file: true")
+	ada := e.owner(t)
+	bob := e.member(t, ada, "Bob", "viewer", nil)
+	e.login(t, coreauth.Auth{ID: "work", Label: "ab"})
+	dir := filepath.Join(filepath.Dir(e.path), "logs")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.server.mgmt.SetLogDirectory(dir)
+	text := "[2026-12-25 10:00:00] [aaaa1111] [warn ] [b.go:2] the network of work is down, ab stays\n"
+	if err := os.WriteFile(filepath.Join(dir, "main.log"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// "work" is no part of "network", and a name of two letters is no name to look for
+	has(t, get(t, bob, "/logs/messages"), "the network of (an account) is down, ab stays")
 }

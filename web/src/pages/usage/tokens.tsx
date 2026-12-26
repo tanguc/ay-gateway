@@ -4,7 +4,7 @@ import { useAccounts } from "@/api/accounts";
 import { api } from "@/api/client";
 import { isCode } from "@/api/errors";
 import { useKeys } from "@/api/keys";
-import { useCan } from "@/api/session";
+import { useCan, useNamesAccounts } from "@/api/session";
 import { tokensOf, type UsageGroup, type UsageStats, type UsageTotals, useStats } from "@/api/usage";
 import { Button, TextButton } from "@/components/ui/button";
 import { Card, Metric, Metrics } from "@/components/ui/card";
@@ -33,6 +33,7 @@ import {
   questions,
   say,
   seriesOf,
+  splits,
   ticksOf,
   unpriced,
   valueOf,
@@ -55,6 +56,7 @@ export function Tokens({ view, change }: { view: View; change: Change }) {
   const chart = useStats(asked.chart, options);
   const table = useStats(asked.table, options);
   const filtered = Object.keys(view.filters).length > 0;
+  const named = useNamesAccounts();
   const clear = () => change({ key: "", account: "", model: "", app: "", provider: "" });
   const gone = isCode(chart.error, "hours_gone");
   const nothing = chart.data && !isUsed(chart.data.totals) && table.data && !table.data.groups.some(isUsed);
@@ -99,7 +101,7 @@ export function Tokens({ view, change }: { view: View; change: Change }) {
               <Segmented
                 label="Split by"
                 value={view.by}
-                items={(Object.keys(dims) as By[]).map((value) => ({ value, label: byWords[value] }))}
+                items={splits(named).map((value) => ({ value, label: byWords[value] }))}
                 onChange={(by) => change({ by: by === "key" ? "" : by })}
               />
             }
@@ -119,6 +121,7 @@ type FilterProps = { view: View; change: Change; from: string; to: string; ready
 /** What was used in the period, and what is there now when this person may see it */
 function Filters({ view, change, from, to, ready }: FilterProps) {
   const can = useCan();
+  const named = useNamesAccounts();
   const keys = useKeys(can("keys"));
   const accounts = useAccounts(can("accounts"));
   // after the page has its own numbers, and seldom
@@ -126,7 +129,7 @@ function Filters({ view, change, from, to, ready }: FilterProps) {
   const ask = (by: By) => ({ group_by: dims[by], order: "tokens" as const, from, to, top: 200 });
   const used: Partial<Record<By, UsageStats>> = {
     key: useStats(ask("key"), options).data,
-    account: useStats(ask("account"), options).data,
+    account: useStats(ask("account"), { ...options, enabled: ready && named }).data,
     model: useStats(ask("model"), options).data,
     app: useStats(ask("app"), options).data,
   };
@@ -139,7 +142,7 @@ function Filters({ view, change, from, to, ready }: FilterProps) {
     if (picked && !names.has(picked)) names.set(picked, nameOf({ [dims[by]]: picked }, by));
     return [{ value: "", label: `Every ${byWords[by].toLowerCase()}` }, ...[...names].map(([value, label]) => ({ value, label }))];
   };
-  return [...others, ...(view.filters.provider ? ["provider" as const] : [])].map((by) => (
+  return [...others.filter((by) => named || by !== "account"), ...(view.filters.provider ? ["provider" as const] : [])].map((by) => (
     <label key={by} className="block min-w-0">
       <span className="vh">{byWords[by]}</span>
       <Select value={view.filters[by] ?? ""} options={choices(by)} onChange={(value) => change({ [by]: value })} />

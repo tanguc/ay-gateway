@@ -84,29 +84,5 @@ export function rng(seed: number) {
   };
 }
 
-type Json = Record<string, any>;
-
-const unnamed = (list: Json[] | undefined, ...keep: string[]) => (list ?? []).map((one) => ({ id: "", ...Object.fromEntries(keep.filter((f) => f in one).map((f) => [f, one[f]])) }));
-const blanks = (list: unknown[] | undefined) => (list ?? []).map(() => "");
-
-function unnamedKey(key: Json) {
-  return { ...key, accounts: unnamed(key.accounts, "disabled"), credential_globs: blanks(key.credential_globs), shared_globs: blanks(key.shared_globs), undo: key.undo && { ...key.undo, accounts: blanks(key.undo.accounts) } };
-}
-
-/**
- * What the gateway leaves out for someone who does not see accounts, see
- * internal/adminpage/noaccounts.go: every account comes without its id, so a
- * list says how many there are.
- */
-export function withoutAccounts(route: string, body: Json): Json {
-  const out = { ...body };
-  if (Array.isArray(out.consumers)) Object.assign(out, { consumers: out.consumers.map(unnamedKey), accounts: [], key_names: {} });
-  if (out.consumer?.accounts) out.consumer = unnamedKey(out.consumer);
-  if (/\/answers$/.test(route)) {
-    const own = (out.accounts as Json[]).filter((a) => !a.reasons?.some((r: Json) => ["not_in_accounts", "not_in_pool", "other_group"].includes(r.reason)));
-    Object.assign(out, { answers: blanks(out.answers), accounts: unnamed(own, "disabled", "answers", "reachable", "reasons") });
-  }
-  if (route === "GET /people") Object.assign(out, { people: out.people.map((p: Json) => ({ ...p, accounts: p.accounts && blanks(p.accounts) })), invites: out.invites.map((i: Json) => ({ ...i, accounts: i.accounts && blanks(i.accounts) })) });
-  if (route === "GET /people/:id" && out.accounts) out.accounts = blanks(out.accounts);
-  return out;
-}
+/** A role that does not see accounts: the gateway sends it no names of them, see unnamed.ts */
+export const seesNoAccounts = (flags: Set<string>) => !flags.has("adminkey") && (flags.has("recruiter") || flags.has("auditor"));

@@ -761,6 +761,32 @@ export const shots: Shot[] = [
       await noNames(page);
     },
   },
+  ...["/usage", "/usage?tab=work", "/usage?tab=limits", "/usage?tab=live", "/logs", "/logs?tab=gateway", "/history"].map(
+    (path): Shot => ({
+      name: `${path.slice(1).replace(/\?tab=|\//, "-")}-no-accounts`,
+      path,
+      mock: "auditor",
+      sizes: ["wide", "phone"],
+      act: async (page) => {
+        await page.waitForLoadState("networkidle").catch(() => {});
+        await noNames(page);
+        // nothing to pick an account with
+        if (await page.getByRole("radio", { name: "Account", exact: true }).count()) throw new Error("a role without accounts see can split by account");
+        if (await page.getByLabel("Account", { exact: true }).count()) throw new Error("a role without accounts see can filter by account");
+      },
+    }),
+  ),
+  {
+    name: "logs-one-no-accounts",
+    path: "/logs",
+    mock: "auditor",
+    sizes: ["wide"],
+    act: async (page) => {
+      await row("16:18:57")(page);
+      await page.getByText("An account").first().waitFor();
+      await noNames(page);
+    },
+  },
   { name: "pool", path: "/pools/client", mock: "next" },
   { name: "pool-share", path: "/pools/client", mock: "share", sizes: ["wide", "phone"] },
   { name: "pool-shared", path: "/pools/client", mock: "shared", sizes: ["wide"] },

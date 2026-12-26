@@ -4,11 +4,14 @@
 package adminpage
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 )
@@ -156,21 +159,172 @@ func withoutAnswerAccounts(raw []byte) []byte {
 			var rows []json.RawMessage
 			_ = json.Unmarshal(v, &rows)
 			rows = slices.DeleteFunc(rows, func(row json.RawMessage) bool {
-				var one struct {
-					Reasons []struct {
-						Reason string `json:"reason"`
-					} `json:"reasons"`
-				}
+				one := struct {
+					Reachable bool `json:"reachable"`
+				}{Reachable: true}
 				_ = json.Unmarshal(row, &one)
-				for _, r := range one.Reasons {
-					if r.Reason == "not_in_accounts" || r.Reason == "other_group" {
-						return true
-					}
-				}
-				return false
+				return !one.Reachable
 			})
 			own, _ := json.Marshal(rows)
 			return unnamed(own, "disabled", "answers", "reachable", "reasons")
 		})
 	})
+}
+
+// passUnnamed is pass for an answer that names accounts in the lines of list:
+// usage by account, limits, tries. A filter by account names one, so that
+// takes the right to see accounts.
+func (p *Page) passUnnamed(c *gin.Context, s session, path string, query url.Values, list string) {
+	named := s.namesAccounts()
+	if !named && query.Get("account") != "" {
+		noRight(c)
+		return
+	}
+	status, raw, ok := p.call(c, s, http.MethodGet, path, query, nil)
+	if !ok {
+		return
+	}
+	if !named {
+		raw = inObject(raw, func(out map[string]json.RawMessage) {
+			set(out, list, func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountName) })
+			// the Console accounts next to the logins of a provider
+			set(out, "claude_console", func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountName) })
+		})
+	}
+	c.Data(status, "application/json; charset=utf-8", raw)
+}
+
+// withoutAccountName blanks what names an account in a line about one: of the
+// usage, of the limits, of a request with the accounts it tried. The provider
+// stays, the page counts by it. The host of a bought key is as good as its name.
+func withoutAccountName(one map[string]json.RawMessage) {
+	for _, field := range []string{"account", "account_ref", "account_name", "auth_index", "name", "email", "uuid"} {
+		set(one, field, func(json.RawMessage) json.RawMessage { return json.RawMessage(`""`) })
+	}
+	delete(one, "upstream_host")
+	set(one, "tries", func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountName) })
+	// the organizations of a Console account
+	set(one, "organizations", func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountName) })
+}
+
+// accountWords are the words that name an account of this gateway: ids, names,
+// emails and labels. ok is false when it answered.
+func (p *Page) accountWords(c *gin.Context, s session) (*accountNames, bool) {
+	list, ok := p.accounts(c, s.inside())
+	if !ok {
+		return nil, false
+	}
+	var words []string
+	for _, a := range list {
+		words = append(words, a.ID, a.Name, a.Email, a.Label, a.AuthIndex, strings.TrimSuffix(a.ID, ".json"))
+	}
+	return namesOf(words), true
+}
+
+// accountNames finds the names of accounts in a text.
+type accountNames struct{ shape *regexp.Regexp }
+
+const anAccount = "(an account)"
+
+func namesOf(words []string) *accountNames {
+	var known []string
+	for _, w := range words {
+		// a very short one would match inside ordinary words
+		if w = strings.TrimSpace(w); len(w) >= 4 {
+			known = append(known, w)
+		}
+	}
+	if len(known) == 0 {
+		return &accountNames{}
+	}
+	// longest first: one name can be the start of another
+	slices.SortFunc(known, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
+	letter := func(b byte) bool {
+		return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+	}
+	parts := make([]string, 0, len(known))
+	for _, w := range slices.Compact(known) {
+		part := regexp.QuoteMeta(w)
+		// a name is a word of its own: "work" is not in "network"
+		if letter(w[0]) {
+			part = `\b` + part
+		}
+		if letter(w[len(w)-1]) {
+			part += `\b`
+		}
+		parts = append(parts, part)
+	}
+	shape, err := regexp.Compile(strings.Join(parts, "|"))
+	if err != nil {
+		return &accountNames{}
+	}
+	return &accountNames{shape: shape}
+}
+
+// hide puts "(an account)" where a text names one. A nil list hides nothing,
+// for who sees accounts.
+func (n *accountNames) hide(text string) string {
+	if n == nil || n.shape == nil || text == "" {
+		return text
+	}
+	return n.shape.ReplaceAllLiteralString(text, anAccount)
+}
+
+// hidden returns the names to take out of texts for this session, nil for who
+// reads them. ok is false when it answered.
+func (p *Page) hidden(c *gin.Context, s session) (*accountNames, bool) {
+	if s.namesAccounts() {
+		return nil, true
+	}
+	return p.accountWords(c, s)
+}
+
+// keysRoutes are the management routes whose target in the history is a key, a
+// pool, a setting or a plugin. Every other one can act on an account, also by
+// a query, so its target is not for who does not see accounts.
+var keysRoutes = []string{"access", "config", "config-file", "config-versions", "config.yaml", "consumers", "gateway", "key-templates", "observability", "plugins", "pools", "server", "unnamed-keys"}
+
+// listAudit is the history. Without the right to see accounts a line says that
+// an account was changed, and not which.
+func (p *Page) listAudit(c *gin.Context, s session) {
+	q := url.Values{}
+	if v := c.Query("limit"); v != "" {
+		q.Set("limit", v)
+	}
+	status, raw, ok := p.call(c, s, http.MethodGet, v8+"/observability/audit", q, nil)
+	if !ok {
+		return
+	}
+	names, ok := p.hidden(c, s)
+	if !ok {
+		return
+	}
+	if names != nil {
+		raw = inObject(raw, func(out map[string]json.RawMessage) {
+			set(out, "entries", func(v json.RawMessage) json.RawMessage {
+				return inEach(v, func(one map[string]json.RawMessage) { withoutAuditAccount(one, names) })
+			})
+		})
+	}
+	c.Data(status, "application/json; charset=utf-8", raw)
+}
+
+func withoutAuditAccount(one map[string]json.RawMessage, names *accountNames) {
+	var route string
+	_ = json.Unmarshal(one["route"], &route)
+	family, own := "", strings.HasPrefix(route, "/admin/api/")
+	if rest, is := strings.CutPrefix(route, v8+"/"); is {
+		family, _, _ = strings.Cut(rest, "/")
+	}
+	for _, field := range []string{"target", "detail"} {
+		set(one, field, func(v json.RawMessage) json.RawMessage {
+			var text string
+			_ = json.Unmarshal(v, &text)
+			if field == "target" && !own && !slices.Contains(keysRoutes, family) {
+				text = ""
+			}
+			out, _ := json.Marshal(names.hide(text))
+			return out
+		})
+	}
 }
