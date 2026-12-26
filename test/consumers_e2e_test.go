@@ -614,7 +614,8 @@ func TestConsumersE2E(t *testing.T) {
 		return fmt.Sprintf(`"provider":"openai-compatibility","group":%d,"key":0,"fingerprint":%q,"admin_key":%q`, group, short(key), e2eAdminKey)
 	}
 	current := "up-client-a"
-	for i := range 25 {
+	// a replaced key is one of the 20 calls out of the gateway a session has per minute
+	for i := range 15 {
 		next := fmt.Sprintf("up-client-a-%d", i)
 		page("/providers/replace", `{`+providerKey(2, current)+`,"new_key":"`+next+`"}`)
 		current = next
