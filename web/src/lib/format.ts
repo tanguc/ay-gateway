@@ -47,6 +47,14 @@ export function percent(n: number | null | undefined) {
   return `${Math.round(n)}%`;
 }
 
+/** 61% of a whole in a list of its parts. A part that is there never reads 0%, nor 100% next to others */
+export function partOf(part: number, of: number) {
+  const p = of > 0 ? (part / of) * 100 : 0;
+  if (p > 0 && p < 1) return "under 1%";
+  if (p > 99 && p < 100) return "over 99%";
+  return `${Math.round(p)}%`;
+}
+
 /** 0.6% of a whole, for small parts */
 export function share(part: number, of: number) {
   if (!of) return "0%";

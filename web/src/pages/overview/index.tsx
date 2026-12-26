@@ -14,7 +14,7 @@ import { BrokenFile, EveryKeyEverywhere, NobodyGetsIn } from "@/components/drawi
 import { Down } from "@/components/down";
 import { Button, ButtonLink, TextLink } from "@/components/ui/button";
 import { Card, Fact, Facts, Row } from "@/components/ui/card";
-import { LegendItem, Meter, seriesColors, SplitBar } from "@/components/ui/charts";
+import { Meter } from "@/components/ui/charts";
 import { copyText } from "@/components/ui/copy";
 import { Left } from "@/components/ui/limit";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,7 +22,7 @@ import { Loaded, useSlow } from "@/components/ui/states";
 import { Shape, Status, type Tone } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
-import { count, longSpan, money, ms, plural, span, tokens, useNow, useTimes } from "@/lib/format";
+import { count, longSpan, money, ms, partOf, plural, span, tokens, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { app, keyName, provider } from "@/lib/words";
 import { PutBackDialog, useCheckAgain, useMayPutBack } from "@/shell/broken";
@@ -497,27 +497,33 @@ function ButtonRow({ to, children }: { to: string; children: ReactNode }) {
 function Apps({ day }: { day: string }) {
   const { data } = useStats({ group_by: "app", from: day, to: day, top: 4 }, { every: 300_000 });
   if (!data?.groups.length) return null;
-  const parts = data.groups.map((g) => ({ name: app(g.app ?? ""), value: tokensOf(g) }));
+  const parts = data.groups
+    .map((g) => ({ name: app(g.app ?? ""), value: tokensOf(g) }))
+    .filter((one) => one.value > 0)
+    .sort((a, b) => b.value - a.value);
   const rest = data.rest ? tokensOf(data.rest) : 0;
-  if (rest > 0) parts.push({ name: "Other", value: rest });
+  if (rest > 0) parts.push({ name: plural(data.rest!.groups, "other app"), value: rest });
   const all = tokensOf(data.totals);
   if (!all) return null;
   return (
     <div className="border-t border-border px-card pt-3 pb-3.5">
-      <div className="mb-2 flex gap-3">
-        <span className="sec grow">Apps today, by tokens</span>
+      <div className="mb-1.5 flex gap-3">
+        <h3 className="grow">Apps today, by tokens</h3>
         <TextLink to="/usage?by=app" className="sm sec">
           See all
         </TextLink>
       </div>
-      <SplitBar parts={parts} />
-      <div className="sm sec mt-2 flex flex-wrap gap-x-3.5 gap-y-0.5">
-        {parts.map((one, i) => (
-          <LegendItem key={one.name} color={seriesColors[i % 5]!}>
-            {one.name} {Math.round((one.value / all) * 100)}%
-          </LegendItem>
+      <ul>
+        {parts.map((one) => (
+          <li key={one.name} className="flex items-center gap-3 py-1">
+            <span className="w-[124px] shrink-0 truncate phone:w-[104px]" title={one.name}>
+              {one.name}
+            </span>
+            <Meter value={one.value} of={all} />
+            <span className="num w-[64px] shrink-0 text-right">{partOf(one.value, all)}</span>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

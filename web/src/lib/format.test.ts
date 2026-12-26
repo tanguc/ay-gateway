@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { addDays, count, money, plural, setZone, share, span, timesIn, tokens } from "./format";
+import { addDays, count, money, partOf, plural, setZone, share, span, timesIn, tokens } from "./format";
 
 test("numbers", () => {
   expect(tokens(18_400_000)).toBe("18.4M");
@@ -10,6 +10,11 @@ test("numbers", () => {
   expect(money("41.1500")).toBe("$41.15");
   expect(share(12, 2140)).toBe("0.6%");
   expect(span(16 * 3600 + 180)).toBe("16h 03m");
+});
+
+test("a part of a whole is never 0% while there is something", () => {
+  expect([0, 4, 10, 610, 995, 1000].map((n) => partOf(n, 1000))).toEqual(["0%", "under 1%", "1%", "61%", "over 99%", "100%"]);
+  expect(partOf(3, 0)).toBe("0%");
 });
 
 test("times are those of the gateway", () => {
