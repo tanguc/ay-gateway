@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -238,6 +239,63 @@ func (s *targetedTestMetaOAuthService) CreateTokenStorage(bundle *metaauth.MetaA
 	}
 }
 
+// polledXAI, polledMeta and polledKimi count a device flow from its start to
+// the end of its wait for the token. The handler starts that wait in a
+// goroutine right after a start that worked.
+type polledXAI struct {
+	xaiOAuthService
+	polls *sync.WaitGroup
+}
+
+func (s polledXAI) StartDeviceFlow(ctx context.Context) (*xaiauth.DeviceCodeResponse, error) {
+	dc, err := s.xaiOAuthService.StartDeviceFlow(ctx)
+	if err == nil {
+		s.polls.Add(1)
+	}
+	return dc, err
+}
+
+func (s polledXAI) WaitForAuthorization(ctx context.Context, dc *xaiauth.DeviceCodeResponse) (*xaiauth.AuthBundle, error) {
+	defer s.polls.Done()
+	return s.xaiOAuthService.WaitForAuthorization(ctx, dc)
+}
+
+type polledMeta struct {
+	metaOAuthService
+	polls *sync.WaitGroup
+}
+
+func (s polledMeta) StartDeviceFlow(ctx context.Context) (*metaauth.DeviceCodeResponse, error) {
+	dc, err := s.metaOAuthService.StartDeviceFlow(ctx)
+	if err == nil {
+		s.polls.Add(1)
+	}
+	return dc, err
+}
+
+func (s polledMeta) WaitForAuthorization(ctx context.Context, dc *metaauth.DeviceCodeResponse) (*metaauth.MetaAuthBundle, error) {
+	defer s.polls.Done()
+	return s.metaOAuthService.WaitForAuthorization(ctx, dc)
+}
+
+type polledKimi struct {
+	kimiOAuthService
+	polls *sync.WaitGroup
+}
+
+func (s polledKimi) StartDeviceFlow(ctx context.Context) (*kimi.DeviceCodeResponse, error) {
+	dc, err := s.kimiOAuthService.StartDeviceFlow(ctx)
+	if err == nil {
+		s.polls.Add(1)
+	}
+	return dc, err
+}
+
+func (s polledKimi) WaitForAuthorization(ctx context.Context, dc *kimi.DeviceCodeResponse) (*kimi.KimiAuthBundle, error) {
+	defer s.polls.Done()
+	return s.kimiOAuthService.WaitForAuthorization(ctx, dc)
+}
+
 func TestStartOAuthV8TargetedSessionRegistrationAcrossBuiltinProviders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -256,6 +314,24 @@ func TestStartOAuthV8TargetedSessionRegistrationAcrossBuiltinProviders(t *testin
 		return rec.Result(), nil
 	})
 	t.Cleanup(func() { http.DefaultTransport = origTransport })
+
+	// The device flows of xAI, Meta and Kimi go on asking for their token in
+	// the background, through http.DefaultTransport. A cancelled session stops
+	// them within a few seconds, so the transport is put back after the last
+	// of them returned.
+	var polls sync.WaitGroup
+	t.Cleanup(polls.Wait)
+	origXAI, origMeta, origKimi := newXAIOAuthService, newMetaOAuthService, newKimiOAuthService
+	newXAIOAuthService = func(cfg *config.Config, proxyURL string) xaiOAuthService {
+		return polledXAI{origXAI(cfg, proxyURL), &polls}
+	}
+	newMetaOAuthService = func(cfg *config.Config, proxyURL string) metaOAuthService {
+		return polledMeta{origMeta(cfg, proxyURL), &polls}
+	}
+	newKimiOAuthService = func(cfg *config.Config, domain string) kimiOAuthService {
+		return polledKimi{origKimi(cfg, domain), &polls}
+	}
+	t.Cleanup(func() { newXAIOAuthService, newMetaOAuthService, newKimiOAuthService = origXAI, origMeta, origKimi })
 
 	origCodexFactory := newCodexOAuthService
 	newCodexOAuthService = func(*config.Config) codexOAuthService {
