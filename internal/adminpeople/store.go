@@ -202,11 +202,15 @@ func (s *Store) loadLocked() {
 }
 
 // migrateLocked takes over a file of 0.8 to 0.10. Nobody has a password in it.
-// The file as it was stays next to the new one.
+// The file as it was stays next to the new one, and without that copy the
+// file is not changed: 0.10 can still read it, and what a save leaves out
+// would be gone for good.
 func (s *Store) migrateLocked(raw []byte) {
 	aside := s.path + ".before-passwords-" + s.now().UTC().Format("20060102T150405Z")
 	if err := misc.WriteFileAtomic(aside, raw, 0o600); err != nil {
-		log.WithError(err).Warn("admin people: the file with passkeys could not be copied before passwords go into it")
+		s.err = ErrDamaged
+		log.WithError(err).WithField("file", s.path).Errorf("admin people: the file is from a version with passkeys and has to be updated, but it could not be copied to %s first. It is left as it is, so only the management key works. Make room or allow writing in that folder, then start the gateway again", aside)
+		return
 	}
 	if err := s.saveLocked(s.doc); err == nil && len(s.doc.People) > 0 {
 		log.Warnf("admin people: passkeys are gone. Everyone needs a password now: sign in with the management key on this machine and make a link for each person. The file as it was is kept as %s", aside)

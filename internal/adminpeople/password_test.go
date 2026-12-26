@@ -400,6 +400,48 @@ func TestSessionsAreBounded(t *testing.T) {
 	}
 }
 
+// Without the copy of the file as it was, the update does not happen: the
+// file stays, the log says why, and the next start tries again.
+func TestUpdateFromPasskeysWaitsForTheCopy(t *testing.T) {
+	hook := logtest.NewLocal(log.StandardLogger())
+	t.Cleanup(hook.Reset)
+	e := newEnv(t)
+	e.must(os.MkdirAll(filepath.Dir(e.path), 0o700))
+	e.must(os.WriteFile(e.path, []byte(oldFile()), 0o600))
+	// a folder where the copy goes: nothing can be written over it
+	aside := e.path + ".before-passwords-" + e.at.UTC().Format("20060102T150405Z")
+	e.must(os.MkdirAll(filepath.Join(aside, "acme"), 0o700))
+	e.restart()
+
+	if raw, _ := os.ReadFile(e.path); string(raw) != oldFile() {
+		t.Errorf("the file was changed without a copy:\n%s", raw)
+	}
+	if _, _, err := e.State(); !errors.Is(err, ErrDamaged) {
+		t.Errorf("state = %v, want %v", err, ErrDamaged)
+	}
+	_, err := e.First(t.Context(), "Eve", word("Eve"), laptop)
+	want(t, err, ErrDamaged)
+	var text strings.Builder
+	for _, entry := range hook.AllEntries() {
+		text.WriteString(entry.Message + "\n")
+	}
+	if !strings.Contains(text.String(), "could not be copied to "+aside) || strings.Contains(text.String(), "is kept as") {
+		t.Errorf("the log:\n%s", text.String())
+	}
+
+	e.must(os.RemoveAll(aside))
+	e.restart()
+	if _, _, err := e.State(); err != nil {
+		t.Errorf("state after the copy could be made = %v", err)
+	}
+	if raw, _ := os.ReadFile(aside); string(raw) != oldFile() {
+		t.Errorf("the copy is not the file as it was")
+	}
+	if raw, _ := os.ReadFile(e.path); !strings.Contains(string(raw), `"passwords":true`) {
+		t.Errorf("the file was not updated:\n%s", raw)
+	}
+}
+
 // the log format of the gateway prints the text and a few fields it knows, so
 // what the update did to which role has to be in the text
 func TestUpdateFromPasskeysNamesRolesInTheLog(t *testing.T) {
