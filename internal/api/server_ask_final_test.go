@@ -100,17 +100,17 @@ func TestGoingBackToAnotherKeyWithoutAskAI(t *testing.T) {
 	bob.sure(t, "POST", path+"/restore", m{"etag": shown["etag"]})
 }
 
-// Taking a change back is a change. For the key of Ask AI and for the pool it
-// follows that is for owners, also when the pool came with the undo of sec3:
-// back into a pool, and a pool back to its earlier accounts.
+// Taking a change back is a change. For the key of Ask AI and for the one it
+// follows that is for owners: back to following it, and that one back to its
+// earlier accounts.
 func TestUndoThatChangesWhatAnswersAskAIIsForOwners(t *testing.T) {
 	_, e := askAccountsEnv(t)
 	ada := e.owner(t)
 	eddy := e.member(t, ada, "Eddy", "admin", nil)
-	// the key moves from its own accounts into a pool, then the pool changes
-	ada.ok(t, "POST", "/pools", m{"name": "answers", "accounts": []string{"one.json"}})
-	ada.ok(t, "POST", "/pools", m{"name": "other", "accounts": []string{"one.json"}})
-	ada.ok(t, "PUT", "/consumers/acme/pool", m{"pool": "answers", "confirm_name": "acme"})
+	// the key goes from its own accounts to those of another, then that one changes
+	ada.ok(t, "POST", "/consumers", m{"name": "answers", "accounts": []string{"one.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "other", "accounts": []string{"one.json"}})
+	ada.ok(t, "PUT", "/consumers/acme/accounts", m{"same_as": "answers", "confirm_name": "acme"})
 	before := e.file(t)
 	// back to the accounts it had: the earlier reach
 	eddy.no(t, 409, "ask_key_owner_only", "POST", "/consumers/acme/undo", m{})
@@ -118,7 +118,7 @@ func TestUndoThatChangesWhatAnswersAskAIIsForOwners(t *testing.T) {
 
 	ada.ok(t, "PUT", "/consumers/acme/accounts", m{"accounts": []string{"one.json"}, "confirm_name": "acme"})
 	before = e.file(t)
-	// back into the pool
+	// back to following
 	eddy.no(t, 409, "ask_key_owner_only", "POST", "/consumers/acme/undo", m{})
 	same(t, e.file(t), before)
 	ada.ok(t, "POST", "/consumers/acme/undo", m{"confirm_name": "acme"})
@@ -126,20 +126,20 @@ func TestUndoThatChangesWhatAnswersAskAIIsForOwners(t *testing.T) {
 		t.Fatal("the owner could not take it back")
 	}
 
-	// the pool it follows goes back to earlier members
+	// the key it follows goes back to earlier accounts
 	second := configAccounts(t, e.host.running)[upSpare].ID
-	ada.ok(t, "PATCH", "/pools/answers", m{"accounts": []string{"one.json", second}})
+	ada.ok(t, "PUT", "/consumers/answers/accounts", m{"accounts": []string{"one.json", second}})
 	before = e.file(t)
-	eddy.no(t, 409, "ask_key_owner_only", "POST", "/pools/answers/undo", m{})
+	eddy.no(t, 409, "ask_key_owner_only", "POST", "/consumers/answers/undo", m{})
 	same(t, e.file(t), before)
 
-	// a pool and a key Ask AI has nothing to do with stay with the role
-	ada.ok(t, "PATCH", "/pools/other", m{"note": "x"})
-	eddy.ok(t, "POST", "/pools/other/undo", m{})
+	// keys Ask AI has nothing to do with stay with the role
+	ada.ok(t, "PUT", "/consumers/other/accounts", m{"order": "in-turn"})
+	eddy.ok(t, "POST", "/consumers/other/undo", m{})
 	eddy.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"one.json"}})
-	eddy.ok(t, "PUT", "/consumers/bot/pool", m{"pool": "other"})
+	eddy.ok(t, "PUT", "/consumers/bot/accounts", m{"same_as": "other"})
 	eddy.ok(t, "POST", "/consumers/bot/undo", m{})
-	ada.ok(t, "POST", "/pools/answers/undo", m{})
+	ada.ok(t, "POST", "/consumers/answers/undo", m{})
 }
 
 // A new login of an account changes who answers there.

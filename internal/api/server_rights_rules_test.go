@@ -16,14 +16,14 @@ import (
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
-// A role with keys but without accounts can't make a pool, because a pool
-// names accounts. The other routes that name accounts have to say the same.
+// A role with keys but without accounts can't name accounts, on every route that
+// takes them and in both forms they have.
 func TestNamingAccountsTakesTheRightToSeeThem(t *testing.T) {
 	for name, c := range map[string]struct {
 		method, path string
 		body         m
 	}{
-		"other accounts in a pool":  {"PATCH", "/pools/hers", m{"accounts": []string{"one.json", "two.json"}}},
+		"accounts with shares":      {"PUT", "/consumers/wide/accounts", m{"accounts": []m{{"id": "one.json", "share": 100}}, "order": "by-share"}},
 		"a new key":                 {"POST", "/consumers", m{"name": "bot", "accounts": []string{"one.json"}}},
 		"other accounts for a key":  {"PUT", "/consumers/wide/accounts", m{"accounts": []string{"one.json", "two.json"}}},
 		"a new template":            {"POST", "/key-templates", m{"name": "tpl", "accounts": []string{"one.json"}}},
@@ -36,13 +36,11 @@ func TestNamingAccountsTakesTheRightToSeeThem(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := newPeopleEnv(t, peopleSetting)
 			ada := e.owner(t)
-			ada.ok(t, "POST", "/pools", m{"name": "hers", "accounts": []string{"one.json"}})
 			ada.ok(t, "POST", "/key-templates", m{"name": "hers", "accounts": []string{"one.json"}})
 			ada.ok(t, "POST", "/consumers", m{"name": "wide", "accounts": []string{"one.json"}})
 			keys := ada.sure(t, "POST", "/roles", m{"name": "Keys", "rights": m{"keys": []string{"see", "change", "remove"}}}).ID
 			kim := e.member(t, ada, "Kim", keys, nil)
 			kim.no(t, 403, "no_right", "GET", "/accounts", nil)
-			kim.no(t, 403, "no_right", "POST", "/pools", m{"name": "mine", "accounts": []string{"one.json"}})
 			before := e.file(t)
 			rec, out := kim.try(t, c.method, c.path, c.body)
 			if rec.Code != http.StatusForbidden || out.Error != "no_right" {
@@ -53,7 +51,7 @@ func TestNamingAccountsTakesTheRightToSeeThem(t *testing.T) {
 			}
 			// without accounts in it the same role goes on
 			kim.ok(t, "PUT", "/consumers/wide/note", m{"note": "for the shop"})
-			kim.ok(t, "PATCH", "/pools/hers", m{"note": "hers"})
+			kim.ok(t, "PUT", "/consumers/wide/accounts", m{"order": "in-turn"})
 		})
 	}
 }
@@ -167,7 +165,7 @@ func TestGoingBackToOtherRelayServersIsForOwners(t *testing.T) {
 // What TestAModelOfAnotherAccountIsAnUnknownModel leaves out: the other
 // formats, and an image model that an account of somebody else has.
 func TestAModelOutOfReachIsUnknownOnEveryRoute(t *testing.T) {
-	s := poolOfTwo(t)
+	s := keyWithAList(t)
 	reg := registry.GetGlobalRegistry()
 	reg.RegisterClient("one.json", "openai-compatible-foreigncorp", []*registry.ModelInfo{
 		{ID: "listtest-one", Object: "model", OwnedBy: "foreigncorp", Type: "openai-compatible-foreigncorp"},

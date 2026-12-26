@@ -24,7 +24,7 @@ import (
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
-// noAccountsEnv has two accounts, a pool, a template and a key of each kind,
+// noAccountsEnv has two accounts, a template and a key of each kind,
 // and four people: an owner, Bob with every right but the ones for accounts,
 // Cara who sees accounts too, and Dan who is limited to both accounts.
 func noAccountsEnv(t *testing.T) (e *peopleEnv, ada, bob, cara, dan *user) {
@@ -35,10 +35,10 @@ func noAccountsEnv(t *testing.T) (e *peopleEnv, ada, bob, cara, dan *user) {
 		path string
 		body m
 	}{
-		{"/pools", m{"name": "pooled", "accounts": []string{"one.json", "two.json"}}},
+		{"/consumers", m{"name": "lead", "accounts": []string{"one.json", "two.json"}, "order": "in-turn"}},
 		{"/key-templates", m{"name": "tpl", "accounts": []string{"one.json"}, "models": []string{"claude-*"}}},
 		{"/consumers", m{"name": "direct", "accounts": []string{"one.json", "two.json"}}},
-		{"/consumers", m{"name": "bypool", "pool": "pooled"}},
+		{"/consumers", m{"name": "tail", "same_as": "lead"}},
 		{"/consumers", m{"name": "bytpl", "template": "tpl"}},
 	} {
 		if rec, _ := ada.try(t, "POST", c.path, c.body); rec.Code >= 300 {
@@ -87,11 +87,11 @@ func TestTheListOfKeysNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 	has(t, body,
 		// the accounts to choose from
 		`"accounts":[],"active":true`, `"key_names":{}`,
-		// a key with a pool has two accounts
-		`"accounts":[{"disabled":false,"id":""},{"disabled":false,"id":""}],"created_at"`, `"credential_globs":["",""]`,
+		// a key that follows another has two accounts
+		`"accounts":[{"disabled":false,"id":""},{"disabled":false,"id":""}],"answers"`, `"credential_globs":["",""]`,
 		// direct has one, and had two before
-		`"accounts":[{"disabled":false,"id":""}],"created_at"`, `"credential_globs":[""]`, `"undo":{"accounts":["",""],"at":`,
-		`"name":"bypool"`, `"pool":"pooled"`, `"template":"tpl"`, `"fingerprint":`, `"shared_globs":[]`)
+		`"accounts":[{"disabled":false,"id":""}],"answers"`, `"credential_globs":[""]`, `"undo":{"accounts":["",""],"at":`,
+		`"name":"tail"`, `"same_as":"lead"`, `"followed_by":["tail"]`, `"answers":{"accounts":[{"id":""},{"id":""}]`, `"template":"tpl"`, `"fingerprint":`, `"shared_globs":[]`)
 }
 
 // Every change of a key answers with the key, and so does taking one back.
@@ -107,10 +107,10 @@ func TestTheAnswerOfAChangeOfAKeyNamesNoAccounts(t *testing.T) {
 		{"PATCH", "/consumers/direct/rules", m{"requests_per_minute": 5}, two},
 		{"PUT", "/consumers/direct/template", m{"template": "tpl"}, `"accounts":[{"disabled":false,"id":""}]`},
 		{"POST", "/consumers/direct/template/remove", m{}, `"credential_globs":[""]`},
-		{"PUT", "/consumers/direct/pool", m{"pool": "pooled"}, `"undo":{"accounts":[""],"at":`},
+		{"PUT", "/consumers/direct/accounts", m{"same_as": "lead"}, `"undo":{"accounts":[""],"at":`},
 		{"POST", "/consumers/direct/undo", m{}, `"undo":{"accounts":["",""],"at":`},
 		{"POST", "/consumers/direct/undo", m{}, two},
-		{"POST", "/consumers", m{"name": "new", "pool": "pooled"}, `"credential_globs":["",""]`},
+		{"POST", "/consumers", m{"name": "new", "same_as": "lead"}, `"credential_globs":["",""]`},
 		{"PATCH", "/key-templates/tpl", m{"tokens_per_day": 5}, `"accounts":[{"id":"","present":true}]`},
 	} {
 		rec, _ := bob.try(t, c.method, c.path, c.body)
@@ -182,27 +182,27 @@ func TestWhoAnswersNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 }
 
 // Ask AI reads for the person who asks, through the same routes: what the
-// model gets of the keys, templates and pools names no account.
+// model gets of the keys and templates names no account.
 func TestAskAIGetsNoAccountNamesForWhoDoesNotSeeAccounts(t *testing.T) {
 	e, f := newAskEnv(t, askSetting)
 	ada := e.owner(t)
-	ada.ok(t, "POST", "/pools", m{"name": "pooled", "accounts": []string{"one.json", "two.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "lead", "accounts": []string{"one.json", "two.json"}, "order": "in-turn"})
 	ada.ok(t, "POST", "/key-templates", m{"name": "tpl", "accounts": []string{"two.json"}})
-	ada.ok(t, "POST", "/consumers", m{"name": "bypool", "pool": "pooled"})
+	ada.ok(t, "POST", "/consumers", m{"name": "tail", "same_as": "lead"})
 	role := ada.sure(t, "POST", "/roles", m{"name": "No accounts", "rights": m{"keys": []string{"see", "change"}, "ask": []string{"use"}}}).ID
 	bob := e.member(t, ada, "Bob", role, nil)
 
-	f.next(step{tool: "consumers_list", args: m{}}, step{tool: "key_templates_list", args: m{}}, step{tool: "pools_list", args: m{}},
-		step{tool: "consumer_use_template", args: m{"name": "bypool", "template": "tpl"}}, step{say: "Look at the card."})
-	out := bob.ask(t, m{"text": "which accounts does bypool use?"})
-	if out.reason != "end" || len(out.cards) != 1 || !slices.Contains(out.tools, "consumers_list done") || !slices.Contains(out.tools, "key_templates_list done") || !slices.Contains(out.tools, "pools_list done") {
+	f.next(step{tool: "consumers_list", args: m{}}, step{tool: "key_templates_list", args: m{}},
+		step{tool: "consumer_use_template", args: m{"name": "tail", "template": "tpl"}}, step{say: "Look at the card."})
+	out := bob.ask(t, m{"text": "which accounts does tail use?"})
+	if out.reason != "end" || len(out.cards) != 1 || !slices.Contains(out.tools, "consumers_list done") || !slices.Contains(out.tools, "key_templates_list done") {
 		t.Fatalf("answer = %s", out.raw)
 	}
 	for _, text := range []string{f.all(), out.raw} {
 		named(t, "what the model got", text)
 	}
 	// the lists are there, with how many accounts each has
-	has(t, f.all(), "bypool", "pooled", "tpl", `\"id\": \"\"`)
+	has(t, f.all(), "tail", "lead", "tpl", `\"id\": \"\"`)
 
 	f.next(step{tool: "consumers_list", args: m{}}, step{say: "Done."})
 	ada.ask(t, m{"text": "and for me?"})
@@ -491,8 +491,8 @@ func TestTheHistoryNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 	has(t, body,
 		// that an account was switched off stays, by whom and when
 		`{"detail":"disabled","front":"web","method":"PATCH","person":"Ada"`, `"route":"/v8/management/credentials/status","status":200,"target":""`,
-		// keys, pools, templates and people keep their names
-		`"target":"direct"`, `"target":"pooled"`, `"target":"tpl"`, `"target":"Bob"`)
+		// keys, templates and people keep their names
+		`"target":"direct"`, `"target":"lead"`, `"target":"tpl"`, `"target":"Bob"`)
 }
 
 // A name is taken out of a text as a word.
@@ -549,7 +549,7 @@ func TestTheViewerReadsTheNamesOfAccountsAndNothingMore(t *testing.T) {
 
 	// no route about accounts opens
 	for _, path := range []string{"/accounts", "/accounts?logins=1", "/accounts/models", "/accounts/settings", "/accounts/sign-in", "/providers", "/models",
-		"/consumers", "/pools", "/key-templates", "/people", "/audit", "/routing/answers"} {
+		"/consumers", "/key-templates", "/people", "/audit", "/routing/answers"} {
 		vera.no(t, http.StatusForbidden, "no_right", "GET", path, nil)
 	}
 	vera.no(t, http.StatusForbidden, "no_right", "POST", "/accounts/status", m{"name": "one.json", "disabled": true})
@@ -560,7 +560,7 @@ func TestTheViewerReadsTheNamesOfAccountsAndNothingMore(t *testing.T) {
 
 // A role people make can have the names alone. With rights for keys, people
 // and the history it reads the names in the history, and how many accounts a
-// key, a pool or a person has.
+// key or a person has.
 func TestTheNamesOfAccountsAloneOpenNoListOfThem(t *testing.T) {
 	e, _ := newAskEnv(t, askSetting+"\nobservability:\n  logs:\n    logging-to-file: true\n    error-request-logs: true")
 	ada := e.owner(t)
@@ -568,7 +568,7 @@ func TestTheNamesOfAccountsAloneOpenNoListOfThem(t *testing.T) {
 		path string
 		body m
 	}{
-		{"/pools", m{"name": "pooled", "accounts": []string{"one.json", "two.json"}}},
+		{"/consumers", m{"name": "lead", "accounts": []string{"one.json", "two.json"}, "order": "in-turn"}},
 		{"/key-templates", m{"name": "tpl", "accounts": []string{"one.json"}, "models": []string{"claude-*"}}},
 		{"/consumers", m{"name": "direct", "accounts": []string{"one.json", "two.json"}}},
 	} {
@@ -591,15 +591,15 @@ func TestTheNamesOfAccountsAloneOpenNoListOfThem(t *testing.T) {
 		ada.sureNo(t, http.StatusBadRequest, "invalid_rights", "POST", "/roles", m{"name": "Bad", "rights": bad})
 	}
 
-	// keys, pools, templates and people say how many, as without the right
-	for _, path := range []string{"/consumers", "/pools", "/key-templates", "/people", "/consumers/direct/answers?model=claude-x", "/routing/answers?consumer=direct&model=claude-x"} {
+	// keys, templates and people say how many, as without the right
+	for _, path := range []string{"/consumers", "/key-templates", "/people", "/consumers/direct/answers?model=claude-x", "/routing/answers?consumer=direct&model=claude-x"} {
 		named(t, path, get(t, nora, path))
 	}
 	has(t, get(t, nora, "/consumers"), `"accounts":[{"disabled":false,"id":""},{"disabled":false,"id":""}]`)
 	nora.no(t, http.StatusForbidden, "no_right", "GET", "/consumers/direct/answers?model=claude-x&account=one.json", nil)
 	// and naming one in a change takes the right to see accounts
 	nora.no(t, http.StatusForbidden, "no_right", "POST", "/consumers", m{"name": "more", "accounts": []string{"one.json"}})
-	nora.no(t, http.StatusForbidden, "no_right", "POST", "/pools", m{"name": "more", "accounts": []string{"one.json"}})
+	nora.no(t, http.StatusForbidden, "no_right", "PUT", "/consumers/direct/accounts", m{"accounts": []m{{"id": "one.json", "share": 100}}, "order": "by-share"})
 	nora.no(t, http.StatusForbidden, "no_right", "POST", "/invites", m{"name": "Eve", "role": "key-manager", "accounts": []string{"one.json"}, "origin": localAddress})
 	for _, path := range []string{"/accounts", "/providers", "/models"} {
 		nora.no(t, http.StatusForbidden, "no_right", "GET", path, nil)

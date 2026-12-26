@@ -1068,7 +1068,7 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 	for tool, routes := range mcpserver.ToolRoutes() {
 		for _, route := range routes {
 			covered[route] = true
-			if (strings.HasPrefix(tool, "consumer") || strings.HasPrefix(tool, "key_template") || strings.HasPrefix(tool, "pool") || tool == "accounts_list" || tool == "bought_key_change" || strings.HasPrefix(tool, "unnamed") || strings.HasPrefix(tool, "usage_") || tool == "admin_audit") && !registered[route] {
+			if (strings.HasPrefix(tool, "consumer") || strings.HasPrefix(tool, "key_template") || tool == "accounts_list" || tool == "bought_key_change" || strings.HasPrefix(tool, "unnamed") || strings.HasPrefix(tool, "usage_") || tool == "admin_audit") && !registered[route] {
 				t.Errorf("%s names a route the gateway does not have: %s", tool, route)
 			}
 		}
@@ -1078,13 +1078,13 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 		if strings.Contains(route, "/admin/api/") {
 			continue
 		}
-		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.Contains(route, v8t) || strings.Contains(route, v8p) || strings.HasSuffix(route, "/v8/management/accounts") || strings.HasSuffix(route, "/bought-keys") || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/usage/prices") || strings.HasSuffix(route, "/observability/audit") {
+		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.Contains(route, v8t) || strings.HasSuffix(route, "/v8/management/accounts") || strings.HasSuffix(route, "/bought-keys") || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/usage/prices") || strings.HasSuffix(route, "/observability/audit") {
 			if n++; !covered[route] {
 				t.Errorf("no tool for %s", route)
 			}
 		}
 	}
-	if n != 36 {
-		t.Errorf("%d consumer routes, want 36", n)
+	if n != 30 {
+		t.Errorf("%d consumer routes, want 30", n)
 	}
 }

@@ -638,10 +638,10 @@ func TestAskToolsUseRoutesOfThePage(t *testing.T) {
 	}
 }
 
-// The tools for pools, notes, the pause of all keys, the rules, an overlap and
+// The tools for accounts, notes, the pause of all keys, the rules, an overlap and
 // the ranks of bought keys: each makes a card, and nothing changes before it is
 // accepted.
-func TestAskCardsForPoolsNotesPausesAndRanks(t *testing.T) {
+func TestAskCardsForAccountsNotesPausesAndRanks(t *testing.T) {
 	e, f := newAskEnv(t, askSetting)
 	doc := e.file(t) + "api-keys:\n  openai-compatibility:\n    - name: acme-upstream\n      base-url: https://upstream.acme.test/v1\n      keys:\n        - api-key: sk-acme-upstream-first-0123456789\n        - api-key: sk-acme-upstream-second-0123456789\n      models:\n        - name: big\n"
 	if err := os.WriteFile(e.path, []byte(doc), 0o600); err != nil {
@@ -650,7 +650,7 @@ func TestAskCardsForPoolsNotesPausesAndRanks(t *testing.T) {
 	e.load(t)
 	e.use(e.host.current())
 	u := e.keyUser(t)
-	u.ok(t, "POST", "/pools", m{"name": "coding", "accounts": []string{"two.json"}})
+	u.ok(t, "POST", "/consumers", m{"name": "coding", "accounts": []string{"two.json"}})
 	u.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"one.json"}})
 	sure := m{"admin_key": mcpTestKey}
 	// accept makes the change of a card, which is not there before
@@ -667,10 +667,13 @@ func TestAskCardsForPoolsNotesPausesAndRanks(t *testing.T) {
 		}
 		has(t, e.lastLine(t), `"with_ai":true`)
 	}
-	entry := func() *config.ManagedKey { return consumers.FromConfig(e.host.current()).Entry("bot") }
+	own := func() *config.KeyOrder { return consumers.FromConfig(e.host.current()).Own("bot") }
 	paused := func() bool { return clientkeys.Default().Admit(looseKey, "m", false) != nil }
 
-	accept("consumer_use_pool", m{"name": "bot", "pool": "coding"}, nil, func() bool { return entry() != nil && entry().Pool == "coding" })
+	accept("consumer_set_accounts", m{"name": "bot", "accounts": []m{{"id": "one.json", "share": 60}, {"id": "two.json", "share": 40}}, "order": "by-share"}, nil,
+		func() bool { return own() != nil && own().OrderOf() == "by-share" })
+	accept("consumer_set_accounts", m{"name": "bot", "next_models": m{"on": true, "models": []string{"small"}}}, nil, func() bool { return own() != nil && own().NextModels.On })
+	accept("consumer_set_accounts", m{"name": "bot", "same_as": "coding"}, nil, func() bool { return own() != nil && own().SameAs == "coding" })
 	accept("consumer_set_note", m{"name": "bot", "note": "build server"}, nil, func() bool { return consumers.FromConfig(e.host.current()).Notes["bot"] == "build server" })
 	accept("consumer_replace_key", m{"name": "bot", "overlap_minutes": 30}, sure, func() bool { return len(consumers.FromConfig(e.host.current()).Pins["bot"].KeySums) == 2 })
 
@@ -692,10 +695,10 @@ func TestAskCardsForPoolsNotesPausesAndRanks(t *testing.T) {
 	accept("keys_resume_all", m{}, nil, func() bool { return !paused() })
 
 	// what would change nothing gives no card
-	f.next(step{tool: "gateway_state", args: m{}}, step{tool: "pools_list", args: m{}}, step{tool: "keys_resume_all", args: m{}}, step{tool: "rules_start", args: m{}},
-		step{tool: "consumer_use_pool", args: m{"name": "bot", "pool": "nowhere"}}, step{say: "ok"})
+	f.next(step{tool: "gateway_state", args: m{}}, step{tool: "keys_resume_all", args: m{}}, step{tool: "rules_start", args: m{}},
+		step{tool: "consumer_set_accounts", args: m{"name": "bot", "same_as": "nowhere"}}, step{say: "ok"})
 	got := u.ask(t, m{"text": "look"})
-	for _, want := range []string{"gateway_state done", "pools_list done", "keys_resume_all failed", "rules_start failed", "consumer_use_pool failed"} {
+	for _, want := range []string{"gateway_state done", "keys_resume_all failed", "rules_start failed", "consumer_set_accounts failed"} {
 		if !slices.Contains(got.tools, want) || len(got.cards) != 0 {
 			t.Errorf("%s is missing, or there is a card: %s", want, got.raw)
 		}
@@ -940,8 +943,8 @@ func TestAskAnswersOnlyWithAKeyOfChosenAccounts(t *testing.T) {
 	loose := consumers.Sum("loose-planted-key-888999000111")
 	e.edit(t, "      pins:\n", "      pins:\n        wide:\n          credentials:\n            - \"*.json\"\n          client_keys_sha256:\n            - \""+loose+"\"\n")
 	e.reload(t)
-	ada.ok(t, "POST", "/pools", m{"name": "answers", "accounts": []string{"one.json"}})
-	ada.ok(t, "POST", "/consumers", m{"name": "pooled", "pool": "answers"})
+	ada.ok(t, "POST", "/consumers", m{"name": "lead", "accounts": []string{"one.json"}, "order": "in-turn"})
+	ada.ok(t, "POST", "/consumers", m{"name": "tail", "same_as": "lead"})
 	first := consumers.Sum("first-planted-key-444555666777")
 	for name, code := range map[string]string{"wide": "ask_key_not_exact", "scope:client": "consumer_gone", consumers.UnnamedName(first): "consumer_gone"} {
 		status := map[string]int{"ask_key_not_exact": 409, "consumer_gone": 404}[code]
@@ -949,13 +952,13 @@ func TestAskAnswersOnlyWithAKeyOfChosenAccounts(t *testing.T) {
 		ada.no(t, status, code, "GET", "/ask/models?consumer="+url.QueryEscape(name), nil)
 	}
 	rec, _ := ada.try(t, "GET", "/ask/settings", nil)
-	has(t, rec.Body.String(), `"consumers":["acme","pooled"]`)
-	for _, name := range []string{"acme", "pooled"} {
+	has(t, rec.Body.String(), `"consumers":["acme","lead","tail"]`)
+	for _, name := range []string{"acme", "lead", "tail"} {
 		ada.sure(t, "PUT", "/ask/settings", m{"consumer": name, "model": "acme-large-1"})
 		ada.untilAsk(t, "ready")
 	}
 	// a config that names such a key, written by hand or from before this rule
-	e.edit(t, "consumer: \"pooled\"", "consumer: \"wide\"")
+	e.edit(t, "consumer: \"tail\"", "consumer: \"wide\"")
 	e.reload(t)
 	ada.untilAsk(t, "no_key")
 	ada.no(t, 409, "ask_no_key", "POST", "/ask", m{"text": "hi"})
@@ -973,11 +976,11 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 	e, _ := newAskEnv(t, askSetting)
 	ada := e.owner(t)
 	eddy := e.member(t, ada, "Eddy", "admin", nil)
-	ada.ok(t, "POST", "/pools", m{"name": "answers", "accounts": []string{"one.json"}})
-	ada.ok(t, "POST", "/pools", m{"name": "other", "accounts": []string{"two.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "answers", "accounts": []string{"one.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "other", "accounts": []string{"two.json"}})
 	ada.ok(t, "POST", "/key-templates", m{"name": "plain", "accounts": []string{"two.json"}})
-	ada.ok(t, "PUT", "/consumers/acme/pool", m{"pool": "answers", "confirm_name": "acme"})
-	ada.ok(t, "PATCH", "/pools/answers", m{"note": "for Ask AI"})
+	ada.ok(t, "PUT", "/consumers/acme/accounts", m{"same_as": "answers", "confirm_name": "acme"})
+	ada.ok(t, "PUT", "/consumers/answers/accounts", m{"order": "fill-first"})
 	before := e.file(t)
 	table := []struct {
 		method, path string
@@ -987,7 +990,7 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 		{"PUT", "/consumers/acme/note", m{"note": "answers Ask AI"}, false},
 		{"POST", "/consumers/acme/template/remove", m{}, false},
 		{"PUT", "/consumers/acme/accounts", m{"accounts": []string{"two.json"}}, false},
-		{"PUT", "/consumers/acme/pool", m{"pool": "other"}, false},
+		{"PUT", "/consumers/acme/accounts", m{"same_as": "other"}, false},
 		{"PUT", "/consumers/acme/template", m{"template": "plain"}, false},
 		{"PATCH", "/consumers/acme/rules", m{"paused": true}, false},
 		{"POST", "/consumers/acme/undo", m{}, false},
@@ -995,10 +998,11 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 		{"POST", "/consumers/acme/key", m{"overlap_minutes": 5}, true},
 		{"POST", "/consumers/acme/revoke", m{}, true},
 		{"POST", "/consumers", m{"name": "acme", "accounts": []string{"two.json"}}, false},
-		{"PATCH", "/pools/answers", m{"accounts": []string{"two.json"}}, false},
-		{"PATCH", "/pools/answers", m{"order": "in-turn"}, false},
-		{"PATCH", "/pools/answers", m{"name": "renamed"}, false},
-		{"POST", "/pools/answers/undo", m{}, false},
+		{"PUT", "/consumers/answers/accounts", m{"accounts": []string{"two.json"}}, false},
+		{"PUT", "/consumers/answers/accounts", m{"order": "in-turn"}, false},
+		{"PUT", "/consumers/answers/accounts", m{"next_models": m{"on": true, "models": []string{"small"}}}, false},
+		{"PUT", "/consumers/answers/accounts", m{"order": "gateway"}, false},
+		{"POST", "/consumers/answers/undo", m{}, false},
 	}
 	// every route that changes one key is in the table, or is for owners anyway
 	for _, r := range e.server.engine.Routes() {
@@ -1035,8 +1039,8 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 	eddy.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
 	eddy.ok(t, "PUT", "/consumers/bot/note", m{"note": "not for Ask AI"})
 	ada.ok(t, "PUT", "/consumers/acme/note", m{"note": "answers Ask AI"})
-	eddy.ok(t, "PUT", "/consumers/bot/pool", m{"pool": "other"})
-	eddy.ok(t, "PATCH", "/pools/other", m{"note": "x"})
+	eddy.ok(t, "PUT", "/consumers/bot/accounts", m{"same_as": "other"})
+	eddy.ok(t, "PUT", "/consumers/other/accounts", m{"order": "in-turn"})
 	rec, _ := eddy.try(t, "GET", "/consumers", nil)
 	var list struct {
 		Consumers []struct {
@@ -1052,7 +1056,7 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 			t.Errorf("ask_ai of %s = %t", one.Name, one.AskAI)
 		}
 	}
-	ada.ok(t, "PATCH", "/pools/answers", m{"accounts": []string{"one.json", "two.json"}})
+	ada.ok(t, "PUT", "/consumers/answers/accounts", m{"accounts": []string{"one.json", "two.json"}})
 	ada.ok(t, "PATCH", "/consumers/acme/rules", m{"requests_per_minute": 30, "confirm_name": "acme"})
 	e.keyUser(t).ok(t, "PATCH", "/consumers/acme/rules", m{"requests_per_minute": 60, "confirm_name": "acme", "admin_key": mcpTestKey})
 }

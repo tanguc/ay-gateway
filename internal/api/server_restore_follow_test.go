@@ -30,16 +30,16 @@ func accountsOf(t *testing.T, e *consumersEnv, name string) string {
 }
 
 // An account's id has its address in it. Going back to a version with another
-// address gives the account its earlier id, and the keys and pools that name
-// it have to go along, as they do when the address is changed.
-func TestGoingBackToAnotherAddressTakesKeysAndPoolsAlong(t *testing.T) {
+// address gives the account its earlier id, and the keys that name it
+// have to go along, as they do when the address is changed.
+func TestGoingBackToAnotherAddressTakesKeysAlong(t *testing.T) {
 	m := rankedEnv(t)
 	m.server.mgmt.KeepConfigVersions()
 	t.Cleanup(m.server.mgmt.StopConfigVersions)
 	m.waitVersions(t, 1)
 	id := func(key string) string { return configAccounts(t, m.host.running)[key].ID }
 	first, second := id("up-acme-router"), id(upRanked)
-	m.must(t, http.StatusCreated, "POST", v8p, fmt.Sprintf(`{"name":"p","accounts":[%q,%q]}`, first, second))
+	m.must(t, http.StatusCreated, "POST", v8c, fmt.Sprintf(`{"name":"p","accounts":[%q,%q],"order":"in-turn"}`, first, second))
 	m.must(t, http.StatusCreated, "POST", v8c, fmt.Sprintf(`{"name":"team-app","accounts":[%q]}`, first))
 	m.load(t)
 	then := versionID(m.waitVersions(t, 2)[0])
@@ -54,7 +54,7 @@ func TestGoingBackToAnotherAddressTakesKeysAndPoolsAlong(t *testing.T) {
 	}
 
 	shown := m.must(t, http.StatusOK, "GET", versionsPath+"/"+then, "")
-	if got := fmt.Sprint(shown["follows"]); got != "[map[account:api-keys.openai-compatibility[] consumers:[team-app] pools:[p] templates:[]]]" || shown["refused"] != nil {
+	if got := fmt.Sprint(shown["follows"]); got != "[map[account:api-keys.openai-compatibility[] consumers:[p team-app] templates:[]]]" || shown["refused"] != nil {
 		t.Errorf("the preview says %s, refused %v", got, shown["refused"])
 	}
 	out := m.must(t, http.StatusOK, "POST", versionsPath+"/"+then+"/restore", "")
@@ -67,10 +67,10 @@ func TestGoingBackToAnotherAddressTakesKeysAndPoolsAlong(t *testing.T) {
 	if got := accountsOf(t, m.consumersEnv, "team-app"); got != fmt.Sprint([]string{first}) {
 		t.Errorf("team-app has %s, want the account under its earlier id %s", got, first)
 	}
-	p := poolFields(t, m.consumersEnv, "p")
+	p := consumerFields(t, m.consumersEnv, "p")["answers"].(map[string]any)
 	for n, want := range []string{first, second} {
-		if a := p["accounts"].([]any)[n].(map[string]any); a["id"] != want || a["present"] != true {
-			t.Errorf("pool = %v", p)
+		if a := p["accounts"].([]any)[n].(map[string]any); a["id"] != want || p["differs"] != false {
+			t.Errorf("answers = %v", p)
 		}
 	}
 	if file := m.file(t); strings.Contains(file, moved) {
@@ -138,13 +138,13 @@ func TestGoingBackTakesTheKeyOfAskAIAlongForOwnersOnly(t *testing.T) {
 	ask := pinOfAsk()
 	path := "/config-versions/" + then
 	shown := bob.json(t, path)
-	if got := fmt.Sprint(shown["owner_only"], shown["follows"]); got != "[] [map[account:api-keys.gemini[] consumers:[team-app] pools:[] templates:[]]]" {
+	if got := fmt.Sprint(shown["owner_only"], shown["follows"]); got != "[] [map[account:api-keys.gemini[] consumers:[team-app] templates:[]]]" {
 		t.Fatalf("the preview says %s", got)
 	}
 	// who uses an account is on the accounts page, which Cara may not see
 	looks := ada.sure(t, "POST", "/roles", m{"name": "Looks", "rights": m{"settings": []string{"see"}}}).ID
 	cara := e.member(t, ada, "Cara", looks, nil)
-	if got := fmt.Sprint(cara.json(t, path)["follows"]); got != "[map[account:api-keys.gemini[] consumers:[] pools:[] templates:[]]]" {
+	if got := fmt.Sprint(cara.json(t, path)["follows"]); got != "[map[account:api-keys.gemini[] consumers:[] templates:[]]]" {
 		t.Errorf("without the right to see accounts the preview says %s", got)
 	}
 	bob.sure(t, "POST", path+"/restore", m{"etag": shown["etag"]})

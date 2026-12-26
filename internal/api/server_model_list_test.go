@@ -140,9 +140,9 @@ func TestModelListShowsWhatAKeyCanUse(t *testing.T) {
 	}
 }
 
-// The pin of a key of a pool can be wider than the pool after an edit of the
-// file by hand. Requests go by both, so the list does too.
-func TestModelListOfAPoolKeyGoesByThePoolToo(t *testing.T) {
+// The pin of a key can be wider than its list of accounts after an edit of the
+// file by hand. Requests go by both, so the models do too.
+func TestModelListGoesByTheAccountsOfTheKeyToo(t *testing.T) {
 	s := modelListServer(t)
 	s.watchRules(&fakeScopeHost{running: s.cfg})
 	t.Cleanup(func() { s.watchRules(nil) })
@@ -156,23 +156,23 @@ func TestModelListOfAPoolKeyGoesByThePoolToo(t *testing.T) {
 	next.Plugins = parsed.Plugins
 	s.applyAccessConfig(s.cfg, next)
 	if got := fmt.Sprint(listed(t, s, acmeKey, "/v1/models")); got != "[one shared two]" {
-		t.Fatalf("without a pool: %s", got)
+		t.Fatalf("without a list: %s", got)
 	}
-	pooled := next.CloneForRuntime()
-	pooled.Pools = config.Pools{{Name: "p", Accounts: []config.PoolAccount{{ID: "one.json"}}}}
-	pooled.PoolKeys = config.PoolKeys{{ID: "acme", Name: "acme", Pool: "p"}}
-	s.applyAccessConfig(next, pooled)
+	own := next.CloneForRuntime()
+	own.KeyAccounts = config.KeyAccounts{{Name: "acme", Accounts: []config.KeyAccount{{ID: "one.json"}}}}
+	own.ManagedKeys = config.ManagedKeys{{ID: "acme", Name: "acme"}}
+	s.applyAccessConfig(next, own)
 	if got := fmt.Sprint(listed(t, s, acmeKey, "/v1/models")); got != "[one shared]" {
-		t.Errorf("with a pool of one account: %s", got)
+		t.Errorf("with a list of one account: %s", got)
 	}
 	if got := fmt.Sprint(listed(t, s, looseKey, "/v1/models")); got != "[one shared two]" {
-		t.Errorf("a key without a pool: %s", got)
+		t.Errorf("a key without a list: %s", got)
 	}
-	gone := pooled.CloneForRuntime()
-	gone.Pools = nil
-	s.applyAccessConfig(pooled, gone)
+	gone := own.CloneForRuntime()
+	gone.KeyAccounts = config.KeyAccounts{{Name: "acme", SameAs: "gone"}}
+	s.applyAccessConfig(own, gone)
 	if got := fmt.Sprint(listed(t, s, acmeKey, "/v1/models")); got != "[]" {
-		t.Errorf("with a pool that is gone: %s", got)
+		t.Errorf("following a key that is gone: %s", got)
 	}
 }
 
@@ -233,13 +233,13 @@ func TestModelListNamesNoAccountTheKeyCannotReach(t *testing.T) {
 	}
 }
 
-// Every route that lists models, for a key whose pin is wider than its pool:
-// one.json is in the pin and not in the pool, client-1.json is in another
+// Every route that lists models, for a key whose pin is wider than its list:
+// one.json is in the pin and not in the list, client-1.json is in another
 // scope. Nothing of either shows, not as a model and not as the owner of a
-// model the pool has as well.
-// poolOfTwo is a gateway where the key acmeKey has a pool with the account
+// model the key has as well.
+// keyWithAList is a gateway where the key acmeKey has a list with the account
 // two.json. That one and two others each have a model of their own.
-func poolOfTwo(t *testing.T) *Server {
+func keyWithAList(t *testing.T) *Server {
 	t.Helper()
 	s := modelListServer(t)
 	s.watchRules(&fakeScopeHost{running: s.cfg})
@@ -252,8 +252,8 @@ func poolOfTwo(t *testing.T) *Server {
 	}
 	next := s.cfg.CloneForRuntime()
 	next.Plugins = parsed.Plugins
-	next.Pools = config.Pools{{Name: "p", Accounts: []config.PoolAccount{{ID: "two.json"}}}}
-	next.PoolKeys = config.PoolKeys{{ID: "acme", Name: "acme", Pool: "p"}}
+	next.KeyAccounts = config.KeyAccounts{{Name: "acme", Accounts: []config.KeyAccount{{ID: "two.json"}}}}
+	next.ManagedKeys = config.ManagedKeys{{ID: "acme", Name: "acme"}}
 	s.applyAccessConfig(s.cfg, next)
 
 	reg := registry.GetGlobalRegistry()
@@ -270,8 +270,8 @@ func poolOfTwo(t *testing.T) *Server {
 	return s
 }
 
-func TestNoModelListNamesAnAccountOutsideThePool(t *testing.T) {
-	s := poolOfTwo(t)
+func TestNoModelListNamesAnAccountOutsideTheKey(t *testing.T) {
+	s := keyWithAList(t)
 
 	for _, route := range []struct {
 		name, path string
@@ -301,7 +301,7 @@ func TestNoModelListNamesAnAccountOutsideThePool(t *testing.T) {
 			s.engine.ServeHTTP(rec, req)
 			body := rec.Body.String()
 			if rec.Code != http.StatusOK || !strings.Contains(body, "listtest-shared") || !strings.Contains(body, "listtest-two") && !strings.Contains(route.name, "detail") {
-				t.Fatalf("%d, the models of the pool are missing: %s", rec.Code, body)
+				t.Fatalf("%d, the models of the key are missing: %s", rec.Code, body)
 			}
 			for _, foreign := range []string{"foreigncorp", "othercorp", "listtest-one", "listtest-client"} {
 				if strings.Contains(body, foreign) {
@@ -309,11 +309,11 @@ func TestNoModelListNamesAnAccountOutsideThePool(t *testing.T) {
 				}
 			}
 			if route.owner && !strings.Contains(body, `"owned_by":"ours"`) {
-				t.Errorf("owned_by is not the account of the pool: %s", body)
+				t.Errorf("owned_by is not the account of the key: %s", body)
 			}
 		})
 	}
-	// a model only an account outside the pool has is no model for this key
+	// a model only an account outside the list has is no model for this key
 	for _, path := range []string{"/v1/models/listtest-one", "/v1/models/listtest-client", "/v1beta/models/listtest-one"} {
 		for _, header := range []string{"", "Anthropic-Version"} {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -334,7 +334,7 @@ func TestNoModelListNamesAnAccountOutsideThePool(t *testing.T) {
 // like a model nobody has, in every format. A model of the key's own accounts
 // that no account takes now keeps its answer, without the names of accounts.
 func TestAModelOfAnotherAccountIsAnUnknownModel(t *testing.T) {
-	s := poolOfTwo(t)
+	s := keyWithAList(t)
 	ask := func(path, model string, header ...string) (int, string) {
 		t.Helper()
 		body := `{"model":"` + strings.TrimSuffix(model, " streamed") + `","stream":` + fmt.Sprint(strings.HasSuffix(model, " streamed")) + `,"max_tokens":8,"messages":[{"role":"user","content":"hi"}],"input":"hi","contents":[{"role":"user","parts":[{"text":"hi"}]}]}`
@@ -377,7 +377,7 @@ func TestAModelOfAnotherAccountIsAnUnknownModel(t *testing.T) {
 			}
 			busy, body := ask(route.path, "listtest-two"+how, route.header...)
 			if busy != http.StatusServiceUnavailable {
-				t.Errorf("a model of the pool that no account takes = %d %s, want 503", busy, body)
+				t.Errorf("a model of the key that no account takes = %d %s, want 503", busy, body)
 			}
 			for _, name := range []string{"providers=", "openai-compatible", "ours", "two.json", "management"} {
 				if strings.Contains(body, name) {

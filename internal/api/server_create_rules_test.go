@@ -63,22 +63,22 @@ func TestAKeyIsMadeWithItsRulesOrNotAtAll(t *testing.T) {
 	}
 }
 
-// A pool takes the place of the accounts, and the rules and the note come with
+// A key to follow takes the place of the accounts, and the rules and the note come with
 // it in the same write.
-func TestAKeyOfAPoolIsMadeWithItsRulesOrNotAtAll(t *testing.T) {
+func TestAKeyThatFollowsIsMadeWithItsRulesOrNotAtAll(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)
 	owner := e.owner(t)
-	owner.ok(t, "POST", "/pools", m{"name": "coding", "accounts": []string{"two.json"}})
+	owner.ok(t, "POST", "/consumers", m{"name": "coding", "accounts": []string{"two.json"}})
 	start := e.file(t)
 	for _, tc := range []struct {
 		body m
 		code string
 	}{
-		{m{"name": "bot", "pool": "coding", "accounts": []string{"two.json"}}, "invalid_body"},
-		{m{"name": "bot", "pool": "coding", "template": "x"}, "invalid_body"},
-		{m{"name": "bot", "pool": "coding", "tokens_per_day": -1}, "invalid_rule"},
-		{m{"name": "bot", "pool": "coding", "models": []string{"m"}, "note": "two\nlines"}, "invalid_note"},
-		{m{"name": "bot", "pool": "nowhere", "models": []string{"m"}, "note": "build"}, "no_pool"},
+		{m{"name": "bot", "same_as": "coding", "accounts": []string{"two.json"}}, "invalid_body"},
+		{m{"name": "bot", "same_as": "coding", "template": "x"}, "invalid_body"},
+		{m{"name": "bot", "same_as": "coding", "tokens_per_day": -1}, "invalid_rule"},
+		{m{"name": "bot", "same_as": "coding", "models": []string{"m"}, "note": "two\nlines"}, "invalid_note"},
+		{m{"name": "bot", "same_as": "nowhere", "models": []string{"m"}, "note": "build"}, "not_found"},
 	} {
 		rec, out := owner.try(t, "POST", "/consumers", tc.body)
 		if out.Error != tc.code || out.Key != "" {
@@ -87,13 +87,13 @@ func TestAKeyOfAPoolIsMadeWithItsRulesOrNotAtAll(t *testing.T) {
 		same(t, e.file(t), start)
 	}
 	applied := e.host.applied
-	made := owner.ok(t, "POST", "/consumers", m{"name": "bot", "pool": "coding", "models": []string{"claude-*"}, "requests_per_minute": 5, "note": "build"})
+	made := owner.ok(t, "POST", "/consumers", m{"name": "bot", "same_as": "coding", "models": []string{"claude-*"}, "requests_per_minute": 5, "note": "build"})
 	if e.host.applied != applied+1 {
 		t.Errorf("%d writes for one key", e.host.applied-applied)
 	}
 	state := consumers.FromConfig(e.host.current())
 	entry := state.Entry("bot")
-	if entry == nil || entry.Pool != "coding" || entry.Limits.RequestsPerMinute != 5 || len(entry.Models) != 1 || state.Notes["bot"] != "build" {
+	if entry == nil || state.SameAs("bot") != "coding" || entry.Limits.RequestsPerMinute != 5 || len(entry.Models) != 1 || state.Notes["bot"] != "build" {
 		t.Fatalf("entry = %+v, note %q", entry, state.Notes["bot"])
 	}
 	if got := state.Pins["bot"]; len(got.Credentials)+len(got.Shared) != 1 {
@@ -103,8 +103,8 @@ func TestAKeyOfAPoolIsMadeWithItsRulesOrNotAtAll(t *testing.T) {
 		t.Errorf("the rule does not hold: %v", r)
 	}
 	// the management route takes the same body
-	e.must(t, 201, "POST", v8c, `{"name":"api","pool":"coding","tokens_per_day":1000,"note":"ci"}`)
-	e.must(t, 400, "POST", v8c, `{"name":"api2","pool":"coding","requests_per_minute":0}`)
+	e.must(t, 201, "POST", v8c, `{"name":"api","same_as":"coding","tokens_per_day":1000,"note":"ci"}`)
+	e.must(t, 400, "POST", v8c, `{"name":"api2","same_as":"coding","requests_per_minute":0}`)
 	if consumers.FromConfig(e.host.current()).Entry("api2") != nil {
 		t.Error("a refused key is there")
 	}

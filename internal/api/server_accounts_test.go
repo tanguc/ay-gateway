@@ -177,7 +177,7 @@ func TestChangingTheAddressAndNameOfABoughtKey(t *testing.T) {
 	m := rankedEnv(t)
 	id := func(key string) string { return configAccounts(t, m.host.running)[key].ID }
 	first, second := id("up-acme-router"), id(upRanked)
-	m.must(t, http.StatusCreated, "POST", v8p, fmt.Sprintf(`{"name":"p","accounts":[%q,%q]}`, first, second))
+	m.must(t, http.StatusCreated, "POST", v8c, fmt.Sprintf(`{"name":"p","accounts":[%q,%q],"order":"in-turn"}`, first, second))
 	m.must(t, http.StatusCreated, "POST", v8c, fmt.Sprintf(`{"name":"direct","accounts":[%q]}`, first))
 	router := `{"provider":"openai-compatibility","group":0,"name":"router",` + confirm
 	raw := m.post(t, "/api/providers/change", router+`,"base_url":"https://new.example.com/v1","proxy":"http://ada:proxy-word@10.0.0.9:3128","priority":4,"new_name":"acme two","note":"moved"}`)
@@ -197,10 +197,10 @@ func TestChangingTheAddressAndNameOfABoughtKey(t *testing.T) {
 			t.Errorf("%s is still named", old)
 		}
 	}
-	p := poolFields(t, m.consumersEnv, "p")
+	p := consumerFields(t, m.consumersEnv, "p")["answers"].(map[string]any)
 	for n, key := range []string{"up-acme-router", upRanked} {
-		if a := p["accounts"].([]any)[n].(map[string]any); a["id"] != id(key) || a["present"] != true {
-			t.Errorf("pool = %v", p)
+		if a := p["accounts"].([]any)[n].(map[string]any); a["id"] != id(key) || p["differs"] != false {
+			t.Errorf("answers = %v", p)
 		}
 	}
 	if !strings.Contains(file, "# by hand") || !strings.Contains(file, "# bought first") {
@@ -692,8 +692,8 @@ acme-own-tool:
 	check("a setting of the old API")
 	m.must(t, http.StatusCreated, "POST", v8c, fmt.Sprintf(`{"name":"direct","accounts":[%q]}`, id))
 	check("a new consumer")
-	m.must(t, http.StatusCreated, "POST", v8p, fmt.Sprintf(`{"name":"p","accounts":[%q]}`, id))
-	check("a new pool")
+	m.must(t, http.StatusCreated, "POST", v8c, fmt.Sprintf(`{"name":"p","accounts":[%q],"order":"in-turn"}`, id))
+	check("a key with an order")
 	m.post(t, "/api/providers/change", `{"provider":"openai-compatibility","group":0,"name":"router",`+confirm+`,"note":"moved"}`)
 	check("a change on the page")
 	status, _, raw := m.consumersEnv.do(t, "PUT", "/v8/management/config.yaml", m.file(t), "Content-Type", "application/yaml")

@@ -263,19 +263,19 @@ func TestEveryRouteThatPicksAnAccountSaysForWhichKey(t *testing.T) {
 	})
 }
 
-// The key of a pool is offered the accounts of its pool and no other, on every
+// A key with a list is offered the accounts in it and no other, on every
 // route and wherever the key was.
-func TestEveryRouteOffersAPoolKeyOnlyItsPool(t *testing.T) {
+func TestEveryRouteOffersAKeyOnlyItsList(t *testing.T) {
 	cfg, err := config.ParseConfigBytes([]byte(strings.Replace(consumersDoc, "ACMESUM", consumers.Sum(acmeKey), 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool := config.Pool{Name: "acme"}
+	own := config.KeyOrder{Name: "acme"}
 	for _, provider := range scopeProviders {
-		pool.Accounts = append(pool.Accounts, config.PoolAccount{ID: "scope-" + provider + "-two.json"})
+		own.Accounts = append(own.Accounts, config.KeyAccount{ID: "scope-" + provider + "-two.json"})
 	}
-	cfg.APIKeys, cfg.Pools = []string{firstKey, config.NewKeyGuard()}, config.Pools{pool}
-	cfg.PoolKeys = config.PoolKeys{{ID: "acme", Name: "acme", Pool: "acme", Keys: []config.ManagedKeyValue{{Key: acmeKey}}}}
+	cfg.APIKeys, cfg.KeyAccounts = []string{firstKey, config.NewKeyGuard()}, config.KeyAccounts{own}
+	cfg.ManagedKeys = config.ManagedKeys{{ID: "acme", Name: "acme", Keys: []config.ManagedKeyValue{{Key: acmeKey}}}}
 	cfg.Plugins.Require = nil
 	s := newTestServerWithConfig(t, cfg)
 	rec := scopedAccounts(t, s)
@@ -292,7 +292,7 @@ func TestEveryRouteOffersAPoolKeyOnlyItsPool(t *testing.T) {
 	everyPick(t, s, rec, acmeKey, func(what string, picks []pluginapi.SchedulerPickRequest) {
 		for _, id := range offered(picks) {
 			if !strings.HasSuffix(id, "-two.json") {
-				t.Errorf("%s is offered %s, which is not in the pool of its key", what, id)
+				t.Errorf("%s is offered %s, which is not in the list of its key", what, id)
 			}
 		}
 	})
@@ -303,16 +303,16 @@ func TestEveryRouteOffersAPoolKeyOnlyItsPool(t *testing.T) {
 		t.Fatalf("%d %s", made.Code, made.Body)
 	}
 	moved := cfg.CloneForRuntime()
-	moved.Pools = config.Pools{{Name: "acme", Accounts: []config.PoolAccount{{ID: "scope-codex-one.json"}}}}
+	moved.KeyAccounts = config.KeyAccounts{{Name: "acme", Accounts: []config.KeyAccount{{ID: "scope-codex-one.json"}}}}
 	s.handlers.AuthManager.SetConfigSnapshot(moved)
 	send(s, http.MethodPost, "/v1/realtime/calls", secret.Value, `{"sdp":"v=0"}`)
 	if ids := offered(rec.take()); !slices.Equal(ids, []string{"scope-codex-one.json"}) {
-		t.Errorf("after its pool changed a client secret is offered %v", ids)
+		t.Errorf("after the list of its key changed a client secret is offered %v", ids)
 	}
 	s.handlers.AuthManager.SetConfigSnapshot(cfg)
-	// a key without a pool is offered both
+	// a key without a list is offered both
 	send(s, http.MethodPost, "/v1/alpha/search", firstKey, fill(generatingRoutes["/v1/alpha/search"], "rules-allowed"))
 	if ids := offered(rec.take()); !slices.Contains(ids, "scope-codex-one.json") || !slices.Contains(ids, "scope-codex-two.json") {
-		t.Errorf("a key without a pool is offered %v", ids)
+		t.Errorf("a key without a list is offered %v", ids)
 	}
 }

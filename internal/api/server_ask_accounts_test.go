@@ -136,11 +136,11 @@ func TestAccountsOfAskAIAreForOwners(t *testing.T) {
 	eddy.ok(t, "POST", "/providers/change", m{"provider": "openai-compatibility", "group": 0, "name": "router", "note": "x"})
 	eddy.sure(t, "POST", "/providers/replace", m{"provider": "claude", "group": 1, "key": 0, "fingerprint": sum(upSpare), "new_key": "sk-acme-upstream-7777"})
 
-	// with a pool it is the accounts of the pool: a key that somebody adds to
+	// for a key that follows another it is the accounts of that one: a key that somebody adds to
 	// one of them, or puts in the place of one, would answer Ask AI
-	pooled := configAccounts(t, r.host.running)[upTwo].ID
-	ada.ok(t, "POST", "/pools", m{"name": "answers", "accounts": []string{pooled}})
-	ada.ok(t, "PUT", "/consumers/acme/pool", m{"pool": "answers", "confirm_name": "acme"})
+	other := configAccounts(t, r.host.running)[upTwo].ID
+	ada.ok(t, "POST", "/consumers", m{"name": "answers", "accounts": []string{other}, "order": "fill-first"})
+	ada.ok(t, "PUT", "/consumers/acme/accounts", m{"same_as": "answers", "confirm_name": "acme"})
 	table = slices.DeleteFunc(table, func(c struct {
 		path string
 		body m
