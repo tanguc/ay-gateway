@@ -50,26 +50,47 @@ export const keyEnd = (key?: { last4?: string; fingerprint: string }) => (key ? 
 /** What a key without a name is called on every page, with keyEnd behind it */
 export const noName = "No name";
 
-const ends = new Map<string, string>();
+/** A note without the signs that turn the text around them */
+export const plainNote = (note = "") => note.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+
+/** What a key without a name is called: its note when it has one */
+export const labelOf = (key?: { note?: string }) => plainNote(key?.note) || noName;
+
+const seen = new Map<string, { last4?: string; note?: string }>();
 
 // the keys of one person are not the next one's to see
 session.watch(() => {
-  if (session.get().state === "out") ends.clear();
+  if (session.get().state === "out") seen.clear();
 });
 
-/** The list of keys says how each key ends. Usage and logs only name a key by its fingerprint, so keyName looks here */
-export function rememberKeys(list: { unnamed_list?: { fingerprint: string; last4?: string }[] | null }) {
-  ends.clear();
-  for (const key of list.unnamed_list ?? []) if (key.last4) ends.set(key.fingerprint, key.last4);
+/** The list of keys says how each key ends and what people call it. Usage and logs only name a key by its fingerprint, so keyName looks here */
+export function rememberKeys(list: { unnamed_list?: { fingerprint: string; last4?: string; note?: string }[] | null }) {
+  seen.clear();
+  for (const key of list.unnamed_list ?? []) seen.set(key.fingerprint, key);
 }
 
+/** What stands behind the name of a key without one, "" for every other row of the usage */
+export function keyCode(id: string) {
+  const fingerprint = /^unnamed:(\w+)$/.exec(id)?.[1];
+  return fingerprint ? keyEnd({ ...seen.get(fingerprint), fingerprint }) : "";
+}
+
+/** Can someone still give this row a name? */
+export function isNameless(id: string) {
+  const key = id.startsWith("unnamed:") ? seen.get(id.slice(8)) : undefined;
+  return !!key && labelOf(key) === noName;
+}
+
+/** keyName without the end of the key, for a place that shows keyCode by itself */
+export const shortKeyName = (id: string): string => (id.startsWith("unnamed:") ? labelOf(seen.get(id.slice(8))) : keyName(id));
+
 /** Whose a row of the usage is. Some stand for requests without a named key */
-export function keyName(id: string) {
+export function keyName(id: string): string {
   if (id === "(other)") return "All the rest";
   if (id === "(unknown)") return "Unknown";
   if (id === "other:no-key") return "Without a key";
   if (id === "other:login") return "Another sign-in";
-  if (id.startsWith("unnamed:")) return `${noName} ${ends.has(id.slice(8)) ? `…${ends.get(id.slice(8))}` : id.slice(8)}`;
+  if (id.startsWith("unnamed:")) return `${shortKeyName(id)} ${keyCode(id) || id.slice(8)}`;
   if (id.startsWith("scope:")) return `Group ${id.slice(6)}`;
   const earlier = /^(.+)#(\d+)$/.exec(id);
   return earlier ? `${earlier[1]}, revoked` : id;

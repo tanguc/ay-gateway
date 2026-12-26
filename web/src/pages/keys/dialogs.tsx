@@ -59,7 +59,7 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
             ay and other programs on your machines use this key. Give them the new key before the old one ends.
           </Note>
           <ol className="sec flex flex-col gap-1.5">
-            {row.kind !== "named" && <li>First, give the key a name. The end of the old key needs it.</li>}
+            {row.kind !== "named" && <li>First, choose its accounts and give it a fixed name. The end of the old key needs both.</li>}
             <li>1. Make the new key here. The old one keeps working for the time you choose.</li>
             <li>2. On each machine, put it into ay and the other programs that have the old one.</li>
             <li>3. Come back and check that the old key is not used any more.</li>
@@ -70,7 +70,7 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
             Cancel
           </Button>
           <Button variant="primary" onClick={() => (row.kind === "named" ? setTold(true) : onName())}>
-            {row.kind === "named" ? "Go on" : "Give it a name"}
+            {row.kind === "named" ? "Go on" : "Choose its accounts"}
           </Button>
         </DialogFoot>
       </Dialog>

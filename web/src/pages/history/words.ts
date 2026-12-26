@@ -1,4 +1,4 @@
-import { keyName } from "@/lib/words";
+import { keyCode, keyName, noName, shortKeyName } from "@/lib/words";
 import { pathName } from "../settings/model";
 
 // What an entry of the history says, from the route that was asked. The gateway
@@ -48,6 +48,7 @@ const deeds: Record<string, Said> = {
   "DELETE /consumers/:name/overlap": ["keys", "ended the old key of $ early"],
   "DELETE /consumers/:name": ["keys", "revoked $"],
   "POST /unnamed-keys/:fingerprint/consumer": ["keys", "named the key $"],
+  "PUT /unnamed-keys/:fingerprint/note": ["keys", "changed what the key $ is called"],
   "PUT /unnamed-keys/:fingerprint/usage-access": ["keys", "changed what the key $ may see of its usage"],
   "DELETE /unnamed-keys/:fingerprint": ["keys", "revoked the key without a name $"],
   "POST /key-templates": ["keys", "made the template $"],
@@ -151,7 +152,9 @@ function topicOf(route: string): Topic {
 }
 
 function clean(target = "") {
-  return target.replace(/^unnamed:/, "").replace(/\.json$/, "");
+  // a key that is gone has nothing left but its fingerprint
+  if (/^unnamed:\w+$/.test(target)) return shortKeyName(target) === noName ? keyCode(target) : keyName(target);
+  return target.replace(/\.json$/, "");
 }
 
 type Actor = { person?: string; with_ai?: boolean; detail?: string };

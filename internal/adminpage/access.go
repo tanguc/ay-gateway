@@ -159,6 +159,7 @@ var rules = map[string]rule{
 	"PATCH /key-templates/:name":            right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
 	"POST /key-templates/:name/remove":      right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"POST /keys/:fingerprint/name":          right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
+	"PUT /keys/:fingerprint/note":           right(adminpeople.Keys, adminpeople.Change, askNever),
 	"POST /keys/:fingerprint/revoke":        right(adminpeople.Keys, adminpeople.Remove, askEach),
 
 	"GET /accounts":                  right(adminpeople.Accounts, adminpeople.See, askNever),

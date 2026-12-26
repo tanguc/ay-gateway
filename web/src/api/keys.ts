@@ -42,12 +42,12 @@ export type Key = {
   ask_ai?: boolean;
 };
 
-export type UnnamedKey = { fingerprint: string; last4?: string; index: number; first?: boolean; last_used_at?: string; usage_name?: string; scope?: string; warning?: string; usage_access?: "own" | "all"; ask_ai?: boolean };
+export type UnnamedKey = { fingerprint: string; last4?: string; index: number; first?: boolean; last_used_at?: string; note?: string; usage_name?: string; scope?: string; warning?: string; usage_access?: "own" | "all"; ask_ai?: boolean };
 
 export type KeyList = {
   consumers: Key[];
   unnamed_list: UnnamedKey[];
-  scope_list?: { fingerprint: string; last4?: string; scope: string; index?: number; usage_name?: string; ask_ai?: boolean }[];
+  scope_list?: { fingerprint: string; last4?: string; note?: string; scope: string; index?: number; usage_name?: string; ask_ai?: boolean }[];
   /** what a key can be given. A key takes accounts of one group, and of the default group besides */
   accounts?: { id: string; provider: string; label?: string; disabled: boolean; scope: string }[];
   /** the group a key without a name reaches */

@@ -196,6 +196,17 @@ var consumerTools = []toolSpec{
 		},
 	},
 	{
+		name: "unnamed_key_note", title: "Change the note of an unnamed key", effect: write, idempotent: true,
+		description: "consumer_note for a key without a consumer name. The back office shows this note as the name of the key. What the key reaches, its limits and its usage stay as they are; unnamed_key_name is the tool that limits it.",
+		routes:      []string{"PUT /v8/management/unnamed-keys/:fingerprint/note"},
+		props: props("fingerprint", pStr("Fingerprint of the key, from unnamed_list or scope_list of consumers_list."),
+			"index", pInt("Index of the key, from the same entry."), "note", pStr("The text, empty for none. Never a key or a token.")),
+		req: []string{"fingerprint", "index", "note"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPut, v8+"/unnamed-keys/"+segment(a.str("fingerprint"))+"/note", nil, a.pick("index", "note"))
+		},
+	},
+	{
 		name: "consumer_set_usage_access", title: "Change usage access", effect: destructive, idempotent: true,
 		description: "Choose whose usage a client key sees on /v1/usage: all is the usage, cost and account names of every consumer, own is only what the key used itself. Every key starts with own. consumers_list shows it as usage_access.",
 		routes:      []string{"PUT /v8/management/consumers/:name/usage-access"},

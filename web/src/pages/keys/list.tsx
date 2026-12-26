@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
 import { type KeyList, useKeys } from "@/api/keys";
-import { useCan, useNamesAccounts } from "@/api/session";
+import { useCan, useNamesAccounts, useNoOwner } from "@/api/session";
 import { tokensOf } from "@/api/usage";
 import { Button, TextButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,7 +26,7 @@ const most = 100;
 type Which = "all" | "look" | "paused";
 export type Bulk = "access" | "limits" | "pause" | "revoke";
 
-type Props = { picked: string[]; onPick: (names: string[]) => void; onBulk: (what: Bulk, names: string[]) => void; onNew?: () => void; mayChange: boolean };
+type Props = { picked: string[]; onPick: (names: string[]) => void; onBulk: (what: Bulk, names: string[]) => void; onNew?: () => void; onName?: (row: Row) => void; mayChange: boolean };
 
 export function Keys(props: Props) {
   const keys = useKeys();
@@ -49,10 +49,11 @@ function Loading() {
   );
 }
 
-function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { list: KeyList }) {
+function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props & { list: KeyList }) {
   const can = useCan();
   const now = useNow();
   const times = useTimes();
+  const noOwner = useNoOwner();
   const seesUsage = can("usage");
   const accounts = useAccounts(can("accounts"));
   const named = useNamesAccounts();
@@ -102,11 +103,17 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
       width: 14,
       sort: (l) => (l.kind === "named" ? l.name : `~${l.code}`),
       cell: (l) => (
-        <Link href={`/keys/${part(l.id)}`} className="block no-underline">
-          <span className="b block [overflow-wrap:anywhere]">{l.name}</span>
-          <span className="num dim block text-[12px]">{l.shown}</span>
-          {l.askAi && <span className="sm sec block">Ask AI runs on it</span>}
-        </Link>
+        <>
+          <Link href={`/keys/${part(l.id)}`} className="block no-underline">
+            <span className="b [overflow-wrap:anywhere]">{l.name}</span> <span className={cn("num dim text-[12px]", !l.nameless && "block")}>{l.shown}</span>
+            {l.askAi && <span className="sm sec block">Ask AI runs on it</span>}
+          </Link>
+          {l.nameless && l.index !== undefined && onName && !(l.askAi && noOwner) && (
+            <TextButton className="sm underline" aria-label={`Give the key ${l.shown} a name`} onClick={() => onName(l)}>
+              Give it a name
+            </TextButton>
+          )}
+        </>
       ),
     },
     {

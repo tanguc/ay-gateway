@@ -211,6 +211,7 @@ retain the corresponding business operation's fields.
 | `/consumers/<name>/usage-access` | PUT | Set whose usage a consumer sees, see [Usage for client keys](#usage-for-client-keys). |
 | `/unnamed-keys/<fingerprint>/usage-access` | PUT | The same for a key without a name. |
 | `/consumers/<name>/note` | PUT | Set the note of a consumer. |
+| `/unnamed-keys/<fingerprint>/note` | PUT | Set the note of a key without a name. |
 | `/consumers/<name>/accounts` | PUT | Replace the accounts a consumer reaches. |
 | `/consumers/<name>/key` | POST | Give a consumer a new key, with or without an overlap. |
 | `/consumers/<name>/overlap` | DELETE | End the replaced key now. |
@@ -437,6 +438,11 @@ key at that index has another fingerprint, the list changed since it was read: t
   `{"index": 2, "name": "bot", "accounts": ["claude-acme.json"]}`. The key stays the same, is not in the
   answer, and reaches only those accounts from then on. A request that is under way fails if only an
   account it lost could serve it. The gateway's first key needs `force`.
+- `PUT /unnamed-keys/<fingerprint>/note` takes `{"index": 2, "note": "Shop bot"}`, by the rules of a consumer's
+  note, and `""` takes it away. It also works for a key of `scope_list`, and both lists have it in `note`. The back office
+  shows it as the name of the key. What the key reaches, its limits and its usage stay as they are, and it needs neither
+  `force` nor `account-scope`. It is stored in `access.key-notes` under `unnamed:<fingerprint>`, goes along when the key
+  gets a name and goes when the key is revoked.
 - `DELETE /unnamed-keys/<fingerprint>?index=2` removes the key, also while `account-scope` is off. The
   gateway's first key is refused, with `force` too.
 

@@ -1,7 +1,7 @@
 import type { Account } from "@/api/accounts";
 import type { Key, KeyList, KeyRules, UnnamedKey } from "@/api/keys";
 import type { Act, Area, Rights } from "@/api/session";
-import { keyEnd, list, noName, provider } from "@/lib/words";
+import { keyEnd, labelOf, list, provider } from "@/lib/words";
 
 // GET /people, /me, /roles, see docs/admin-people.md
 
@@ -194,7 +194,7 @@ export function keyRows(keys: KeyList): KeyRow[] {
     })),
     ...keys.unnamed_list.map((key) => ({
       id: `unnamed ${key.fingerprint}`,
-      name: noName,
+      name: labelOf(key),
       code: keyEnd(key),
       key: null,
       unnamed: key,

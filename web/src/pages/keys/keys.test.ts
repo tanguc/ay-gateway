@@ -3,7 +3,7 @@ import type { Account } from "@/api/accounts";
 import { askPool, type Key, type KeyList } from "@/api/keys";
 import { timesIn } from "@/lib/format";
 import type { Program, Setup } from "./data";
-import { appOf, auditWords, badName, blindText, byHand, choicesOf, endsIn, letters, limitLeft, notWith, readAmount, rowsOf, rulesDiff, setupPrompt, stateOf, warningOf, writeAmount } from "./logic";
+import { appOf, auditWords, badName, blindText, byHand, choicesOf, endsIn, letters, limitLeft, nameFrom, nameless, notWith, readAmount, rowsOf, rulesDiff, setupPrompt, stateOf, warningOf, writeAmount } from "./logic";
 
 const now = new Date("2026-12-24T15:22:00Z");
 const times = timesIn("+01:00");
@@ -87,6 +87,16 @@ test("keys without a name", () => {
   const all = rowsOf(list([], { unnamed_list: [{ index: 0, fingerprint: "86f4aa10", first: true, usage_name: "unnamed:86f4aa10" }, { index: 1, fingerprint: "1f4e77d0" }], gateway_key: "86f4aa10" } as Partial<KeyList>));
   expect(all.map((r) => [r.id, r.own])).toEqual([["unnamed:86f4aa10", true], ["unnamed:1f4e77d0", false]]);
   expect(stateOf(all[1]!, now).text).toBe("Reaches all of main");
+});
+
+test("the note of a key without a name stands for one", () => {
+  const [r] = rowsOf(list([], { unnamed_list: [{ index: 1, fingerprint: "1f4e77d0", last4: "d9a9", note: "Shop bot, Zo\u00eb" }] } as Partial<KeyList>));
+  expect([r!.name, r!.shown, r!.nameless]).toEqual(["Shop bot, Zoë", "…d9a9", false]);
+  expect(appOf(r!).name).toBe("Shop bot, Zoë");
+  // it still reaches everything
+  expect(stateOf(r!, now).look).toBe(true);
+  expect(nameless(r!)).toEqual({ fingerprint: "1f4e77d0", index: 1, last4: "d9a9", note: "Shop bot, Zoë" });
+  expect([nameFrom(r!.name), nameFrom("  -- "), badName(nameFrom("9 Lives!"))]).toEqual(["shop-bot-zoe", "", false]);
 });
 
 test("without the right to see accounts a key says how many it has", () => {

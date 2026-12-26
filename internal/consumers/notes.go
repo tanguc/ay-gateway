@@ -13,7 +13,8 @@ import (
 )
 
 // Notes about consumers live in access.key-notes by name, apart from the keys:
-// a note is no rule, and one on a plain key must not move it.
+// a note is no rule, and one on a plain key must not move it. The note of a key
+// without a name stands under UnnamedName, and people read it as its name.
 
 // CheckNote refuses a text that cannot be a note. "" is none.
 func CheckNote(note string) error {
@@ -38,39 +39,87 @@ func (s *State) PlanNote(name, note string) (*Change, error) {
 	return &Change{Name: name, Pin: &old, Entry: s.Entry(name), RulesOnly: true, Note: &note}, nil
 }
 
+// PlanKeyNote plans a new note for a key without a name, "" for none. What the
+// key reaches stays as it is.
+func (s *State) PlanKeyNote(ref KeyRef, note string) (*Change, error) {
+	sum, err := s.unpinned(ref)
+	if err == nil {
+		err = CheckNote(note)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Change{NoteSum: sum, RulesOnly: true, Note: &note}, nil
+}
+
+// noteName is what the note of the change stands under: the name of the
+// consumer, or what the usage calls a key without one. No name has a colon.
+func (c *Change) noteName() string {
+	if c.NoteSum != "" {
+		return UnnamedName(c.NoteSum)
+	}
+	return c.Name
+}
+
 // notesAfter is what the change makes of the notes.
 func (c *Change) notesAfter(notes config.KeyNotes) config.KeyNotes {
 	out := maps.Clone(notes)
 	if out == nil {
 		out = config.KeyNotes{}
 	}
+	if c.New && c.AddKey == "" && c.Pin != nil {
+		// a key that gets a name keeps its note
+		for _, sum := range c.Pin.KeySums {
+			if note, ok := out[UnnamedName(sum)]; ok {
+				delete(out, UnnamedName(sum))
+				out[c.Name] = note
+			}
+		}
+	}
+	if c.Name == "" {
+		for _, sum := range c.DropSums {
+			delete(out, UnnamedName(sum))
+		}
+	}
+	name := c.noteName()
 	switch {
-	case c.Name == "":
-	case c.Pin == nil, c.Note != nil && *c.Note == "":
-		delete(out, c.Name)
+	case name == "":
+	case c.Pin == nil && c.NoteSum == "", c.Note != nil && *c.Note == "":
+		delete(out, name)
 	case c.Note != nil:
-		out[c.Name] = *c.Note
+		out[name] = *c.Note
 	}
 	return out
 }
 
-func (c *Change) applyNote(access *yaml.Node) error {
-	if c.Name == "" || c.Note == nil && c.Pin != nil {
+func (c *Change) applyNotes(access *yaml.Node) error {
+	bad := refuse("unsupported_config", "access.key-notes is not in the form the gateway takes")
+	before := config.KeyNotes{}
+	if notes := child(access, "key-notes"); !absent(notes) && notes.Decode(&before) != nil {
+		return bad
+	}
+	after := c.notesAfter(before)
+	if maps.Equal(before, after) {
 		return nil
 	}
-	if c.Pin == nil || *c.Note == "" {
-		notes := child(access, "key-notes")
-		remove(notes, c.Name)
-		if notes != nil && len(notes.Content) == 0 {
-			remove(access, "key-notes")
-		}
+	if len(after) == 0 {
+		remove(access, "key-notes")
 		return nil
 	}
 	notes := ensure(access, "key-notes", yaml.MappingNode)
 	if notes == nil {
-		return refuse("unsupported_config", "access.key-notes is not in the form the gateway takes")
+		return bad
 	}
-	set(notes, c.Name, quoted(*c.Note))
+	for _, name := range sortedKeys(before) {
+		if _, ok := after[name]; !ok {
+			remove(notes, name)
+		}
+	}
+	for _, name := range sortedKeys(after) {
+		if before[name] != after[name] {
+			set(notes, name, quoted(after[name]))
+		}
+	}
 	return nil
 }
 

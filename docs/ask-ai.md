@@ -77,7 +77,7 @@ only looks like a stand-in, written by somebody into a note, gets a stand-in of 
 What the gateway's log leaves of a key, like `sk-a...wxyz`, is taken out as well.
 
 Of a client key it gets the name and the fingerprint, not its last characters. The fingerprint stays because it is how
-a tool names a key that has no name (`unnamed_key_name`, `unnamed_key_revoke`) and a key of a bought account.
+a tool names a key that has no name (`unnamed_key_set_note`, `unnamed_key_name`, `unnamed_key_revoke`) and a key of a bought account.
 
 It never gets client keys, provider keys, the admin key, tokens, passwords, sign-in links or session ids. All texts go
 through one redaction, which knows the secrets in the config and in the login files and blanks what looks like one. A new

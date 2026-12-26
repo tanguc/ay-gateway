@@ -48,6 +48,9 @@ type Change struct {
 	Require bool
 	// Note is the new note, nil to leave it as it is
 	Note *string
+	// NoteSum is the hash of the key without a name that the note is for. Name
+	// is "" then
+	NoteSum string
 	// AddPlain keeps AddKey out of Entry, in api-keys, in the place of the key
 	// that moves to the entry. It is for the gateway's own key
 	AddPlain bool
@@ -97,6 +100,18 @@ type KeyRef struct {
 }
 
 func (s *State) unnamed(ref KeyRef) (string, error) {
+	sum, err := s.unpinned(ref)
+	if err != nil {
+		return "", err
+	}
+	if kind, _ := s.Owner(sum); kind != "" {
+		return "", refuse("key_not_unnamed", "a pin or a scope lists this key; read the list again")
+	}
+	return sum, nil
+}
+
+// unpinned finds a key without a name, also one that a scope lists.
+func (s *State) unpinned(ref KeyRef) (string, error) {
 	if ref.Index < 0 || ref.Index >= len(s.Plain) || strings.TrimSpace(s.Plain[ref.Index]) == "" || Short(Sum(s.Plain[ref.Index])) != ref.Fingerprint {
 		return "", refuse("key_list_changed", "no key with this fingerprint is at this index; read the list again")
 	}
@@ -104,8 +119,8 @@ func (s *State) unnamed(ref KeyRef) (string, error) {
 	if slices.ContainsFunc(s.Keys, func(k string) bool { return Sum(k) != sum && Short(Sum(k)) == ref.Fingerprint }) {
 		return "", refuse("ambiguous_key", "two client keys have this fingerprint; change them in the config file")
 	}
-	if kind, _ := s.Owner(sum); kind != "" {
-		return "", refuse("key_not_unnamed", "a pin or a scope lists this key; read the list again")
+	if kind, _ := s.Owner(sum); kind == "pin" {
+		return "", refuse("key_not_unnamed", "a pin lists this key, so it has a name; read the list again")
 	}
 	return sum, nil
 }
@@ -392,13 +407,13 @@ func (c *Change) Apply(root *yaml.Node) error {
 		return refuse("unsupported_config", "the config does not have the form this change needs")
 	}
 	keys.Content = c.plainAfter(keys.Content)
+	if err := c.applyNotes(access); err != nil {
+		return err
+	}
 	if c.Name == "" {
 		return nil
 	}
 	if err := c.applyEntry(access); err != nil {
-		return err
-	}
-	if err := c.applyNote(access); err != nil {
 		return err
 	}
 	if c.RulesOnly {
@@ -686,7 +701,7 @@ func (c *Change) Applied(s *State) bool {
 			return false
 		}
 	}
-	if c.Enable && !s.Enabled || c.Note != nil && s.Notes[c.Name] != *c.Note {
+	if c.Enable && !s.Enabled || c.Note != nil && s.Notes[c.noteName()] != *c.Note {
 		return false
 	}
 	got, ok := s.Pins[c.Name]

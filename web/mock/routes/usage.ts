@@ -1,4 +1,4 @@
-import { accountList, keys, notes, unnamed } from "../data";
+import { accountList, keys, nameless, notes, unnamed } from "../data";
 import { ago, ahead, type Ctx, dayOf, now, offset, readsNames, refuse, rng, type Routes, seesNoAccounts, startOf } from "../lib";
 import { lineWithoutHost, unnamedLine } from "../unnamed";
 
@@ -248,8 +248,14 @@ const perKey = (from: string, to: string) => (stats(new URLSearchParams({ from, 
 // the gateway's own key, which has no name, is used a little
 const part36 = (g: Group) => Object.fromEntries(Object.entries(g).map(([field, value]) => [field, typeof value === "number" ? Math.round(value * 0.36) : value]));
 
+/** the key without a name does what family-app does otherwise */
+function withoutName(query: URLSearchParams) {
+  const asked = new URLSearchParams([...query].map(([k, v]) => [k, k === "consumer" && v === nameless ? "family-app" : v]));
+  return JSON.parse(JSON.stringify(stats(asked)).replaceAll('"consumer":"family-app"', `"consumer":"${nameless}"`));
+}
+
 export const routes: Routes = {
-  "GET /usage/stats": ({ query, flags }) => (flags.has("empty") ? none(query) : stats(query, flags.has("many"))),
+  "GET /usage/stats": ({ query, flags }) => (flags.has("empty") ? none(query) : flags.has("nameless") || flags.has("labelled") ? withoutName(query) : stats(query, flags.has("many"))),
   "GET /usage/live": live,
   "GET /usage/limits": limitHistory,
   "GET /usage": ({ query, flags }) => {

@@ -1,10 +1,12 @@
-import { keyList, keys as made, main, notes, pools, scopeOf, scopes } from "../data";
+import { keyList, keys as made, main, nameless, notes, pools, scopeOf, scopes } from "../data";
 import { ago, ahead, asks, asksIfSet, type Ctx, noOwner, perBrowser, refuse, type Routes } from "../lib";
 
 // Keys, what they may do, and what was seen with them. More flags of the cookie:
 //   many, odd     500 keys, names and texts nobody should trust
 //   sees          nightly-report sees all usage, and this person does not
 //   overlap       an old key of nightly-report still works
+//   nameless      a key without a name did the work of family-app
+//   labelled      the same, and people gave it a name
 //   named         the gateway's own key has a name
 //   paused        all keys are paused
 //   lost          the limits of a new key are refused, so no key is made
@@ -30,6 +32,7 @@ function fresh(flags: Set<string>): Body {
   if (flags.has("overlap")) report.key_list = [{ fingerprint: "77aa01ce", present: true, last4: "b7d1" }, { ...report.key_list[0], ends_at: ahead(6 * d + 200) }];
   if (flags.has("undo")) Object.assign(report, { pool: "", undo: { at: ago(0), pool: "client", accounts: [] } });
   if (flags.has("elsewhere")) Object.assign(list.consumers.find((k: Body) => k.name === "photo-tagger"), { protected: true, managed_by: "config" });
+  if (flags.has("nameless") || flags.has("labelled")) list.unnamed_list.push({ index: 2, fingerprint: nameless.slice(8), last4: "d9a9", first: false, scope: main, usage_name: nameless, usage_access: "own", last_used_at: ago(4), note: flags.has("labelled") ? "Shop bot, Alex" : undefined });
   if (flags.has("named")) {
     const own = list.unnamed_list.shift();
     list.consumers.push({ ...list.consumers[0], name: "gateway", note: undefined, pool: "", key_list: [{ fingerprint: own.fingerprint, present: true, last4: own.last4 }], accounts: [{ id: "claude-work.json", provider: "claude", disabled: false }] });
@@ -164,12 +167,20 @@ export const routes: Routes = {
       list.consumers.splice(list.consumers.indexOf(key), 1);
     }),
   ),
+  "PUT /keys/:fingerprint/note": (ctx) => {
+    if (ctx.flags.has("bad")) return refuse(500, "invalid_config", "The config file is broken.");
+    const old = mine(ctx, true).unnamed_list.find((k: Body) => k.fingerprint === ctx.params.fingerprint);
+    if (!old || old.index !== ctx.body.index) return refuse(409, "key_list_changed", "The list changed. Look again.");
+    if (ctx.body.note.length > 200) return refuse(400, "invalid_note", "The note is too long.");
+    old.note = ctx.body.note || undefined;
+    return { status: "ok", note: ctx.body.note };
+  },
   "POST /keys/:fingerprint/name": (ctx) => {
     const list = mine(ctx, true);
     const old = list.unnamed_list.find((k: Body) => k.fingerprint === ctx.params.fingerprint);
     if (!old || old.index !== ctx.body.index) return refuse(409, "key_moved", "The list changed. Look again.");
     if (old.first && ctx.body.confirm_name !== old.fingerprint) return refuse(400, "name_mismatch", "What you typed is not this key.");
-    const key: Body = { name: ctx.body.name, protected: false, key_list: [{ fingerprint: old.fingerprint, present: true, last4: old.last4 }], last_used_at: old.last_used_at, state: "active", rules: null, undo: null, usage_access: "own" };
+    const key: Body = { name: ctx.body.name, protected: false, key_list: [{ fingerprint: old.fingerprint, present: true, last4: old.last4 }], note: old.note, last_used_at: old.last_used_at, state: "active", rules: null, undo: null, usage_access: "own" };
     const wrong = name(ctx.body, list) ?? access(key, ctx.body);
     if (wrong) return wrong;
     list.unnamed_list = list.unnamed_list.filter((k: Body) => k !== old);

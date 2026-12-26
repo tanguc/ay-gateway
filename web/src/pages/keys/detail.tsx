@@ -31,7 +31,7 @@ import { TypeName } from "./fields";
 import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
 import { appOf, auditWords, blindNote, blindText, type Choice, endsIn, howFull, mainProgram, noteOf, type Row, setupPrompt, stateOf, warningOf, works } from "./logic";
 
-export type Ask = "renew" | "pause" | "revoke" | "access" | "edit" | "sees" | "name";
+export type Ask = "renew" | "pause" | "revoke" | "access" | "edit" | "sees" | "label" | "name";
 type Props = { row: Row; list: KeyList; onAsk: (what: Ask) => void; mayChange: boolean; /** false: the key sees all usage, so a new or kept key for it is for owners */ mayKey: boolean; /** the config file is broken */ locked: boolean };
 
 /** Everything about one key */
@@ -53,7 +53,7 @@ export function KeyDetail({ row, list, onAsk, mayChange, mayKey, locked }: Props
           onPage
           tone={state.tone === "out" ? "out" : state.tone === "soon" ? "soon" : state.tone === "paused" ? "paused" : "look"}
           role="status"
-          action={mayChange && mayKey && !locked && row.kind === "open" && !row.own ? <Button small onClick={() => onAsk("name")}>Give it a name</Button> : undefined}
+          action={mayChange && mayKey && !locked && row.kind === "open" && !row.own ? <Button small onClick={() => onAsk("name")}>Choose its accounts</Button> : undefined}
         >
           {warn}
         </Note>
@@ -72,7 +72,7 @@ export function KeyDetail({ row, list, onAsk, mayChange, mayKey, locked }: Props
         </div>
         <div className="flex min-w-0 flex-col gap-5">
           {row.kind === "named" && <SetUp row={row} />}
-          <About row={row} onAsk={onAsk} mayChange={free} maySee={can("usage")} />
+          <About row={row} onAsk={onAsk} mayChange={free} mayName={mayChange && !locked} maySee={can("usage")} />
           {row.kind === "named" && !row.own && <Limits row={row} list={list} today={full.data} action={free && !key?.template && <Button small onClick={() => onAsk("edit")}>Change</Button>} />}
           {can("history") && row.kind === "named" && <History row={row} />}
         </div>
@@ -165,7 +165,7 @@ function Access({ row, action }: { row: Row; action: ReactNode }) {
   ) : row.kind === "named" ? (
     "You picked these accounts by hand."
   ) : (
-    `Nobody chose these accounts. A key without a name reaches all of ${row.group}, also accounts you add later.`
+    `Nobody chose these accounts, so it reaches all of ${row.group}, also accounts you add later.`
   );
   return (
     <Card title="Accounts it can use" action={action}>
@@ -413,7 +413,7 @@ function SetUp({ row }: { row: Row }) {
   );
 }
 
-function About({ row, onAsk, mayChange, maySee }: { row: Row; onAsk: (what: Ask) => void; mayChange: boolean; maySee: boolean }) {
+function About({ row, onAsk, mayChange, mayName, maySee }: { row: Row; onAsk: (what: Ask) => void; mayChange: boolean; mayName: boolean; maySee: boolean }) {
   const me = useMe();
   const now = useNow();
   const times = useTimes();
@@ -431,7 +431,22 @@ function About({ row, onAsk, mayChange, maySee }: { row: Row; onAsk: (what: Ask)
   );
   const { sees } = row;
   return (
-    <Card title="About" action={mayChange && <Button small onClick={() => onAsk("edit")}>Edit</Button>}>
+    <Card
+      title="About"
+      action={
+        row.kind !== "named" && row.index !== undefined
+          ? mayName && (
+              <Button small onClick={() => onAsk("label")}>
+                {row.nameless ? "Give it a name" : "Change the name"}
+              </Button>
+            )
+          : mayChange && (
+              <Button small onClick={() => onAsk("edit")}>
+                Edit
+              </Button>
+            )
+      }
+    >
       <dl className="abt pb-2.5">
         {line(
           "App",

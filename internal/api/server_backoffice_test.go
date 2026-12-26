@@ -275,6 +275,69 @@ func TestNotesAndMoreForKeys(t *testing.T) {
 	limited.no(t, 404, "not_found", "PUT", "/consumers/acme/note", m{"note": "x"})
 }
 
+func TestANoteForAKeyWithoutAName(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	owner, editor, _, _ := four(t, e)
+	fingerprint := consumers.Sum(looseKey)[:8]
+	path := "/keys/" + fingerprint + "/note"
+	start := e.file(t)
+	list := func() (raw, note string) {
+		t.Helper()
+		rec, _ := editor.try(t, "GET", "/consumers", nil)
+		var out struct {
+			Unnamed []struct{ Fingerprint, Note string } `json:"unnamed_list"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		for _, one := range out.Unnamed {
+			if one.Fingerprint == fingerprint {
+				return rec.Body.String(), one.Note
+			}
+		}
+		t.Fatalf("the key is not in the list: %s", rec.Body)
+		return "", ""
+	}
+	before, _ := list()
+	editor.ok(t, "PUT", path, m{"index": 2, "note": "Shop bot, Ada"})
+	after, note := list()
+	if note != "Shop bot, Ada" {
+		t.Errorf("note = %q", note)
+	}
+	// the note is the one thing that changed
+	same(t, strings.Replace(after, `,"note":"Shop bot, Ada"`, "", 1), before)
+	has(t, e.lastLine(t), `"person":"Bob"`, "/unnamed-keys/:fingerprint/note", "unnamed:"+fingerprint)
+	if strings.Contains(e.lastLine(t), "Shop bot") {
+		t.Error("the history has the text of the note")
+	}
+	editor.no(t, 409, "key_list_changed", "PUT", path, m{"index": 0, "note": "x"})
+	editor.no(t, 409, "key_not_unnamed", "PUT", "/keys/"+consumers.Sum(acmeKey)[:8]+"/note", m{"index": 1, "note": "x"})
+	editor.no(t, 400, "invalid_note", "PUT", path, m{"index": 2, "note": looseKey + "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"})
+	editor.no(t, 400, "invalid_body", "PUT", path, m{"index": 2})
+	editor.no(t, 400, "invalid_body", "PUT", path, m{"note": "x"})
+	limited := e.member(t, owner, "Dan", "key-manager", []string{"two.json"})
+	if rec, _ := limited.try(t, "PUT", path, m{"index": 2, "note": "x"}); rec.Code != 403 && rec.Code != 404 {
+		t.Errorf("a limited person: %d %s", rec.Code, rec.Body)
+	}
+	viewer := e.member(t, owner, "Eve", "viewer", nil)
+	viewer.no(t, 403, "no_right", "PUT", path, m{"index": 2, "note": "x"})
+	if _, note = list(); note != "Shop bot, Ada" {
+		t.Errorf("a refusal changed the note to %q", note)
+	}
+	editor.ok(t, "PUT", path, m{"index": 2, "note": ""})
+	same(t, e.file(t), start)
+
+	// the key Ask AI answers with is for owners, its note too
+	asks := strings.Replace(e.file(t), "management:\n", "management:\n  ask-ai:\n    model: acme-large-1\n    consumer: \"unnamed:"+fingerprint+"\"\n", 1)
+	if err := os.WriteFile(e.path, []byte(asks), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.reload(t)
+	editor.no(t, 409, "ask_key_owner_only", "PUT", path, m{"index": 2, "note": "x"})
+	owner.ok(t, "PUT", path, m{"index": 2, "note": "Ask AI"})
+	editor.ok(t, "PUT", "/keys/"+consumers.Sum(firstKey)[:8]+"/note", m{"index": 0, "note": "The gateway"})
+}
+
 func TestOwnersRenewTheGatewaysOwnKey(t *testing.T) {
 	e := peopleOn(t, newConsumersEnv(t, withOwnPin(strings.Replace(consumersDoc, `secret-key: "SECRET"`, `secret-key: "SECRET"`+peopleSetting, 1))))
 	owner, editor, _, _ := four(t, e)

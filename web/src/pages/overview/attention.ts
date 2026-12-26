@@ -4,7 +4,7 @@ import type { KeyList } from "@/api/keys";
 import type { Forecast, UsageGroup } from "@/api/usage";
 import type { Tone } from "@/components/ui/status";
 import { plural, span, type Times } from "@/lib/format";
-import { keyEnd, list } from "@/lib/words";
+import { keyEnd, labelOf, list, noName } from "@/lib/words";
 
 export type Need = { id: string; tone: Tone; title: string; text: string; button: string; to: string; main?: boolean };
 
@@ -65,10 +65,10 @@ export function needsYou({ accounts = [], keys, refused = [], forecasts, times, 
     out.push({
       id: `open:${k.fingerprint}`,
       tone: "look",
-      title: `A key without a name reaches all of ${k.scope || "main"}`,
-      text: `Key ${keyEnd(k)} ${k.last_used_at ? `was used ${times.ago(k.last_used_at, now)}` : "was never used"}, and nobody knows whose it is.`,
+      title: `${labelOf(k) === noName ? "A key without a name" : labelOf(k)} reaches all of ${k.scope || "main"}`,
+      text: `Key ${keyEnd(k)} ${k.last_used_at ? `was used ${times.ago(k.last_used_at, now)}` : "was never used"}, and ${labelOf(k) === noName ? "nobody knows whose it is" : "nothing limits it"}.`,
       button: "Look at it",
-      to: "/keys",
+      to: `/keys/${part(k.usage_name || `unnamed:${k.fingerprint}`)}`,
     });
   }
   const order: Tone[] = ["out", "full", "soon", "look"];

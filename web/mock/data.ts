@@ -86,6 +86,9 @@ export const notes: Record<string, [note: string, kind: string, version: string]
 
 export const unnamed = ["unnamed:86f4aa10", "unnamed:1f4e77d0"];
 
+/** with ?mock=nameless a busy key has no name */
+export const nameless = "unnamed:5c0e9b21";
+
 /** the models of acme-ai at the start */
 const boughtModels = [
   { name: "acme-chat", alias: "acme-chat", on: true },

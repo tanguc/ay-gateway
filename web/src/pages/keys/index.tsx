@@ -20,8 +20,9 @@ import { Page, useLocked } from "@/shell/page";
 import { AccessSheet, EditSheet, LimitsSheet, NameSheet } from "./access";
 import { type Ask, KeyDetail, Mark, useRowData } from "./detail";
 import { BulkPause, PauseDialog, RenewDialog, RevokeDialog, SeesDialog, usePause } from "./dialogs";
+import { LabelDialog } from "./label";
 import { type Bulk, Keys } from "./list";
-import { choicesOf, type Row, rowsOf } from "./logic";
+import { choicesOf, nameless, type Row, rowsOf } from "./logic";
 import { NewKey } from "./new";
 import "./keys.css";
 
@@ -133,6 +134,7 @@ function List() {
   const mayChange = can("keys", "change");
   const [making, setMaking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  const [naming, setNaming] = useState<Row | null>(null);
   const [bulk, setBulk] = useState<{ what: Bulk; rows: Row[] } | null>(null);
   useAsked("new", mayChange && !locked, () => setMaking(true));
 
@@ -170,11 +172,12 @@ function List() {
                 <span className="[overflow-wrap:anywhere]">{list(keys.data.rules_without_pin)}</span>. The config file has rules for {keys.data.rules_without_pin.length === 1 ? "this name" : "these names"} under access, and no pin that gives accounts. Add the pin there, or revoke the key by its name.
               </Note>
             )}
-            <Keys picked={picked} onPick={setPicked} onBulk={start} onNew={mayChange ? () => !locked && setMaking(true) : undefined} mayChange={mayChange} />
+            <Keys picked={picked} onPick={setPicked} onBulk={start} onNew={mayChange ? () => !locked && setMaking(true) : undefined} onName={mayChange ? (row) => !locked && setNaming(row) : undefined} mayChange={mayChange} />
           </>
         )}
       </Page>
       {making && <NewKey list={keys.data} choices={choices} onClose={() => setMaking(false)} />}
+      {naming && <LabelDialog of={nameless(naming)} onClose={() => setNaming(null)} />}
       {bulk?.what === "access" && <AccessSheet rows={bulk.rows} list={keys.data} choices={choices} onClose={close} onSaved={setPicked} />}
       {bulk?.what === "limits" && <LimitsSheet rows={bulk.rows} list={keys.data} onClose={close} onSaved={setPicked} />}
       {bulk?.what === "pause" && <BulkPause rows={bulk.rows} onClose={close} onDone={setPicked} />}
@@ -217,6 +220,7 @@ function Detail({ id }: { id: string }) {
       {asking.what === "access" && <AccessSheet rows={[asking.row]} list={keys.data} choices={choices} onClose={close} />}
       {asking.what === "edit" && <EditSheet row={asking.row} list={keys.data} onClose={close} />}
       {asking.what === "sees" && <SeesDialog row={asking.row} onClose={close} />}
+      {asking.what === "label" && <LabelDialog of={nameless(asking.row)} onClose={close} />}
       {asking.what === "name" && <NameSheet row={asking.row} list={keys.data} choices={choices} onClose={close} onNamed={(name) => go(`/keys/${part(name)}${asking.row.own ? "?renew" : ""}`)} />}
     </>
   );

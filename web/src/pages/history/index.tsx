@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { useKeys } from "@/api/keys";
+import { useCan } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/choice";
@@ -34,7 +36,9 @@ export default function HistoryPage() {
   const [open, setOpen] = useState("");
   const [upTo, setUpTo] = useState(step);
 
-  const lines = useMemo(() => linesOf(query.data?.entries ?? []), [query.data]);
+  // says what keys without a name are called
+  const keys = useKeys(useCan()("keys"));
+  const lines = useMemo(() => linesOf(query.data?.entries ?? []), [query.data, keys.data]);
   const people = useMemo(() => [...new Set(lines.map(nameOf))].sort((a, b) => a.localeCompare(b, "en")), [lines]);
   const shown = lines.filter((one) => (topic === "all" || one.topic === topic) && (!who || nameOf(one) === who));
 

@@ -162,6 +162,7 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 | `consumer_set_rules` | write, destructive | `PATCH /v8/management/consumers/:name/rules` |
 | `consumer_note` | write | `PUT /v8/management/consumers/:name/note` |
 | `consumer_set_usage_access` | write, destructive | `PUT /v8/management/consumers/:name/usage-access` |
+| `unnamed_key_note` | write | `PUT /v8/management/unnamed-keys/:fingerprint/note` |
 | `unnamed_key_set_usage_access` | write, destructive | `PUT /v8/management/unnamed-keys/:fingerprint/usage-access` |
 | `consumer_who_answers` | read | `GET /v8/management/consumers/:name/answers` |
 | `request_tries` | read | `GET /v8/management/observability/requests/tries` |

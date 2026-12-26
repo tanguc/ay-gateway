@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tanguc/ay-gateway/internal/config"
+	"gopkg.in/yaml.v3"
 )
 
 func TestANoteStaysUntilTheConsumerGoes(t *testing.T) {
@@ -40,6 +41,51 @@ func TestANoteStaysUntilTheConsumerGoes(t *testing.T) {
 	}
 	if err := CheckNote(strings.Repeat("é", config.MaxKeyNote)); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestAKeyWithoutANameHasANote(t *testing.T) {
+	root := rootOf(t, strings.Replace(testDoc, "    - acme-key", "    - loose\n    - acme-key", 1))
+	before := stateOf(t, root)
+	ref := KeyRef{Index: 1, Fingerprint: Short(Sum("loose"))}
+	name := UnnamedName(Sum("loose"))
+	note := func(text string) func(*State) (*Change, error) {
+		return func(s *State) (*Change, error) { return s.PlanKeyNote(ref, text) }
+	}
+	after := step(t, root, note("Shop bot, Ada"))
+	if after.Notes[name] != "Shop bot, Ada" || !slices.Equal(after.Plain, before.Plain) || len(after.Managed) > 0 || len(after.Pins) != len(before.Pins) || after.Names()[Sum("loose")] != name {
+		t.Fatalf("a note changed the key: %+v", after)
+	}
+	if after = step(t, root, note("")); len(after.Notes) > 0 || child(root, "access", "key-notes") != nil {
+		t.Errorf("the note stays: %+v", after.Notes)
+	}
+	step(t, root, note("Shop bot"))
+	for _, one := range []struct {
+		ref  KeyRef
+		note string
+		want string
+	}{
+		{KeyRef{Index: 0, Fingerprint: ref.Fingerprint}, "x", "key_list_changed"},
+		{KeyRef{Index: 2, Fingerprint: Short(Sum("acme-key"))}, "x", "key_not_unnamed"},
+		{ref, "two\nlines", "invalid_note"},
+	} {
+		if _, err := stateOf(t, root).PlanKeyNote(one.ref, one.note); code(err) != one.want {
+			t.Errorf("%+v: %v, want %s", one, err, one.want)
+		}
+	}
+	// it goes along with the name, and through a renewal
+	raw, err := yaml.Marshal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := rootOf(t, string(raw))
+	step(t, named, func(s *State) (*Change, error) { return s.PlanAdopt("shop", []string{"one.json"}, ref, false) })
+	after = step(t, named, func(s *State) (*Change, error) { return s.PlanKey("shop", "next-key", ruleTime, nil) })
+	if len(after.Notes) != 1 || after.Notes["shop"] != "Shop bot" {
+		t.Errorf("notes after a name and a renewal: %+v", after.Notes)
+	}
+	if after = step(t, root, func(s *State) (*Change, error) { return s.PlanRevokeUnnamed(ref) }); len(after.Notes) > 0 {
+		t.Errorf("a revoked key keeps its note: %+v", after.Notes)
 	}
 }
 

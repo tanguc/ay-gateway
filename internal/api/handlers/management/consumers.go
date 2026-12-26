@@ -183,6 +183,8 @@ type otherKeyView struct {
 	First      bool       `json:"first"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 	Warning    string     `json:"warning,omitempty"`
+	// Note is what people call the key, see PutKeyNote
+	Note string `json:"note,omitempty"`
 	// AskAI marks the key Ask AI answers with, see Person.keepsAsk
 	AskAI bool `json:"ask_ai,omitempty"`
 }
@@ -229,7 +231,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	for i, key := range state.Plain {
 		sum := consumers.Sum(key)
 		kind, owner := state.Owner(sum)
-		v := otherKeyView{Index: i, Fingerprint: consumers.Short(sum), Last4: consumers.Last4(key), UsageName: names[sum], UsageAccess: usageAccessOf(sum), Scope: state.DefaultScope, First: sum == first}
+		v := otherKeyView{Index: i, Fingerprint: consumers.Short(sum), Last4: consumers.Last4(key), UsageName: names[sum], UsageAccess: usageAccessOf(sum), Scope: state.DefaultScope, First: sum == first, Note: state.Notes[consumers.UnnamedName(sum)]}
 		v.AskAI = ask != "" && names[sum] == ask
 		switch kind {
 		case "pin":
@@ -699,7 +701,7 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), h.consumerWait())
 	defer cancel()
 	applied := h.applyConsumerChange(ctx, host, up.reload, change)
-	if applied != nil && change.Pin != nil && (change.RulesOnly || change.AddKey == "" && len(change.DropSums) > 0) {
+	if applied != nil && (change.Pin != nil || change.NoteSum != "") && (change.RulesOnly || change.AddKey == "" && len(change.DropSums) > 0) {
 		// it is saved. Undoing could let a key work that was just stopped
 		log.WithError(applied).WithField("consumer", change.Name).Error("consumers: the change is saved but not confirmed by the running gateway")
 		useConfigServerID(c, up.serverID)
@@ -730,7 +732,9 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	if change.Name != "" {
 		out["name"] = change.Name
 	}
-	if change.Pin == nil {
+	if change.NoteSum != "" {
+		out["note"] = *change.Note
+	} else if change.Pin == nil {
 		out["revoked"] = true
 		out["account_scope_disabled"] = change.Disable
 	} else {

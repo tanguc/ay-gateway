@@ -304,3 +304,27 @@ func (h *Handler) PutConsumerNote(c *gin.Context) {
 		return s.PlanNote(req.Name, strings.TrimSpace(*body.Note))
 	})
 }
+
+// PutKeyNote is PutConsumerNote for a key without a name, from unnamed_list or
+// scope_list. The back office shows this note as the name of the key.
+func (h *Handler) PutKeyNote(c *gin.Context) {
+	var body struct {
+		Index *int    `json:"index"`
+		Note  *string `json:"note"`
+	}
+	err := readConsumerBody(c, &body)
+	if err == nil && body.Note == nil {
+		err = &updateError{http.StatusBadRequest, "invalid_body", "give the note, an empty one takes it away"}
+	}
+	var ref consumers.KeyRef
+	if err == nil {
+		ref, err = unnamedKeyRef(c, body.Index)
+	}
+	if err != nil {
+		refuseConsumer(c, err)
+		return
+	}
+	h.changeConsumer(c, http.StatusOK, consumerRequest{Force: true, rules: true, note: true}, func(s *consumers.State) (*consumers.Change, error) {
+		return s.PlanKeyNote(ref, strings.TrimSpace(*body.Note))
+	})
+}

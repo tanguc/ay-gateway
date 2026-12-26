@@ -60,6 +60,23 @@ func (p *Page) registerKeysMore(api *gin.RouterGroup) {
 	put("note")
 }
 
+// noteUnnamed sets what people call a key without a name. The key reaches what
+// it did before, so there is nothing to confirm.
+func (p *Page) noteUnnamed(c *gin.Context, s session) {
+	var req struct {
+		Index *int    `json:"index"`
+		Note  *string `json:"note"`
+	}
+	if !readBody(c, &req) {
+		return
+	}
+	if req.Index == nil || req.Note == nil {
+		badBody(c)
+		return
+	}
+	p.passKeys(c, s, http.MethodPut, v8+"/unnamed-keys/"+url.PathEscape(c.Param("fingerprint"))+"/note", nil, gin.H{"index": *req.Index, "note": *req.Note})
+}
+
 // mayRenewOwn says whether this request may renew the gateway's own key, or end
 // the renewal. It answers when not. Without an overlap every program with the
 // key would stop at once, the ones on this machine included.

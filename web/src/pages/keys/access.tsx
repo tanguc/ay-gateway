@@ -12,7 +12,7 @@ import { useConfirmed } from "@/confirm";
 import { plural } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { type Expiry, ExpiryField, expiryRule, LimitsField, limitRules, limitsText, limitsWrong, ModelsField, noSource, Problem, SourceField, sourceBody, sourceMissing, sourceText, TypeName } from "./fields";
-import { badName, type Choice, type Row, rulesDiff } from "./logic";
+import { badName, type Choice, nameFrom, type Row, rulesDiff } from "./logic";
 import { useReach } from "./new";
 
 type FormProps = { title: string; sub?: string; foot?: ReactNode; bad?: boolean; problem: string; busy: boolean; onSave: () => void; onClose: () => void; children: ReactNode; button?: string };
@@ -230,7 +230,8 @@ export function LimitsSheet({ rows, list, onClose, onSaved }: { rows: Row[]; lis
 export function NameSheet({ row, list, choices, onClose, onNamed }: { row: Row; list?: KeyList; choices: Choice[]; onClose: () => void; onNamed: (name: string) => void }) {
   const readAgain = useReadAgain();
   const confirmed = useConfirmed();
-  const [name, setName] = useState("");
+  // what people call it already, in the form a name has
+  const [name, setName] = useState(() => (row.nameless ? "" : nameFrom(row.name)));
   const [source, setSource] = useState(noSource);
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
@@ -257,7 +258,7 @@ export function NameSheet({ row, list, choices, onClose, onNamed }: { row: Row; 
     }
   };
   return (
-    <FormSheet title="Give it a name" sub="The key stays the same, and its programs go on working." foot={sourceText(source, choices)} bad={tried && !!missing} problem={problem} busy={busy} onSave={save} onClose={onClose}>
+    <FormSheet title="Choose its accounts" sub="The key stays the same, and its programs go on working. It also gets a name that does not change." foot={sourceText(source, choices)} bad={tried && !!missing} problem={problem} busy={busy} onSave={save} onClose={onClose}>
       <TextField label="Name" value={name} onChange={(text) => setName(text.toLowerCase().replace(/\s+/g, "-"))} placeholder="shop-bot" error={tried ? wrong || undefined : undefined} autoFocus spellCheck={false} autoCapitalize="none" maxLength={63} />
       <SourceField value={source} onChange={setSource} choices={choices} main={list?.default_scope ?? "main"} noPool={row.own} />
       <Note tone="look" title="From then on it reaches only these accounts">

@@ -2,7 +2,7 @@ import { type Account, leftOf } from "@/api/accounts";
 import type { Key, KeyList, KeyRules } from "@/api/keys";
 import type { Tone } from "@/components/ui/status";
 import { percent, plural, type Times, tokens } from "@/lib/format";
-import { app as appWord, keyEnd, list, noName, provider } from "@/lib/words";
+import { app as appWord, keyEnd, labelOf, list, noName, plainNote, provider } from "@/lib/words";
 import type { AuditEntry } from "@/api/audit";
 import type { Pool, Program, Setup } from "./data";
 
@@ -60,6 +60,8 @@ export type Row = {
   /** what a person sees of it: its last characters */
   shown: string;
   kind: "named" | "open" | "group";
+  /** neither a name nor a note that stands for one */
+  nameless?: boolean;
   /** the gateway's own key, local tools use it */
   own: boolean;
   /** position of a key without a name */
@@ -75,6 +77,9 @@ export type Row = {
   /** Ask AI answers with it, so only owners and the admin key change it */
   askAi?: boolean;
 };
+
+/** What the dialog for its name needs of a key without one */
+export const nameless = (row: Row) => ({ fingerprint: row.code, index: row.index, last4: row.shown.startsWith("…") ? row.shown.slice(1) : undefined, note: row.nameless ? undefined : row.name });
 
 /** named is false for someone who does not see accounts, see useNamesAccounts */
 export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] = [], named = true): Row[] {
@@ -104,14 +109,16 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       const id = k.usage_name || `unnamed:${k.fingerprint}`;
       const group = k.scope || keys.default_scope || "main";
       const own = !!k.first || k.fingerprint === keys.gateway_key;
-      return { id, name: noName, code: k.fingerprint, shown: keyEnd(k), kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), blind: !named, lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [], askAi: k.ask_ai };
+      return { id, name: labelOf(k), nameless: labelOf(k) === noName, code: k.fingerprint, shown: keyEnd(k), kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), blind: !named, lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [], askAi: k.ask_ai };
     }),
     ...(keys.scope_list ?? []).map((k): Row => ({
       id: `group:${k.fingerprint}`,
-      name: noName,
+      name: labelOf(k),
+      nameless: labelOf(k) === noName,
       code: k.fingerprint,
       shown: keyEnd(k),
       kind: "group",
+      index: k.index,
       own: k.fingerprint === keys.gateway_key,
       group: k.scope,
       accounts: choices.filter((c) => c.group === k.scope),
@@ -156,8 +163,7 @@ export function endsIn(key: Key | undefined, now: Date): number | null {
   return Number.isNaN(at) ? null : at - now.getTime();
 }
 
-/** A note without the signs that turn the text around them */
-export const noteOf = (key: Key | undefined) => key?.note?.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim() ?? "";
+export const noteOf = (key: Key | undefined) => plainNote(key?.note);
 
 const libraries = ["sdk", "script", "automation"];
 
@@ -172,7 +178,7 @@ export function mainProgram(programs: Program[]): Program | undefined {
  * own. For an SDK or a script the note says what it is, and the program stands below.
  */
 export function appOf(row: Row, maySee = true): { name: string; below: string; known: boolean } {
-  const note = noteOf(row.key);
+  const note = noteOf(row.key) || (row.nameless === false ? row.name : "");
   if (row.own) return { name: "ay", below: "The gateway", known: true };
   // without the right to see usage nobody says which programs it are
   if (!maySee) return { name: note || "No note", below: "", known: !!note };
@@ -222,6 +228,9 @@ export function writeAmount(n: number | null | undefined) {
   }
   return String(n);
 }
+
+/** "Shop bot, Alex" as the name of a key: shop-bot-alex */
+export const nameFrom = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9_]+/g, "-").replace(/^[-_]+/, "").slice(0, 63).replace(/-+$/, "");
 
 export const badName = (name: string) => !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(name);
 
@@ -286,6 +295,7 @@ export function auditWords(e: AuditEntry, times: Times): string {
     "DELETE /consumers/:name/overlap": "ended the old key",
     "PUT /consumers/:name/note": "changed its note",
     "PUT /consumers/:name/usage-access": detail === "usage=all" ? "let it see all usage" : "let it see only its own usage",
+    "PUT /unnamed-keys/:fingerprint/note": "changed what it is called",
     "POST /unnamed-keys/:fingerprint/consumer": "gave the key its name",
     "PATCH /consumers/:name/rules": list(detail.split(" ").flatMap((one) => ruleWords(one, times)), 9) || "changed its limits",
   };
@@ -316,8 +326,8 @@ function ruleWords(one: string, times: Times): string[] {
 export function warningOf(row: Row, state: State, times: Times, refused?: number): string {
   const { key } = row;
   if (row.own) return "This is the gateway's own key. Programs next to the gateway use it, so you can't pause or revoke it here. You can renew it.";
-  if (row.kind === "open") return `It has no name and reaches everything in ${row.group}. Give it a name and only the accounts it needs, or revoke it.`;
-  if (row.kind === "group") return `The config file gives this key everything in ${row.group}. It has no name, so change it there.`;
+  if (row.kind === "open") return `It reaches everything in ${row.group}, and nothing limits it. Choose the accounts it needs, or revoke it.`;
+  if (row.kind === "group") return `The config file gives this key everything in ${row.group}. Change that there.`;
   if (key?.state === "paused") return "It is paused. Every request is refused until you start it again.";
   if (key?.state === "expired") return `It expired on ${times.longDate(key.rules?.expires_at)}. Every request is refused. Renew it, or set a later end date.`;
   if (key?.state === "no_key") return "Its key is not in the gateway any more. Renew it to get a new one.";

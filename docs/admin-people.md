@@ -325,6 +325,7 @@ Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /ga
 | `GET /ask`, `POST /ask` and below | `ask` use, the settings owners only. Without it `GET /ask` says only `{"may_ask": false}` | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit`. `account` takes `accounts` names |
 | `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules), and makes no key when one is wrong |
+| `PUT /keys/<fingerprint>/note` | `keys` change | `{"index", "note"}`. What a key without a name is called on the pages. It never asks and changes nothing the key reaches |
 | `POST /consumers/<name>/key` | `keys` change | takes `overlap_minutes`. For the gateway's own key: owners only (`owner_only`), with `confirm_name` and an overlap (`overlap_needed`). Asks each time |
 | `POST /consumers/<name>/overlap/end` | `keys` change | the old key stops now |
 | `PUT /consumers/<name>/usage-access` | owners and the admin key | `{"access": "own"}` or `all`. Never asks. Everyone else gets 403 `no_right`. While a key has `all`, a new key for it, the end of its overlap, a key under its name again and a name for it are for owners and the admin key too: 409 `sees_all_usage`. Pausing and revoking it stay with the role |

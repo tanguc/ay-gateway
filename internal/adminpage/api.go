@@ -79,6 +79,7 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	api.POST("/consumers/:name/key", p.changeConsumer(http.MethodPost, "/key"))
 	api.POST("/consumers/:name/revoke", p.changeConsumer(http.MethodDelete, ""))
 	api.POST("/keys/:fingerprint/name", p.changeUnnamed(http.MethodPost, "/consumer"))
+	api.PUT("/keys/:fingerprint/note", p.signedIn(p.noteUnnamed))
 	api.POST("/keys/:fingerprint/revoke", p.changeUnnamed(http.MethodDelete, ""))
 	p.registerTemplates(api)
 	p.registerPools(api)

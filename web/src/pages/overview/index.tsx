@@ -5,14 +5,14 @@ import { type Account, leftOf, limitOf, runsOut, useAccounts } from "@/api/accou
 import { part } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { pauseAllKeys, resumeAllKeys, startRules, useConfigFile, useGateway, useReadAgain, whereBroken } from "@/api/gateway";
-import { type KeyList, useKeys } from "@/api/keys";
+import { type KeyList, type UnnamedKey, useKeys } from "@/api/keys";
 import { useLive } from "@/api/live";
-import { useCan, useMe } from "@/api/session";
+import { useCan, useMe, useNoOwner } from "@/api/session";
 import { useConfirmed } from "@/confirm";
 import { tokensOf, type UsageStats, useForecast, useStats } from "@/api/usage";
 import { BrokenFile, EveryKeyEverywhere, NobodyGetsIn } from "@/components/drawings";
 import { Down } from "@/components/down";
-import { Button, ButtonLink, TextLink } from "@/components/ui/button";
+import { Button, ButtonLink, TextButton, TextLink } from "@/components/ui/button";
 import { Card, Fact, Facts, Row } from "@/components/ui/card";
 import { Meter } from "@/components/ui/charts";
 import { copyText } from "@/components/ui/copy";
@@ -24,7 +24,8 @@ import { type Column, Table } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { count, longSpan, money, ms, partOf, plural, span, tokens, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { app, keyName, provider } from "@/lib/words";
+import { app, isNameless, keyCode, provider, shortKeyName } from "@/lib/words";
+import { LabelDialog } from "@/pages/keys/label";
 import { PutBackDialog, useCheckAgain, useMayPutBack } from "@/shell/broken";
 import { Page, useLocked } from "@/shell/page";
 import { openAsk } from "@/shell/state";
@@ -118,7 +119,7 @@ export default function Overview() {
             {can("usage") && (
               <Card title="Busiest keys today" action={can("keys") && <TextLink to="/keys" className="sec">All keys</TextLink>}>
                 <Loaded what="Usage" query={usage}>
-                  {(stats) => <Busiest stats={stats} />}
+                  {(stats) => <Busiest stats={stats} keys={keys.data} />}
                 </Loaded>
                 <Apps day={today} />
               </Card>
@@ -457,40 +458,46 @@ function Limits({ accounts }: { accounts: Account[] }) {
   return <Table label="Accounts close to a limit" rows={rows} rowKey={(a) => a.id} columns={columns} />;
 }
 
-function Busiest({ stats }: { stats: UsageStats }) {
+function Busiest({ stats, keys }: { stats: UsageStats; keys?: KeyList }) {
   const can = useCan();
+  const locked = useLocked();
+  const noOwner = useNoOwner();
+  const [naming, setNaming] = useState<UnnamedKey | null>(null);
   const rows = stats.groups.filter((g) => g.requests > 0 && !g.consumer?.startsWith("(")).slice(0, 6);
   const most = Math.max(0, ...rows.map(tokensOf));
   if (!rows.length) return <p className="sec px-card pb-5">No key was used today.</p>;
-  return rows.map((g) => {
-    const id = g.consumer ?? "";
-    const inside = (
-      <>
-        <span className="b w-[124px] shrink-0 truncate">{keyName(id)}</span>
-        <Meter value={tokensOf(g)} of={most} />
-        <span className="num w-[52px] shrink-0 text-right">{tokens(tokensOf(g))}</span>
-        <span className="sm dim hm w-[92px] shrink-0 text-right">{plural(g.requests, "request")}</span>
-      </>
-    );
-    // only a key with a name has a page
-    const named = can("keys") && !/[:#]/.test(id);
-    return named ? (
-      <ButtonRow key={id} to={`/keys/${part(id)}`}>
-        {inside}
-      </ButtonRow>
-    ) : (
-      <Row key={id} className="bz">
-        {inside}
-      </Row>
-    );
-  });
-}
-
-function ButtonRow({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <TextLink to={to} className="rowb bz font-normal no-underline!">
-      {children}
-    </TextLink>
+    <>
+      {rows.map((g) => {
+        const id = g.consumer ?? "";
+        const code = keyCode(id);
+        // a key that is gone has no page, and nothing to give a name to
+        const key = keys?.unnamed_list.find((k) => (k.usage_name || `unnamed:${k.fingerprint}`) === id);
+        const page = can("keys") && (key || !/[:#]/.test(id));
+        const mayName = !!key && isNameless(id) && can("keys", "change") && !(key.ask_ai && noOwner);
+        return (
+          <Row key={id} className="bz">
+            <span className="flex w-[136px] shrink-0 flex-col phone:w-[112px]">
+              <span className="b truncate" title={shortKeyName(id)}>
+                {page ? <TextLink to={`/keys/${part(id)}`}>{shortKeyName(id)}</TextLink> : shortKeyName(id)}
+                {mayName && <span className="num dim text-[12px] font-normal"> {code}</span>}
+              </span>
+              {mayName ? (
+                <TextButton className="sm self-start underline" aria-label={`Give the key ${code} a name`} onClick={() => !locked && setNaming(key)}>
+                  Give it a name
+                </TextButton>
+              ) : (
+                code && <span className="num dim text-[12px]/4">{code}</span>
+              )}
+            </span>
+            <Meter value={tokensOf(g)} of={most} />
+            <span className="num w-[52px] shrink-0 text-right">{tokens(tokensOf(g))}</span>
+            <span className="sm dim hm w-[92px] shrink-0 text-right">{plural(g.requests, "request")}</span>
+          </Row>
+        );
+      })}
+      {naming && <LabelDialog of={naming} onClose={() => setNaming(null)} />}
+    </>
   );
 }
 

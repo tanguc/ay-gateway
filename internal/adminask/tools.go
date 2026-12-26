@@ -181,6 +181,14 @@ var tools = []*tool{
 		p.change("Used by", nil, one["used_by"])
 		return err
 	}},
+	{name: "unnamed_key_set_note", says: "Preparing the change", route: "PUT /keys/:fingerprint/note", mcp: "unnamed_key_note", take: []string{"fingerprint", "index", "note"}, need: []string{"fingerprint", "index", "note"}, typed: typedNo, plan: func(p *plan) error {
+		err := p.unnamed()
+		p.say("Call the key "+quoted(p.str("fingerprint"))+" "+quoted(p.str("note")), "This is the name people read. What the key reaches stays the same.")
+		if p.str("note") == "" {
+			p.say("Take the name of the key "+quoted(p.str("fingerprint"))+" away", "What the key reaches stays the same.")
+		}
+		return err
+	}},
 	{name: "unnamed_key_name", says: "Preparing the change", route: "POST /keys/:fingerprint/name", mcp: "unnamed_key_name", take: []string{"fingerprint", "index", "name", "accounts"}, need: []string{"fingerprint", "index", "name", "accounts"},
 		typed: typedMaybe, destructive: true, plan: func(p *plan) error {
 			err := p.unnamed()

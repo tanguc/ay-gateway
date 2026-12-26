@@ -78,6 +78,20 @@ const newKey = (key: string) => async (page: Page) => {
 // Add the screens of a page here, one per state of the design
 export const shots: Shot[] = [
   { name: "overview", path: "" },
+  { name: "overview-nameless", path: "", mock: "nameless" },
+  { name: "overview-labelled", path: "", mock: "labelled" },
+  { name: "overview-label", path: "", mock: "nameless", sizes: ["wide", "phone"], act: button("Give the key …d9a9 a name") },
+  { name: "overview-hour", path: "", sizes: ["wide", "phone"], act: (page) => page.getByRole("button", { name: /^09:00 to/ }).hover() },
+  { name: "overview-hour-next", path: "", sizes: ["wide"], act: (page) => page.getByRole("button", { name: /^20:00 to/ }).hover() },
+  {
+    name: "overview-label-saved", path: "", mock: "nameless", sizes: ["wide", "phone"],
+    act: async (page) => {
+      await button("Give the key …d9a9 a name")(page);
+      await page.getByRole("textbox", { name: "Name" }).fill("Shop bot, Alex");
+      await button("Save")(page);
+      await page.getByRole("link", { name: "Shop bot, Alex" }).waitFor();
+    },
+  },
   { name: "overview-fine", path: "", mock: "fine", sizes: ["wide"] },
   { name: "overview-open", path: "", mock: "open" },
   { name: "overview-bad", path: "", mock: "bad" },
@@ -462,7 +476,11 @@ export const shots: Shot[] = [
   { name: "key-detail-down", path: report, mock: "down", sizes: ["wide"] },
   { name: "key-detail-overlap", path: report, mock: "overlap", sizes: ["wide", "phone"] },
   { name: "key-detail-unnamed", path: "/keys/unnamed%3A1f4e77d0", sizes: ["wide", "phone"] },
-  { name: "key-name", path: "/keys/unnamed%3A1f4e77d0", sizes: ["wide", "phone"], act: button("Give it a name") },
+  { name: "key-name", path: "/keys/unnamed%3A1f4e77d0", sizes: ["wide", "phone"], act: button("Choose its accounts") },
+  { name: "key-label", path: "/keys/unnamed%3A5c0e9b21", mock: "nameless", sizes: ["wide", "phone"], act: button("Give it a name") },
+  { name: "key-labelled", path: "/keys/unnamed%3A5c0e9b21", mock: "labelled", sizes: ["wide", "phone"] },
+  { name: "key-labelled-accounts", path: "/keys/unnamed%3A5c0e9b21", mock: "labelled", sizes: ["wide"], act: button("Choose its accounts") },
+  { name: "keys-labelled", path: "/keys", mock: "labelled", sizes: ["wide", "phone"] },
   { name: "key-accounts", path: report, act: inKey("Change access") },
   {
     name: "key-accounts-undo",

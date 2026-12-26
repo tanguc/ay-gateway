@@ -132,6 +132,9 @@ func (p Person) keepsAsk(root *yaml.Node, before *consumers.State, req consumerR
 	if change.AddKey != "" {
 		sums = append(sums, consumers.Sum(change.AddKey))
 	}
+	if change.NoteSum != "" {
+		sums = append(sums, change.NoteSum)
+	}
 	if slices.ContainsFunc(sums, func(sum string) bool { return names[sum] == ask }) {
 		return errAskKey
 	}

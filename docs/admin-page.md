@@ -149,6 +149,9 @@ changes, by a name that is not on the list they get the 421 with the line to add
   it, with its name typed and with an overlap of at least a minute, so that no program stops at once. Programs that read the key
   from the config have the new one at once, all others need it before the old one ends. It can't be revoked or limited here.
   Keys of a scope are only shown.
+- **A name for a key without one**: from the Overview, the list of keys or its page. It is a
+  [note](management-api-v8.md#consumers), so the key reaches what it did before and its usage goes on. Every page shows it
+  with the end of the key behind. *Choose its accounts* is what limits such a key.
 
 Usage is kept for 400 days, also after a revoke. A new consumer with an earlier name starts at zero, and
 the earlier one shows in Activity as `bot, revoked (1)`.
