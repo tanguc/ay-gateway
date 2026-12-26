@@ -13,6 +13,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/usageaccess"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 	"gopkg.in/yaml.v3"
 )
 
@@ -76,6 +77,16 @@ func WithPerson(ctx context.Context, p Person) context.Context {
 func personFrom(ctx context.Context) (Person, bool) {
 	p, ok := ctx.Value(personKey{}).(Person)
 	return p, ok
+}
+
+// reasonFor is the text of a request the gateway made and that failed, for
+// who asked: an owner and the management key read where it went, with host,
+// port and name server. A person who is no owner gets the reason only.
+func reasonFor(c *gin.Context, text string) string {
+	if p, signedIn := personFrom(c.Request.Context()); signedIn && !p.Owner {
+		return handlers.PlainErrorText(text)
+	}
+	return text
 }
 
 // AskKeyOwnerOnly is the error of a change to the client key Ask AI answers with

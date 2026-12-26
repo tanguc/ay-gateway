@@ -136,3 +136,18 @@ func TestTheLogKeepsTheAddressOfAFailedConnection(t *testing.T) {
 		t.Errorf("logged %d times, want once: %s", n, logged)
 	}
 }
+
+// A text that was an error once loses the same addresses, and nothing is
+// written to the log for it.
+func TestATextOfAnErrorLosesItsAddresses(t *testing.T) {
+	for text, want := range map[string]string{
+		`Post "https://user:pw@api.acme.test/v1/models?key=abc": dial tcp 192.0.2.7:443: connect: connection refused`: "dial tcp: connect: connection refused",
+		"refresh failed: lookup api.acme.test on 192.0.2.53:53: no such host":                                         "refresh failed: lookup: no such host",
+		"the provider answered 401": "the provider answered 401",
+		"":                          "",
+	} {
+		if got := PlainErrorText(text); got != want {
+			t.Errorf("%q = %q, want %q", text, got, want)
+		}
+	}
+}

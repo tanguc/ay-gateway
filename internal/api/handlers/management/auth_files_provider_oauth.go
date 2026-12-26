@@ -1340,7 +1340,7 @@ func (h *Handler) GetAuthStatus(c *gin.Context) {
 		return
 	}
 	if session.Status != "" {
-		c.JSON(http.StatusOK, gin.H{"status": "error", "error": session.Status})
+		c.JSON(http.StatusOK, gin.H{"status": "error", "error": reasonFor(c, session.Status)})
 		return
 	}
 	if session.Committing || session.SIWCCommitting {
@@ -1510,11 +1510,11 @@ func (h *Handler) writeCompletedOAuthStatus(c *gin.Context, state string, sessio
 			resp["adopted"] = false
 			resp["recovery_stage"] = coreauth.RecoveryStageCredentialSaved
 			if adoptErr != "" {
-				resp["adoption_error"] = adoptErr
+				resp["adoption_error"] = reasonFor(c, adoptErr)
 			}
 		}
 		if session.VerifyError != "" {
-			resp["verification_error"] = session.VerifyError
+			resp["verification_error"] = reasonFor(c, session.VerifyError)
 		}
 	}
 	c.JSON(http.StatusOK, resp)
@@ -1534,7 +1534,7 @@ func writePluginPollFailureStatus(c *gin.Context, state, message string) {
 		c.JSON(http.StatusOK, gin.H{"status": "wait"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "error", "error": errStatus})
+	c.JSON(http.StatusOK, gin.H{"status": "error", "error": reasonFor(c, errStatus)})
 }
 
 func writeNonCommitPluginPollStatus(c *gin.Context, state string, allowPendingWait bool) {
@@ -1548,7 +1548,7 @@ func writeNonCommitPluginPollStatus(c *gin.Context, state string, allowPendingWa
 		return
 	}
 	if session.Status != "" {
-		c.JSON(http.StatusOK, gin.H{"status": "error", "error": session.Status})
+		c.JSON(http.StatusOK, gin.H{"status": "error", "error": reasonFor(c, session.Status)})
 		return
 	}
 	if session.Committing || session.SIWCCommitting || allowPendingWait {

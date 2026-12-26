@@ -112,7 +112,7 @@ func (h *Handler) handleOAuthCallback(c *gin.Context, req oauthCallbackRequest) 
 		return
 	}
 	if sessionStatus != "" {
-		c.JSON(http.StatusConflict, gin.H{"status": "error", "error": sessionStatus})
+		c.JSON(http.StatusConflict, gin.H{"status": "error", "error": reasonFor(c, sessionStatus)})
 		return
 	}
 	if !strings.EqualFold(sessionProvider, canonicalProvider) {
@@ -124,7 +124,7 @@ func (h *Handler) handleOAuthCallback(c *gin.Context, req oauthCallbackRequest) 
 		if errors.Is(errWrite, errOAuthSessionNotPending) {
 			_, status, okSession := GetOAuthSession(state)
 			if okSession && status != "" {
-				c.JSON(http.StatusConflict, gin.H{"status": "error", "error": status})
+				c.JSON(http.StatusConflict, gin.H{"status": "error", "error": reasonFor(c, status)})
 				return
 			}
 			c.JSON(http.StatusConflict, gin.H{"status": "error", "error": "oauth flow is not pending"})

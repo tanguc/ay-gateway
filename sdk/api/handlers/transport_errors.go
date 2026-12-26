@@ -61,10 +61,7 @@ func ClientErrorText(err error) string {
 		return ""
 	}
 	text := err.Error()
-	plain := sentTo.ReplaceAllString(reason(err), "")
-	plain = connectedTo.ReplaceAllString(plain, "$1 $2: ")
-	plain = lookedUp.ReplaceAllString(plain, "lookup: ")
-	plain = validFor.ReplaceAllString(plain, wrongName)
+	plain := PlainErrorText(reason(err))
 	if plain != text {
 		log.Warnf("request to a provider failed: %s", sentTo.ReplaceAllStringFunc(text, func(found string) string {
 			m := sentTo.FindStringSubmatch(found)
@@ -72,6 +69,16 @@ func ClientErrorText(err error) string {
 		}))
 	}
 	return plain
+}
+
+// PlainErrorText does the same for an error that is only a text by now, like
+// the last failure kept with an account. It writes nothing to the log: such a
+// text is read again and again.
+func PlainErrorText(text string) string {
+	plain := sentTo.ReplaceAllString(text, "")
+	plain = connectedTo.ReplaceAllString(plain, "$1 $2: ")
+	plain = lookedUp.ReplaceAllString(plain, "lookup: ")
+	return validFor.ReplaceAllString(plain, wrongName)
 }
 
 // reason goes by the type of an error, which knows its addresses apart from

@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 )
 
 const (
@@ -235,6 +236,10 @@ func (p *Page) accounts(c *gin.Context, s session) ([]account, bool) {
 			out.Files[i].Label = ""
 		}
 		out.Files[i].CanSignIn = canSignIn(out.Files[i])
+		// the last failure of an account names the host and port it reached
+		if s.who != nil && !s.who.Access.Owner {
+			out.Files[i].StatusMessage = handlers.PlainErrorText(out.Files[i].StatusMessage)
+		}
 	}
 	return append([]account{}, out.Files...), true
 }

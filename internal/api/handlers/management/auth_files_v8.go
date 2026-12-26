@@ -642,7 +642,7 @@ func (h *Handler) VerifyAuthFileV8(c *gin.Context) {
 		resp := gin.H{
 			"status":   "error",
 			"verified": false,
-			"error":    coreauth.SanitizeRenewalMessage(errVerify.Error()),
+			"error":    reasonFor(c, coreauth.SanitizeRenewalMessage(errVerify.Error())),
 		}
 		if entry != nil {
 			resp["recovery_stage"] = entry["recovery_stage"]

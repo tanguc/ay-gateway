@@ -32,10 +32,20 @@ func (h *Handler) RefreshModelDefinitions(c *gin.Context) {
 	}
 
 	result, errRefresh := registry.RefreshModelCatalogsWithPolicy(c.Request.Context(), sources, home)
+	// where a list comes from is an address somebody set, and the error of a
+	// fetch can name the host it reached
+	if p, signedIn := personFrom(c.Request.Context()); signedIn && !p.Owner {
+		result.Catalog, result.CodexCatalog, result.DevinCatalog = noSource(result.Catalog), noSource(result.CodexCatalog), noSource(result.DevinCatalog)
+		result.Sources = registry.CatalogSources{Catalog: noSource(result.Sources.Catalog), CodexCatalog: noSource(result.Sources.CodexCatalog), DevinCatalog: noSource(result.Sources.DevinCatalog)}
+		for name, one := range result.Catalogs {
+			one.Source, one.Error = noSource(one.Source), reasonFor(c, one.Error)
+			result.Catalogs[name] = one
+		}
+	}
 	if errRefresh != nil {
 		c.JSON(http.StatusBadGateway, gin.H{
 			"ok":                false,
-			"error":             errRefresh.Error(),
+			"error":             reasonFor(c, errRefresh.Error()),
 			"catalog":           result.Catalog,
 			"codex_catalog":     result.CodexCatalog,
 			"devin_catalog":     result.DevinCatalog,
@@ -56,6 +66,16 @@ func (h *Handler) RefreshModelDefinitions(c *gin.Context) {
 		"catalogs":          result.Catalogs,
 		"changed_providers": result.ChangedProviders,
 	})
+}
+
+// noSource is the source of a model list for a person who is no owner: the
+// list of the release and a list that is switched off are named, an address
+// or a path is not.
+func noSource(source string) string {
+	if source == "embed" || source == "disabled" {
+		return source
+	}
+	return ""
 }
 
 // GetStaticModelDefinitions returns static model metadata for a given channel.

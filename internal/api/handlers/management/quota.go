@@ -61,7 +61,7 @@ func (h *Handler) ResetQuota(c *gin.Context) {
 	}
 	updated, models, errReset := h.authManager.ResetQuota(c.Request.Context(), auth.ID)
 	if errReset != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to reset quota: %v", errReset)})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": reasonFor(c, fmt.Sprintf("failed to reset quota: %v", errReset))})
 		return
 	}
 	if updated == nil {

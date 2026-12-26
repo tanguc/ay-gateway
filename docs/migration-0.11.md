@@ -103,6 +103,11 @@ holds for errors in a stream as well. The whole error is in the gateway's log as
 login and the values of a query blanked. The 503 `auth_not_found` and `auth_unavailable` keep status and type and name the model only:
 `no auth available (model=...)`. The providers, which are account names for bought keys, are in the log.
 
+In the back office the same holds for a [person](admin-people.md) who is no owner: the test of an account, a
+sign-in that failed, the last failure shown with an account and a cooldown that could not be reset say the reason
+without host, port or address, and the answer of `POST /models/refresh` leaves out where a list comes from. Owners
+and the management key read the whole text.
+
 With `account-scope`: **a model that only accounts outside the reach of a key have is an unknown model for that
 key**, in every format, like in its model list: 400 `unknown provider for model ...` where it was 503
 `auth_not_found`. A model of the key's own accounts that none of them takes right now stays a 503.
