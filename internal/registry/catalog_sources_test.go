@@ -135,6 +135,9 @@ func TestRefreshModelCatalogsOnDemand(t *testing.T) {
 	oldCodex, _ := GetCodexClientModelsSnapshot()
 	oldDevin, _ := GetDevinModelsSnapshot()
 	oldModelsURLs := modelsURLs
+	// the default lists are part of this test, so the gateway may ask for them
+	SetRemoteModelCatalogs(true)
+	defer SetRemoteModelCatalogs(false)
 	oldGeneralPublish := generalCatalogUpdater.publish
 	oldCodexPublish := codexCatalogUpdater.publish
 	oldDevinPublish := devinCatalogUpdater.publish

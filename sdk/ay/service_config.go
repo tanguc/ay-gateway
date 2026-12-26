@@ -178,7 +178,9 @@ func (s *Service) commitConfigUpdate(newCfg *config.Config) configCommit {
 	s.cfgMu.Unlock()
 	s.cancelStaleAntigravityProbes("")
 	s.configSequence++
+	registry.SetRemoteModelCatalogs(newCfg.RemoteLookups)
 	registry.UpdateModelCatalogSources(newCfg.Models, newCfg.Home.Enabled)
+	s.applyVersionLookups(newCfg, false)
 	return configCommit{cfg: newCfg, sequence: s.configSequence}
 }
 

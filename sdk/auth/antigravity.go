@@ -300,6 +300,11 @@ func StartAntigravityVersionUpdaterWithProxyProvider(ctx context.Context, proxyP
 	misc.StartAntigravityVersionUpdaterWithProxyProvider(ctx, proxyProvider)
 }
 
+// StopAntigravityVersionUpdater ends the background refresh and restores the built-in version.
+func StopAntigravityVersionUpdater() {
+	misc.StopAntigravityVersionUpdater()
+}
+
 // AntigravityRequestUserAgent returns the User-Agent for Antigravity runtime requests,
 // falling back to AntigravityUserAgent when userAgent is empty.
 func AntigravityRequestUserAgent(userAgent string) string {

@@ -242,7 +242,7 @@ retain the corresponding business operation's fields.
 | `/oauth/callback` | GET, POST | Submit an OAuth callback. |
 | `/plugins` | GET | List installed plugins. |
 | `/plugins/<id>` | DELETE | Delete a plugin. |
-| `/plugins/store` | GET | List the plugin store (supports optional `?refresh=true` to bypass cached release checks). |
+| `/plugins/store` | GET | List the plugin store (supports optional `?refresh=true` to bypass cached release checks). This call and the install below are the only times the gateway contacts the store; `server.remote-lookups` does not change them. |
 | `/plugins/store/<id>/install` | POST | Install or update a plugin. |
 | `/plugins/<id>/quota` | GET, POST, DELETE | Read, fetch, or reset plugin quota. |
 
@@ -636,6 +636,10 @@ format. Notes of bought keys are in the local store, not in the config.
 
 `POST /accounts/models/refresh` `{"id": "copilot-7.json"}` asks the provider of one login which models it has now. Only
 Copilot has a list for each account. The others answer 409 `shared_models`: use `POST /models/refresh`.
+`POST /models/refresh` reads the three model lists again from where they come from: a source set under `models`, or
+the default remote lists when `server.remote-lookups` is `true`. A list that is the one of the release is not
+fetched: its entry in `catalogs` has `"skipped": true` and the source `embed`. That is every list in a config
+without sources while `server.remote-lookups` is `false`, the default.
 
 ### Setup of an app
 

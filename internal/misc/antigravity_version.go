@@ -115,6 +115,23 @@ func startAntigravityVersionUpdater(ctx context.Context, proxyURL string, proxyP
 	go runAntigravityVersionUpdater(runCtx, cancel, trigger)
 }
 
+// StopAntigravityVersionUpdater ends the background refresh and goes back to the
+// built-in version, so a gateway that no longer looks versions up does not keep
+// reporting one it fetched earlier.
+func StopAntigravityVersionUpdater() {
+	antigravityVersionMu.Lock()
+	defer antigravityVersionMu.Unlock()
+	if antigravityUpdaterCancel != nil {
+		antigravityUpdaterCancel()
+	}
+	antigravityUpdaterCtx = nil
+	antigravityUpdaterCancel = nil
+	antigravityVersionProxyURL = ""
+	antigravityVersionProxyProvider = nil
+	cachedAntigravityVersion = antigravityFallbackVersion
+	antigravityVersionExpiry = time.Time{}
+}
+
 func runAntigravityVersionUpdater(ctx context.Context, cancel context.CancelFunc, trigger <-chan struct{}) {
 	defer cancel()
 

@@ -70,6 +70,20 @@ func StartXAIVersionUpdater(ctx context.Context, proxyURL string) {
 	go runXAIVersionUpdater(runCtx)
 }
 
+// StopXAIVersionUpdater ends the background refresh and goes back to the built-in
+// version, so a gateway that no longer looks versions up does not keep reporting
+// one it fetched earlier.
+func StopXAIVersionUpdater() {
+	xaiClientVersionMu.Lock()
+	defer xaiClientVersionMu.Unlock()
+	if xaiUpdaterCancel != nil {
+		xaiUpdaterCancel()
+	}
+	xaiUpdaterCancel = nil
+	xaiVersionProxyURL = ""
+	cachedXAIClientVersion = DefaultXAIFallbackClientVersion
+}
+
 func runXAIVersionUpdater(ctx context.Context) {
 	refreshXAIClientVersion(ctx)
 
@@ -98,6 +112,11 @@ func refreshXAIClientVersion(ctx context.Context) {
 	}
 
 	xaiClientVersionMu.Lock()
+	if ctx != nil && ctx.Err() != nil {
+		// stopped while the answer was on its way: the built-in version stays
+		xaiClientVersionMu.Unlock()
+		return
+	}
 	changed := cachedXAIClientVersion != version
 	if changed {
 		cachedXAIClientVersion = version

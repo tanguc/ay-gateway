@@ -95,6 +95,7 @@ func TestServiceStartModelCatalogUpdatersStartsAntigravityVersionUpdaterWithProx
 
 	s := &Service{
 		cfg: &config.Config{
+			RemoteLookups: true,
 			SDKConfig: config.SDKConfig{
 				ProxyURL: "direct",
 			},
@@ -116,6 +117,7 @@ func TestServiceStartModelCatalogUpdatersStartsAntigravityVersionUpdaterWithProx
 
 	// Hot-reload ProxyURL from "direct" to proxyServer without restarting the service.
 	if commit := s.commitConfigUpdate(&config.Config{
+		RemoteLookups: true,
 		SDKConfig: config.SDKConfig{
 			ProxyURL: proxyServer.URL,
 		},
@@ -153,6 +155,7 @@ func TestServiceStartModelCatalogUpdatersStartsAntigravityVersionUpdaterWithProx
 
 	// Hot-reload ProxyURL back to "direct" without restarting the service.
 	if commit := s.commitConfigUpdate(&config.Config{
+		RemoteLookups: true,
 		SDKConfig: config.SDKConfig{
 			ProxyURL: "direct",
 		},

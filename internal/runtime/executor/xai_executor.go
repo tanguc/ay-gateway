@@ -90,6 +90,11 @@ func StartXAIVersionUpdater(ctx context.Context, proxyURL string) {
 	helps.StartXAIVersionUpdater(ctx, proxyURL)
 }
 
+// StopXAIVersionUpdater ends the updater and restores the built-in version.
+func StopXAIVersionUpdater() {
+	helps.StopXAIVersionUpdater()
+}
+
 // Identifier returns the provider identifier.
 func (e *XAIExecutor) Identifier() string {
 	return "xai"

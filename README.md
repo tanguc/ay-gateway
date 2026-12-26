@@ -116,9 +116,19 @@ One store is on by default: `~/.ay-gateway/kv.db` keeps session replay state, su
 
 Your signed-in credentials are files in `~/.ay-gateway/`. Service logs are in `~/Library/Logs/ay-gateway/`.
 
-### What it connects to
+### What the gateway contacts on its own
 
-The providers you use. At startup and every few hours it also refreshes its model catalogs and looks up provider client versions. `-local-model` uses the built-in model catalogs instead.
+The providers of your accounts: for the requests of your clients, to renew a sign-in, and to read the models and limits of an account. Nothing else, unless you turn it on or ask for it:
+
+| What | Which hosts | When |
+| --- | --- | --- |
+| `server.remote-lookups: true` | the default model lists on `raw.githubusercontent.com` and `models.router-for.me`, the update server of Antigravity and `registry.npmjs.org` for the current client versions of Antigravity and Grok | at start and every few hours (model lists every 3 hours). Default `false`: the model lists and versions that came with the release are used |
+| `models.catalog`, `models.codex-catalog`, `models.devin-catalog` | the address you wrote there | at start and every 3 hours, whatever `server.remote-lookups` says. Empty by default |
+| the plugin store | its list on `raw.githubusercontent.com`, releases on `api.github.com` and `github.com`, and the addresses in `plugins.store-sources` | only when somebody lists the store or installs a plugin, through the management API or its MCP tools. Never at start or on a timer |
+
+A gateway started with `-home-jwt` also reads its config from its Home server and installs the plugins that config names when it starts.
+
+`server.remote-lookups` applies to a running gateway, no restart needed. Turned off again, the gateway goes back to the lists and versions of the release. In a config without `config-version: 8` the setting is `remote-lookups` at the top level.
 
 ## Everyday commands
 

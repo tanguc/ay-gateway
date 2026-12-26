@@ -50,6 +50,11 @@ type Config struct {
 	// recognised without it.
 	Supervised bool `yaml:"supervised,omitempty" json:"supervised,omitempty"`
 
+	// RemoteLookups lets the gateway fetch the default model lists and the
+	// provider client versions by itself, at start and on a timer. Off by
+	// default: the lists and versions built into the release are used.
+	RemoteLookups bool `yaml:"remote-lookups" json:"remote-lookups"`
+
 	// Home config is runtime-only and is populated from -home-jwt.
 	Home HomeConfig `yaml:"-" json:"-"`
 

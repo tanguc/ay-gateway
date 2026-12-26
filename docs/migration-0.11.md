@@ -72,6 +72,23 @@ first request. Redirects on the same host, port and scheme work as before. So a 
 sends everything on to `https://` has to be written with `https://`, and one that sends on to another host has to name
 that host.
 
+A fifth one: **model lists now come with each release.** Up to 0.10 the gateway fetched them from
+`raw.githubusercontent.com` and `models.router-for.me` at start and every 3 hours, and looked up the current client
+versions of Antigravity and Grok. It no longer does either by itself: it uses the lists and versions the release was
+built with, so a new model shows up with the next update. Set `server.remote-lookups: true` to fetch them every 3
+hours as before:
+
+```yaml
+server:
+  remote-lookups: true
+```
+
+In a config that still has the layout from before `config-version: 8`, it is `remote-lookups: true` at the top level.
+The setting applies without a restart. A source you set yourself under `models` (`catalog`, `codex-catalog`,
+`devin-catalog`) is read as before, with or without it. `POST /models/refresh` answers `skipped` for a list that has
+no source of its own while the setting is off. See
+[what the gateway contacts on its own](../README.md#what-the-gateway-contacts-on-its-own).
+
 For a group of `api-keys.openai-compatibility` with a `proxy-url` of its own: **the proxy of the group now counts**,
 for each of its keys that has none, as it does for the other providers. Up to 0.10 it was read by nobody: the requests
 went out without it, and every change through the API or the page answered 422 `invalid_config`. Take the line out if
@@ -109,6 +126,8 @@ versions, all others work. See [going back to 0.10](management-api-v8.md#going-b
 - A consumer that uses a pool gets 401 `Invalid API key`. Its rules are with the pool, so 0.10 does not have them either.
 - All keys paused together (`access.keys-paused`) is not known to 0.10: **every key works again there**.
 - Notes of keys, `management.hosts`, the settings of Ask AI and `server.supervised` have no effect in 0.10.
+- `server.remote-lookups` is not known to 0.10: it fetches the model lists and client versions again, whatever the
+  setting says.
 - A replaced admin key stays the admin key.
 - People sign in with their passkeys again. Passwords are gone from the file after the first change of a person in
   0.10, so after the next update everyone needs a link again.

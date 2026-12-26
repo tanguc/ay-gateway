@@ -375,8 +375,30 @@ var catalogRuntime struct {
 	sync.Mutex
 	ctx     context.Context
 	local   bool
+	remote  bool
 	sources CatalogSources
 	home    bool
+}
+
+// OverrideDefaultCatalogURLsForTest points the three default remote lists at base,
+// so a test never reaches a real host.
+func OverrideDefaultCatalogURLsForTest(base string) func() {
+	catalogRuntime.Lock()
+	defer catalogRuntime.Unlock()
+	oldGeneral, oldCodex, oldDevin := modelsURLs, codexClientModelsURLs, devinModelsURLs
+	modelsURLs = []string{base + "/models.json"}
+	codexClientModelsURLs = []string{base + "/codex_client_models.json"}
+	devinModelsURLs = []string{base + "/devin_models.json"}
+	return func() {
+		catalogRuntime.Lock()
+		defer catalogRuntime.Unlock()
+		modelsURLs, codexClientModelsURLs, devinModelsURLs = oldGeneral, oldCodex, oldDevin
+	}
+}
+
+// EmbeddedCatalogsForTest returns the catalogs of the release, for a test host to serve.
+func EmbeddedCatalogsForTest() (general, codex, devin []byte) {
+	return embeddedModelsJSON, embeddedCodexClientModelsJSON, embeddedDevinModelsJSON
 }
 
 // SetLocalModelCatalogs sets the process default before the service starts.
@@ -387,6 +409,21 @@ func SetLocalModelCatalogs(local bool) {
 	catalogRuntime.local = local
 }
 
+// SetRemoteModelCatalogs says whether a catalog without a source of its own is
+// read from the default remote lists. Off by default, so that nothing is asked
+// for unless the config says so: the embedded catalogs are used. A source set
+// in the config is always read. The next start or source update applies it.
+func SetRemoteModelCatalogs(remote bool) {
+	catalogRuntime.Lock()
+	defer catalogRuntime.Unlock()
+	catalogRuntime.remote = remote
+}
+
+// embeddedByDefault is held under catalogRuntime
+func embeddedByDefault() bool {
+	return catalogRuntime.local || !catalogRuntime.remote
+}
+
 // StartModelCatalogUpdaters binds process-wide readers to the service lifetime.
 func StartModelCatalogUpdaters(ctx context.Context, sources CatalogSources, home bool) {
 	catalogRuntime.Lock()
@@ -394,7 +431,7 @@ func StartModelCatalogUpdaters(ctx context.Context, sources CatalogSources, home
 	catalogRuntime.ctx = ctx
 	catalogRuntime.sources = sources
 	catalogRuntime.home = home
-	configureCatalogs(ctx, sources, catalogRuntime.local, home)
+	configureCatalogs(ctx, sources, embeddedByDefault(), home)
 }
 
 // UpdateModelCatalogSources updates an already-started process policy on reload.
@@ -405,7 +442,7 @@ func UpdateModelCatalogSources(sources CatalogSources, home bool) {
 	catalogRuntime.sources = sources
 	catalogRuntime.home = home
 	if catalogRuntime.ctx != nil && catalogRuntime.ctx.Err() == nil {
-		configureCatalogs(catalogRuntime.ctx, sources, catalogRuntime.local, home)
+		configureCatalogs(catalogRuntime.ctx, sources, embeddedByDefault(), home)
 	}
 }
 
@@ -428,7 +465,7 @@ func RefreshModelCatalogsWithPolicy(ctx context.Context, fallbackSources Catalog
 		}, errValidate
 	}
 	catalogRuntime.Lock()
-	local := catalogRuntime.local
+	local := embeddedByDefault()
 	if catalogRuntime.ctx != nil && catalogRuntime.ctx.Err() == nil {
 		fallbackSources = catalogRuntime.sources
 		fallbackHome = catalogRuntime.home

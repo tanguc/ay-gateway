@@ -479,16 +479,44 @@ func (s *Service) ensureAuthDir() error {
 }
 
 // startModelCatalogUpdaters applies the same catalog policy for SDK and CLI users.
+// What it asks remote hosts for by itself depends on remote-lookups.
 func (s *Service) startModelCatalogUpdaters(ctx context.Context) {
 	s.cfgMu.RLock()
 	cfg := s.cfg
 	s.cfgMu.RUnlock()
-	proxyURL := ""
 	if cfg != nil {
+		registry.SetRemoteModelCatalogs(cfg.RemoteLookups)
 		registry.StartModelCatalogUpdaters(ctx, cfg.Models, cfg.Home.Enabled)
-		proxyURL = cfg.ProxyURL
 	}
-	executor.StartXAIVersionUpdater(ctx, proxyURL)
+	s.remoteLookupsMu.Lock()
+	s.remoteLookupsCtx = ctx
+	s.remoteLookupsMu.Unlock()
+	s.applyVersionLookups(cfg, true)
+}
+
+// applyVersionLookups starts or stops the provider client version lookups to
+// match remote-lookups. A config reload calls it, so the setting applies
+// without a restart. restart is for a new service lifetime, whose updaters
+// belong to its context.
+func (s *Service) applyVersionLookups(cfg *config.Config, restart bool) {
+	want := cfg != nil && cfg.RemoteLookups
+	s.remoteLookupsMu.Lock()
+	defer s.remoteLookupsMu.Unlock()
+	ctx := s.remoteLookupsCtx
+	if ctx == nil || ctx.Err() != nil {
+		// not running: Run applies the setting when it starts
+		return
+	}
+	if want == s.remoteLookupsOn && !restart {
+		return
+	}
+	s.remoteLookupsOn = want
+	if !want {
+		executor.StopXAIVersionUpdater()
+		sdkAuth.StopAntigravityVersionUpdater()
+		return
+	}
+	executor.StartXAIVersionUpdater(ctx, cfg.ProxyURL)
 	sdkAuth.StartAntigravityVersionUpdaterWithProxyProvider(ctx, s.antigravityVersionProxyURL)
 }
 

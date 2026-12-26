@@ -10,10 +10,11 @@
 config-version: 8
 
 # Optional model catalog sources: http(s) URLs or absolute local file paths.
-# Each explicit source overrides --local-model; otherwise --local-model uses
-# embedded catalogs, and normal mode uses the official remote sources.
+# A catalog without a source uses the catalog embedded in the release. With
+# server.remote-lookups: true it is fetched from the default remote lists
+# instead, unless --local-model is given. An explicit source is always read.
 # Failed refreshes retain the last valid catalog; custom sources never fall back
-# to official URLs. Files and URLs are refreshed every 3 hours and on source changes.
+# to the default URLs. Files and URLs are refreshed every 3 hours and on source changes.
 # Home mode never loads the general catalog, even when explicitly configured.
 models:
   catalog: ""
@@ -75,6 +76,12 @@ server:
   # offers to restart it. Services of launchd and systemd are recognised without it.
   # Without anything that starts it again, a restart leaves the gateway stopped.
   # supervised: true
+
+  # What the gateway fetches by itself, at start and on a timer: the default model
+  # lists (every 3 hours) and the current client versions of Antigravity and Grok.
+  # Default false: nothing is fetched, the lists and versions of the release are used.
+  # A change applies to a running gateway, no restart needed.
+  remote-lookups: false
 
   # TLS settings for HTTPS. When enabled, the server listens with the provided certificate and key.
   tls:
