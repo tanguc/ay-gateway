@@ -17,8 +17,8 @@ import { withoutAccounts } from "./unnamed";
 //   blocked:<code>        /entry refuses with this code
 //   always                every change is confirmed, as with management.confirm-changes: always
 //   host                  the gateway does not know the name in the address: 421 for everything
-//   askon                 Ask AI answers with the key family-app, so that key and its pool are for owners
-// The route files name more. All of them hold the same keys, accounts and pools, from data.ts.
+//   askon                 Ask AI answers with the key family-app, so that key is for owners
+// The route files name more. All of them hold the same keys and accounts, from data.ts.
 
 const password = "example-password";
 const adminKey = "example-admin-key";
@@ -126,7 +126,6 @@ async function answer(req: Request, url: URL, flags: Set<string>): Promise<Respo
   const out = await hit.run(ctx);
   if (out instanceof Response) return out;
   if (out instanceof Refusal) return json(out.body, out.status);
-  // pools.ts does its own
   return json(!seesNoAccounts(flags) || !out || typeof out !== "object" || Array.isArray(out) ? out : withoutAccounts(hit.name, out as Record<string, any>, readsNames(flags)));
 }
 

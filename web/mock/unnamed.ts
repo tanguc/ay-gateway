@@ -8,8 +8,8 @@ type Json = Record<string, any>;
 
 const words = [...new Set(accountList().flatMap((a) => [a.id, a.name, ...a.account_ids]))].filter((word) => word.length >= 4).sort((a, b) => b.length - a.length);
 const hide = (text = "") => words.reduce((out, word) => out.replaceAll(word, "(an account)"), text);
-// the routes whose target in the history is a key, a pool, a setting or a person
-const ofKeys = /^\/(admin\/api|v8\/management\/(access|config|config-file|config-versions|consumers|gateway|key-templates|observability|plugins|pools|server|unnamed-keys))(\/|$)/;
+// the routes whose target in the history is a key, a setting or a person
+const ofKeys = /^\/(admin\/api|v8\/management\/(access|config|config-file|config-versions|consumers|gateway|key-templates|observability|plugins|server|unnamed-keys))(\/|$)/;
 
 function line(one: Json): Json {
   const { upstream_host: _, ...rest } = one;
@@ -21,7 +21,7 @@ const unnamed = (list: Json[] | undefined, ...keep: string[]) => (list ?? []).ma
 const blanks = (list: unknown[] | undefined) => (list ?? []).map(() => "");
 
 function unnamedKey(key: Json) {
-  return { ...key, accounts: unnamed(key.accounts, "disabled"), credential_globs: blanks(key.credential_globs), shared_globs: blanks(key.shared_globs), undo: key.undo && { ...key.undo, accounts: blanks(key.undo.accounts) } };
+  return { ...key, accounts: unnamed(key.accounts, "disabled"), credential_globs: blanks(key.credential_globs), shared_globs: blanks(key.shared_globs), answers: key.answers && { ...key.answers, accounts: unnamed(key.answers.accounts, "share") } };
 }
 
 // with the names alone the host of a bought key still stays out

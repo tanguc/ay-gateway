@@ -420,11 +420,29 @@ export const shots: Shot[] = [
   { name: "keys-new-missing", path: "/keys?new", sizes: ["wide", "phone"], act: button("Make the key") },
   { name: "keys-new-find", path: "/keys?new", sizes: ["wide", "phone"], act: (page) => page.getByLabel("Find an account by name").fill("work") },
   {
-    name: "keys-new-pool",
+    // an order comes with the second account
+    name: "keys-new-order",
     path: "/keys?new",
     act: async (page) => {
-      await page.getByRole("button", { name: "A pool" }).click();
-      await page.getByRole("radio", { name: /^work/ }).click();
+      const order = page.getByRole("radiogroup", { name: "How they take turns" });
+      await page.getByRole("checkbox", { name: /^claude-personal/ }).click();
+      if (await order.count()) throw new Error("one account has an order");
+      await page.getByRole("checkbox", { name: /^codex-work/ }).click();
+      await order.getByRole("radio", { name: /^One after the other/ }).click();
+      await page.getByText("The first one answers.").scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "keys-new-same",
+    path: "/keys?new",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await button("Use the same accounts as another key")(page);
+      const pick = page.getByRole("combobox", { name: "Same accounts as" });
+      // old-laptop follows one itself
+      if (await pick.locator("option", { hasText: "old-laptop" }).count()) throw new Error("a key that follows can be followed");
+      await pick.selectOption("laptop");
+      await page.getByText("claude-work, then codex-work.").waitFor();
     },
   },
   { name: "key-secret", path: "/keys?new", mock: "always", act: makeKey },
@@ -483,7 +501,8 @@ export const shots: Shot[] = [
   { name: "keys-ask-key", path: "/keys", mock: "askon", sizes: ["wide"] },
   { name: "key-ask-owner-only", path: "/keys/family-app", mock: "manager,askon" },
   { name: "key-ask-owner", path: "/keys/family-app", mock: "askon", sizes: ["wide"] },
-  { name: "pool-ask-owner-only", path: "/pools/home", mock: "manager,askon" },
+  // and the key it follows
+  { name: "key-ask-followed-owner-only", path: "/keys/laptop", mock: "manager,asksame" },
   // so are the accounts it answers through
   { name: "accounts-ask", path: "/accounts", mock: "askon", sizes: ["wide"] },
   { name: "account-ask-owner-only", path: "/accounts/one?id=claude-personal.json", mock: "manager,askon" },
@@ -501,17 +520,113 @@ export const shots: Shot[] = [
   { name: "key-labelled", path: "/keys/unnamed%3A5c0e9b21", mock: "labelled", sizes: ["wide", "phone"] },
   { name: "key-labelled-accounts", path: "/keys/unnamed%3A5c0e9b21", mock: "labelled", sizes: ["wide"], act: button("Choose its accounts") },
   { name: "keys-labelled", path: "/keys", mock: "labelled", sizes: ["wide", "phone"] },
-  { name: "key-accounts", path: report, act: inKey("Change access") },
+  // who answers for a key
+  { name: "key-one", path: "/keys/acme-ci" },
+  { name: "key-share", path: "/keys/docs-search" },
+  { name: "key-share-gone", path: "/keys/docs-search", mock: "lostone", sizes: ["wide", "phone"] },
+  { name: "key-turns", path: "/keys/family-app", sizes: ["wide"] },
+  { name: "key-follows", path: "/keys/old-laptop" },
+  { name: "key-followed", path: "/keys/laptop" },
+  { name: "key-next", path: report, mock: "next,undo", sizes: ["wide", "phone"] },
+  { name: "key-differs", path: report, mock: "differs", sizes: ["wide", "phone"] },
+  { name: "key-none", path: "/keys/photo-tagger", mock: "none", sizes: ["wide", "phone"] },
+  { name: "key-accounts", path: "/keys/laptop", act: inKey("Change who answers") },
   {
     name: "key-accounts-undo",
     path: report,
-    act: inKey("Change access", async (page) => {
-      await page.getByRole("button", { name: "Accounts", exact: true }).click();
-      await page.getByRole("checkbox", { name: /^codex-work/ }).click();
+    act: inKey("Change who answers", async (page) => {
+      await page.getByRole("checkbox", { name: /^claude-personal/ }).click();
+      await page.getByText("claude-personal is added.").waitFor();
       await page.getByRole("button", { name: "Save" }).click();
-      await page.getByText("The accounts changed just now").waitFor();
+      await page.getByText("Changed just now").waitFor();
+      await page.getByRole("button", { name: "Undo the last change of who answers" }).waitFor();
+      await page.getByText("claude-client answers. When it is at its limit, codex-work goes on, then claude-personal").waitFor();
     }),
   },
+  {
+    // the buttons and the arrow keys move an account, and the focus goes along
+    name: "key-order",
+    path: "/keys/laptop",
+    act: inKey("Change who answers", async (page) => {
+      const order = async (want: string) => {
+        const now = (await page.getByRole("list", { name: "Order" }).getByRole("listitem").allInnerTexts()).map((text) => text.replace(/\s*\d+\s*/, "").trim()).join(" ");
+        if (now !== want) throw new Error(`the order is ${now}, not ${want}`);
+      };
+      await order("claude-work codex-work");
+      await page.getByRole("button", { name: "Move codex-work up" }).click();
+      await order("codex-work claude-work");
+      await page.keyboard.press("ArrowDown");
+      await order("claude-work codex-work");
+      await page.keyboard.press("ArrowUp");
+      await order("codex-work claude-work");
+      await page.getByText("old-laptop follows this key").scrollIntoViewIfNeeded();
+    }),
+  },
+  {
+    // the arrow keys keep the sum, typing does not
+    name: "key-edit-share",
+    path: "/keys/docs-search",
+    act: inKey("Change who answers", async (page) => {
+      const fields = page.getByRole("spinbutton");
+      const values = async () => (await fields.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value))).join(" ");
+      const must = async (want: string) => {
+        if ((await values()) !== want) throw new Error(`the shares are ${await values()}, not ${want}`);
+      };
+      await fields.first().click({ position: { x: 20, y: 18 } });
+      const top = () => page.evaluate(() => [...document.querySelectorAll("*")].reduce((n, el) => n + el.scrollTop, 0));
+      const before = await top();
+      await must("50 30 20");
+      for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowUp");
+      await must("59 25 16");
+      for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+      await must("50 30 20");
+      await page.keyboard.press("Shift+ArrowUp");
+      await must("60 24 16");
+      if ((await top()) !== before) throw new Error("the page scrolled with the arrow keys");
+      if ((await page.evaluate(() => getSelection()?.toString())) !== "60") throw new Error("the number is not selected after a step");
+      // the selected number is replaced, and the others stay
+      await page.keyboard.type("70");
+      await must("70 24 16");
+      await page.getByText("Together 110%").waitFor();
+      await page.getByRole("button", { name: "One more" }).nth(1).click();
+      await must("61 25 14");
+      await page.getByText("Together 100%").scrollIntoViewIfNeeded();
+    }),
+  },
+  {
+    name: "key-follow",
+    path: "/keys/phone",
+    sizes: ["wide", "phone"],
+    act: inKey("Use the same accounts as another key", async (page) => {
+      await page.getByRole("combobox", { name: "Same accounts as" }).selectOption("laptop");
+      await page.getByText("It uses the same accounts as laptop from now on").waitFor();
+    }),
+  },
+  {
+    name: "key-unfollow",
+    path: "/keys/old-laptop",
+    sizes: ["wide", "phone"],
+    act: inKey("Change who answers", async (page) => {
+      await button("Pick accounts instead")(page);
+      await page.getByText("It no longer follows laptop.").waitFor();
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByText("Changed just now").waitFor();
+    }),
+  },
+  {
+    name: "key-undo-late",
+    path: report,
+    mock: "undo,undone",
+    sizes: ["wide"],
+    act: async (page) => {
+      await button("Undo the last change of who answers")(page);
+      await page.getByText("The accounts from before are gone").waitFor();
+    },
+  },
+  // others use its accounts, so it can't go before them
+  { name: "key-revoke-followed", path: "/keys/laptop", sizes: ["wide", "phone"], act: inKey("Revoke") },
+  // an old link
+  { name: "keys-old-link", path: "/pools/work", sizes: ["wide"], act: (page) => page.waitForURL(/\/admin\/keys$/) },
   { name: "key-edit", path: "/keys/acme-ci", act: inKey("Edit") },
   { name: "key-usage-access", path: report, act: inKey("Change what it sees", (page) => page.getByRole("radio", { name: /^All usage/ }).click()) },
   { name: "key-renew", path: `${report}?renew` },
@@ -674,40 +789,15 @@ export const shots: Shot[] = [
   { name: "account-test", path: client, act: button("Test"), wait: 900 },
   { name: "account-test-out", path: "/accounts/one?id=copilot-work.json", act: (page) => page.getByRole("button", { name: "Test" }).click(), wait: 900, sizes: ["wide"] },
 
-  // pools
-  { name: "pools", path: "/pools" },
-  { name: "pools-many", path: "/pools", mock: "many" },
-  { name: "pools-empty", path: "/pools", mock: "empty" },
-  { name: "pools-loading", path: "/pools", mock: "slow", wait: 1000, sizes: ["wide"] },
-  { name: "pools-down", path: "/pools", mock: "down", sizes: ["wide"] },
-  { name: "pools-bad", path: "/pools", mock: "bad", sizes: ["wide", "phone"] },
-  { name: "pools-lost", path: "/pools", mock: "lost", sizes: ["wide"] },
-  { name: "pools-viewer", path: "/pools", mock: "viewer", sizes: ["wide"] },
   {
-    name: "pools-no-accounts",
-    path: "/pools",
-    mock: "recruiter",
-    sizes: ["wide", "phone"],
-    act: async (page) => {
-      await page.getByText("Their names are for people who see accounts.").first().waitFor();
-      if (await page.getByText("claude-personal").count()) throw new Error("a role without accounts see reads the accounts of a pool");
-    },
-  },
-  {
-    name: "pool-no-accounts",
-    path: "/pools/client",
-    mock: "recruiter",
-    sizes: ["wide", "phone"],
-    act: (page) => page.getByText("Their names are for people who see accounts.").waitFor(),
-  },
-  {
-    name: "keys-new-pool-no-accounts",
+    name: "keys-new-no-accounts",
     path: "/keys?new",
     mock: "recruiter",
     sizes: ["wide", "phone"],
     act: async (page) => {
-      await page.getByRole("radio", { name: /^work/ }).waitFor();
-      if (await page.getByText(", then ").count()) throw new Error("a role without accounts see reads the accounts of a pool");
+      await page.getByRole("combobox", { name: "Same accounts as" }).selectOption("laptop");
+      await page.getByText("2 accounts.").waitFor();
+      await noNames(page);
     },
   },
   {
@@ -758,7 +848,7 @@ export const shots: Shot[] = [
     mock: "recruiter",
     sizes: ["wide", "phone"],
     act: async (page) => {
-      await page.getByRole("button", { name: "Change access", exact: true }).filter({ visible: true }).click();
+      await page.getByRole("button", { name: "Change who answers", exact: true }).filter({ visible: true }).click();
       await page.getByText("Picking accounts one by one takes the right to see them.").waitFor();
       if (await page.getByRole("checkbox", { name: /^claude-/ }).count()) throw new Error("a role without accounts see got the account picker");
     },
@@ -867,69 +957,6 @@ export const shots: Shot[] = [
       if (await page.getByRole("link", { name: "Accounts", exact: true }).count()) throw new Error("the viewer has a link to the accounts");
     },
   },
-  { name: "pool", path: "/pools/client", mock: "next" },
-  { name: "pool-share", path: "/pools/client", mock: "share", sizes: ["wide", "phone"] },
-  { name: "pool-shared", path: "/pools/client", mock: "shared", sizes: ["wide"] },
-  { name: "pool-bad", path: "/pools/client", mock: "bad", sizes: ["wide"] },
-  { name: "pool-odd", path: "/pools/team-0-with-a-name-as-long-as-the-gateway-takes-them-at-all", mock: "many", sizes: ["wide", "phone"] },
-  { name: "pool-gone", path: "/pools/nobody", sizes: ["wide"] },
-  {
-    name: "pool-new",
-    path: "/pools",
-    act: async (page) => {
-      await button("New pool")(page);
-      await page.getByLabel("Name", { exact: true }).fill("shop");
-      for (const name of ["claude-personal", "codex-work", "acme-ai"]) await page.getByRole("checkbox", { name: new RegExp(`^${name}`) }).click();
-    },
-  },
-  {
-    name: "pool-edit-share",
-    path: "/pools/client",
-    act: async (page) => {
-      await button("Edit")(page);
-      await page.getByRole("radio", { name: /^By share/ }).click();
-      await page.getByText("Together 100%").scrollIntoViewIfNeeded();
-    },
-    sizes: ["wide", "phone"],
-  },
-  {
-    // the arrow keys keep the sum, typing does not
-    name: "pool-share-keys",
-    path: "/pools",
-    act: async (page) => {
-      await button("New pool")(page);
-      await page.getByLabel("Name", { exact: true }).fill("shop");
-      for (const name of ["claude-personal", "codex-work", "acme-ai"]) await page.getByRole("checkbox", { name: new RegExp(`^${name}`) }).click();
-      await page.getByRole("radio", { name: /^By share/ }).click();
-      const fields = page.getByRole("spinbutton");
-      const values = async () => (await fields.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value))).join(" ");
-      const must = async (want: string) => {
-        if ((await values()) !== want) throw new Error(`the shares are ${await values()}, not ${want}`);
-      };
-      await fields.first().click({ position: { x: 20, y: 18 } });
-      const top = () => page.evaluate(() => [...document.querySelectorAll("*")].reduce((n, el) => n + el.scrollTop, 0));
-      const before = await top();
-      await must("34 33 33");
-      for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowUp");
-      await must("43 29 28");
-      for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
-      await must("34 33 33");
-      await page.keyboard.press("Shift+ArrowUp");
-      await must("44 28 28");
-      if ((await top()) !== before) throw new Error("the page scrolled with the arrow keys");
-      if ((await page.evaluate(() => getSelection()?.toString())) !== "44") throw new Error("the number is not selected after a step");
-      // the selected number is replaced, and the others stay
-      await page.keyboard.type("50");
-      await must("50 28 28");
-      await page.getByText("Together 106%").waitFor();
-      await page.getByRole("button", { name: "One more" }).nth(1).click();
-      await must("46 29 25");
-      await page.getByText("Together 100%").scrollIntoViewIfNeeded();
-    },
-    sizes: ["wide", "phone"],
-  },
-  { name: "pool-remove", path: "/pools/client", act: button("Remove") },
-  { name: "pool-remove-free", path: "/pools/spare", mock: "lost", act: button("Remove"), sizes: ["wide"] },
 
   // People and roles
   { name: "access", path: "/access" },

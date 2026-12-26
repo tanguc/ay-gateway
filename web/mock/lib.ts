@@ -11,7 +11,7 @@ export type Ctx = {
 };
 
 export type Handler = (ctx: Ctx) => unknown;
-/** "GET /pools", "POST /pools/:name/remove" */
+/** "GET /consumers", "POST /consumers/:name/revoke" */
 export type Routes = Record<string, Handler>;
 
 export class Refusal {
@@ -21,7 +21,7 @@ export class Refusal {
   ) {}
 }
 
-/** return refuse(409, "pool_in_use", "Keys use it.", { consumers: [...] }) */
+/** return refuse(409, "followed", "Other keys follow it.", { consumers: [...] }) */
 export const refuse = (status: number, error: string, message = error, more: Record<string, unknown> = {}) => new Refusal(status, { error, message, ...more });
 
 const confirming = new WeakMap<Handler, (ctx: Ctx) => boolean>();
