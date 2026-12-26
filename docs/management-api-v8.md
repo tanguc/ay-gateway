@@ -273,6 +273,15 @@ is replaced before that is not kept.
   another one. The keys of a group belong to its address, proxy and headers: another key in `keys`, one more or one
   fewer makes these settings of the group count as changed. A [person](admin-people.md) who is no owner gets 403 `owner_only` with `paths`,
   the same list as `owner_only` above, and nothing is written. A new order of the same entries is no such change.
+  A version is for owners as well when it differs in what the gateway fetches on its own or sends with every request:
+  the sources of the model lists (`models.catalog`, `models.codex-catalog`, `models.devin-catalog`), the plugin store
+  (`plugins.store-sources`, `plugins.store-auth`), `server.github-token`, `server.remote-lookups`,
+  `requests.passthrough-headers`, the `header-defaults` of a provider, the address Codex Live gives out
+  (`oauth.providers.codex.live-media-relay.public-ip`), `openapi-location` of a Vertex key, and `session-key` or
+  `organization-uuid` of a `claude-console` account. In a config with the layout from before `config-version: 8`
+  these are `github-token`, `remote-lookups`, `passthrough-headers`, `codex-header-defaults`,
+  `claude-header-defaults`, `codex.live-media-relay.public-ip` and `vertex-api-key[].openapi-location`. A switch
+  that is off counts like one that is not set.
   The same holds for a version that changes a bought account the key of [Ask AI](ask-ai.md) reaches, in any setting
   of it: another key, name, rank or model list, or an account that comes back or goes. `paths` then has the list the
   account is in, like `api-keys.claude[]`, and never its name. It also holds for a signed-in account that key

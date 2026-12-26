@@ -642,6 +642,52 @@ func widens(now, next *yaml.Node, moves []boughtkeys.Move) ([]string, error) {
 // credentials of their own.
 var routeSettings = []string{"base-url", "proxy-url", "headers", "ice-servers"}
 
+// routeSetting says whether a setting of an entry is one of them. Some count
+// only where they are: the place Vertex is asked at, the session of a Claude
+// Console account and its organization, and the headers every request of a
+// provider gets, which have a name of their own in the earlier layout.
+func routeSetting(path, name string) bool {
+	switch name {
+	case "openapi-location":
+		return strings.HasPrefix(path, "api-keys.vertex[]") || strings.HasPrefix(path, "vertex-api-key[]")
+	case "session-key", "organization-uuid":
+		return path == "claude-console[]"
+	case "header-defaults", "codex-header-defaults", "claude-header-defaults":
+		return true
+	}
+	return slices.Contains(routeSettings, name)
+}
+
+// fetchSettings decide what the gateway fetches on its own and from where,
+// with which token, and whether headers of a client go on to a provider. Each
+// has its path in the v8 layout and, where that is another one, in the layout
+// before it.
+var fetchSettings = [][]string{
+	{"models.catalog"}, {"models.codex-catalog"}, {"models.devin-catalog"},
+	{"oauth.providers.codex.live-media-relay.public-ip", "codex.live-media-relay.public-ip"},
+	{"plugins.store-sources"}, {"plugins.store-auth"},
+	{"server.github-token", "github-token"},
+	{"server.remote-lookups", "remote-lookups"},
+	{"requests.passthrough-headers", "passthrough-headers"},
+}
+
+// fetchSetting is one of fetchSettings in a config, with the path it has
+// there, or none. A switch that is off and a setting without a value are no
+// setting.
+func fetchSetting(root *yaml.Node, paths []string) (*yaml.Node, string) {
+	for _, path := range paths {
+		n := resolved(configV8Node(root, strings.Split(path, ".")))
+		switch {
+		case n == nil || n.ShortTag() == "!!null":
+		case n.Kind == yaml.ScalarNode && (strings.TrimSpace(n.Value) == "" || n.ShortTag() == "!!bool" && n.Value == "false"):
+		case n.Kind != yaml.ScalarNode && len(n.Content) == 0:
+		default:
+			return n, path
+		}
+	}
+	return nil, ""
+}
+
 // routes lists every such setting of a config with what it belongs to, the
 // name or the key of its entry and the keys in the lists right below it, so
 // that the same address for another key is another route. The place in a list
@@ -677,7 +723,7 @@ func routes(path string, n *yaml.Node, out map[string]string) {
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			name, value := n.Content[i].Value, resolved(n.Content[i+1])
 			child := strings.TrimPrefix(path+"."+name, ".")
-			if !slices.Contains(routeSettings, name) {
+			if !routeSetting(path, name) {
 				routes(child, value, out)
 				continue
 			}
@@ -704,6 +750,16 @@ func ownerOnly(now, next *yaml.Node) []string {
 			if _, same := pair[1][route]; !same && !slices.Contains(paths, path) {
 				paths = append(paths, path)
 			}
+		}
+	}
+	for _, setting := range fetchSettings {
+		have, was := fetchSetting(now, setting)
+		will, path := fetchSetting(next, setting)
+		if path == "" {
+			path = was
+		}
+		if !sameNode(have, will) && !slices.Contains(paths, path) {
+			paths = append(paths, path)
 		}
 	}
 	slices.Sort(paths)
@@ -803,7 +859,7 @@ func forOwners(now, next *yaml.Node, live []*coreauth.Auth) []string {
 
 // errOwnerOnly refuses going back for a person who is no owner.
 func errOwnerOnly(paths []string) error {
-	return &detailedError{&updateError{http.StatusForbidden, "owner_only", "this version changes where provider keys and requests go (an address, a proxy, headers or relay servers), or an account Ask AI answers through, so only an owner can go back to it"},
+	return &detailedError{&updateError{http.StatusForbidden, "owner_only", "this version changes where provider keys and requests go (an address, a proxy, headers or relay servers), what the gateway fetches on its own (model lists, the plugin store, lookups), or an account Ask AI answers through, so only an owner can go back to it"},
 		gin.H{"paths": paths}}
 }
 

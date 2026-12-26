@@ -127,8 +127,8 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
                     <Note tone={forOwners ? "out" : "look"} role={forOwners ? "alert" : undefined} title={forOwners ? "Only an owner can go back to this version" : "This changes where keys, requests or questions go"}>
                       <p>
                         {forOwners
-                          ? "It changes where provider keys and requests go (an address, a proxy or headers), or an account Ask AI answers through. These lines differ:"
-                          : "An address, a proxy, headers or an account Ask AI answers through differ in these lines. Keys, requests and questions follow them."}
+                          ? "It changes where provider keys and requests go (an address, a proxy or headers), what the gateway fetches on its own (model lists, the plugin store), or an account Ask AI answers through. These lines differ:"
+                          : "An address, a proxy, headers, something the gateway fetches on its own or an account Ask AI answers through differ in these lines. Keys, requests and questions follow them."}
                       </p>
                       {moves.map((one) => (
                         <p key={one} className="num text-[12px] [overflow-wrap:anywhere]">
@@ -139,7 +139,7 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
                   )}
                   {forOwners && !moves.length && !data.refused && (
                     <Note tone="out" role="alert" title="Only an owner can go back to this version">
-                      It changes where provider keys and requests go, or an account Ask AI answers through.
+                      It changes where provider keys and requests go, what the gateway fetches on its own, or an account Ask AI answers through.
                     </Note>
                   )}
                   {data.refused ? (

@@ -1,1 +1,0 @@
-import{H as e}from"./shell-Bfy65JcF.js";import{k as t}from"./index-CgFQUaQ3.js";var n=1e3;function r(r=!0){return e({queryKey:[`history`],queryFn:({signal:e})=>t.get(`/audit`,{query:{limit:n},signal:e}),enabled:r})}export{r as n,n as t};
