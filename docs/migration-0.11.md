@@ -112,6 +112,12 @@ With `account-scope`: **a model that only accounts outside the reach of a key ha
 key**, in every format, like in its model list: 400 `unknown provider for model ...` where it was 503
 `auth_not_found`. A model of the key's own accounts that none of them takes right now stays a 503.
 
+With `account-scope`: **a key reaches its own accounts wherever the client puts it**, in `Authorization`, `x-api-key`,
+`x-goog-api-key`, `?key=` or `?auth_token=`. Up to 0.10 a key in the query string got a 500
+`account_scope_unplaceable` on most routes. On realtime calls (`/v1/live`, `/v1/realtime`), `/v1/alpha/search` and
+`/muse-code` it got an account of the default scope, whatever the key could reach, and so did a realtime client secret
+(`ek_...`). A client secret now gets the accounts of the key it was made with, as they are at the time of the call.
+
 ## What is new
 
 - [Pools](management-api-v8.md#pools): named sets of accounts that several client keys use, with an order of their

@@ -18,6 +18,8 @@ import (
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/thinking"
 	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
+	aysession "github.com/tanguc/ay-gateway/sdk/ay/session"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 	"github.com/tanguc/ay-gateway/sdk/pluginapi"
 )
 
@@ -1303,11 +1305,55 @@ func schedulerProviders(provider string, providers []string) []string {
 	return out
 }
 
-func schedulerOptions(opts ayexecutor.Options) pluginapi.SchedulerOptions {
-	return pluginapi.SchedulerOptions{
+// schedulerOptions is what a plugin scheduler gets to place a request. The
+// caller's scope is taken here from the client key the request was let in
+// with, so no handler can leave it out. account-scope looks for that key in
+// the headers only: a key that came in the query string, or the key a client
+// secret was made with, is added to them.
+func schedulerOptions(ctx context.Context, opts ayexecutor.Options) pluginapi.SchedulerOptions {
+	out := pluginapi.SchedulerOptions{
 		Headers:  cloneHTTPHeader(opts.Headers),
 		Metadata: cloneSchedulerAnyMap(opts.Metadata),
 	}
+	key := coreusage.APIKeyFromContext(ctx)
+	scope := aysession.CallerScope(key)
+	if scope == "" {
+		return out
+	}
+	if named, _ := out.Metadata[ayexecutor.CallerScopeMetadataKey].(string); strings.TrimSpace(named) == "" {
+		if out.Metadata == nil {
+			out.Metadata = map[string]any{}
+		}
+		out.Metadata[ayexecutor.CallerScopeMetadataKey] = scope
+	} else if strings.TrimSpace(named) != scope {
+		// the request is placed for someone else, as a preview does
+		return out
+	}
+	// a principal of another access provider is no client key
+	if !coreusage.IsNativeAccessProvider(coreusage.AccessProviderFromContext(ctx)) || headersHoldKey(out.Headers, key) {
+		return out
+	}
+	if out.Headers == nil {
+		out.Headers = map[string][]string{}
+	}
+	http.Header(out.Headers).Add("X-Api-Key", key)
+	return out
+}
+
+// headersHoldKey reports whether key is in a header account-scope reads.
+func headersHoldKey(headers http.Header, key string) bool {
+	for _, name := range []string{"Authorization", "X-Api-Key", "X-Goog-Api-Key"} {
+		for _, value := range headers.Values(name) {
+			value = strings.TrimSpace(value)
+			if scheme, token, ok := strings.Cut(value, " "); name == "Authorization" && ok && strings.EqualFold(scheme, "bearer") {
+				value = strings.TrimSpace(token)
+			}
+			if value == key {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func pickSchedulerAuthByID(candidates []*Auth, authID string) *Auth {
@@ -1471,7 +1517,7 @@ func (m *Manager) pickViaPluginScheduler(ctx context.Context, scheduler PluginSc
 		Providers:  schedulerProviders(providerKey, providers),
 		Model:      model,
 		Stream:     opts.Stream,
-		Options:    schedulerOptions(opts),
+		Options:    schedulerOptions(ctx, opts),
 		Candidates: schedulerAuthCandidates(candidates),
 	}
 	resp, handled, errPick := scheduler.PickAuth(ctx, req)

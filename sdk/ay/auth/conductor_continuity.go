@@ -572,7 +572,7 @@ func (m *Manager) runCodexContinuityGate(
 			Phase:              phase,
 			Attempt:            pollAttempt,
 			ElapsedMs:          elapsedMs,
-			Options:            schedulerOptions(opts),
+			Options:            schedulerOptions(ctx, opts),
 			Candidates:         candidates,
 		}
 		if m.HomeEnabled() {

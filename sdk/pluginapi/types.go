@@ -624,9 +624,12 @@ type SchedulerPickRequest struct {
 
 // SchedulerOptions carries request-scoped scheduler inputs.
 type SchedulerOptions struct {
-	// Headers contains request headers relevant to scheduling.
+	// Headers contains request headers relevant to scheduling. A client key of
+	// the config that came in the query string, or that a client secret was
+	// made with, is added as X-Api-Key.
 	Headers map[string][]string
-	// Metadata carries host-provided scheduler context.
+	// Metadata carries host-provided scheduler context. CallerScopeMetadataKey
+	// is set for every request that came with a client key.
 	Metadata map[string]any
 }
 
