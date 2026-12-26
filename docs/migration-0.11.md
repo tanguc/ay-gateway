@@ -70,7 +70,8 @@ another host, port or scheme with the key or the request**. Up to 0.10 only `Aut
 provider's redirect as its answer (a 307 or 308). A download (a `GET`) is still followed, without the headers of the
 first request. Redirects on the same host, port and scheme work as before. So a `base-url` with `http://` whose host
 sends everything on to `https://` has to be written with `https://`, and one that sends on to another host has to name
-that host.
+that host. The file of a video (`GET /v1/videos/{id}/content`) is no longer fetched from this machine or a private
+network unless the account's own `base-url` is there too, see [Provider keys](admin-page.md#provider-keys).
 
 A fifth one: **model lists now come with each release.** Up to 0.10 the gateway fetched them from
 `raw.githubusercontent.com` and `models.router-for.me` at start and every 3 hours, and looked up the current client

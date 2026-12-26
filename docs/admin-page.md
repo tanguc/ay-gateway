@@ -190,6 +190,14 @@ changed in between. Comments and order stay; blank lines between entries can go.
 
 YAML anchors anywhere in the config are written out in full by the first change.
 
+The file of a video is at an address the provider names (`GET /v1/videos/{id}/content`), and the gateway fetches it
+for the caller. Link-local and cloud metadata addresses and the gateway's own port are never asked, in a redirect
+either. An address on this machine or on a private network is only asked when the account's own address
+(`base-url`) is on this machine or on a private network too; a provider out on the internet has no reason to name
+one. The address is checked before the request and again when the connection is made, so a name that leads
+elsewhere a moment later is refused as well. With a proxy (`proxy-url`, or the proxy of the environment) the proxy
+looks the name up and decides. The caller gets 502 without the address.
+
 ## When nothing is limited
 
 Groups and ticked accounts only hold while the `account-scope` plugin runs. When it doesn't, every screen

@@ -41,6 +41,19 @@ func Forbidden(ip netip.Addr) bool {
 	return !ip.IsValid() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast()
 }
 
+var shared = netip.MustParsePrefix("100.64.0.0/10")
+
+// Inside says whether an address is of the machine or of a network of one's
+// own: loopback, private, or the range carriers and overlay networks share.
+func Inside(ip netip.Addr) bool {
+	ip = ip.Unmap().WithZone("")
+	if nat64.Contains(ip) {
+		raw := ip.As16()
+		ip = netip.AddrFrom4([4]byte(raw[12:]))
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || shared.Contains(ip)
+}
+
 // Itself says whether an address is this machine at the gateway's own port.
 func Itself(ip netip.Addr, port, own int) bool {
 	if own == 0 || port != own {
