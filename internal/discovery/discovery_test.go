@@ -18,6 +18,15 @@ import (
 	"golang.org/x/net/ipv4"
 )
 
+// needsLocalNetwork skips a test with real multicast: a firewall that asks for
+// each new program would ask at every run
+func needsLocalNetwork(t *testing.T) {
+	t.Helper()
+	if os.Getenv("CI") == "" && os.Getenv("AY_NETWORK_TESTS") == "" {
+		t.Skip("set AY_NETWORK_TESTS=1 to use the local network")
+	}
+}
+
 func TestInstanceID_PersistenceAndFormat(t *testing.T) {
 	ResetCachedInstanceID()
 	tmpDir, err := os.MkdirTemp("", "cpa-discovery-test-*")
@@ -428,6 +437,7 @@ func TestFilterInterfaces_RealMachine(t *testing.T) {
 }
 
 func TestAdvertiser_IdempotenceAndShutdown(t *testing.T) {
+	needsLocalNetwork(t)
 	adv := NewZeroconfAdvertiser()
 
 	// Stopping an unstarted advertiser should be safe
@@ -481,6 +491,7 @@ func mustBuildTXTRecords(t *testing.T, opts TXTOptions) []string {
 }
 
 func TestAdvertiserAndBrowser_Integration(t *testing.T) {
+	needsLocalNetwork(t)
 	ifaces, _ := FilterInterfaces(nil, nil)
 	spec := ServiceSpec{
 		InstanceName: "CPA-LiveTest-42",

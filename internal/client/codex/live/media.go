@@ -176,6 +176,9 @@ func (l *mediaSessionLimiter) release() {
 	l.mu.Unlock()
 }
 
+// tuneSettings is for tests only: they keep every connection on this machine.
+var tuneSettings func(*webrtc.SettingEngine)
+
 func newPionAPI(relayConfig config.CodexLiveMediaRelayConfig, filterPrivateRemoteIPs bool) (*webrtc.API, error) {
 	return newPionAPIWithOptions(relayConfig, filterPrivateRemoteIPs, false)
 }
@@ -221,6 +224,9 @@ func newPionAPIWithOptions(relayConfig config.CodexLiveMediaRelayConfig, filterP
 		settingEngine.SetIPFilter(func(ip net.IP) bool {
 			return ip != nil && ip.IsLoopback()
 		})
+	}
+	if tuneSettings != nil {
+		tuneSettings(&settingEngine)
 	}
 	return webrtc.NewAPI(
 		webrtc.WithMediaEngine(mediaEngine),

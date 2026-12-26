@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pion/ice/v4"
 	"github.com/pion/sdp/v3"
 	"github.com/pion/stun/v3"
 	"github.com/pion/webrtc/v4"
@@ -463,6 +464,7 @@ func TestPionActiveTCPCandidatePassesTunnelAuthentication(t *testing.T) {
 		t.Fatalf("listen for remote ICE-TCP: %v", errListen)
 	}
 	remoteSettings := webrtc.SettingEngine{}
+	remoteSettings.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
 	remoteSettings.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeTCP4})
 	remoteSettings.SetIncludeLoopbackCandidate(true)
 	remoteSettings.SetIPFilter(func(ip net.IP) bool { return ip != nil && ip.IsLoopback() })
