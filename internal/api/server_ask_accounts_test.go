@@ -80,7 +80,8 @@ func TestAccountsOfAskAIAreForOwners(t *testing.T) {
 		{"/accounts/settings", m{"name": "one.json", "excluded_models": []string{"claude-*"}}},
 		{"/accounts/settings", m{"name": "one.json", "note": "x"}},
 	}
-	// these change no account: they ask a service, or start a login of its own
+	// these change no account: they ask a service, or start a login of its own.
+	// Signing in again to one of them is in TestSigningInAgainToAnAccountOfAskAIIsForOwners
 	spared := []string{"POST /providers/check", "POST /accounts/cooldown", "POST /accounts/test", "POST /accounts/models/refresh", "POST /accounts/scope/check",
 		"POST /accounts/sign-in", "POST /accounts/sign-in/address", "DELETE /accounts/sign-in"}
 	for _, route := range e.server.engine.Routes() {

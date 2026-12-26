@@ -26,8 +26,8 @@ and a config that names another one leaves Ask AI in the state `no_key`.
 only an owner and the admin key can change the key itself (its accounts, pool, template, rules and pause, its note, a
 new key, the end of an overlap, taking a change back, revoking it, making one of that name again) and the pool or key
 template its accounts come from. Everybody else with the right for keys gets 409 `ask_key_owner_only`. The accounts the
-key reaches are for owners in the same way: their provider keys, address, proxy, ranks, models, group, and whether they
-are on. [People and roles](admin-people.md#the-key-of-ask-ai) has the routes. `GET /accounts` marks them with
+key reaches are for owners in the same way: their provider keys, address, proxy, ranks, models, group, whether they
+are on, a new sign-in to one of them, and going back to an earlier config that changes one. [People and roles](admin-people.md#the-key-of-ask-ai) has the routes. `GET /accounts` marks them with
 `"ask_ai": true`.
 `GET /consumers` marks the key with `"ask_ai": true`. Pausing all keys stops it like the others and stays with the role.
 

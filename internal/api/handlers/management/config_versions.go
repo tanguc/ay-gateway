@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/adminaudit"
+	"github.com/tanguc/ay-gateway/internal/boughtkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/confighistory"
 	"github.com/tanguc/ay-gateway/internal/consumers"
@@ -577,9 +578,60 @@ func ownerOnly(now, next *yaml.Node) []string {
 	return paths
 }
 
+// askOnly lists the bought accounts the key of Ask AI reaches that going back
+// would change: another key, name, model or rank, or one that comes or goes.
+// What answers there reads everybody's questions, so such a version is for
+// owners like every other change of these accounts. The key itself, its lists
+// and its pool are settings of account-scope, which a version never changes.
+func askOnly(now, next *yaml.Node) []string {
+	reach := AskReach(now)
+	if reach == nil {
+		return nil
+	}
+	// by provider and name, and two accounts can have the same
+	reached := func(root *yaml.Node) map[string][]*yaml.Node {
+		out := map[string][]*yaml.Node{}
+		for _, a := range boughtkeys.List(root) {
+			if !slices.ContainsFunc(a.Keys, func(k boughtkeys.Key) bool { return reach(k.ID) }) {
+				continue
+			}
+			if groups := resolved(yamlAt(root, "api-keys", a.Provider)); groups != nil && a.Group < len(groups.Content) {
+				name := a.Provider + "\x00" + a.Name
+				out[name] = append(out[name], groups.Content[a.Group])
+			}
+		}
+		return out
+	}
+	have, will := reached(now), reached(next)
+	paths := []string{}
+	for _, pair := range [][2]map[string][]*yaml.Node{{have, will}, {will, have}} {
+		for name, nodes := range pair[0] {
+			path := "api-keys." + name[:strings.IndexByte(name, 0)] + "[]"
+			if !slices.EqualFunc(nodes, pair[1][name], sameNode) && !slices.Contains(paths, path) {
+				paths = append(paths, path)
+			}
+		}
+	}
+	slices.Sort(paths)
+	return paths
+}
+
+// forOwners is what makes a version one for owners: where keys and requests
+// go, and the accounts Ask AI answers through.
+func forOwners(now, next *yaml.Node) []string {
+	paths := ownerOnly(now, next)
+	for _, path := range askOnly(now, next) {
+		if !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	slices.Sort(paths)
+	return paths
+}
+
 // errOwnerOnly refuses going back for a person who is no owner.
 func errOwnerOnly(paths []string) error {
-	return &detailedError{&updateError{http.StatusForbidden, "owner_only", "this version changes where provider keys and requests go (an address, a proxy or headers), so only an owner can go back to it"},
+	return &detailedError{&updateError{http.StatusForbidden, "owner_only", "this version changes where provider keys and requests go (an address, a proxy or headers), or an account Ask AI answers through, so only an owner can go back to it"},
 		gin.H{"paths": paths}}
 }
 
@@ -750,7 +802,7 @@ func (h *Handler) GetConfigVersion(c *gin.Context) {
 		return
 	}
 	changes := differences("", now, next, []versionChange{})
-	out := gin.H{"id": c.Param("id"), "changes": changes, "widens": wider, "stays_as_now": stay, "refused": nil, "owner_only": ownerOnly(now, next)}
+	out := gin.H{"id": c.Param("id"), "changes": changes, "widens": wider, "stays_as_now": stay, "refused": nil, "owner_only": forOwners(now, next)}
 	if len(changes) > maxShownChanges {
 		out["changes"], out["not_shown"] = changes[:maxShownChanges], len(changes)-maxShownChanges
 	}
@@ -796,7 +848,7 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 		}
 		if p, signedIn := personFrom(c.Request.Context()); signedIn {
 			if p, _ = p.now(); !p.Owner {
-				if paths := ownerOnly(now, next); len(paths) > 0 {
+				if paths := forOwners(now, next); len(paths) > 0 {
 					return errOwnerOnly(paths)
 				}
 			}

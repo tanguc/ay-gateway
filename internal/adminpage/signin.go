@@ -108,6 +108,10 @@ func (p *Page) startSignIn(c *gin.Context, s session) {
 		refuse(c, http.StatusNotFound, "account_gone", "This account is no longer on the gateway.")
 		return
 	}
+	// a new login of an account Ask AI answers through is a change of it
+	if !p.keepsAsk(c, s, nil, target.ID) {
+		return
+	}
 	if !target.CanSignIn {
 		refuse(c, http.StatusConflict, "sign_in_elsewhere", "This account cannot be signed in to from here.")
 		return
