@@ -151,7 +151,9 @@ also send `"admin_key"` with the request itself. The key doesn't stand in for th
 
 | Asks each time | Asks only with `management.confirm-changes: always` |
 |---|---|
-| inviting, links, removing people, their role, switching them off or on, ending their sessions | the name of a person |
+| inviting, links, removing people, their role, switching them off or on, ending their sessions, taking a computer of theirs away | the name of a person |
+| connecting a computer of one's own | |
+| adding somebody who uses a client key | taking somebody off a client key, making a key with users |
 | what a role may do | |
 | signing in to an account, its `proxy`, its group, removing it | its other settings, switching it off |
 | adding, replacing and removing a provider key, a new address or proxy for one | switching one off or on, its ranks, models, note, name, priority and weight |
@@ -161,7 +163,7 @@ also send `"admin_key"` with the request itself. The key doesn't stand in for th
 | plugins, going back to an earlier config, putting a broken one right | settings |
 | opening the gateway to other devices, a new admin key, the settings of Ask AI | closing it |
 
-Reading, signing in and out, ending one's own sessions, switching an account on, clearing a cooldown, a test request,
+Reading, signing in and out, ending one's own sessions, taking a computer of one's own away, switching an account on, clearing a cooldown, a test request,
 asking an account for its models, what a move to another group would change, and the note and the usage access of a key
 never ask. `/me/password` has the current password in it.
 
@@ -225,13 +227,17 @@ For everyone about themselves. With the management key all but the first answer 
 | `GET /me` | oneself, with sessions |
 | `POST /me/password` | `{"current", "password"}`. Signs out all other devices |
 | `POST /me/sessions/<id>/end`, `POST /me/sessions/end` | sign out one device, or all others. Never asks |
+| `GET /me/devices` | one's own [computers](#computers) |
+| `GET /me/devices/code/<code>` | the computer that shows this code: `name`, `address`, `expires`. 410 `code_over` when there is none |
+| `POST /me/devices` | `{"code"}`: connects it for oneself. Asks each time |
+| `POST /me/devices/<id>/end` | takes one away. Never asks |
 
 For people with the rights for `people`, and the management key. All but the lists and a new name ask each time:
 
 | Route | |
 |---|---|
-| `GET /people` | people, open links, `other_devices` |
-| `GET /people/<id>` | one person, with `client_keys` |
+| `GET /people` | people, each with their [computers](#computers) in `devices`, open links, `other_devices` |
+| `GET /people/<id>` | one person, with `devices` and `client_keys` |
 | `POST /people/first` | the first owner, management key only: `{"name", "password"}`. Answers like a sign-in |
 | `POST /invites` | `{"name", "role", "accounts", "hours", "origin"}`. With `accounts`, the list the person is limited to, also `accounts` see: 403 `no_right` |
 | `POST /invites/<id>/cancel` | take a link back |
@@ -239,6 +245,7 @@ For people with the rights for `people`, and the management key. All but the lis
 | `POST /people/<id>/remove` | `{"confirm_name"}`. Answers with `client_keys` |
 | `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself only an owner and the admin key make one, good for 15 minutes at most: 403 `owner_only` for everybody else, who change their password with the old one (`POST /me/password`). For someone who may do as much as the one who asks, only an owner makes it: 403 `equal_rights` |
 | `POST /people/<id>/sessions/end`, `.../sessions/<id>/end` | sign them out |
+| `POST /people/<id>/devices/<id>/end` | take a computer of theirs away |
 | `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}`. `PUT` on one's own role, or on the role of someone who may do as much: 403 `equal_role`, for all but owners |
 | `POST /people/start-over` | put a damaged file aside, see below |
 
@@ -313,10 +320,11 @@ Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /ga
 | `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
 | `POST /consumers` | `keys` change, with `accounts` also `accounts` see | takes `same_as` or `template` in place of `accounts`, and `order` and `next_models` with them |
 | `PUT /consumers/<name>/accounts`, `POST /keys/<fingerprint>/name` | `keys` change, with `accounts` also `accounts` see | `accounts`, `order`, `next_models` or `same_as`, see [who answers a key](management-api-v8.md#accounts-order-and-shares) |
+| `PUT /consumers/<name>/users` | `keys` change, for others than oneself also `people` see | `{"users": ["<id>", "me"]}`, see [who uses a key](#who-uses-a-key). Asks each time when it adds somebody |
 | `PATCH /consumers/<name>/rules` | `keys` change | the [rules](management-api-v8.md#rules) of a key. For a key made elsewhere also `confirm_name` |
 | `GET /ask`, `POST /ask` and below | `ask` use, the settings owners only. Without it `GET /ask` says only `{"may_ask": false}` | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit`. `account` takes `accounts` names |
-| `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules), and makes no key when one is wrong |
+| `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules) and [`users`](#who-uses-a-key), and makes no key when one is wrong |
 | `PUT /keys/<fingerprint>/note` | `keys` change | `{"index", "note"}`. What a key without a name is called on the pages. It never asks and changes nothing the key reaches |
 | `POST /consumers/<name>/key` | `keys` change | takes `overlap_minutes`. For the gateway's own key: owners only (`owner_only`), with `confirm_name` and an overlap (`overlap_needed`). Asks each time |
 | `POST /consumers/<name>/overlap/end` | `keys` change | the old key stops now |
@@ -356,7 +364,8 @@ is gone, switched off, may no longer invite or could no longer give that role. A
 when who made it has come down to the rights of the person it is for: the rule for an equal counts again when it is
 opened.
 
-`client_keys` are the keys this person was shown, when they made or renewed them, and that still work:
+`client_keys` are the keys this person was shown, when they made or renewed them, or that a [computer](#computers) of
+theirs got, and that still work:
 
 ```json
 {"client_keys": [{"consumer": "bot", "fingerprint": "1a2b3c4d"}]}
@@ -364,7 +373,81 @@ opened.
 
 They keep working when the person is removed. Revoke or renew those they should not have any more. The field is left
 out for someone who may not see client keys, and `null` when the record can't be read. Keys made before a gateway had
-people, with the management key or with `ay` are not in it.
+people, with the management key or with `ay` are not in it until a computer of the person gets them.
+
+## Who uses a key
+
+A client key can have users: people whose [computers](#computers) get it by themselves. They say nothing about what the
+key may do, and a key without users works like any other. Keys that were there before this have none.
+
+- `POST /consumers` takes `users`, a list of person ids, and `PUT /consumers/<name>/users` the whole new list. `[]` is
+  nobody. `"me"` is the person who asks, and for the management key the only owner: with none or several it is 409
+  `choose_person`. A key is made with its users or not at all.
+- `GET /consumers` has `"users": [{"id": "5f0c...", "name": "Ada"}]` for each key, with `"off": true` for somebody who is
+  switched off.
+- Without `people` see a person reads only themselves there, and in `other_users` how many others there are. They add
+  or take away only themselves: `["me"]` or `[]`, and the others stay. Anybody else in the list is 403 `no_right`.
+- Somebody limited to accounts chooses users only for keys they see, and can be a user only of keys within their
+  accounts: 409 `outside_accounts`. When a key gets other accounts later, their computers lose it until it is within
+  them again.
+- Whoever adds a user hands the key out. So what only owners may renew only owners give to somebody: the gateway's own
+  key (`gateway_key`), one that sees the usage of everyone (`sees_all_usage`) and the one of Ask AI
+  (`ask_key_owner_only`), each a 409.
+- A new key for a consumer keeps its users. Revoking it ends them, and a key made again under the name has none.
+  Somebody who is removed is off every key. Somebody who is switched off stays in the list and gets nothing.
+- Taking somebody off takes the key from their computers. It does not end the key: whoever copied it has it still, so
+  renew it when that matters. `client_keys` of the person lists it until then.
+
+## Computers
+
+A person can connect computers, up to 10. `ay` on such a computer asks for the client keys its person uses and makes a
+command for each. It has a token of its own, which opens the four routes below and nothing else: it is no client key, no
+management key and no session, and none of these opens these routes.
+
+To connect, the computer shows a code like `ABCD-EFGH` and a link. The person opens it, reads the name of the computer
+and says yes with their password. Say yes only to a code you see on your own computer: whoever asked for it gets your
+keys. With the management key `POST /v8/management/devices` does it without a code, see the
+[management API](management-api-v8.md#computers).
+
+These routes are below `/v8/device`. They answer wherever the back office does, by the same
+[rules](#when-it-opens-on-other-devices), and are gone with `management.admin-page: off`. No answer may be stored, and no
+request is in the request log.
+
+| Route | Who | |
+|---|---|---|
+| `POST /connect` | anybody | `{"name": "MacBook"}`. Answers with `code`, `secret`, `url` and `expires`, 10 minutes later. 10 tries in 10 minutes for an address, then 429 `slow_down` |
+| `POST /connect/finish` | who has the secret | `{"secret"}`: 202 `{"status": "waiting"}`, once 200 with `token` and `person`, and 410 `code_over` after that |
+| `GET /keys` | `Authorization: Bearer <token>` | the keys of the person now, with an `ETag`. `If-None-Match` gives 304 |
+| `POST /keys/done` | the same | `{"revision"}`: this computer has them. 409 `revision_over` when they changed since, so it looks again |
+
+```json
+{"revision": "9f2c...", "person": {"id": "5f0c...", "name": "Ada"},
+ "keys": [{"name": "claude-gmail", "key_sha256": "...", "provider": "claude", "accounts": 1,
+           "paused": false, "ends_at": null, "key": "..."}]}
+```
+
+- `provider` is `claude`, `codex`, `copilot`, `gemini` or another one the gateway has, `mixed` when the accounts of the
+  key have several, and `""` for a key without an account.
+- A paused key stays in the list with `paused`, and one that ends has `ends_at`, also when that is over: both can work
+  again. A revoked key is not in it. While a renewed key overlaps with the old one, the new one is there.
+- What a person may have is looked up at each request. 401 `signed_out` means the token is over. When the gateway can't
+  read its keys or its people, it says so with another code (`read_failed`, `people_damaged`) and never with an empty
+  list.
+- A code works once, for 10 minutes and until a restart. After 10 wrong ones in 10 minutes a person and an address wait
+  (429 `slow_down`), with a right one too.
+- A token ends when its computer is taken away, when the person is removed or switched off, when they choose a new
+  password through a link, and after 90 days without use. The file has only its SHA-256.
+
+`GET /me/devices` answers `{"devices": [...]}`, and `devices` of a person in `GET /people` is the same list:
+
+```json
+{"id": "91ab...", "name": "MacBook", "created": "2026-01-02T03:04:05Z", "last_seen": "2026-01-02T03:09:05Z",
+ "waiting": [{"key": "claude-gmail", "change": "new"}]}
+```
+
+`waiting` is the difference between what this computer said it has and what it should have: `new`, `renewed`, `changed`
+(paused, another end, other accounts) or `gone`. It is `null` for a reader without `keys` see, and while the keys can't
+be read. `last_seen` is `null` until the computer asks for the first time.
 
 ## Open to other devices
 
@@ -493,9 +576,10 @@ These four are fixed. Others are made with `POST /roles`:
 ## History
 
 The [audit trail](management-api-v8.md#audit-trail) names the person in `person` and `person_id` for every
-change made in the back office, and has lines for sign-ins, links, new passwords, and changes of people and roles.
+change made in the back office, and has lines for sign-ins, links, new passwords, computers, who uses a key, and changes
+of people and roles.
 Failed sign-ins are in it too, without the name that was typed: people type passwords there. It never has a password, a
-link or a hash.
+link, a key, a code, a token or a hash.
 
 The file has a size limit, so nobody may fill it as fast as they like:
 
@@ -503,7 +587,7 @@ The file has a size limit, so nobody may fill it as fast as they like:
   change was saved. A person can make 100 changes in 10 minutes and 1000 in a day. After that they get 429
   `too_many_changes`. Signing out is never refused.
 - Shutting someone out has a limit of its own with the same numbers, so it works after all other changes are used up:
-  removing a person, switching one off, ending their sessions, a new password of one's own, taking back a link,
+  removing a person, switching one off, ending their sessions, taking a computer of theirs away, a new password of one's own, taking back a link,
   and revoking a client key. Each still has its line. Switching off counts there only as `{"off": true}` alone, because
   a name or a role in the same request is an ordinary change.
 - A request by a person that changes nothing leaves no line and doesn't count, like the same accounts or the same name
@@ -528,6 +612,10 @@ could sign in with. Every change is on the disk before it counts.
 - **Damaged, or from a newer version**: no person can sign in, no session works, and other devices are refused. The gateway
   says so in its log and leaves the file alone. The management key works on this machine. Put a backup
   back and restart, or call `POST /people/start-over`, which renames the file and begins without people.
+- **Going back to 0.13 or older**: these versions open the file, and people sign in as before. They don't know who uses
+  a key nor the computers, and leave both out of the file the first time they save it, which can be the next sign-in.
+  After the update back, keys have no users and every computer has to be connected again. The keys themselves are in the
+  config and work on in every version.
 
 **Forgot the password?** An owner makes a link with `POST /people/<id>/link`. When there is no other owner, sign in with
 the management key on the machine the gateway runs on and make the link there. Whoever opens it chooses a new password,
@@ -539,6 +627,7 @@ others in, so look at what the history has since then:
 - open invites and links for other people in `GET /people`. Take back those you don't know
 - new people and changed roles
 - new client keys, in `client_keys` of `GET /people/<id>`
+- computers you don't know, in `devices` there. `/me/password` leaves them connected
 
 ## Updating from passkeys
 

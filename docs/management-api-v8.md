@@ -20,7 +20,7 @@ not expose it.
 A browser can call these routes only from a page the gateway serves itself. Another
 origin, another port of the same host included, gets `403` with `other_site` before
 the key is looked at, and there are no CORS headers. This holds for `/v0/management`,
-`/v8/management`, `/mcp`, `/admin/api` and `/keep-alive`. A redirect from a provider
+`/v8/management`, `/v8/device`, `/mcp`, `/admin/api` and `/keep-alive`. A redirect from a provider
 to the OAuth callbacks still works, and so does every client that is not a browser.
 
 The same routes answer only under a name the gateway knows as its own: an IP address, `localhost`, the machine's name,
@@ -210,6 +210,8 @@ retain the corresponding business operation's fields.
 | `/consumers/<name>/answers` | GET | Dry run: which account would answer, see [Who answers](#who-answers). |
 | `/consumers/<name>/usage-access` | PUT | Set whose usage a consumer sees, see [Usage for client keys](#usage-for-client-keys). |
 | `/unnamed-keys/<fingerprint>/usage-access` | PUT | The same for a key without a name. |
+| `/consumers/<name>/users` | PUT | Set the people whose computers get the key, see [Computers](#computers). |
+| `/devices` | POST | Connect a computer of a person, see [Computers](#computers). |
 | `/consumers/<name>/note` | PUT | Set the note of a consumer. |
 | `/unnamed-keys/<fingerprint>/note` | PUT | Set the note of a key without a name. |
 | `/consumers/<name>/accounts` | PUT | Replace the accounts a consumer reaches. |
@@ -454,6 +456,27 @@ in a container, with several hard links or with a macOS access list, the file is
 cut short during a revoke then can't leave the key without its limit.
 
 Errors are `{"error": "<code>", "message": "..."}` and never repeat what was sent.
+
+### Computers
+
+On a gateway with [people](admin-people.md) a consumer can have users. Their computers get its key by themselves, now and
+after each renewal, see [who uses a key](admin-people.md#who-uses-a-key).
+
+- `POST /consumers` takes `"users": ["<person id>"]`, and `PUT /consumers/<name>/users` takes `{"users": [...]}`, the
+  whole new list. `"me"` is the only owner of the gateway. With none or several it is 409 `choose_person`, and somebody
+  who isn't there or is switched off is 400 `unknown_person`. Nothing is made or changed then. Setting users needs
+  neither `force` nor `account-scope`.
+- `GET /consumers` has `users` for each consumer, with `id` and `name`.
+- `POST /devices` with `{"name": "MacBook", "person": "<person id>"}` connects a computer without a code, for a machine
+  that has the management key. Without `person` it is for the only owner. The answer has the token this once:
+
+```json
+{"token": "aypc_...", "person": {"id": "5f0c...", "name": "Ada"}}
+```
+
+The token opens only [`/v8/device`](admin-people.md#computers), which is not part of this API and doesn't take the
+management key. An 11th computer of a person is refused with 409 `too_many`. There is no MCP tool for this route, because
+its answer is a secret.
 
 ### Rules
 

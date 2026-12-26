@@ -59,8 +59,8 @@ one counts.
 
 ## Other websites
 
-Every route that takes the management key answers only pages the gateway serves itself:
-`/v0/management`, `/v8/management`, `/mcp`, `/admin/api` and `/keep-alive`. A request from another
+Every route that takes the management key, and those of the [computers](admin-people.md#computers), answer only pages the gateway serves itself:
+`/v0/management`, `/v8/management`, `/v8/device`, `/mcp`, `/admin/api` and `/keep-alive`. A request from another
 origin, another port of this machine included, is refused with `other_site` before its key is looked
 at. So a website you visit can't try keys on your gateway, and can't lock you out with wrong ones.
 
