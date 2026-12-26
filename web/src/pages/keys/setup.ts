@@ -130,3 +130,24 @@ export function byHand(app: string, { addresses: at }: Setup, secret: string): {
   }
   return { text: "Most apps ask for these two. Apps in the Claude format use the address without /v1.", lines: `Address ${at.openai}\nKey ${secret}` };
 }
+
+/** For an agent that keeps its own model and asks others with ask_model. Null when the gateway has that turned off */
+export function asTool(app: string, { addresses: { mcp } }: Setup, secret: string): { text: string; lines: string } | null {
+  if (!mcp) return null;
+  const about = "The agent keeps the model it has, and gets the tools list_models and ask_model for all models of this key.";
+  const headers = `"headers": { "Authorization": "Bearer ${secret}" }`;
+  switch (appKind(app)) {
+    case "Claude Code":
+      return { text: `${about} Run this in a terminal, then start Claude Code again.`, lines: `claude mcp add --transport http --scope user ay-models ${mcp} \\\n  --header "Authorization: Bearer ${secret}"` };
+    case "Codex":
+      return {
+        text: `${about} The first line goes into the profile of your shell, the block to the end of ~/.codex/config.toml.`,
+        lines: `export AY_KEY=${secret}\n\n[mcp_servers.ay-models]\nurl = "${mcp}"\nbearer_token_env_var = "AY_KEY"\ntool_timeout_sec = 900`,
+      };
+    case "OpenCode":
+      return { text: `${about} Add this to ~/.config/opencode/opencode.json, and keep what is in it.`, lines: `"mcp": {\n  "ay-models": {\n    "type": "remote",\n    "url": "${mcp}",\n    ${headers}\n  }\n}` };
+    case "Cursor":
+      return { text: `${about} Add this to ~/.cursor/mcp.json, and keep what is in it.`, lines: `{\n  "mcpServers": {\n    "ay-models": {\n      "url": "${mcp}",\n      ${headers}\n    }\n  }\n}` };
+  }
+  return { text: "Any agent that takes MCP servers over HTTP can ask the models of this key with the tools list_models and ask_model. It needs these two.", lines: `Address ${mcp}\nHeader Authorization: Bearer ${secret}` };
+}

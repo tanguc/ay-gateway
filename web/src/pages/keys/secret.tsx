@@ -7,7 +7,7 @@ import { Note } from "@/components/ui/note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { say } from "@/api/errors";
 import { useSetup } from "./data";
-import { byHand, pasteText, setupPrompt } from "./setup";
+import { asTool, byHand, pasteText, setupPrompt } from "./setup";
 
 type Props = {
   title: string;
@@ -24,7 +24,7 @@ type Props = {
 /** A key, the one time it is shown */
 export function KeySecret({ title, name, app, secret, below, problem, onClose }: Props) {
   const setup = useSetup(name, app);
-  const [how, setHow] = useState<"agent" | "hand">("agent");
+  const [how, setHow] = useState<"agent" | "hand" | "tool">("agent");
   const [inPrompt, setInPrompt] = useState(false);
   const [copied, setCopied] = useState(false);
   const [asked, setAsked] = useState(false);
@@ -38,7 +38,8 @@ export function KeySecret({ title, name, app, secret, below, problem, onClose }:
   }, [copied]);
 
   const prompt = setup.data && setupPrompt(app, setup.data, inPrompt ? secret : undefined);
-  const hand = setup.data && byHand(app, setup.data, secret);
+  const tool = setup.data && asTool(app, setup.data, secret);
+  const hand = setup.data && (how === "tool" && tool ? tool : byHand(app, setup.data, secret));
   return (
     <Dialog title={title} width={600} stay onClose={() => (copied || asked ? onClose() : setAsked(true))}>
       <DialogBody>
@@ -56,6 +57,7 @@ export function KeySecret({ title, name, app, secret, below, problem, onClose }:
               items={[
                 { value: "agent", label: "With an agent" },
                 { value: "hand", label: "Myself" },
+                ...(tool ? [{ value: "tool" as const, label: "As a tool" }] : []),
               ]}
             />
           </div>

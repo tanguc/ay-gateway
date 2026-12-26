@@ -291,6 +291,6 @@ export const routes: Routes = {
     const key = mine(ctx).consumers.find((k: Body) => k.name === ctx.params.name);
     if (!key) return gone();
     const base = "https://gateway.acme.test";
-    return { consumer: key.name, app: ctx.query.get("app"), state: key.state, addresses: { base, claude: base, openai: `${base}/v1`, gemini: base }, address_from: "config", only_this_machine: ctx.flags.has("here"), models: [{ id: "claude-sonnet-5-6" }], limits: {}, next_models: [] };
+    return { consumer: key.name, app: ctx.query.get("app"), state: key.state, addresses: { base, claude: base, openai: `${base}/v1`, gemini: base, mcp: `${base}/mcp/models` }, address_from: "config", only_this_machine: ctx.flags.has("here"), models: [{ id: "claude-sonnet-5-6" }], limits: {}, next_models: [] };
   },
 };

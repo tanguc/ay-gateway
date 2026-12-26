@@ -37,9 +37,10 @@ const apps: Record<string, string> = {
   unknown: "Unknown",
 };
 
-/** The name of a program. An unknown one is unknown:<name>:<fingerprint> */
-export function app(id: string) {
+/** The name of a program. An unknown one is unknown:<name>:<fingerprint>, an agent that asks other models ask_model:<name> */
+export function app(id: string): string {
   if (Object.hasOwn(apps, id)) return apps[id]!;
+  if (id.startsWith("ask_model:")) return `ask_model from ${app(id.slice(10))}`;
   if (id.startsWith("unknown:")) return id.split(":")[1] || "Unknown";
   return id;
 }

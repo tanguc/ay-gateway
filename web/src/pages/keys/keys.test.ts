@@ -4,7 +4,7 @@ import { askFollows, type Key, type KeyList } from "@/api/keys";
 import { timesIn } from "@/lib/format";
 import type { Program, Setup } from "./data";
 import { appOf, auditWords, badName, blindText, choicesOf, endsIn, letters, limitLeft, nameFrom, nameless, notWith, readAmount, rowsOf, rulesDiff, stateOf, warningOf, writeAmount } from "./logic";
-import { appKind, byHand, setupPrompt } from "./setup";
+import { appKind, asTool, byHand, setupPrompt } from "./setup";
 
 const now = new Date("2026-12-24T15:22:00Z");
 const times = timesIn("+01:00");
@@ -132,7 +132,7 @@ test("only what differs is sent", () => {
 });
 
 describe("setup", () => {
-  const setup: Setup = { addresses: { base: "https://g.example.com", claude: "https://g.example.com", openai: "https://g.example.com/v1", gemini: "https://g.example.com" }, only_this_machine: false };
+  const setup: Setup = { addresses: { base: "https://g.example.com", claude: "https://g.example.com", openai: "https://g.example.com/v1", gemini: "https://g.example.com", mcp: "https://g.example.com/mcp/models" }, only_this_machine: false };
   test("the prompt leaves the key out", () => {
     const text = setupPrompt("Shop bot", setup);
     expect(text).toContain("AY_KEY");
@@ -169,6 +169,14 @@ describe("setup", () => {
     expect(codex).toContain("~/.codex/config.toml");
     expect(setupPrompt("OpenCode", setup)).toContain("{env:AY_KEY}");
     expect(setupPrompt("Cursor", setup)).toContain("Override OpenAI Base URL");
+  });
+  test("as a tool", () => {
+    expect(asTool("Claude Code", setup, "ay_x")?.lines).toBe('claude mcp add --transport http --scope user ay-models https://g.example.com/mcp/models \\\n  --header "Authorization: Bearer ay_x"');
+    expect(asTool("Codex", setup, "ay_x")?.lines).toContain('[mcp_servers.ay-models]\nurl = "https://g.example.com/mcp/models"\nbearer_token_env_var = "AY_KEY"');
+    expect(JSON.parse(asTool("Cursor", setup, "ay_x")!.lines)).toEqual({ mcpServers: { "ay-models": { url: "https://g.example.com/mcp/models", headers: { Authorization: "Bearer ay_x" } } } });
+    expect(JSON.parse(`{${asTool("OpenCode", setup, "ay_x")!.lines}}`).mcp["ay-models"].type).toBe("remote");
+    expect(asTool("Shop bot", setup, "ay_x")?.lines).toBe("Address https://g.example.com/mcp/models\nHeader Authorization: Bearer ay_x");
+    expect(asTool("Codex", { ...setup, addresses: { ...setup.addresses, mcp: undefined } }, "ay_x")).toBeNull();
   });
   test("by hand", () => {
     expect(byHand("Claude Code", setup, "ay_x").lines).toBe("export ANTHROPIC_BASE_URL=https://g.example.com\nexport ANTHROPIC_AUTH_TOKEN=ay_x");

@@ -33,7 +33,8 @@ export function useDay(day: string, enabled: boolean) {
 
 /** Never has the key in it */
 export type Setup = {
-  addresses: { base: string; claude: string; openai: string; gemini: string };
+  /** mcp is missing when the gateway has it turned off */
+  addresses: { base: string; claude: string; openai: string; gemini: string; mcp?: string };
   only_this_machine: boolean;
 };
 

@@ -610,6 +610,14 @@ export const shots: Shot[] = [
     })),
   ),
   {
+    name: "key-secret-tool",
+    path: "/keys?new", mock: "always",
+    act: async (page) => {
+      await makeKey(page);
+      await page.getByRole("button", { name: "As a tool" }).click();
+    },
+  },
+  {
     name: "key-secret-hand",
     path: "/keys?new", mock: "always",
     act: async (page) => {
