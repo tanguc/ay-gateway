@@ -266,8 +266,9 @@ with a pattern such as `claude-*` matches new files too, so they would have it b
 answer says who will reach the account. Give it its group, then switch it on. An account that was there
 already is only renewed, and stays as it was.
 
-`ay login` also writes a profile, a key and a command on the machine you work on, which a page of the
-gateway can't do.
+Next to the account the page makes a key of its own for it, unless you take the tick out. You are its user: a computer
+you connected gets the key and the command `ay-<key name>` by itself, see [who uses a key](admin-people.md#who-uses-a-key).
+`ay login` does the same from a terminal, and writes the profile, the key and the command on that machine right away.
 
 ## The group of an account
 
