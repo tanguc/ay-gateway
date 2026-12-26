@@ -643,8 +643,9 @@ func widens(now, next *yaml.Node, moves []boughtkeys.Move) ([]string, error) {
 var routeSettings = []string{"base-url", "proxy-url", "headers", "ice-servers"}
 
 // routes lists every such setting of a config with what it belongs to, the
-// name or the key of its entry, so that the same address for another key is
-// another route. The place in a list is left out: a new order changes nothing.
+// name or the key of its entry and the keys in the lists right below it, so
+// that the same address for another key is another route. The place in a list
+// is left out: a new order changes nothing.
 func routes(path string, n *yaml.Node, out map[string]string) {
 	switch n = resolved(n); {
 	case n == nil:
@@ -654,10 +655,24 @@ func routes(path string, n *yaml.Node, out map[string]string) {
 		}
 	case n.Kind == yaml.MappingNode:
 		of := ""
+		var below []string
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			if name := n.Content[i].Value; name == "name" || name == "api-key" {
-				of += "\x00" + name + "=" + resolved(n.Content[i+1]).Value
+			name, value := n.Content[i].Value, resolved(n.Content[i+1])
+			if name == "name" || name == "api-key" {
+				of += "\x00" + name + "=" + value.Value
 			}
+			// a group has its address, and its keys in a list
+			if value != nil && value.Kind == yaml.SequenceNode {
+				for _, item := range value.Content {
+					if key := resolved(yamlAt(resolved(item), "api-key")); key != nil && key.Kind == yaml.ScalarNode {
+						below = append(below, key.Value)
+					}
+				}
+			}
+		}
+		slices.Sort(below)
+		for _, key := range below {
+			of += "\x00key=" + key
 		}
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			name, value := n.Content[i].Value, resolved(n.Content[i+1])

@@ -441,7 +441,7 @@ api-keys:
 		"headers of a key":     {`X-Team: "a"`, `X-Team: "b"`, "[api-keys.claude[].keys[].headers]"},
 		"the key at an address": {`- api-key: "sk-acme-upstream-3333"
           proxy-url: "direct"`, `- api-key: "sk-acme-upstream-5555"
-          proxy-url: "direct"`, "[api-keys.claude[].keys[].proxy-url]"},
+          proxy-url: "direct"`, "[api-keys.claude[].base-url api-keys.claude[].headers api-keys.claude[].keys[].proxy-url api-keys.claude[].proxy-url]"}, // the group's settings are for its keys too
 		"something else": {"  port: 8317\n", "  port: 8317\n  shutdown-timeout: 9\n", "[]"},
 		"another order of the keys": {`        - api-key: "sk-acme-upstream-3333"
           proxy-url: "direct"

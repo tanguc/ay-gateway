@@ -270,7 +270,8 @@ is replaced before that is not kept.
   where provider keys and requests go is for owners and the management key: an address (`base-url`), a proxy
   (`proxy-url`, the one for all in `requests` or one of a group or a key), `headers` or the relay servers of Codex
   Live (`ice-servers`, their addresses and credentials), also when only the key or the name they belong to is
-  another one. A [person](admin-people.md) who is no owner gets 403 `owner_only` with `paths`,
+  another one. The keys of a group belong to its address, proxy and headers: another key in `keys`, one more or one
+  fewer makes these settings of the group count as changed. A [person](admin-people.md) who is no owner gets 403 `owner_only` with `paths`,
   the same list as `owner_only` above, and nothing is written. A new order of the same entries is no such change.
   The same holds for a version that changes a bought account the key of [Ask AI](ask-ai.md) reaches, in any setting
   of it: another key, name, rank or model list, or an account that comes back or goes. `paths` then has the list the

@@ -106,7 +106,7 @@ func TestGoingBackToOtherModelsOfALoginOfAskAIIsForOwners(t *testing.T) {
 
 // docs/management-api-v8.md: a version is for owners "also when only the key
 // or the name they belong to is another one".
-func TestReviewGoingBackToAnotherKeyAtAnAddressIsForOwners(t *testing.T) {
+func TestGoingBackToAnotherKeyAtAnAddressIsForOwners(t *testing.T) {
 	r := newManageEnv(t)
 	e := peopleOn(t, r.consumersEnv)
 	paths, status, changed := goBack(t, r, e, `- api-key: "`+upSpare+`"`, `- api-key: "`+upNew+`"`)
