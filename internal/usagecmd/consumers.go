@@ -15,10 +15,27 @@ import (
 	"github.com/MoeForge/moego/json"
 )
 
-const consumersHelp = `ay-gateway consumers note [--url URL] CONSUMER [TEXT]
+const consumersHelp = `ay-gateway consumers accounts [options] CONSUMER
+  Shows who answers a client key, or changes it. What is left out stays.
+  --accounts ID,ID     the whole list, by the ids of "ay-gateway accounts".
+                       With shares: ID=70,ID=30
+  --order ORDER        gateway (by the settings of the gateway), fill-first (the
+                       next account only when the one before is refused or at
+                       its limit), in-turn or by-share
+  --next-models M,M    go on with these models when no account can serve the
+                       asked one. "off" turns that off
+  --same-as NAME       follow another client key, with none of the others: its
+                       accounts, order and next models count, now and later
+  --force              for a protected key
+
+ay-gateway consumers undo [--force] CONSUMER
+  Takes the last change of that back, up to 7 days later. Twice brings it back.
+
+ay-gateway consumers note [--url URL] CONSUMER [TEXT]
   Shows or sets the note of a client key: one line of up to 200 characters, for
   people. An empty TEXT ("") takes it away. No client and no provider gets it.
 
+All take --url URL, the address of the gateway.
 The management key comes from ` + ManagementKeyEnv + `, or is asked for.
 `
 
@@ -31,8 +48,12 @@ func runConsumers(args []string, stdout io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		return flag.ErrHelp
 	}
-	if args[0] != "note" {
-		return errors.New("consumers takes note, see ay-gateway consumers --help")
+	switch args[0] {
+	case "note":
+	case "accounts", "undo":
+		return runKeyAccounts(args[0], args[1:], stdout)
+	default:
+		return errors.New("consumers takes accounts, undo or note, see ay-gateway consumers --help")
 	}
 	flags := flag.NewFlagSet("consumers", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

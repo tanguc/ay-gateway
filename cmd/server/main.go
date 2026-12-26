@@ -96,7 +96,9 @@ func run() (exitStatus int) {
 	}
 
 	if len(os.Args) > 1 && os.Args[1] == "pools" {
-		return usagecmd.RunPools(os.Args[2:], os.Stdout, os.Stderr)
+		// a script from before would start a gateway otherwise
+		_, _ = fmt.Fprintln(os.Stderr, "ay-gateway pools is gone: accounts, order and shares are on the client key now, see ay-gateway consumers --help")
+		return 2
 	}
 	if len(os.Args) > 1 && os.Args[1] == "accounts" {
 		return usagecmd.RunAccounts(os.Args[2:], os.Stdout, os.Stderr)
