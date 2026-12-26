@@ -4,6 +4,7 @@
 package adminpage
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 )
 
 const (
@@ -156,7 +158,16 @@ func (p *Page) testAccount(c *gin.Context, s session) {
 		}
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"verified": *out.Verified, "error": short(hideSecrets(out.Error), maxErrorText), "status": rec.Code, "ms": time.Since(start).Milliseconds()})
+	c.JSON(http.StatusOK, gin.H{"verified": *out.Verified, "error": testReason(out.Error, s.who == nil || s.who.Access.Owner), "status": rec.Code, "ms": time.Since(start).Milliseconds()})
+}
+
+// testReason is why a test of an account failed. An owner and the admin key
+// read where the request went, others the reason only.
+func testReason(text string, owner bool) string {
+	if text != "" && !owner {
+		text = handlers.ClientErrorText(errors.New(text))
+	}
+	return short(hideSecrets(text), maxErrorText)
 }
 
 func (p *Page) accountModels(c *gin.Context, s session) {

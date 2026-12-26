@@ -7,7 +7,8 @@ open on a phone and other devices too.
 Nothing changes on a gateway that has no people and no `management.people.address`. The management key
 keeps all rights, for the page as for `ay`, `curl` and MCP clients.
 
-There is no screen for this yet. This page describes the API under `/admin/api` that one will use. Coming from
+The back office has the screens for this: people and roles are on the Access page, and your own password is in the
+Settings. This page also describes the API under `/admin/api` that they use. Coming from
 0.8 to 0.10, where people had passkeys? See [Updating from passkeys](#updating-from-passkeys).
 
 ## Setting it up
@@ -514,7 +515,9 @@ Ask AI has a right of its own, `ask`. Of the fixed roles the viewer does not hav
 at the first start with this version, when it can change or remove something. One that only sees does not. The log names
 the roles that got it. Change it with `PUT /roles/<id>`.
 
-The file as it was is kept next to the new one as `admin-people.db.before-passwords-<time>`.
+The file as it was is kept next to the new one as `admin-people.db.before-passwords-<time>`. When that copy can't be
+written (no room, or the folder doesn't allow it), the file is not updated: the log says so, only the management key
+works, and the next start tries again.
 
 **Going back to 0.10** works with the file as it is. People, roles and passkeys are still in it, and people sign in with
 their passkeys. 0.10 doesn't know passwords and leaves them out the first time it writes the file, and people who joined

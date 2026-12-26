@@ -74,12 +74,13 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
 ## Nothing else on this address runs script
 
 The session of this page can be used by any document the browser loads from the same address, so the gateway serves no
-other page that runs script. Every answer outside `/admin` has `X-Content-Type-Options: nosniff`, and one a browser
-could open as a page (HTML, SVG, XML, or a body without a content type) also has
-`Content-Security-Policy: sandbox; default-src 'none'`: the browser shows it without script and as if it came from
-another site. That holds for the page after a sign-in at a provider, for what a plugin serves below
-`/v0/resource/plugins/` and for files a provider sends through. JSON and streams are unchanged. So a page of a plugin can
-show text and links, and no more.
+other page that runs script. Every answer outside `/admin` has `X-Content-Type-Options: nosniff`, and every one a
+browser could open as a page also has `Content-Security-Policy: sandbox; default-src 'none'`: the browser shows it
+without script and as if it came from another site. That is every answer but those with one of a few types that are
+never a page: JSON, a stream of events, `application/octet-stream`, pictures (not SVG), sound, video and fonts. An
+answer that names two types, or none with a body, gets the policy as well. That holds for the page after a sign-in at
+a provider, for what a plugin serves below `/v0/resource/plugins/` and for files a provider sends through. So a page of
+a plugin can show text and links, and no more.
 
 ## Names of the gateway
 
@@ -173,7 +174,10 @@ changed in between. Comments and order stay; blank lines between entries can go.
   A key the service refuses is not saved. When the service doesn't answer or has no list, it takes
   `save_anyway`. Addresses on your own network are fine; link-local and cloud metadata addresses are not
   asked and not saved (409 `address_not_allowed`, also with `save_anyway` and for Vertex, which has no list to ask
-  for), and the key never follows a redirect to another host. The gateway's own port on this machine is not
+  for), and the key never follows a redirect to another host. This holds for the check and for the save: the
+  address of a saved account is not looked at again each time the gateway connects to it, so a name that led to
+  an allowed address when it was saved is trusted afterwards (a check at every connection is planned for a later
+  release). The gateway's own port on this machine is not
   asked and not saved as an address or proxy either: a provider key sent there would be a wrong admin key, and five of
   them stop the admin key for 30 minutes. Every such check has the header `X-Ay-Model-Check`, and the admin routes
   refuse what has it (403 `own_check`) before a key is counted, in case a relay leads back here. The limit is per person
@@ -190,6 +194,14 @@ changed in between. Comments and order stay; blank lines between entries can go.
   `fingerprint` are for all keys of the account at once.
 
 YAML anchors anywhere in the config are written out in full by the first change.
+
+The file of a video is at an address the provider names (`GET /v1/videos/{id}/content`), and the gateway fetches it
+for the caller. Link-local and cloud metadata addresses and the gateway's own port are never asked, in a redirect
+either. An address on this machine or on a private network is only asked when the account's own address
+(`base-url`) is on this machine or on a private network too; a provider out on the internet has no reason to name
+one. The address is checked before the request and again when the connection is made, so a name that leads
+elsewhere a moment later is refused as well. With a proxy (`proxy-url`, or the proxy of the environment) the proxy
+looks the name up and decides. The caller gets 502 without the address.
 
 ## When nothing is limited
 
@@ -263,6 +275,7 @@ the last account of a group.
 
 ## Working on it
 
-The files are in `internal/adminpage/web`, plain JavaScript modules without a build step. The page
-runs under a Content-Security-Policy without inline script or style, so text from the API goes into
-the document as text nodes only (`el()` in `ui.js`).
+The page is in `web/`: React and TypeScript, built with Vite and Bun. The build goes to `internal/adminpage/web2`
+and is committed, so `go build` needs no Bun. [web/README.md](../web/README.md) has the commands and where things
+are. The page runs under a Content-Security-Policy without inline script or style and with Trusted Types, so text
+from the API reaches the document as text only.

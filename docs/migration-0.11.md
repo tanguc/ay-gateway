@@ -70,7 +70,8 @@ another host, port or scheme with the key or the request**. Up to 0.10 only `Aut
 provider's redirect as its answer (a 307 or 308). A download (a `GET`) is still followed, without the headers of the
 first request. Redirects on the same host, port and scheme work as before. So a `base-url` with `http://` whose host
 sends everything on to `https://` has to be written with `https://`, and one that sends on to another host has to name
-that host.
+that host. The file of a video (`GET /v1/videos/{id}/content`) is no longer fetched from this machine or a private
+network unless the account's own `base-url` is there too, see [Provider keys](admin-page.md#provider-keys).
 
 A fifth one: **model lists now come with each release.** Up to 0.10 the gateway fetched them from
 `raw.githubusercontent.com` and `models.router-for.me` at start and every 3 hours, and looked up the current client
@@ -95,9 +96,10 @@ went out without it, and every change through the API or the page answered 422 `
 these keys should go on without a proxy. The ids of the accounts stay as they are, so pins and pools still fit.
 
 For clients that read error texts: **an error no longer says where the request went**. When a provider can't be
-reached, the client gets the reason (`dial tcp: ...: connection refused`) without the method and the address in front
-of it. The whole error is in the gateway's log as `request to a provider failed`, with a login and the values of a
-query blanked. The 503 `auth_not_found` and `auth_unavailable` keep status and type and name the model only:
+reached, the client gets the reason (`dial tcp: connect: connection refused`, `dial tcp: lookup: no such host`) without
+the method and the address in front of it, and without the host, the port or the name server of the connection. This
+holds for errors in a stream as well. The whole error is in the gateway's log as `request to a provider failed`, with a
+login and the values of a query blanked. The 503 `auth_not_found` and `auth_unavailable` keep status and type and name the model only:
 `no auth available (model=...)`. The providers, which are account names for bought keys, are in the log.
 
 With `account-scope`: **a model that only accounts outside the reach of a key have is an unknown model for that

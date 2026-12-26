@@ -492,16 +492,8 @@ func TestWriteVideoContentFromURL(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	gin.SetMode(gin.TestMode)
-	resp := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(resp)
-	ctx.Request = httptest.NewRequest(http.MethodGet, "/openai/v1/videos/video_123/content", nil)
-
-	base := apihandlers.NewBaseAPIHandlers(&sdkconfig.SDKConfig{}, nil)
-	handler := NewOpenAIAPIHandler(base)
-	if err := handler.writeVideoContentFromURL(ctx, upstream.URL+"/video.mp4"); err != nil {
-		t.Fatalf("writeVideoContentFromURL() error = %v", err)
-	}
+	// the account is on this machine, as its file is
+	resp := downloadVideo(t, upstream.URL+"/video.mp4", nil, insideAccount)
 
 	if resp.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", resp.Code, http.StatusOK, resp.Body.String())
@@ -533,6 +525,8 @@ func TestWriteVideoContentFromURLUsesPinnedAuthProxy(t *testing.T) {
 		Provider: "xai",
 		Status:   coreauth.StatusActive,
 		ProxyURL: "direct",
+		// on this machine, as the file it names
+		Attributes: map[string]string{"base_url": insideAccount},
 	}
 	if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
 		t.Fatalf("manager.Register() error = %v", errRegister)
@@ -628,6 +622,8 @@ func TestVideosContentUsesSelectedAuthProxyForDownload(t *testing.T) {
 		Provider: "xai",
 		Status:   coreauth.StatusActive,
 		ProxyURL: "direct",
+		// on this machine, as the file it names
+		Attributes: map[string]string{"base_url": insideAccount},
 	}
 	if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
 		t.Fatalf("manager.Register() error = %v", errRegister)

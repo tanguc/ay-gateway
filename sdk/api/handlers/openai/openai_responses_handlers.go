@@ -1403,7 +1403,7 @@ func sanitizeResponsesStreamErrorNode(val any) any {
 func responsesStreamErrorText(errMsg *interfaces.ErrorMessage, status int) string {
 	text := http.StatusText(status)
 	if errMsg != nil && errMsg.Error != nil && strings.TrimSpace(errMsg.Error.Error()) != "" {
-		text = strings.TrimSpace(errMsg.Error.Error())
+		text = strings.TrimSpace(handlers.ClientErrorText(errMsg.Error))
 	}
 	trimmed := strings.TrimSpace(text)
 	if !json.Valid([]byte(trimmed)) {

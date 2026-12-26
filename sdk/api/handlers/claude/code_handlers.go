@@ -695,7 +695,7 @@ func claudeErrorText(err error) string {
 	if errors.As(err, &responseBody) && responseBody != nil && len(responseBody.ResponseBody()) > 0 {
 		return string(responseBody.ResponseBody())
 	}
-	return err.Error()
+	return handlers.ClientErrorText(err)
 }
 
 func claudeErrorDetailFromText(status int, errText string) (string, string) {

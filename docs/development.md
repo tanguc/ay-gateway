@@ -33,6 +33,8 @@ clean up after themselves.
 
 ay-gateway follows semantic versioning, starting at 0.1.0. The Go module path is
 `github.com/tanguc/ay-gateway`. Release builds set the version with
-`-ldflags "-X main.Version=<version>"`; the binary prints it at startup and with `-h`.
+`-ldflags "-X main.Version=<version>"`; the binary prints it at startup, with `-version` and with `-h`. The version
+has no leading `v`: the tag `v0.11.0` gives `0.11.0` in the release binaries and in the Docker image, whose build
+takes the `v` off. A build that is given no version, like `go build ./cmd/server` or `docker build .`, says `dev`.
 
 Upgrading from 0.1: see [migration-0.2.md](migration-0.2.md).

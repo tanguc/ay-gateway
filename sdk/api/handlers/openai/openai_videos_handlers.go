@@ -7,10 +7,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/MoeForge/moego/json"
@@ -999,7 +1002,7 @@ func (h *OpenAIAPIHandler) writeVideoContentFromURL(c *gin.Context, contentURL s
 		return err
 	}
 
-	httpClient := guardedVideoClient(h.videoContentHTTPClient(c), ownPort(c))
+	httpClient := guardedVideoClient(h.videoContentHTTPClient(c), h.videoRuleFor(c))
 	resp, err := httpClient.Do(req)
 	if errors.Is(err, netguard.ErrAddress) {
 		// the address is the provider's, the caller need not learn where it led
@@ -1064,37 +1067,141 @@ func ownPort(c *gin.Context) int {
 	return 0
 }
 
+// videoRule says which addresses a download may lead to. The provider names
+// them, and what they answer goes to the caller.
+type videoRule struct {
+	// own is the port this request came in on
+	own int
+	// inside says the account's own address is on the machine or on a network
+	// of one's own. Only then may its files be there too: a provider out on
+	// the internet has no reason to name an address behind the gateway.
+	inside bool
+}
+
+func (r videoRule) refuses(ip netip.Addr, port int) bool {
+	return netguard.Forbidden(ip) || netguard.Itself(ip, port, r.own) || !r.inside && netguard.Inside(ip)
+}
+
+// dial looks at the address a name led to, right before the connection.
+func (r videoRule) dial(_, address string, _ syscall.RawConn) error {
+	at, err := netip.ParseAddrPort(address)
+	if err != nil || r.refuses(at.Addr(), int(at.Port())) {
+		return netguard.ErrAddress
+	}
+	return nil
+}
+
+// addressInside says whether the address an account is configured with is on
+// the machine or on a network of one's own: every address its host leads to
+// has to be. An account without an address of its own uses the provider's.
+func addressInside(ctx context.Context, address string, lookup func(context.Context, string) ([]netip.Addr, error)) bool {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	ips, err := lookup(ctx, u.Hostname())
+	if err != nil || len(ips) == 0 {
+		return false
+	}
+	for _, ip := range ips {
+		if !netguard.Inside(ip) {
+			return false
+		}
+	}
+	return true
+}
+
+func lookupHost(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+}
+
 // videoAddressGuard checks every address of a download, the ones a redirect
-// leads to as well: the provider names them, and what they answer goes to the
-// caller. With a proxy the proxy looks the name up, as in a check of a key.
+// leads to as well. With a proxy the proxy looks the name up, as in a check
+// of a key: when only the proxy knows the name, the proxy decides.
 type videoAddressGuard struct {
 	next http.RoundTripper
-	own  int
+	rule videoRule
 }
 
 func (g videoAddressGuard) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL == nil || (req.URL.Scheme != "http" && req.URL.Scheme != "https") || req.URL.Hostname() == "" {
 		return nil, netguard.ErrAddress
 	}
-	if err := netguard.Host(req.Context(), req.URL.Hostname(), netguard.PortOf(req.URL), g.own); err != nil {
-		return nil, err
+	if ips, err := lookupHost(req.Context(), req.URL.Hostname()); err == nil {
+		for _, ip := range ips {
+			if g.rule.refuses(ip, netguard.PortOf(req.URL)) {
+				return nil, netguard.ErrAddress
+			}
+		}
 	}
 	return g.next.RoundTrip(req)
 }
 
-func guardedVideoClient(client *http.Client, own int) *http.Client {
-	guarded := &http.Client{Timeout: client.Timeout, Jar: client.Jar}
-	next := client.Transport
-	if next == nil {
-		// no proxy of an account or of the config: the address is also checked
-		// when the connection is made, after the name was looked up
-		direct := proxyutil.NewDirectTransport()
-		direct.Proxy = http.ProxyFromEnvironment
-		direct.DialContext = (&net.Dialer{Timeout: 30 * time.Second, Control: netguard.Dial(own)}).DialContext
-		direct.DisableKeepAlives = true
-		next = direct
+// videoTransport sends a request through the proxy that is set for it, and
+// one without a proxy over a connection that is checked when it is made.
+type videoTransport struct {
+	proxy   func(*http.Request) (*url.URL, error)
+	proxied http.RoundTripper
+	direct  http.RoundTripper
+}
+
+func (t videoTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	through, err := t.proxy(req)
+	if err != nil {
+		return nil, err
 	}
-	guarded.Transport = videoAddressGuard{next: next, own: own}
+	if through != nil {
+		return t.proxied.RoundTrip(req)
+	}
+	return t.direct.RoundTrip(req)
+}
+
+var netDialer = reflect.ValueOf((&net.Dialer{}).DialContext).Pointer()
+
+// plainDial says whether a transport connects with a net.Dialer and nothing
+// else. A SOCKS proxy is a dialer of its own, and so is whatever a program
+// that embeds the gateway has put there: those are left as they are.
+func plainDial(t *http.Transport) bool {
+	if t.DialTLSContext != nil || t.DialTLS != nil || t.Dial != nil {
+		return false
+	}
+	return t.DialContext == nil || reflect.ValueOf(t.DialContext).Pointer() == netDialer
+}
+
+// checkedAtConnection gives a transport that looks at the address again when
+// it connects, after the name was looked up: a name can lead elsewhere by
+// then. Every request that goes to the host itself gets it, whether no proxy
+// is set, the setting is "direct", or the proxy of the environment leaves the
+// host out. A connection to a proxy is not checked, the proxy can be anywhere.
+func (r videoRule) checkedAtConnection(next http.RoundTripper) http.RoundTripper {
+	var base *http.Transport
+	switch t := next.(type) {
+	case nil:
+		base = proxyutil.NewDirectTransport()
+		base.Proxy = http.ProxyFromEnvironment
+		base.DisableKeepAlives = true
+	case *http.Transport:
+		if t == nil || !plainDial(t) {
+			return next
+		}
+		base = t
+	default:
+		return next
+	}
+	direct := base.Clone()
+	direct.Proxy = nil
+	direct.DialContext = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: r.dial}).DialContext
+	// a connection that is kept was checked for an earlier request only
+	direct.DisableKeepAlives = true
+	if base.Proxy == nil {
+		return direct
+	}
+	return videoTransport{proxy: base.Proxy, proxied: base, direct: direct}
+}
+
+func guardedVideoClient(client *http.Client, rule videoRule) *http.Client {
+	guarded := &http.Client{Timeout: client.Timeout, Jar: client.Jar}
+	guarded.Transport = videoAddressGuard{next: rule.checkedAtConnection(client.Transport), rule: rule}
 	guarded.CheckRedirect = func(_ *http.Request, via []*http.Request) error {
 		if len(via) > 5 {
 			return errors.New("video content: too many redirects")
@@ -1102,6 +1209,15 @@ func guardedVideoClient(client *http.Client, own int) *http.Client {
 		return nil
 	}
 	return guarded
+}
+
+// videoRuleFor is the rule for the account a video belongs to.
+func (h *OpenAIAPIHandler) videoRuleFor(c *gin.Context) videoRule {
+	rule := videoRule{own: ownPort(c)}
+	if account := h.videoContentDownloadAuth(c); account != nil && account.Attributes != nil {
+		rule.inside = addressInside(c.Request.Context(), account.Attributes["base_url"], lookupHost)
+	}
+	return rule
 }
 
 func (h *OpenAIAPIHandler) videoContentHTTPClient(c *gin.Context) *http.Client {
