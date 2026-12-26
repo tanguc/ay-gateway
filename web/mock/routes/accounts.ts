@@ -60,6 +60,8 @@ export const routes: Routes = {
   // a new way out is asked for each time, the rest only with `always`
   "POST /accounts/settings": asksIfSet(
     ({ body, flags }) => {
+      // one that signed in a moment ago, see "GET /accounts/sign-in"
+      if (/^\w+-new\.json$/.test(body.name)) return ok;
       if (!changed(flags).settings.has(body.name)) return refuse(404, "account_gone", "This account is no longer on the gateway.");
       if (askOnly(flags, body.name)) return askOnly(flags, body.name);
       if ("proxy" in body && noOwner(flags)) return refuse(403, "owner_only", "Only an owner or the admin key sets the proxy of this account.");

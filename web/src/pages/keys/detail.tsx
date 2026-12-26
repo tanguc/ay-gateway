@@ -25,8 +25,9 @@ import { OldKey } from "./dialogs";
 import { setupPrompt } from "./setup";
 import { appOf, auditWords, endsIn, mainProgram, noteOf, type Row, stateOf, warningOf } from "./logic";
 import { canFollow, followersOf } from "./turns";
+import { WhoUses } from "./users";
 
-export type Ask = "renew" | "pause" | "revoke" | "access" | "same" | "edit" | "sees" | "label" | "name";
+export type Ask = "renew" | "replace" | "pause" | "revoke" | "access" | "same" | "edit" | "sees" | "label" | "name";
 type Props = { row: Row; list: KeyList; onAsk: (what: Ask) => void; mayChange: boolean; /** false: the key sees all usage, so a new or kept key for it is for owners */ mayKey: boolean; /** the config file is broken */ locked: boolean };
 
 /** Everything about one key */
@@ -69,6 +70,7 @@ export function KeyDetail({ row, list, onAsk, mayChange, mayKey, locked }: Props
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-5">
+          {row.kind === "named" && !row.own && <WhoUses row={row} mayAdd={free && mayKey && !locked} mayTake={free && !locked} onRenew={free && mayKey && !locked ? () => onAsk("replace") : undefined} />}
           {row.kind === "named" && <SetUp row={row} />}
           <About row={row} onAsk={onAsk} mayChange={free} mayName={mayChange && !locked} maySee={can("usage")} />
           {row.kind === "named" && !row.own && <Limits row={row} list={list} today={full.data} action={free && !key?.template && <Button small onClick={() => onAsk("edit")}>Change</Button>} />}

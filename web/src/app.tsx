@@ -1,9 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
+import { askedCode, codeIn } from "./api/computers";
 import { ApiError } from "./api/errors";
 import { askName, end, session, type SessionInfo, token, wrongHost } from "./api/session";
 import { Down, WrongHost } from "./components/down";
+import { base } from "./lib/base";
 import { lazyPage, loadWhenIdle } from "./lib/lazy-page";
 import { ask } from "./shell/state";
 
@@ -13,6 +15,14 @@ const SignIn = lazyPage(() => import("./pages/sign-in"));
 // The secret of a one-time link: out of the address before anything else runs
 const link = /^#join=(.+)$/.exec(location.hash)?.[1] ?? "";
 if (link) history.replaceState(null, "", location.pathname + location.search);
+
+// The code of a computer that wants to connect: its page opens, after a sign-in too
+function openComputer() {
+  if (!location.hash.startsWith("#device=")) return;
+  askedCode.set(codeIn(location.hash));
+  history.replaceState(null, "", `${base}/access/computer`);
+}
+openComputer();
 
 export function App({ client }: { client: QueryClient }) {
   const now = session.use();
@@ -36,6 +46,12 @@ export function App({ client }: { client: QueryClient }) {
     }
   }, []);
   useEffect(() => void start(), [start]);
+
+  // the link again, in a tab that has the page open
+  useEffect(() => {
+    addEventListener("hashchange", openComputer);
+    return () => removeEventListener("hashchange", openComputer);
+  }, []);
 
   // nothing of one person stays for the next
   useEffect(() => {

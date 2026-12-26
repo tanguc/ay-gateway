@@ -214,7 +214,7 @@ function Detail({ id }: { id: string }) {
   // the key as it was when the dialog opened, so an answer that comes later changes nothing in it
   const dialog = asking && (
     <>
-      {asking.what === "renew" && <RenewDialog row={asking.row} onName={() => setAsking({ ...asking, what: "name" })} onClose={close} />}
+      {(asking.what === "renew" || asking.what === "replace") && <RenewDialog row={asking.row} atOnce={asking.what === "replace"} onName={() => setAsking({ ...asking, what: "name" })} onClose={close} />}
       {asking.what === "pause" && <PauseDialog row={asking.row} onClose={close} />}
       {asking.what === "revoke" && <RevokeDialog rows={[asking.row]} onPause={asking.row.kind === "named" && asking.row.key?.state !== "paused" ? () => ask("pause") : undefined} onClose={close} onDone={() => go("/keys")} />}
       {(asking.what === "access" || asking.what === "same") && <AccessSheet rows={[asking.row]} list={keys.data} choices={choices} asSame={asking.what === "same"} onClose={close} />}

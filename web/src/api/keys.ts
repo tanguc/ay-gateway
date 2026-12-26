@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { setZone } from "@/lib/format";
-import { rememberKeys } from "@/lib/words";
+import { plural, setZone } from "@/lib/format";
+import { list, rememberKeys } from "@/lib/words";
 import { api } from "./client";
 
 // GET /consumers. The design calls a consumer a key
@@ -58,7 +58,22 @@ export type Key = {
   undo?: { at: string } | null;
   /** Ask AI answers with this key: only owners and the admin key change it, the key it follows and its template */
   ask_ai?: boolean;
+  /** the people whose computers get a command for it. Somebody who does not see people gets only themselves */
+  users?: { id: string; name: string }[];
+  /** how many more there are, for somebody who does not see people */
+  other_users?: number;
 };
+
+/** What ay calls the command of a key */
+export const commandOf = (name: string) => `ay-${name}`;
+
+/** Its people by name, and how many more this reader is not told about */
+export function usersText(key: Pick<Key, "users" | "other_users"> | undefined, me = ""): string {
+  const names = (key?.users ?? []).map((one) => (one.id === me ? "You" : one.name)).sort((a, b) => Number(b === "You") - Number(a === "You"));
+  const more = key?.other_users ?? 0;
+  if (!more) return list(names);
+  return names.length ? `${names.join(", ")} and ${plural(more, "other")}` : plural(more, "person", "people");
+}
 
 export type UnnamedKey = { fingerprint: string; last4?: string; index: number; first?: boolean; last_used_at?: string; note?: string; usage_name?: string; scope?: string; warning?: string; usage_access?: "own" | "all"; ask_ai?: boolean };
 

@@ -19,6 +19,7 @@ import { toast } from "@/lib/toast";
 import { Page } from "@/shell/page";
 import { thumb } from "@/shell/state";
 import type { Warm } from "@/routes";
+import { ConnectComputer } from "./connect";
 import { peopleQuery, rolesQuery, usePeople, useRoles } from "./data";
 import { InviteDialog, NewLinkDialog } from "./invite";
 import { LinkDialog, type Sent } from "./link";
@@ -62,6 +63,8 @@ export default function Access() {
     setBox({ on: "invite" });
     go("/access", { replace: true });
   }, [invite, go]);
+
+  if (path === "/access/computer") return <ConnectComputer />;
 
   const ready = people.data?.state === "ready" || people.data?.state === "empty";
   const main = tab === "people" && can("people", "change") && ready && people.data!.people.length > 0 && (

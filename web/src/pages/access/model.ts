@@ -1,5 +1,6 @@
 import type { Account } from "@/api/accounts";
 import { type Key, type KeyList, type KeyRules, reachOf, type UnnamedKey } from "@/api/keys";
+import type { Computer } from "@/api/computers";
 import type { Act, Area, Rights } from "@/api/session";
 import { keyEnd, labelOf, list, provider } from "@/lib/words";
 
@@ -18,6 +19,8 @@ export type Someone = {
   has_password: boolean;
   password_set: string | null;
   sessions: Device[];
+  /** the computers ay runs on for this person */
+  devices?: Computer[] | null;
   /** only from /people/:id, for who may see keys. null when the gateway can't tell */
   client_keys?: { consumer: string; fingerprint: string }[] | null;
 };

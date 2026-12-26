@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
-import type { KeyList } from "@/api/keys";
+import { commandOf, type KeyList } from "@/api/keys";
 import { useCan } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFoot, Sheet } from "@/components/ui/dialog";
@@ -13,6 +13,7 @@ import { type Expiry, ExpiryField, expiryRule, LimitsField, limitRules, limitsTe
 import { badName, type Choice, rulesDiff } from "./logic";
 import { KeySecret } from "./secret";
 import { bodyOf, canFollow, draftLine, missing, noDraft, reachOfDraft, refusals } from "./turns";
+import { UsersField } from "./users";
 
 const ready = ["Claude Code", "Codex", "Cursor", "OpenCode"];
 const mine = "My own app";
@@ -28,6 +29,7 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
   const [app, setApp] = useState("");
   const [own, setOwn] = useState("");
   const [person, setPerson] = useState("");
+  const [users, setUsers] = useState<string[]>([]);
   const [draft, setDraft] = useState(noDraft);
   const [models, setModels] = useState<string[] | null>(null);
   const [limits, setLimits] = useState(limitsText());
@@ -55,10 +57,10 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
     try {
       const note = [called, person.trim()].filter(Boolean).join(", ");
       const rules = rulesDiff(null, { models, ...limitRules(limits), ...expiryRule(expiry) });
-      const answer = await confirmed.run(() => api.post<{ name: string; key: string }>("/consumers", { name, ...bodyOf(draft), ...(note && { note }), ...rules }));
+      const answer = await confirmed.run(() => api.post<{ name: string; key: string }>("/consumers", { name, ...bodyOf(draft), ...(note && { note }), ...(users.length && { users }), ...rules }));
       if (!answer) return;
       setMade({ name, secret: answer.key, app: called || "my app" });
-      void readAgain("keys", "accounts", "models");
+      void readAgain("keys", "accounts", "models", "computers");
     } catch (e) {
       // the answer of the first try may be lost, not the key
       if (isCode(e, "unreachable")) setLost(true);
@@ -77,7 +79,7 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
   };
 
   if (made) {
-    return <KeySecret title={`Key for ${made.name}`} name={made.name} app={made.app} secret={made.secret} below="Lost it later? Renew the key to get another one." onClose={onClose} />;
+    return <KeySecret title={`Key for ${made.name}`} name={made.name} app={made.app} secret={made.secret} below={`${users.length ? `${commandOf(made.name)} comes to the computers of those who use it by itself. ` : ""}Lost it later? Renew the key to get another one.`} onClose={onClose} />;
   }
 
   return (
@@ -108,6 +110,7 @@ export function NewKey({ list, choices, onClose }: { list?: KeyList; choices: Ch
           <p className="sm sec -mt-2">This goes into the setup prompt and the note. After the first request, Keys shows the app the gateway sees.</p>
           {app === mine && <TextField label="What is your app called?" value={own} onChange={setOwn} placeholder="Shop bot" maxLength={80} />}
           <ChooseField value={draft} onChange={setDraft} choices={choices} main={list?.default_scope ?? "main"} follow={canFollow(list)} />
+          <UsersField name={name} value={users} onChange={setUsers} />
           <ModelsField value={models} onChange={setModels} reach={reach} mayList={can("accounts")} error={tried ? noModel : ""} />
           <LimitsField value={limits} onChange={setLimits} noStore={list?.limits_available === false} />
           <ExpiryField value={expiry} onChange={setExpiry} />

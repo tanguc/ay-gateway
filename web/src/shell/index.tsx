@@ -2,9 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { Link, type NavigateOptions, Redirect, Route, Router, Switch, useLocation, useRouter } from "wouter";
 import { useAccounts } from "@/api/accounts";
-import { api } from "@/api/client";
-import { isCode } from "@/api/errors";
-import { end, useCan, useMe } from "@/api/session";
+import { useCan, useMe } from "@/api/session";
 import { useZone } from "@/api/usage";
 import { Icon, type IconName } from "@/components/icon";
 import { Logo } from "@/components/drawings";
@@ -16,7 +14,7 @@ import { ConfirmHost } from "@/confirm";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import { holdNav, lazyPage, loadWhenIdle } from "@/lib/lazy-page";
-import { toast } from "@/lib/toast";
+import { signOut } from "@/lib/sign-out";
 import { type Place, placeAt, places } from "@/routes";
 import { Boundary } from "./boundary";
 import { Page } from "./page";
@@ -135,8 +133,8 @@ function Frame() {
 function Pages() {
   const open = usePlaces();
   const [now] = useLocation();
-  // everybody has a password and devices of their own
-  const own = now === "/access/me";
+  // everybody has a password, sessions and computers of their own
+  const own = now === "/access/me" || now === "/access/computer";
   return (
     <Switch>
       {places.map((one) => (
@@ -234,16 +232,6 @@ function Me() {
   const me = useMe();
   if (!me) return null;
   const name = me.person?.name ?? "Admin key";
-  const signOut = async () => {
-    try {
-      await api.delete("/session");
-    } catch (e) {
-      // the gateway still has the session, so this page keeps it too
-      if (isCode(e, "not_saved")) return toast({ text: "The gateway could not sign you out. You are still signed in.", tone: "warn" });
-      // the cookie of a gateway that doesn't answer ends by itself
-    }
-    end(false);
-  };
   return (
     <div className="me">
       <span className="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-secondary font-bold" aria-hidden="true">

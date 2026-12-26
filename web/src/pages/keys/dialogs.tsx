@@ -22,7 +22,7 @@ const graces = { "0": "Now", "60": "1 hour", "1440": "1 day", "10080": "7 days",
 type Grace = keyof typeof graces;
 
 /** A new key for the same name. Stays drawn until the new key is saved */
-export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => void; onClose: () => void }) {
+export function RenewDialog({ row, atOnce, onName, onClose }: { row: Row; /** starts with the old key ending now: somebody who has it should not */ atOnce?: boolean; onName: () => void; onClose: () => void }) {
   const me = useMe();
   const owner = !me?.person || me.person.owner;
   const own = row.own;
@@ -30,7 +30,7 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
   const readAgain = useReadAgain();
   const confirmed = useConfirmed({ action: `POST /consumers/${row.name}/key` });
   const rules = useConfirmed();
-  const [grace, setGrace] = useState<Grace>("10080");
+  const [grace, setGrace] = useState<Grace>(atOnce ? "0" : "10080");
   // a key of a template keeps its end unless someone picks another one
   const [expiry, setExpiry] = useState<Expiry>(row.key?.template ? (row.key.rules?.expires_at ? "keep" : "never") : endsIn(row.key, new Date()) === null ? "never" : "90");
   const [typed, setTyped] = useState("");
@@ -168,7 +168,7 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
         }}
       >
         <DialogBody>
-          <p className="sec">You get a new key with the same accounts, models and limits. Change it in the app while the old one still works.</p>
+          <p className="sec">You get a new key with the same accounts, models and limits. Change it in the app while the old one still works.{(row.key?.users?.length || row.key?.other_users) && " The computers of those who use it get it by themselves."}</p>
           <div className="fld">
             <span className="lb">Old key keeps working for</span>
             <Segmented label="Old key keeps working for" className="bg-background" value={grace} onChange={setGrace} items={(["0", "60", "1440", "10080", "43200"] as const).filter((g) => !own || g !== "0").map((value) => ({ value, label: graces[value] }))} />
