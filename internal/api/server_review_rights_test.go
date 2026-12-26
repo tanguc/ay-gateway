@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -128,30 +129,46 @@ func TestGoingBackToOtherRelayServersIsForOwners(t *testing.T) {
 
 // What TestAModelOfAnotherAccountIsAnUnknownModel leaves out: the other
 // formats, and an image model that an account of somebody else has.
-func TestReviewAModelOutOfReachIsUnknownOnEveryRoute(t *testing.T) {
+func TestAModelOutOfReachIsUnknownOnEveryRoute(t *testing.T) {
 	s := poolOfTwo(t)
-	registry.GetGlobalRegistry().RegisterClient("one.json", "openai-compatible-foreigncorp", []*registry.ModelInfo{
+	reg := registry.GetGlobalRegistry()
+	reg.RegisterClient("one.json", "openai-compatible-foreigncorp", []*registry.ModelInfo{
 		{ID: "listtest-one", Object: "model", OwnedBy: "foreigncorp", Type: "openai-compatible-foreigncorp"},
 		{ID: "listtest-image", Object: "model", OwnedBy: "foreigncorp", Type: registry.OpenAIImageModelType},
 	})
+	// an xAI account of somebody else, whose image model has a prefix
+	reg.RegisterClient("client-1.json", "xai", []*registry.ModelInfo{{ID: "listtest/grok-imagine-image", Object: "model", OwnedBy: "xai", Type: "xai"}})
+	// an id the gateway makes up for each answer
+	made := regexp.MustCompile(`"id":"video_[0-9a-f]+"`)
 	ask := func(path, model string) (int, string) {
-		body := `{"model":"` + model + `","max_tokens":8,"prompt":"hi","voice":"alloy","messages":[{"role":"user","content":"hi"}],"input":"hi","contents":[{"role":"user","parts":[{"text":"hi"}]}]}`
-		req := httptest.NewRequest(http.MethodPost, strings.Replace(path, "MODEL", model, 1), strings.NewReader(body))
+		body := `{"model":"` + model + `","max_tokens":8,"prompt":"hi","voice":"alloy","text":"hi","query":"hi","messages":[{"role":"user","content":"hi"}],"input":"hi","contents":[{"role":"user","parts":[{"text":"hi"}]}]}`
+		req := httptest.NewRequest(http.MethodPost, strings.ReplaceAll(path, "MODEL", model), strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+acmeKey)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		s.engine.ServeHTTP(rec, req)
-		return rec.Code, rec.Body.String()
+		return rec.Code, made.ReplaceAllString(rec.Body.String(), `"id":"video"`)
 	}
-	for path, foreign := range map[string]string{
-		"/v1/completions": "listtest-one", "/v1/responses/compact": "listtest-one", "/backend-api/codex/responses": "listtest-one", "/v1/audio/speech": "listtest-one",
-		"/v1/videos": "listtest-one", "/v1beta/interactions": "listtest-one", "/v1beta/models/MODEL:streamGenerateContent": "listtest-one",
-		"/v1beta/models/MODEL:countTokens": "listtest-one", "/v1/images/generations": "listtest-image",
+	routes := map[string][2]string{"/v1/images/generations": {"listtest-image", "listtest-nobody"}, "/v1/images/edits": {"listtest-image", "listtest-nobody"}}
+	for _, path := range []string{
+		"/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses", "/v1/responses/compact", "/backend-api/codex/responses",
+		"/v1/audio/speech", "/v1/tts", "/v1/videos", "/v1/videos/generations", "/v1/videos/edits", "/v1/videos/extensions", "/openai/v1/videos",
+		"/v1beta/interactions", "/v1beta/models/MODEL:generateContent", "/v1beta/models/MODEL:streamGenerateContent", "/v1beta/models/MODEL:countTokens",
+		// these choose a Codex account and not a model, so the name changes nothing
+		"/v1/alpha/search", "/backend-api/codex/alpha/search", "/v1/live", "/v1/realtime?model=MODEL", "/v1/realtime/calls?model=MODEL",
 	} {
-		status, unknown := ask(path, "listtest-nobody")
+		routes[path] = [2]string{"listtest-one", "listtest-nobody"}
+	}
+	check := func(path, foreign, nobody string) {
+		status, unknown := ask(path, nobody)
 		got, body := ask(path, foreign)
-		if got != status || body != strings.ReplaceAll(unknown, "listtest-nobody", foreign) {
+		if got != status || body != strings.ReplaceAll(unknown, nobody, foreign) {
 			t.Errorf("%s: out of reach = %d %s, nobody has it = %d %s", path, got, body, status, unknown)
 		}
 	}
+	for path, models := range routes {
+		check(path, models[0], models[1])
+	}
+	check("/v1/images/generations", "listtest/grok-imagine-image", "nobodys/grok-imagine-image")
+	check("/v1/images/edits", "listtest/grok-imagine-image", "nobodys/grok-imagine-image")
 }
