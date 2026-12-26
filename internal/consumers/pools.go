@@ -181,7 +181,25 @@ func (s *State) PlanPlace(name string, place Pin, now time.Time) (*Change, error
 	entry := s.draft(name)
 	entry.Pool, entry.Template = "", ""
 	c := s.settle(name, old, entry, now)
-	place.KeySums = c.Pin.KeySums
+	// settle goes by the keys the gateway holds. A pin written by hand can
+	// list the hash of one it does not hold, which another way in lets
+	// through. That hash stays too, in its place, as it does when the
+	// accounts are changed: without it the pin would lose a key nobody
+	// ended, or be refused for having none
+	place.KeySums = nil
+	for _, sum := range old.KeySums {
+		if _, held := s.value(sum); !held {
+			c.DropSums = slices.DeleteFunc(c.DropSums, func(o string) bool { return o == sum })
+		} else if !slices.Contains(c.Pin.KeySums, sum) {
+			continue
+		}
+		place.KeySums = append(place.KeySums, sum)
+	}
+	for _, sum := range c.Pin.KeySums {
+		if !slices.Contains(place.KeySums, sum) {
+			place.KeySums = append(place.KeySums, sum)
+		}
+	}
 	c.Pin = &place
 	return c, nil
 }

@@ -607,6 +607,9 @@ it was: when its accounts or their order were changed since, or one of them is g
 well, until `POST /pools/<name>/undo` has put the pool back. [Config versions](#config-versions) don't
 help here: they leave client keys and their accounts as they are.
 
+The keys of the consumer stay as they are, as with a change of its accounts. That includes a hash in a pin written
+by hand whose key is not in `access.api-keys`: it stays in the pin, in its place.
+
 ### Accounts
 
 `GET /accounts` lists plans and bought keys together. A bought key account is one entry of `api-keys`, in the same
