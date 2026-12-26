@@ -2,8 +2,8 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
-import { type KeyList, useKeys } from "@/api/keys";
-import { useCan, useNamesAccounts, useNoOwner } from "@/api/session";
+import { type KeyList, useKeys, usersText } from "@/api/keys";
+import { useCan, useMe, useNamesAccounts, useNoOwner } from "@/api/session";
 import { tokensOf } from "@/api/usage";
 import { Button, TextButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -54,6 +54,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
   const now = useNow();
   const times = useTimes();
   const noOwner = useNoOwner();
+  const me = useMe()?.person?.id;
   const seesUsage = can("usage");
   const accounts = useAccounts(can("accounts"));
   const named = useNamesAccounts();
@@ -70,7 +71,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
     return rowsOf(list, accounts.data, programs.data?.apps, named).map((row): Line => ({ ...row, state: stateOf(row, new Date(minute * 60_000)), app: appOf(row, seesUsage), today: used.get(row.id) ?? 0 }));
   }, [list, accounts.data, programs.data, day.data, seesUsage, minute, named]);
   const of = { all: lines, look: lines.filter((l) => l.state.look), paused: lines.filter((l) => l.state.tone === "paused") };
-  const shown = of[which].filter((l) => !asked || [l.name, l.code, l.shown, l.app.name, l.app.below, l.key?.note, l.key?.answers?.same_as, ...l.accounts.map((a) => a.name)].some((one) => one?.toLowerCase().includes(asked)));
+  const shown = of[which].filter((l) => !asked || [l.name, l.code, l.shown, l.app.name, l.app.below, l.key?.note, l.key?.answers?.same_as, ...(l.key?.users ?? []).map((u) => u.name), ...l.accounts.map((a) => a.name)].some((one) => one?.toLowerCase().includes(asked)));
 
   const pickable = (l: Line) => l.kind === "named" && !l.own && !l.key?.template;
   const open = shown.filter(pickable);
@@ -119,7 +120,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
     {
       id: "app",
       head: "App",
-      width: 17,
+      width: 14,
       cell: (l) => (
         <span className="flex min-w-0 items-center gap-2.5">
           <span className="ap" aria-hidden="true">
@@ -138,7 +139,16 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
         </span>
       ),
     },
-    { id: "use", head: "Can use", width: 21, cell: (l) => <CanUse row={l} /> },
+    { id: "use", head: "Can use", width: 18, cell: (l) => <CanUse row={l} /> },
+    {
+      id: "who",
+      head: "Who uses it",
+      width: 11,
+      cell: (l) => {
+        const who = usersText(l.key, me);
+        return who ? <span className="[overflow-wrap:anywhere]">{who}</span> : l.kind === "named" && !l.own && <span className="dim">No command</span>;
+      },
+    },
     ...(seesUsage ? [{ id: "today", head: "Tokens today", width: 10, right: true, sort: (l: Line) => l.today, cell: (l: Line) => (day.data ? tokens(l.today) : "") }] : []),
     {
       id: "left",
@@ -150,7 +160,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
       },
     },
     { id: "last", head: "Last use", width: 9, sort: (l) => (l.lastUsed ? Date.parse(l.lastUsed) : 0), cell: (l) => <span className="sec">{times.ago(l.lastUsed, now)}</span> },
-    { id: "state", head: "Status", width: 17, cell: (l) => <Status tone={l.state.tone} className="whitespace-normal">{l.state.text}</Status> },
+    { id: "state", head: "Status", width: 14, cell: (l) => <Status tone={l.state.tone} className="whitespace-normal">{l.state.text}</Status> },
   ];
 
   return (
@@ -240,6 +250,7 @@ function CanUse({ row }: { row: Row }) {
 
 function PhoneLine({ line: l, seesUsage }: { line: Line; seesUsage: boolean }) {
   const times = useTimes();
+  const who = usersText(l.key, useMe()?.person?.id);
   return (
     <Link href={`/keys/${part(l.id)}`} className="kc">
       <span>
@@ -259,6 +270,7 @@ function PhoneLine({ line: l, seesUsage }: { line: Line; seesUsage: boolean }) {
       <Status tone={l.state.tone} className="sm self-start">
         {l.state.text}
       </Status>
+      {who && <span className="sm sec">Used by {who.replace(/^You\b/, "you")}</span>}
     </Link>
   );
 }

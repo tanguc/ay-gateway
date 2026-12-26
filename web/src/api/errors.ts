@@ -47,6 +47,8 @@ const words: Record<string, string> = {
   unknown_account: "One of these accounts is gone. Look at the list again.",
   unsupported_account: "One of these accounts can't be used here.",
   account_gone: "This account is gone.",
+  choose_person: "Say who gets it.",
+  code_over: "This code is over. Type ay connect on the computer again.",
   not_found: "This is gone. Someone may have removed it.",
   nothing_changed: "Nothing is changed yet.",
   protected: "This key was made elsewhere, so type its name to confirm.",

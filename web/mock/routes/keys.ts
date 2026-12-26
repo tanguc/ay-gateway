@@ -16,6 +16,10 @@ import { ago, ahead, asks, asksIfSet, type Ctx, noOwner, perBrowser, refuse, typ
 //   none          photo-tagger has no account
 //   undone        its last change is too old to take back
 //   elsewhere     photo-tagger was not made by this gateway: its name has to be typed
+//   owners        with the admin key: there are several owners, so nobody is "me"
+//   raced         somebody takes the name of the next key a moment before
+//   keyfails      the next key is not made, the one after it is
+//   answerlost    the next key is made, and its answer gets lost
 
 const d = 24 * 60;
 
@@ -31,6 +35,7 @@ function fresh(flags: Set<string>): Body {
   for (const k of list.consumers) {
     k.note = notes[k.name]?.[0];
     k.usage_access = "own";
+    k.users = usedBy[k.name] ?? [];
     k.scope = k.accounts.map((a: Body) => scopeOf(a.id)).find((scope: string) => scope !== main) ?? main;
     const month = k.name === "client-demo" ? 5_000_000 : used(k.name) * 21;
     k.use = { day: { period: "2026-12-24", tokens: used(k.name), cache_read_tokens: used(k.name) * 4.2 }, month: { period: "2026-12", tokens: month, cache_read_tokens: month * 4.2 }, requests_last_minute: 0, saved: true };
@@ -73,6 +78,28 @@ function fresh(flags: Set<string>): Body {
     scopes,
     limits_available: true,
   };
+}
+
+// who uses which key at the start: the ids of people.ts
+const usedBy: Record<string, string[]> = { laptop: ["5f0c"], "family-app": ["5f0c", "7a1b", "9c2d"], "docs-search": ["3d44"] };
+const names: Record<string, string> = { "5f0c": "Alex", "3d44": "Robin", "7a1b": "Sam", "9c2d": "Kim", "6b5a": "Pat", "8e7f": "Kit", "3c9d": "Jo", "4d3e": "Noor" };
+const seesPeople = (flags: Set<string>) => flags.has("adminkey") || flags.has("deputy") || flags.has("recruiter") || !["manager", "viewer", "auditor", "reader"].some((f) => flags.has(f));
+const meOf = (flags: Set<string>) => (flags.has("manager") ? "7a1b" : flags.has("recruiter") ? "6b5a" : flags.has("auditor") ? "8e7f" : flags.has("reader") ? "3c9d" : flags.has("deputy") ? "4d3e" : "5f0c");
+
+/** The people of a key as this reader gets them */
+function usersFor(key: Body, flags: Set<string>) {
+  const all: string[] = key.users ?? [];
+  const told = seesPeople(flags) ? all : all.filter((id) => id === meOf(flags));
+  return { users: told.map((id) => ({ id, name: names[id] })), ...(!seesPeople(flags) && { other_users: all.length - told.length }) };
+}
+
+/** Ids from a request: "me" is who asks, and nobody names others without seeing people */
+function usersIn(asked: string[], flags: Set<string>) {
+  if (asked.includes("me") && flags.has("adminkey") && flags.has("owners")) return refuse(409, "choose_person", "There are several owners. Say who gets it.");
+  const ids = [...new Set(asked.map((id) => (id === "me" ? meOf(flags) : id)))];
+  if (!seesPeople(flags) && ids.some((id) => id !== meOf(flags))) return refuse(403, "no_right", "Your role does not allow this.");
+  if (ids.some((id) => !names[id])) return refuse(404, "not_found", "This person is gone.");
+  return ids;
 }
 
 const mineOf = perBrowser("keys", fresh);
@@ -148,13 +175,13 @@ function name(body: Body, list: Body) {
 export const routes: Routes = {
   "GET /consumers": (ctx) => {
     const list = mine(ctx);
-    return { ...list, consumers: list.consumers.map((k: Body) => shown(k, list)) };
+    return { ...list, consumers: list.consumers.map((k: Body) => ({ ...shown(k, list), ...usersFor(k, ctx.flags) })) };
   },
   "POST /consumers": asksIfSet((ctx) => {
     const { body } = ctx;
     if (ctx.flags.has("bad")) return refuse(500, "invalid_config", "The config file is broken.");
     const ruleFields = ["paused", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"];
-    const odd = Object.keys(body).find((f) => !["name", "accounts", "order", "next_models", "same_as", "note", "admin_key", ...ruleFields].includes(f));
+    const odd = Object.keys(body).find((f) => !["name", "accounts", "order", "next_models", "same_as", "note", "users", "admin_key", ...ruleFields].includes(f));
     if (odd) return refuse(400, "invalid_body", "The gateway could not read this request.");
     // all or nothing
     if (ctx.flags.has("lost")) return refuse(400, "invalid_rule", "tokens_per_day: the gateway does not take this limit.");
@@ -162,9 +189,15 @@ export const routes: Routes = {
     const rules = Object.fromEntries(ruleFields.flatMap((f) => (body[f] == null ? [] : [[f, body[f]]])));
     const list = mine(ctx, true);
     const key: Body = { name: body.name, managed_by: "gateway", protected: false, key_list: [fresh8()], created_at: ago(0), state: rules.paused ? "paused" : "active", rules: Object.keys(rules).length ? rules : null, undo: null, note: body.note, usage_access: "own" };
+    const users = usersIn(body.users ?? [], ctx.flags);
+    if (!Array.isArray(users)) return users;
+    key.users = users;
+    if (ctx.flags.delete("keyfails")) return refuse(502, "not_applied", "The change did not work and is undone.");
+    if (ctx.flags.delete("raced")) list.consumers.push({ ...list.consumers[0], name: body.name, users: [] });
     const wrong = name(body, list) ?? access(key, body, list);
     if (wrong) return wrong;
     list.consumers.push(key);
+    if (ctx.flags.delete("answerlost")) return new Response("Bad Gateway", { status: 502 });
     return { name: key.name, key: newKey(), consumer: shown(key, list) };
   }),
   "PATCH /consumers/:name/rules": change((key, { body, flags }) => {
@@ -174,6 +207,19 @@ export const routes: Routes = {
     if ("paused" in rules) key.state = rules.paused ? "paused" : "active";
   }),
   "PUT /consumers/:name/accounts": asksIfSet(change((key, { body, flags }, list) => (noOwner(flags) && followers(list, key.name).some((k) => k.ask_ai) ? refuse(409, "ask_key_owner_only", "The key Ask AI answers with follows this one, so only an owner or the admin key changes it.") : access(key, body, list)))),
+  "PUT /consumers/:name/users": asks(
+    change((key, { body, flags }) => {
+      const users = usersIn(body.users, flags);
+      if (!Array.isArray(users)) return users;
+      // the ones this reader is not told about stay
+      const hidden = seesPeople(flags) ? [] : key.users.filter((id: string) => id !== meOf(flags));
+      key.users = [...hidden, ...users];
+    }),
+    ({ params, body, flags }) => {
+      const had: string[] = mineOf(flags).consumers.find((k: Body) => k.name === params.name)?.users ?? [];
+      return flags.has("always") || body.users.some((id: string) => !had.includes(id));
+    },
+  ),
   // twice is back again
   "POST /consumers/:name/undo": change((key, { flags }, list) => {
     if (flags.has("undone")) return refuse(409, "undo_outdated", "An account is gone.");
