@@ -383,7 +383,7 @@ func modelExecutionStreamErrorFromMessage(errMsg *interfaces.ErrorMessage) *Mode
 	}
 	message := ""
 	if errMsg.Error != nil {
-		message = errMsg.Error.Error()
+		message = ClientErrorText(errMsg.Error)
 	}
 	return &ModelExecutionStreamError{
 		StatusCode: errMsg.StatusCode,

@@ -453,7 +453,7 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 		for _, value := range auth.SafeResponseHeaders(err).Values("Retry-After") {
 			c.Writer.Header().Add("Retry-After", value)
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		c.JSON(status, gin.H{"error": handlers.ClientErrorText(err)})
 		return
 	}
 	if selected == nil {
@@ -567,7 +567,7 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 			selection.End("request_failed")
 		}
 		helps.RecordAPIResponseError(ctx, cfg, err)
-		c.JSON(clienterror.HTTPStatusFromErrorOr(err, http.StatusBadGateway), gin.H{"error": err.Error()})
+		c.JSON(clienterror.HTTPStatusFromErrorOr(err, http.StatusBadGateway), gin.H{"error": handlers.ClientErrorText(err)})
 		return
 	}
 	closeResponseBody := func() error {

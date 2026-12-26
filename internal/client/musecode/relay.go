@@ -25,6 +25,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 	"github.com/tanguc/ay-gateway/sdk/ay/auth"
 	coreexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
@@ -233,14 +234,14 @@ func (h *Handler) Handle(c *gin.Context) {
 				return
 			}
 			if lastErr != nil {
-				c.JSON(clienterror.HTTPStatusFromErrorOr(lastErr, http.StatusBadGateway), gin.H{"error": lastErr.Error()})
+				c.JSON(clienterror.HTTPStatusFromErrorOr(lastErr, http.StatusBadGateway), gin.H{"error": handlers.ClientErrorText(lastErr)})
 				return
 			}
 			status := clienterror.HTTPStatusFromErrorOr(errSelect, http.StatusServiceUnavailable)
 			for _, value := range auth.SafeResponseHeaders(errSelect).Values("Retry-After") {
 				c.Writer.Header().Add("Retry-After", value)
 			}
-			c.JSON(status, gin.H{"error": errSelect.Error()})
+			c.JSON(status, gin.H{"error": handlers.ClientErrorText(errSelect)})
 			return
 		}
 		if selected == nil {
@@ -249,7 +250,7 @@ func (h *Handler) Handle(c *gin.Context) {
 				return
 			}
 			if lastErr != nil {
-				c.JSON(clienterror.HTTPStatusFromErrorOr(lastErr, http.StatusBadGateway), gin.H{"error": lastErr.Error()})
+				c.JSON(clienterror.HTTPStatusFromErrorOr(lastErr, http.StatusBadGateway), gin.H{"error": handlers.ClientErrorText(lastErr)})
 				return
 			}
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Meta auth unavailable"})
@@ -272,7 +273,7 @@ func (h *Handler) Handle(c *gin.Context) {
 						lastErr = errPrep
 						continue
 					}
-					c.JSON(clienterror.HTTPStatusFromErrorOr(errPrep, http.StatusBadGateway), gin.H{"error": errPrep.Error()})
+					c.JSON(clienterror.HTTPStatusFromErrorOr(errPrep, http.StatusBadGateway), gin.H{"error": handlers.ClientErrorText(errPrep)})
 					return
 				}
 				if prepared != nil {
@@ -293,7 +294,7 @@ func (h *Handler) Handle(c *gin.Context) {
 				lastErr = errAttempt
 				continue
 			}
-			c.JSON(clienterror.HTTPStatusFromErrorOr(errAttempt, http.StatusBadGateway), gin.H{"error": errAttempt.Error()})
+			c.JSON(clienterror.HTTPStatusFromErrorOr(errAttempt, http.StatusBadGateway), gin.H{"error": handlers.ClientErrorText(errAttempt)})
 			return
 		}
 		if isRequestScopedContinue(action, okAction) {
@@ -310,7 +311,7 @@ func (h *Handler) Handle(c *gin.Context) {
 		return
 	}
 	if lastErr != nil {
-		c.JSON(clienterror.HTTPStatusFromErrorOr(lastErr, http.StatusBadGateway), gin.H{"error": lastErr.Error()})
+		c.JSON(clienterror.HTTPStatusFromErrorOr(lastErr, http.StatusBadGateway), gin.H{"error": handlers.ClientErrorText(lastErr)})
 		return
 	}
 	c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Meta auth unavailable"})

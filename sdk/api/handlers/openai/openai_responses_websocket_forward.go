@@ -778,7 +778,7 @@ func buildResponsesWebsocketErrorPayload(errMsg *interfaces.ErrorMessage) ([]byt
 			errText = http.StatusText(status)
 		}
 		if errMsg.Error != nil && strings.TrimSpace(errMsg.Error.Error()) != "" {
-			errText = errMsg.Error.Error()
+			errText = handlers.ClientErrorText(errMsg.Error)
 		}
 	}
 

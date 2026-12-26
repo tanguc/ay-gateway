@@ -95,9 +95,10 @@ went out without it, and every change through the API or the page answered 422 `
 these keys should go on without a proxy. The ids of the accounts stay as they are, so pins and pools still fit.
 
 For clients that read error texts: **an error no longer says where the request went**. When a provider can't be
-reached, the client gets the reason (`dial tcp: ...: connection refused`) without the method and the address in front
-of it. The whole error is in the gateway's log as `request to a provider failed`, with a login and the values of a
-query blanked. The 503 `auth_not_found` and `auth_unavailable` keep status and type and name the model only:
+reached, the client gets the reason (`dial tcp: connect: connection refused`, `dial tcp: lookup: no such host`) without
+the method and the address in front of it, and without the host, the port or the name server of the connection. This
+holds for errors in a stream as well. The whole error is in the gateway's log as `request to a provider failed`, with a
+login and the values of a query blanked. The 503 `auth_not_found` and `auth_unavailable` keep status and type and name the model only:
 `no auth available (model=...)`. The providers, which are account names for bought keys, are in the log.
 
 With `account-scope`: **a model that only accounts outside the reach of a key have is an unknown model for that

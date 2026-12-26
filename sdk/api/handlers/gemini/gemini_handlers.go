@@ -437,7 +437,7 @@ func (h *GeminiAPIHandler) forwardGeminiStream(c *gin.Context, flusher http.Flus
 			}
 			errText := http.StatusText(status)
 			if errMsg.Error != nil && errMsg.Error.Error() != "" {
-				errText = errMsg.Error.Error()
+				errText = handlers.ClientErrorText(errMsg.Error)
 			}
 			body := buildGeminiErrorResponseBody(status, errText)
 			if alt == "" {
