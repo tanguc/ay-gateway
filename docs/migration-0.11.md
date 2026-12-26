@@ -86,7 +86,8 @@ server:
 
 In a config that still has the layout from before `config-version: 8`, it is `remote-lookups: true` at the top level.
 The setting applies without a restart. A source you set yourself under `models` (`catalog`, `codex-catalog`,
-`devin-catalog`) is read as before, with or without it. `POST /models/refresh` answers `skipped` for a list that has
+`devin-catalog`) is read as before, with or without it. A source at a link-local or cloud metadata address is not
+fetched, and neither is a redirect that leads to one. `POST /models/refresh` answers `skipped` for a list that has
 no source of its own while the setting is off. See
 [what the gateway contacts on its own](../README.md#what-the-gateway-contacts-on-its-own).
 

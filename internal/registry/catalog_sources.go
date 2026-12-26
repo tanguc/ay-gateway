@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/netguard"
 )
 
 const embeddedCatalogSource = "embed"
@@ -238,6 +240,17 @@ func (u *catalogUpdater) refreshOnDemand(ctx context.Context, fallbackSource str
 	}, nil
 }
 
+// catalogClient reads a list of models from an address of the settings. Each
+// connection is checked right before it is made, so a name or a redirect that
+// leads to a link-local or metadata address gets no request.
+var catalogClient = newCatalogClient()
+
+func newCatalogClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: netguard.Dial(0)}).DialContext
+	return &http.Client{Transport: transport}
+}
+
 func readCatalogSource(ctx context.Context, source string) ([]byte, error) {
 	var reader io.ReadCloser
 	if filepath.IsAbs(source) {
@@ -251,7 +264,7 @@ func readCatalogSource(ctx context.Context, source string) ([]byte, error) {
 		if errRequest != nil {
 			return nil, errRequest
 		}
-		resp, errDo := http.DefaultClient.Do(req)
+		resp, errDo := catalogClient.Do(req)
 		if errDo != nil {
 			return nil, errDo
 		}
