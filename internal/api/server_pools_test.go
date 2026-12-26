@@ -654,3 +654,43 @@ func TestAnUndoIntoAPoolNeedsThePoolOfThen(t *testing.T) {
 		out(t, e)
 	})
 }
+
+// A pool names its accounts. Somebody with keys and without the right to see
+// accounts reads how many a pool has, in the list and in the answer of a change.
+func TestAPoolNamesItsAccountsOnlyToWhoSeesAccounts(t *testing.T) {
+	e, _ := newAskEnv(t, askSetting)
+	ada := e.owner(t)
+	if rec, _ := ada.try(t, "POST", "/pools", m{"name": "acme", "accounts": []m{{"id": "one.json", "share": 70}, {"id": "two.json", "share": 30}}, "order": "by-share"}); rec.Code != http.StatusCreated {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	keys := ada.sure(t, "POST", "/roles", m{"name": "Keys", "rights": m{"keys": []string{"see", "change"}}}).ID
+	both := ada.sure(t, "POST", "/roles", m{"name": "Both", "rights": m{"keys": []string{"see"}, "accounts": []string{"see"}}}).ID
+	bob, cara := e.member(t, ada, "Bob", keys, nil), e.member(t, ada, "Cara", both, nil)
+	dan := e.member(t, ada, "Dan", "key-manager", []string{"one.json", "two.json"})
+
+	for name, u := range map[string]*user{"an owner": ada, "who sees accounts": cara, "who is limited to these accounts": dan} {
+		if rec, _ := u.try(t, "GET", "/pools", nil); !strings.Contains(rec.Body.String(), `"id":"one.json"`) || !strings.Contains(rec.Body.String(), `"id":"two.json"`) {
+			t.Errorf("%s reads %s", name, rec.Body)
+		}
+	}
+	const blank = `"accounts":[{"id":"","present":true,"share":70},{"id":"","present":true,"share":30}]`
+	hidden := func(what, body string) {
+		t.Helper()
+		if strings.Contains(body, "one.json") || strings.Contains(body, "two.json") || strings.Contains(body, "claude") || !strings.Contains(body, blank) {
+			t.Errorf("%s: %s", what, body)
+		}
+	}
+	rec, _ := bob.try(t, "GET", "/pools", nil)
+	hidden("the list", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), `"name":"acme"`) || !strings.Contains(rec.Body.String(), `"order":"by-share"`) {
+		t.Errorf("the rest of the pool is gone: %s", rec.Body)
+	}
+	if rec, _ = bob.try(t, "PATCH", "/pools/acme", m{"note": "for editors"}); rec.Code != http.StatusOK {
+		t.Fatalf("a note = %d %s", rec.Code, rec.Body)
+	}
+	hidden("the answer of a change", rec.Body.String())
+	if rec, _ = bob.try(t, "POST", "/pools/acme/undo", m{}); rec.Code != http.StatusOK {
+		t.Fatalf("undo = %d %s", rec.Code, rec.Body)
+	}
+	hidden("the answer of an undo", rec.Body.String())
+}

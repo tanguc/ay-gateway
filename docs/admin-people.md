@@ -257,7 +257,7 @@ accounts are the exception: they name accounts within their own as before, see [
 | Route | Right | |
 |---|---|---|
 | `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key |
-| `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools) |
+| `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools). Without `accounts` see each account has `"id": ""`, with its `share` and `present` and no `provider` or `kind`, so the list says how many accounts a pool has and not which. The answers of a change and of an undo are the same. People limited to accounts read the names, their pools hold only accounts of their own |
 | `POST /pools` | `keys` change and `accounts` see | `{"name", "note", "order", "accounts", "next_models"}`. A pool names accounts, so a key manager who is limited to some accounts makes none |
 | `PATCH /pools/<name>` | `keys` change, with `accounts` also `accounts` see | the same fields |
 | `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back, for 7 days |

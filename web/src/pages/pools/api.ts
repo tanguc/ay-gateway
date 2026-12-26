@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, part } from "@/api/client";
 
 export type Order = "fill-first" | "in-turn" | "by-share";
+/** id is "" for someone who does not see accounts: they get how many there are */
 export type PoolAccount = { id: string; share: number | null; present?: boolean; provider?: string; kind?: string };
 export type NextModels = { on: boolean; models: string[] };
 export type Pool = {

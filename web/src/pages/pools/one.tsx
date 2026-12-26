@@ -26,7 +26,7 @@ import { app, list } from "@/lib/words";
 import { Page } from "@/shell/page";
 import { type NextModels, type Order, type Pool, type PoolBody, removePool, savePool, usePools } from "./api";
 import { PoolForm } from "./form";
-import { bodyOf, type Member, membersOf, modelsOf, move, orderOf, orders, poolWords, statusOf, whatNext } from "./logic";
+import { bodyOf, type Member, membersOf, modelsOf, move, orderOf, orders, poolWords, statusOf, unnamedIn, unnamedText, whatNext } from "./logic";
 import { MemberRow } from "./member";
 import { useUndo } from "./undo";
 
@@ -61,6 +61,8 @@ function One({ pool, stale }: { pool: Pool; stale: boolean }) {
   const [open, setOpen] = useState<"edit" | "remove" | null>(null);
   const [problem, setProblem] = useState("");
   const members = membersOf(pool.accounts, accounts.data);
+  // the order is saved with the accounts, which have no name here
+  const unnamed = unnamedIn(pool);
   const state = statusOf(members, forecast.data, now);
   // the pool of the key Ask AI answers with is for owners
   const keys = useKeys();
@@ -103,7 +105,7 @@ function One({ pool, stale }: { pool: Pool; stale: boolean }) {
     <Page
       title={pool.name}
       sub={pool.note || undefined}
-      mark={<Status tone={state.tone}>{state.text}</Status>}
+      mark={!unnamed && <Status tone={state.tone}>{state.text}</Status>}
       back={{ to: "/pools", label: "Pools" }}
       locks
       main={
@@ -157,10 +159,12 @@ function One({ pool, stale }: { pool: Pool; stale: boolean }) {
             }
           >
             <div className="px-card pb-3.5">
-              {may ? <Segmented label="Who answers" value={pool.order} onChange={setOrder} items={orders.map(({ value, label }) => ({ value, label }))} /> : <p className="b">{orderOf(pool.order).label}</p>}
+              {may && !unnamed ? <Segmented label="Who answers" value={pool.order} onChange={setOrder} items={orders.map(({ value, label }) => ({ value, label }))} /> : <p className="b">{orderOf(pool.order).label}</p>}
               <p className="sec mt-2">{orderOf(pool.order).note}</p>
             </div>
-            {members.length ? (
+            {unnamed ? (
+              <p className="sec border-t border-border px-card py-4">{unnamedText(unnamed)}</p>
+            ) : members.length ? (
               <ol className="border-t border-border px-card pb-2.5" aria-busy={saving.busy}>
                 {members.map((m, i) => (
                   <MemberRow key={m.id} m={m} i={i} order={pool.order} link>
@@ -181,19 +185,21 @@ function One({ pool, stale }: { pool: Pool; stale: boolean }) {
         </div>
         <div className="stk">
           <Keys pool={pool} />
-          <Card title="What happens next">
-            <ol className="stp px-card pb-4">
-              {whatNext(pool, members, forecast.data, now, (id) => models.data?.find((m) => m.id === id)?.name || id).map((s) => (
-                <li key={s.title}>
-                  <span className={cn("dot1", s.dot)} />
-                  <div className="[overflow-wrap:anywhere]">
-                    <p className="b">{s.title}</p>
-                    <p className="sm sec">{s.text}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </Card>
+          {!unnamed && (
+            <Card title="What happens next">
+              <ol className="stp px-card pb-4">
+                {whatNext(pool, members, forecast.data, now, (id) => models.data?.find((m) => m.id === id)?.name || id).map((s) => (
+                  <li key={s.title}>
+                    <span className={cn("dot1", s.dot)} />
+                    <div className="[overflow-wrap:anywhere]">
+                      <p className="b">{s.title}</p>
+                      <p className="sm sec">{s.text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
         </div>
       </div>
       {open === "edit" && <PoolForm pool={pool} members={members} accounts={accounts.data ?? []} onClose={() => setOpen(null)} />}

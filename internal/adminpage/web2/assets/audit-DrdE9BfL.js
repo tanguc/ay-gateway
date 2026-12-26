@@ -1,1 +1,0 @@
-import{H as e}from"./shell-BWwfofye.js";import{k as t}from"./index-BTk6kT-I.js";function n(n,r){return e({queryKey:[`audit`],queryFn:({signal:e})=>t.get(`/audit`,{query:{limit:1e3},signal:e}).then(e=>e.entries??[]),enabled:n,staleTime:6e4,select:r})}export{n as t};

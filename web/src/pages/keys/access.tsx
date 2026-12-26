@@ -81,7 +81,8 @@ export function AccessSheet({ rows, list, choices, onClose, onSaved }: AccessPro
   const reach = useReach(source);
   const missing = sourceMissing(source);
   const locked = !!one?.key?.protected;
-  const cut = one ? one.accounts.filter((a) => !reach.includes(a.id)).map((a) => a.name) : [];
+  // a pool whose accounts have no name here: what stops is not known
+  const cut = one && !reach.includes("") ? one.accounts.filter((a) => !reach.includes(a.id)).map((a) => a.name) : [];
   const was = one?.key?.pool;
 
   const save = async () => {

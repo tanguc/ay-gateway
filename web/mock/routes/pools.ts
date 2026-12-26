@@ -3,7 +3,8 @@ import { ago, asks, noOwner, refuse, type Routes } from "../lib";
 
 // Besides the flags of the server: `share` for shares, `next` for going on with
 // another model, `shared` for a pool with keys this person can't see, `lost` for
-// a key whose pool is gone, `many` for 60 pools
+// a key whose pool is gone, `many` for 60 pools. The recruiter does not see
+// accounts and gets how many a pool has
 
 const usedBy = (name: string) => keys.filter((k) => k.pool === name).map((k) => k.name);
 
@@ -11,11 +12,12 @@ type Row = { name: string; note: string; order: string; accounts: string[] };
 
 function view(p: Row, flags: Set<string>) {
   const share = flags.has("share");
+  const named = !flags.has("recruiter");
   return {
     name: p.name,
     note: p.note,
     order: share ? "by-share" : p.order,
-    accounts: p.accounts.map((id, i) => ({ id, share: share ? (i ? 30 : 70) : null, present: !id.startsWith("gone"), provider: id.split(/[-:]/)[0], kind: id.includes(":") ? "bought_key" : "plan" })),
+    accounts: p.accounts.map((id, i) => ({ id: named ? id : "", share: share ? (i ? 30 : 70) : null, present: !id.startsWith("gone"), ...(named && { provider: id.split(/[-:]/)[0], kind: id.includes(":") ? "bought_key" : "plan" }) })),
     next_models: flags.has("next") ? { on: true, models: ["gpt-6-luna"] } : { on: false, models: [] },
     used_by: usedBy(p.name),
     differ: flags.has("lost") ? usedBy(p.name).slice(0, 1) : [],

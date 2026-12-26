@@ -1,6 +1,6 @@
 import { type Account, leftOf } from "@/api/accounts";
 import type { Tone } from "@/components/ui/status";
-import { percent, span } from "@/lib/format";
+import { percent, plural, span } from "@/lib/format";
 import { list, provider } from "@/lib/words";
 import type { Forecast } from "@/api/usage";
 import { kindOf, runsOut } from "../accounts/logic";
@@ -18,10 +18,15 @@ export type Member = { id: string; ids: string[]; name: string; kind: string; sh
 
 const shortName = (id: string) => id.replace(/\.json$/, "").replace(/:[0-9a-f]{12}$/, "");
 
+/** How many accounts of a pool came without a name */
+export const unnamedIn = (pool: Pick<Pool, "accounts">) => pool.accounts.filter((a) => !a.id).length;
+export const unnamedText = (n: number) => `${plural(n, "account")}. Their names are for people who see accounts.`;
+
 export function membersOf(accounts: PoolAccount[], all: Account[] | undefined): Member[] {
   const owner = new Map((all ?? []).flatMap((a) => [a.id, ...a.account_ids].map((id) => [id, a] as const)));
   const out = new Map<string, Member>();
   for (const one of accounts) {
+    if (!one.id) continue;
     const account = owner.get(one.id);
     const id = account?.id ?? one.id;
     const have = out.get(id);

@@ -16,7 +16,7 @@ import { Page } from "@/shell/page";
 import { useForecast } from "@/api/usage";
 import { type Pool, type PoolList, usePools } from "./api";
 import { PoolForm } from "./form";
-import { membersOf, orderOf, statusOf } from "./logic";
+import { membersOf, orderOf, statusOf, unnamedIn, unnamedText } from "./logic";
 import { MemberRow } from "./member";
 import { PoolPage } from "./one";
 import "./pools.css";
@@ -135,6 +135,7 @@ function PoolCard({ pool, accounts, tokens: spent }: { pool: Pool; accounts?: Ac
   const now = useNow();
   const forecast = useForecast(can("usage") && !!accounts);
   const members = membersOf(pool.accounts, accounts);
+  const unnamed = unnamedIn(pool);
   const state = statusOf(members, forecast.data, now);
   return (
     <section className="card flex flex-col" aria-label={`Pool ${pool.name}`}>
@@ -147,17 +148,23 @@ function PoolCard({ pool, accounts, tokens: spent }: { pool: Pool; accounts?: Ac
           </h2>
           <p className="sec [overflow-wrap:anywhere]">{pool.note || "No note"}</p>
         </div>
-        <Status tone={state.tone} className="max-w-[60%] shrink-0 whitespace-normal [overflow-wrap:anywhere]">
-          {state.text}
-        </Status>
+        {!unnamed && (
+          <Status tone={state.tone} className="max-w-[60%] shrink-0 whitespace-normal [overflow-wrap:anywhere]">
+            {state.text}
+          </Status>
+        )}
       </div>
       <p className="sm dim px-card pb-2">{orderOf(pool.order).label}</p>
-      <ol className="px-card pb-2">
-        {members.slice(0, 6).map((m, i) => (
-          <MemberRow key={m.id} m={m} i={i} order={pool.order} />
-        ))}
-        {members.length > 6 && <li className="mb sec">And {members.length - 6} more</li>}
-      </ol>
+      {unnamed ? (
+        <p className="sec px-card pb-3">{unnamedText(unnamed)}</p>
+      ) : (
+        <ol className="px-card pb-2">
+          {members.slice(0, 6).map((m, i) => (
+            <MemberRow key={m.id} m={m} i={i} order={pool.order} />
+          ))}
+          {members.length > 6 && <li className="mb sec">And {members.length - 6} more</li>}
+        </ol>
+      )}
       <p className="sm sec mt-auto border-t border-border px-card py-3">
         {plural(pool.used_by.length, "key")}
         {spent !== null && `, ${tokens(spent)} tokens today`}

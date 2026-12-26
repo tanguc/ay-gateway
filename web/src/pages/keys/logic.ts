@@ -256,6 +256,8 @@ export function byHand(app: string, { addresses: at }: Setup, secret: string): {
 }
 
 export const poolText = (pool: Pool, choices: Choice[]) => {
+  // without the right to see accounts the gateway says how many, not which
+  if (pool.accounts.some((a) => !a.id)) return plural(pool.accounts.length, "account");
   const names = pool.accounts.map((a) => choices.find((c) => c.id === a.id)?.name ?? a.id.replace(/\.json$/, ""));
   return pool.order === "fill-first" ? names.join(", then ") || "No account" : list(names, 6) || "No account";
 };

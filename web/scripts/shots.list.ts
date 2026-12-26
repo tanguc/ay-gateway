@@ -633,6 +633,33 @@ export const shots: Shot[] = [
   { name: "pools-bad", path: "/pools", mock: "bad", sizes: ["wide", "phone"] },
   { name: "pools-lost", path: "/pools", mock: "lost", sizes: ["wide"] },
   { name: "pools-viewer", path: "/pools", mock: "viewer", sizes: ["wide"] },
+  {
+    name: "pools-no-accounts",
+    path: "/pools",
+    mock: "recruiter",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByText("Their names are for people who see accounts.").first().waitFor();
+      if (await page.getByText("claude-personal").count()) throw new Error("a role without accounts see reads the accounts of a pool");
+    },
+  },
+  {
+    name: "pool-no-accounts",
+    path: "/pools/client",
+    mock: "recruiter",
+    sizes: ["wide", "phone"],
+    act: (page) => page.getByText("Their names are for people who see accounts.").waitFor(),
+  },
+  {
+    name: "keys-new-pool-no-accounts",
+    path: "/keys?new",
+    mock: "recruiter",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByRole("radio", { name: /^work/ }).waitFor();
+      if (await page.getByText(", then ").count()) throw new Error("a role without accounts see reads the accounts of a pool");
+    },
+  },
   { name: "pool", path: "/pools/client", mock: "next" },
   { name: "pool-share", path: "/pools/client", mock: "share", sizes: ["wide", "phone"] },
   { name: "pool-shared", path: "/pools/client", mock: "shared", sizes: ["wide"] },

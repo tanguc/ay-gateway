@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Account } from "@/api/accounts";
-import { apart, bodyOf, evenShares, memberOf, membersOf, modelsOf, move, statusOf, whatNext } from "./logic";
+import { apart, bodyOf, evenShares, memberOf, membersOf, modelsOf, move, statusOf, unnamedIn, unnamedText, whatNext } from "./logic";
 
 const now = new Date("2026-01-10T12:00:00Z");
 const account = (name: string, more: Partial<Account> = {}): Account => ({
@@ -34,6 +34,17 @@ test("the keys of a bought account are one line", () => {
 
 test("an account nobody knows keeps a name", () => {
   expect(membersOf([{ id: "gone.json", share: null, present: false, provider: "codex" }], [a])[0]).toMatchObject({ name: "gone", kind: "Codex", gone: true });
+});
+
+test("accounts without a name are counted, not listed", () => {
+  const accounts = [
+    { id: "", share: null, present: true },
+    { id: "", share: null, present: true },
+  ];
+  expect(membersOf(accounts, undefined)).toEqual([]);
+  expect(unnamedIn({ accounts })).toBe(2);
+  expect(unnamedText(2)).toBe("2 accounts. Their names are for people who see accounts.");
+  expect(unnamedIn({ accounts: [{ id: "a.json", share: null }] })).toBe(0);
 });
 
 test("shares are whole and add up to 100", () => {
