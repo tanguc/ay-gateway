@@ -547,7 +547,8 @@ func TestCheckingKeysNeverReachesTheGatewayItself(t *testing.T) {
 		wantCode(t, rec, http.StatusForbidden, "own_check")
 	}
 	m.must(t, http.StatusOK, "GET", "/v8/management/server/server-id", "")
-	for range 19 {
+	// the three addresses above were looked up and count, like the check
+	for range 16 {
 		m.post(t, "/api/providers/check", check)
 	}
 	rec := m.adminBrowser.do(t, "POST", "/api/providers/check", check)
