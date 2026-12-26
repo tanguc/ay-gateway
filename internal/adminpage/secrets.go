@@ -4,6 +4,7 @@
 package adminpage
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/MoeForge/moego/regexp"
@@ -41,6 +42,13 @@ var secretHeader = regexp.MustCompile(`(?im)^([a-z0-9_-]*(?:authorization|key|to
 // What it does not know it cannot find, so a request body can still hold
 // something private and is only shown when asked for.
 func hideSecrets(text string, known ...string) string {
+	// longest first: one secret can be the start of another, and the shorter
+	// one would leave the rest of the longer in the text
+	longer := func(a, b string) int { return len(b) - len(a) }
+	if !slices.IsSortedFunc(known, longer) {
+		known = slices.Clone(known)
+		slices.SortStableFunc(known, longer)
+	}
 	for _, secret := range known {
 		// a very short one would match inside ordinary words
 		if len(secret) >= 6 {

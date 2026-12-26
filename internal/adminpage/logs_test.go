@@ -4,6 +4,7 @@
 package adminpage
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,6 +23,20 @@ func TestFailedRequestListHasOnlyTheOutside(t *testing.T) {
 	want := failedRequest{Time: "2026-12-24T10:11:12+01:00", Method: "POST", Route: "/v1/messages", Status: 529, Model: "claude-opus-5-6", Error: "Overloaded, token=" + hidden, Account: "two.json", Consumer: "bot"}
 	if one != want {
 		t.Errorf("got  %+v\nwant %+v", one, want)
+	}
+}
+
+// One secret can be the start of another, like two client keys of a team. The
+// order they come in is that of the config.
+func TestASecretThatStartsLikeAnotherIsHiddenWhole(t *testing.T) {
+	for _, known := range [][]string{{"acme-team", "acme-team-blue-falcon"}, {"acme-team-blue-falcon", "acme-team"}, {"acme-team", "acme-team-blue", "acme-team-blue-falcon"}} {
+		before := slices.Clone(known)
+		if got := hideSecrets("sent with acme-team-blue-falcon, then acme-team", known...); got != "sent with "+hidden+", then "+hidden {
+			t.Errorf("known %v: %q", known, got)
+		}
+		if !slices.Equal(known, before) {
+			t.Errorf("the list of the caller changed: %v", known)
+		}
 	}
 }
 
