@@ -27,9 +27,10 @@ import { useAudit } from "@/api/audit";
 import { type Forecast, useForecast } from "@/api/usage";
 import { type Program, usePrograms, useSetup } from "./data";
 import { OldKey } from "./dialogs";
+import { setupPrompt } from "./setup";
 import { TypeName } from "./fields";
 import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
-import { appOf, auditWords, blindNote, blindText, type Choice, endsIn, howFull, mainProgram, noteOf, type Row, setupPrompt, stateOf, warningOf, works } from "./logic";
+import { appOf, auditWords, blindNote, blindText, type Choice, endsIn, howFull, mainProgram, noteOf, type Row, stateOf, warningOf, works } from "./logic";
 
 export type Ask = "renew" | "pause" | "revoke" | "access" | "edit" | "sees" | "label" | "name";
 type Props = { row: Row; list: KeyList; onAsk: (what: Ask) => void; mayChange: boolean; /** false: the key sees all usage, so a new or kept key for it is for owners */ mayKey: boolean; /** the config file is broken */ locked: boolean };

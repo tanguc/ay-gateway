@@ -7,7 +7,7 @@ import { Note } from "@/components/ui/note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { say } from "@/api/errors";
 import { useSetup } from "./data";
-import { byHand, setupPrompt } from "./logic";
+import { byHand, pasteText, setupPrompt } from "./setup";
 
 type Props = {
   title: string;
@@ -74,7 +74,7 @@ export function KeySecret({ title, name, app, secret, below, problem, onClose }:
             </Note>
           ) : how === "agent" ? (
             <>
-              <p className="sec">Paste this into the agent that works on your app. It does the rest.</p>
+              <p className="sec">{pasteText(app)}</p>
               <Note className="flex-col gap-0! p-0!">
                 <pre className="pr num" tabIndex={0} aria-label="The prompt">
                   {prompt}

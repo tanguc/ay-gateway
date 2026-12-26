@@ -4,7 +4,7 @@ import type { Tone } from "@/components/ui/status";
 import { percent, plural, type Times, tokens } from "@/lib/format";
 import { app as appWord, keyEnd, labelOf, list, noName, plainNote, provider } from "@/lib/words";
 import type { AuditEntry } from "@/api/audit";
-import type { Pool, Program, Setup } from "./data";
+import type { Pool, Program } from "./data";
 
 const day = 24 * 3600_000;
 
@@ -241,34 +241,6 @@ export function rulesDiff(old: KeyRules | null | undefined, next: KeyRules): Key
 }
 
 export const inDays = (days: number, now = Date.now()) => new Date(now + days * day).toISOString().replace(/\.\d+Z$/, "Z");
-
-/** What goes to a coding agent. Without `secret` it says where the key is */
-export function setupPrompt(app: string, { addresses: at }: Setup, secret?: string) {
-  return [
-    `Connect ${app} to our AI gateway.`,
-    "",
-    `Address for the Claude format: ${at.claude}`,
-    `Address for the OpenAI format: ${at.openai}`,
-    `Address for the Gemini format: ${at.gemini}`,
-    secret ? `Key: ${secret}` : "Key: it is in the environment variable AY_KEY. If it is missing, ask me to set it. Don't ask me to paste it into this chat.",
-    "",
-    "Do this:",
-    "1. Find where this project calls an AI service.",
-    `2. Use the address above that fits, and read the key from AY_KEY.${secret ? " Save the key in a file that git ignores." : ""}`,
-    `3. Get the list of models from ${at.openai}/models. Use only names from that list.`,
-    "4. Send one short test request and show me the answer.",
-    "5. Tell me which files you changed.",
-    "",
-    "Never print the key, and never put it in git.",
-    "If the gateway refuses a request, show me its message. It says why.",
-  ].join("\n");
-}
-
-export function byHand(app: string, { addresses: at }: Setup, secret: string): { text: string; lines: string } {
-  if (app === "Claude Code") return { text: "Put these two lines in the terminal where you start Claude Code.", lines: `export ANTHROPIC_BASE_URL=${at.claude}\nexport ANTHROPIC_AUTH_TOKEN=${secret}` };
-  if (app === "Codex") return { text: "Put these two lines in the terminal where you start Codex.", lines: `export OPENAI_BASE_URL=${at.openai}\nexport OPENAI_API_KEY=${secret}` };
-  return { text: "Most apps ask for these two. Apps in the Claude format use the address without /v1.", lines: `Address ${at.openai}\nKey ${secret}` };
-}
 
 /** What a key can use, for someone who reads no names of accounts */
 export const blindText = (row: Pick<Row, "kind" | "group" | "accounts">) => (row.kind === "named" ? plural(row.accounts.length, "account") : `All of ${row.group}`);

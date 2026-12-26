@@ -3,7 +3,8 @@ import type { Account } from "@/api/accounts";
 import { askPool, type Key, type KeyList } from "@/api/keys";
 import { timesIn } from "@/lib/format";
 import type { Program, Setup } from "./data";
-import { appOf, auditWords, badName, blindText, byHand, choicesOf, endsIn, letters, limitLeft, nameFrom, nameless, notWith, readAmount, rowsOf, rulesDiff, setupPrompt, stateOf, warningOf, writeAmount } from "./logic";
+import { appOf, auditWords, badName, blindText, choicesOf, endsIn, letters, limitLeft, nameFrom, nameless, notWith, readAmount, rowsOf, rulesDiff, stateOf, warningOf, writeAmount } from "./logic";
+import { appKind, byHand, setupPrompt } from "./setup";
 
 const now = new Date("2026-12-24T15:22:00Z");
 const times = timesIn("+01:00");
@@ -139,9 +140,39 @@ describe("setup", () => {
     expect(text).not.toContain("ay_secret");
     expect(setupPrompt("Shop bot", setup, "ay_secret")).toContain("Key: ay_secret");
   });
+  test("the note says which app it is, also with a person behind it", () => {
+    expect(["Claude Code", "claude code, Alex", "Codex", "OpenCode", "Cursor", "Codex-like bot", "Claude Codex", "my app"].map(appKind)).toEqual(["Claude Code", "Claude Code", "Codex", "OpenCode", "Cursor", null, null, null]);
+  });
+  const all = ["Claude Code", "Codex", "OpenCode", "Cursor", "Shop bot"];
+  test.each(all)("%s: with the key it says so, without it the key is nowhere", (app) => {
+    const [without, withKey] = [setupPrompt(app, setup), setupPrompt(app, setup, "ay_secret")];
+    expect(without).not.toContain("ay_secret");
+    expect(without).not.toContain("part of this text");
+    expect(withKey.split("ay_secret")).toHaveLength(2);
+    expect(withKey).toContain("Key: ay_secret\nThe key is part of this text, so paste it only into a tool you trust.");
+    for (const text of [without, withKey]) {
+      expect(text).toContain("https://g.example.com/v1/models");
+      expect(text).toContain("never put it in git");
+      expect(text).not.toMatch(/undefined|null/);
+      // only an app of one's own has code to look at
+      expect(text.includes("Find where this project calls")).toBe(app === "Shop bot");
+    }
+  });
+  test("each app gets the steps that are its own", () => {
+    const claude = setupPrompt("Claude Code", setup, "ay_secret");
+    expect(claude).toContain("ANTHROPIC_BASE_URL to https://g.example.com and ANTHROPIC_AUTH_TOKEN to the key");
+    expect(claude).toContain("~/.claude/settings.json");
+    expect(claude).not.toContain("AY_KEY");
+    expect(setupPrompt("Claude Code", setup)).toContain("ANTHROPIC_AUTH_TOKEN to PUT-THE-KEY-HERE");
+    const codex = setupPrompt("Codex", setup, "ay_secret");
+    expect(codex).toContain('base_url = "https://g.example.com/v1", env_key = "AY_KEY"');
+    expect(codex).toContain("~/.codex/config.toml");
+    expect(setupPrompt("OpenCode", setup)).toContain("{env:AY_KEY}");
+    expect(setupPrompt("Cursor", setup)).toContain("Override OpenAI Base URL");
+  });
   test("by hand", () => {
     expect(byHand("Claude Code", setup, "ay_x").lines).toBe("export ANTHROPIC_BASE_URL=https://g.example.com\nexport ANTHROPIC_AUTH_TOKEN=ay_x");
-    expect(byHand("Codex", setup, "ay_x").lines).toContain("OPENAI_BASE_URL=https://g.example.com/v1");
+    expect(byHand("Codex", setup, "ay_x").lines).toContain('base_url = "https://g.example.com/v1"');
   });
 });
 

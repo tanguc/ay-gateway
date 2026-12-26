@@ -439,6 +439,26 @@ export const shots: Shot[] = [
       await page.getByText("No key was made").waitFor();
     },
   },
+  ...["Claude Code", "Codex", "Cursor", "OpenCode"].flatMap((app): Shot[] =>
+    [false, true].map((hand) => ({
+      name: `key-setup-${app.replace(" ", "-").toLowerCase()}${hand ? "-hand" : ""}`,
+      path: "/keys?new",
+      mock: "always",
+      sizes: ["wide", "phone"],
+      act: async (page) => {
+        await page.getByLabel("Name", { exact: true }).fill("shop-prod");
+        await page.getByLabel("Which app is it for?").selectOption(app);
+        await page.getByRole("checkbox", { name: /^claude-personal/ }).click();
+        await page.getByRole("button", { name: "Make the key" }).click();
+        await page.getByLabel("Your password").fill("example-password");
+        await page.getByRole("button", { name: "Confirm" }).click();
+        await page.getByText("Set it up", { exact: true }).waitFor();
+        if (hand) return page.getByRole("button", { name: "Myself" }).click();
+        await page.getByRole("switch", { name: "Put the key in the prompt" }).click();
+        await page.getByText(`Connect ${app}`).or(page.getByText(`connect ${app}`)).first().waitFor();
+      },
+    })),
+  ),
   {
     name: "key-secret-hand",
     path: "/keys?new", mock: "always",
