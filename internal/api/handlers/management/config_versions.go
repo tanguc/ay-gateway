@@ -699,8 +699,9 @@ func ownerOnly(now, next *yaml.Node) []string {
 // owners like every other change of these accounts. The key itself, its lists
 // and its pool are settings a version never changes, except that an id in them
 // follows its account: such an account is one the key reaches, so that is for
-// owners too.
-func askOnly(now, next *yaml.Node) []string {
+// owners too. A login the key reaches takes its models from the settings for
+// all logins of its provider, so a version with others there is one as well.
+func askOnly(now, next *yaml.Node, live []*coreauth.Auth) []string {
 	// the lists of next differ from those of now only where they followed an
 	// account to its earlier id. Both count, so that no id reaches the key of
 	// Ask AI by following either
@@ -725,6 +726,19 @@ func askOnly(now, next *yaml.Node) []string {
 	}
 	have, will := reached(now), reached(next)
 	paths := []string{}
+	for _, login := range live {
+		if login == nil || !reach(login.ID) {
+			continue
+		}
+		for _, channel := range []string{coreauth.OAuthModelAliasChannel(login.Provider, login.AuthKind()), strings.ToLower(strings.TrimSpace(login.Provider))} {
+			for _, list := range loginModels {
+				path := "oauth." + list + "." + channel
+				if channel != "" && !slices.Contains(paths, path) && !sameNode(ofChannel(now, list, channel), ofChannel(next, list, channel)) {
+					paths = append(paths, path)
+				}
+			}
+		}
+	}
 	for _, pair := range [][2]map[string][]*yaml.Node{{have, will}, {will, have}} {
 		for name, nodes := range pair[0] {
 			path := "api-keys." + name[:strings.IndexByte(name, 0)] + "[]"
@@ -737,11 +751,31 @@ func askOnly(now, next *yaml.Node) []string {
 	return paths
 }
 
+// loginModels are the settings under oauth that decide, by provider, which
+// models the logins have and what they are called.
+var loginModels = []string{"excluded-models", "model-alias", "settings"}
+
+// ofChannel is one of loginModels for a provider. The gateway reads the name of
+// the provider in any case.
+func ofChannel(root *yaml.Node, list, channel string) *yaml.Node {
+	all := resolved(yamlAt(root, "oauth", list))
+	if all == nil || all.Kind != yaml.MappingNode {
+		return nil
+	}
+	var found *yaml.Node
+	for i := 0; i+1 < len(all.Content); i += 2 {
+		if strings.EqualFold(strings.TrimSpace(all.Content[i].Value), channel) {
+			found = all.Content[i+1]
+		}
+	}
+	return found
+}
+
 // forOwners is what makes a version one for owners: where keys and requests
 // go, and the accounts Ask AI answers through.
-func forOwners(now, next *yaml.Node) []string {
+func forOwners(now, next *yaml.Node, live []*coreauth.Auth) []string {
 	paths := ownerOnly(now, next)
-	for _, path := range askOnly(now, next) {
+	for _, path := range askOnly(now, next, live) {
 		if !slices.Contains(paths, path) {
 			paths = append(paths, path)
 		}
@@ -915,7 +949,8 @@ func (h *Handler) GetConfigVersion(c *gin.Context) {
 		return
 	}
 	now := doc.Content[0]
-	plan, err := planBack(h.accountScopeHost(), now, old, h.accountAuths())
+	live := h.accountAuths()
+	plan, err := planBack(h.accountScopeHost(), now, old, live)
 	if err != nil {
 		refuseConsumer(c, err)
 		return
@@ -927,7 +962,7 @@ func (h *Handler) GetConfigVersion(c *gin.Context) {
 		return
 	}
 	changes := differences("", plan.base, next, []versionChange{})
-	out := gin.H{"id": c.Param("id"), "changes": changes, "widens": wider, "stays_as_now": plan.stay, "refused": nil, "owner_only": forOwners(now, next), "follows": plan.follows}
+	out := gin.H{"id": c.Param("id"), "changes": changes, "widens": wider, "stays_as_now": plan.stay, "refused": nil, "owner_only": forOwners(now, next, live), "follows": plan.follows}
 	if len(changes) > maxShownChanges {
 		out["changes"], out["not_shown"] = changes[:maxShownChanges], len(changes)-maxShownChanges
 	}
@@ -977,7 +1012,7 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 		}
 		if p, signedIn := personFrom(c.Request.Context()); signedIn {
 			if p, _ = p.now(); !p.Owner {
-				if paths := forOwners(now, next); len(paths) > 0 {
+				if paths := forOwners(now, next, live); len(paths) > 0 {
 					return errOwnerOnly(paths)
 				}
 			}

@@ -273,7 +273,9 @@ is replaced before that is not kept.
   the same list as `owner_only` above, and nothing is written. A new order of the same entries is no such change.
   The same holds for a version that changes a bought account the key of [Ask AI](ask-ai.md) reaches, in any setting
   of it: another key, name, rank or model list, or an account that comes back or goes. `paths` then has the list the
-  account is in, like `api-keys.claude[]`, and never its name.
+  account is in, like `api-keys.claude[]`, and never its name. It also holds for a signed-in account that key
+  reaches: a version with other `oauth.excluded-models`, `oauth.model-alias` or `oauth.settings` for its provider
+  decides which models answer there, and `paths` has that setting, like `oauth.model-alias.claude`.
 
 Going back does not change who gets in, or over which address. These settings stay as they are now and are
 listed in `stays_as_now`:

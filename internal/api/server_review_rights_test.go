@@ -81,10 +81,12 @@ func goBack(t *testing.T, r *manageEnv, e *peopleEnv, old, now string) (ownerOnl
 // The models of a login Ask AI answers through are for owners on
 // /accounts/settings. The settings for all logins of a provider change them
 // too, and a version can bring back others.
-func TestReviewGoingBackToOtherModelsOfALoginOfAskAIIsForOwners(t *testing.T) {
+func TestGoingBackToOtherModelsOfALoginOfAskAIIsForOwners(t *testing.T) {
 	for name, c := range map[string]struct{ section, now string }{
-		"excluded models": {"oauth:\n  excluded-models:\n    claude:\n      - \"claude-3-*\"\n", "claude-2-*"},
-		"model names":     {"oauth:\n  model-alias:\n    claude:\n      - name: \"claude-3-*\"\n        alias: \"acme-large-1\"\n", "claude-2-*"},
+		"excluded models":  {"oauth:\n  excluded-models:\n    claude:\n      - \"claude-3-*\"\n", "claude-2-*"},
+		"model names":      {"oauth:\n  model-alias:\n    claude:\n      - name: \"claude-3-*\"\n        alias: \"acme-large-1\"\n", "claude-2-*"},
+		"model settings":   {"oauth:\n  settings:\n    claude:\n      - name: \"claude-3-*\"\n        max-context-length: 200000\n", "claude-2-*"},
+		"another spelling": {"oauth:\n  excluded-models:\n    Claude:\n      - \"claude-3-*\"\n", "claude-2-*"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			section := strings.Replace(c.section, "claude-3-*", "claude-opus-made-up", 1)
