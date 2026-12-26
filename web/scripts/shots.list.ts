@@ -65,6 +65,37 @@ const signIn = (what: string) => async (page: Page) => {
   await button("Next")(page);
   await page.getByRole("heading", { name: `Sign in to ${what}` }).waitFor();
 };
+// signs in to a new Claude account, up to its name
+const nameIt = async (page: Page) => {
+  await signIn("Claude")(page);
+  const link = await page.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href");
+  await page.getByLabel("Address of the last page").fill(`http://localhost:54545/callback?code=example&state=${new URL(link!).searchParams.get("state")}`);
+  await button("Next")(page);
+  await page.getByLabel("Name", { exact: true }).waitFor();
+};
+const addNamed = (name: string, then?: (page: Page) => Promise<unknown>, by = "Your password") => async (page: Page) => {
+  if (by !== "Your password") {
+    await page.getByRole("radio", { name: /^Claude/ }).click();
+    await page.getByLabel(by).fill("example-admin-key");
+    await button("Next")(page);
+    const link = await page.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href");
+    await page.getByLabel("Address of the last page").fill(`http://localhost:54545/callback?code=example&state=${new URL(link!).searchParams.get("state")}`);
+    await button("Next")(page);
+  } else await nameIt(page);
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Add it" }).click();
+  await then?.(page);
+};
+// a key as the gateway lists it now
+async function hasKey(page: Page, name: string, ...users: string[]) {
+  const key = await page.evaluate(async (wanted) => {
+    const list = await (await fetch("/admin/api/consumers", { headers: { "X-Ay-Admin-Token": "mock" } })).json();
+    return list.consumers.find((one: { name: string }) => one.name === wanted);
+  }, name);
+  if (!key) throw new Error(`the key ${name} is not made`);
+  const names = key.users.map((one: { name: string }) => one.name).join();
+  if (names !== users.join()) throw new Error(`${name} is for "${names}", not for "${users.join()}"`);
+}
 const newKey = (key: string) => async (page: Page) => {
   await page.getByRole("radio", { name: /^A key you bought/ }).click();
   await button("Next")(page);
@@ -417,6 +448,77 @@ export const shots: Shot[] = [
   },
   { name: "keys-new", path: "/keys?new" },
   { name: "keys-new-filled", path: "/keys?new", act: fillKey },
+  {
+    name: "keys-users",
+    path: "/keys/family-app",
+    act: (page) => page.getByRole("button", { name: "Remove Sam" }).waitFor(),
+  },
+  { name: "keys-users-none", path: "/keys/bot", sizes: ["wide", "phone"], act: (page) => page.getByText("Nobody gets a command for it").waitFor() },
+  { name: "keys-users-manager", path: "/keys/family-app", mock: "manager", sizes: ["wide"], act: (page) => page.getByText("2 others").waitFor() },
+  { name: "keys-users-add", path: "/keys/bot", act: (page) => page.getByRole("region", { name: "Who uses it" }).getByRole("button", { name: "Add" }).click() },
+  {
+    name: "keys-users-added",
+    path: "/keys/bot",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("region", { name: "Who uses it" }).getByRole("button", { name: "Add" }).click();
+      await page.getByRole("checkbox", { name: /^Me/ }).click();
+      await page.getByRole("checkbox", { name: "Robin" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+      await page.getByText("You and Robin get ay-bot").waitFor();
+      await hasKey(page, "bot", "Alex", "Robin");
+    },
+  },
+  { name: "keys-users-remove", path: "/keys/family-app", act: button("Remove Sam") },
+  {
+    name: "keys-users-removed",
+    path: "/keys/family-app",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Remove Sam" }).click();
+      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await page.getByText("goes on working until the key is renewed").waitFor();
+      await hasKey(page, "family-app", "Alex", "Kim");
+    },
+  },
+  {
+    // the old key ends now, or the copy would go on
+    name: "keys-users-renew",
+    path: "/keys/family-app",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Remove Sam" }).click();
+      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Renew key" }).click();
+      await page.getByRole("button", { name: "Now", pressed: true }).waitFor();
+    },
+  },
+  {
+    name: "keys-new-users",
+    path: "/keys?new",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await fillKey(page);
+      await page.getByRole("checkbox", { name: /^Me/ }).click();
+      await page.getByText("ay-shop-prod").scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "keys-new-users-made",
+    path: "/keys?new",
+    mock: "always",
+    sizes: ["wide"],
+    act: async (page) => {
+      await fillKey(page);
+      await page.getByRole("checkbox", { name: /^Me/ }).click();
+      await page.getByRole("button", { name: "Make the key" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Confirm" }).click();
+      await page.getByText("ay-shop-prod comes to the computers").waitFor();
+      await hasKey(page, "shop-prod", "Alex");
+    },
+  },
   { name: "keys-new-missing", path: "/keys?new", sizes: ["wide", "phone"], act: button("Make the key") },
   { name: "keys-new-find", path: "/keys?new", sizes: ["wide", "phone"], act: (page) => page.getByLabel("Find an account by name").fill("work") },
   {
@@ -769,12 +871,119 @@ export const shots: Shot[] = [
     name: "account-add-name",
     path: "/accounts?add",
     act: async (page) => {
-      await signIn("Claude")(page);
-      const link = await page.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href");
-      await page.getByLabel("Address of the last page").fill(`http://localhost:54545/callback?code=example&state=${new URL(link!).searchParams.get("state")}`);
-      await button("Next")(page);
-      await page.getByLabel("Name", { exact: true }).fill("claude-dana");
+      await nameIt(page);
+      await page.getByLabel("Name", { exact: true }).fill("gmail");
       await page.getByRole("radio", { name: /^work/ }).click();
+      await page.getByText("ay-claude-gmail").waitFor();
+    },
+  },
+  {
+    name: "account-add-name-taken",
+    path: "/accounts?add",
+    mock: "nocomputer",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await nameIt(page);
+      await page.getByLabel("Name of the key").fill("laptop");
+      await page.getByRole("button", { name: "Add it" }).click();
+      await page.getByText("laptop-2 is free").waitFor();
+      // a name that was typed stays, whatever the account is called
+      await page.getByLabel("Name", { exact: true }).fill("gmail");
+      if ((await page.getByLabel("Name of the key").inputValue()) !== "laptop-2") throw new Error("the typed name of the key is gone");
+    },
+  },
+  {
+    name: "account-add-no-key",
+    path: "/accounts?add",
+    sizes: ["wide"],
+    act: async (page) => {
+      await nameIt(page);
+      await page.getByLabel("Name", { exact: true }).fill("gmail");
+      await page.getByRole("checkbox", { name: "Make a key for it" }).click();
+      await page.getByRole("button", { name: "Add it" }).click();
+      await page.getByText("gmail is connected. Now give it to a key.").waitFor();
+    },
+  },
+  {
+    name: "account-add-key-made",
+    path: "/accounts?add",
+    sizes: ["wide"],
+    act: addNamed("gmail", async (page) => {
+      await page.getByText("You get ay-claude-gmail").waitFor();
+      await hasKey(page, "claude-gmail", "Alex");
+    }),
+  },
+  {
+    name: "account-add-key-left",
+    path: "/accounts?add",
+    mock: "keyfails",
+    act: addNamed("gmail", (page) => page.getByText("Its key is not made yet").waitFor()),
+  },
+  {
+    name: "account-add-key-again",
+    path: "/accounts?add",
+    mock: "keyfails",
+    sizes: ["wide"],
+    act: addNamed("gmail", async (page) => {
+      await page.getByRole("button", { name: "Try again" }).click();
+      await page.getByText("You get ay-claude-gmail").waitFor();
+      await hasKey(page, "claude-gmail", "Alex");
+    }),
+  },
+  {
+    name: "account-add-key-raced",
+    path: "/accounts?add",
+    mock: "raced",
+    sizes: ["wide", "phone"],
+    act: addNamed("gmail", async (page) => {
+      await page.getByText("Another key is called claude-gmail").waitFor();
+      if ((await page.getByLabel("Name of the key").inputValue()) !== "claude-gmail-2") throw new Error("no other name is suggested");
+    }),
+  },
+  {
+    // the key is there after all: a second one is not made
+    name: "account-add-key-lost",
+    path: "/accounts?add",
+    mock: "answerlost",
+    sizes: ["wide"],
+    act: addNamed("gmail", async (page) => {
+      await page.getByRole("button", { name: "Try again" }).click();
+      await page.getByText("You get ay-claude-gmail").waitFor();
+      await hasKey(page, "claude-gmail", "Alex");
+    }),
+  },
+  {
+    name: "account-add-key-who",
+    path: "/accounts?add",
+    mock: "adminkey,owners",
+    act: addNamed("gmail", (page) => page.getByRole("radio", { name: "Robin" }).click(), "Admin key"),
+  },
+  {
+    name: "account-add-key-who-done",
+    path: "/accounts?add",
+    mock: "adminkey,owners",
+    sizes: ["wide"],
+    act: addNamed(
+      "gmail",
+      async (page) => {
+        await page.getByRole("radio", { name: "Robin" }).click();
+        await page.getByRole("button", { name: "Make the key" }).click();
+        await page.getByText("Robin gets ay-claude-gmail").waitFor();
+        await hasKey(page, "claude-gmail", "Robin");
+      },
+      "Admin key",
+    ),
+  },
+  {
+    name: "account-add-bought-key",
+    path: "/accounts?add",
+    mock: "keyfails",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await newKey("example-key")(page);
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Add it" }).click();
+      await page.getByText("Its key is not made yet").waitFor();
     },
   },
   {
@@ -1047,6 +1256,134 @@ export const shots: Shot[] = [
   { name: "access", path: "/access" },
   { name: "access-person", path: "/access?person=7a1b" },
   { name: "access-me", path: "/access/me" },
+  { name: "access-me-no-computer", path: "/access/me", mock: "nocomputer", sizes: ["wide", "phone"] },
+  { name: "access-me-computers-failed", path: "/access/me", mock: "nodevices", sizes: ["wide"], act: (page) => page.getByText("could not be read").waitFor() },
+  { name: "access-computer-away", path: "/access/me", act: button("Take Studio away") },
+  {
+    name: "access-computer-gone",
+    path: "/access/me",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Take Studio away" }).click();
+      await page.getByRole("button", { name: "Take it away", exact: true }).click();
+      await page.getByText("Studio is not connected any more").waitFor();
+      await page.getByRole("button", { name: "Take Studio away" }).waitFor({ state: "detached" });
+    },
+  },
+  {
+    // of somebody else: asked for the password
+    name: "access-person-computer-gone",
+    path: "/access?person=7a1b",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Take Sam's laptop away" }).click();
+      await page.getByRole("button", { name: "Take it away", exact: true }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("dialog", { name: "Take the computer away" }).getByRole("button", { name: "Take it away" }).click();
+      await page.getByText("No computer", { exact: true }).waitFor();
+    },
+  },
+  {
+    name: "computer",
+    path: "/#device=ABCD-EFGH",
+    act: async (page) => {
+      await page.getByRole("heading", { name: "MacBook of Ada wants to connect" }).waitFor();
+      await page.getByText("ay-laptop").waitFor();
+      if (!page.url().endsWith("/admin/access/computer")) throw new Error(`the code is still in the address: ${page.url()}`);
+    },
+  },
+  { name: "computer-long", path: "/#device=LONG-NAME", sizes: ["phone"], act: (page) => page.getByText("wants to connect").waitFor() },
+  { name: "computer-type", path: "/access/computer" },
+  {
+    name: "computer-typed-wrong",
+    path: "/access/computer",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("Code").fill("abc");
+      await page.keyboard.press("Enter");
+      await page.getByText("8 letters and digits").waitFor();
+    },
+  },
+  {
+    // with the keyboard alone, from the code to the end
+    name: "computer-done",
+    path: "/access/computer",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.keyboard.type("abcd efgh");
+      await page.keyboard.press("Enter");
+      await page.getByText("wants to connect").waitFor();
+      await page.keyboard.type("example-password");
+      await page.keyboard.press("Enter");
+      await page.getByText("MacBook of Ada is connected").waitFor();
+    },
+  },
+  {
+    name: "computer-listed",
+    path: "/#device=ABCD-EFGH",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Connect it" }).click();
+      await page.getByRole("link", { name: "Show your computers" }).click();
+      await page.getByText("Not seen yet").waitFor();
+    },
+  },
+  { name: "computer-over", path: "/#device=OVER-OVER", sizes: ["wide", "phone"], act: (page) => page.getByText("This code is over").waitFor() },
+  {
+    name: "computer-over-late",
+    path: "/#device=ABCD-EFGH",
+    mock: "codeover",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("button", { name: "Connect it" }).click();
+      await page.getByText("This code is over").waitFor();
+    },
+  },
+  {
+    name: "computer-signed-out",
+    path: "/#device=ABCD-EFGH",
+    mock: "out",
+    act: (page) => page.getByText("A computer wants to connect").waitFor(),
+  },
+  {
+    name: "computer-signed-in",
+    path: "/#device=ABCD-EFGH",
+    mock: "out",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByLabel("User name").fill("Alex");
+      await page.getByLabel("Password", { exact: true }).fill("example-password");
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByText("MacBook of Ada wants to connect").waitFor();
+    },
+  },
+  {
+    // the link in a tab that is open already
+    name: "computer-same-tab",
+    path: "/keys",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByText("nightly-report").first().waitFor();
+      await page.evaluate(() => void (location.hash = "#device=ABCD-EFGH"));
+      await page.getByText("MacBook of Ada wants to connect").waitFor();
+    },
+  },
+  { name: "computer-viewer", path: "/#device=ABCD-EFGH", mock: "viewer", sizes: ["wide"], act: (page) => page.getByText("wants to connect").waitFor() },
+  {
+    name: "computer-adminkey",
+    path: "/#device=ABCD-EFGH",
+    mock: "adminkey",
+    sizes: ["wide", "phone"],
+    act: (page) => page.getByText("Sign in as yourself first").waitFor(),
+  },
+  { name: "computer-down", path: "/access/computer", sizes: ["wide"], act: async (page) => {
+    await page.context().addCookies([{ name: "mock", value: "down", domain: "127.0.0.1", path: "/admin" }]);
+    await page.getByLabel("Code").fill("ABCD-EFGH");
+    await page.keyboard.press("Enter");
+    await page.getByText("The gateway does not answer").waitFor();
+  } },
   { name: "access-password", path: "/access/me", act: button("Change") },
   { name: "access-reset", path: "/access?person=7a1b", act: button("Send a new link") },
   { name: "access-role-change", path: "/access?person=7a1b", act: (page) => page.getByRole("radio", { name: "Admin" }).click() },
