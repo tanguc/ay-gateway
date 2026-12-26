@@ -5,7 +5,7 @@ import { part } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { resumeAllKeys, useGateway, useReadAgain } from "@/api/gateway";
 import { useKeys } from "@/api/keys";
-import { useCan, useNoOwner } from "@/api/session";
+import { useCan, useNamesAccounts, useNoOwner } from "@/api/session";
 import { useConfirmed } from "@/confirm";
 import { Down } from "@/components/down";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -128,6 +128,7 @@ function List() {
   const readAgain = useReadAgain();
   const keys = useKeys();
   const accounts = useAccounts(can("accounts"));
+  const named = useNamesAccounts();
   const choices = useChoices();
   const mayChange = can("keys", "change");
   const [making, setMaking] = useState(false);
@@ -139,7 +140,7 @@ function List() {
   const noOwner = useNoOwner();
   const start = (what: Bulk, names: string[]) => {
     if (locked) return;
-    const all = keys.data ? rowsOf(keys.data, accounts.data).filter((r) => names.includes(r.id)) : [];
+    const all = keys.data ? rowsOf(keys.data, accounts.data, [], named).filter((r) => names.includes(r.id)) : [];
     // a key made outside of the back office changes only with its name typed, so one at a time
     const mine = noOwner ? all.filter((r) => !r.askAi) : all;
     if (mine.length < all.length) toast("The key Ask AI runs on is left out. Only an owner changes it.");
@@ -189,10 +190,10 @@ function Detail({ id }: { id: string }) {
   const times = useTimes();
   const readAgain = useReadAgain();
   const [, go] = useLocation();
-  const { keys, accounts, programs } = useRowData();
+  const { keys, accounts, programs, named } = useRowData();
   const choices = useChoices();
   const [asking, setAsking] = useState<{ what: Ask; row: Row } | null>(null);
-  const row = useMemo(() => (keys.data ? rowsOf(keys.data, accounts.data, programs.data?.apps).find((r) => r.id === id) : undefined), [keys.data, accounts.data, programs.data, id]);
+  const row = useMemo(() => (keys.data ? rowsOf(keys.data, accounts.data, programs.data?.apps, named).find((r) => r.id === id) : undefined), [keys.data, accounts.data, programs.data, id, named]);
   // the key Ask AI answers with is for owners
   const noOwner = useNoOwner();
   const ownersOnly = noOwner && !!row?.askAi;

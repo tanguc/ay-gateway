@@ -34,6 +34,13 @@ const inKey = (name: string, then?: (page: Page) => Promise<unknown>) => async (
 };
 const report = "/keys/nightly-report";
 
+// the accounts of the mock all have one of these in their name
+async function noNames(page: Page) {
+  const text = await page.locator("body").innerText();
+  const found = /(claude|codex|copilot)-(work|personal|client)|acme-ai\b/.exec(text);
+  if (found) throw new Error(`a role without accounts see reads the account ${found[0]}`);
+}
+
 const button = (name: string) => (page: Page) => page.getByRole("button", { name }).click();
 // opens Ask AI, asks and waits for a text of the answer
 const askFor = (question: string, until: string, then?: (page: Page) => Promise<unknown>) => async (page: Page) => {
@@ -658,6 +665,100 @@ export const shots: Shot[] = [
     act: async (page) => {
       await page.getByRole("radio", { name: /^work/ }).waitFor();
       if (await page.getByText(", then ").count()) throw new Error("a role without accounts see reads the accounts of a pool");
+    },
+  },
+  {
+    name: "keys-no-accounts",
+    path: "/keys",
+    mock: "recruiter",
+    sizes: ["wide", "phone"],
+    act: async (page, size) => {
+      await page.getByText("nightly-report").filter({ visible: true }).first().waitFor();
+      if (size === "wide") await page.getByText("1 account", { exact: true }).first().waitFor();
+      await noNames(page);
+    },
+  },
+  {
+    name: "keys-find-no-accounts",
+    path: "/keys",
+    mock: "recruiter",
+    sizes: ["wide"],
+    act: async (page) => {
+      // an account is not found by its name
+      await page.getByLabel("Search keys").fill("claude-work");
+      await page.getByText("acme-ci").first().waitFor({ state: "detached" });
+    },
+  },
+  {
+    name: "key-detail-no-accounts",
+    path: "/keys/phone",
+    mock: "recruiter",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByText("2 accounts. Their names are for people who see accounts.").waitFor();
+      await noNames(page);
+    },
+  },
+  {
+    name: "key-detail-unnamed-no-accounts",
+    path: "/keys/unnamed%3A1f4e77d0",
+    mock: "recruiter",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByText("All of main. Their names are for people who see accounts.").waitFor();
+      await noNames(page);
+    },
+  },
+  {
+    name: "key-accounts-no-accounts",
+    path: "/keys/phone",
+    mock: "recruiter",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Change access", exact: true }).filter({ visible: true }).click();
+      await page.getByText("Picking accounts one by one takes the right to see them.").waitFor();
+      if (await page.getByRole("checkbox", { name: /^claude-/ }).count()) throw new Error("a role without accounts see got the account picker");
+    },
+  },
+  {
+    name: "search-no-accounts",
+    path: "/keys",
+    mock: "recruiter",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.getByRole("combobox").last().fill("claude");
+      await noNames(page);
+    },
+  },
+  {
+    name: "access-keys-no-accounts",
+    path: "/access?tab=keys",
+    mock: "recruiter",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByText("Which key reaches which account is for people who see accounts").waitFor();
+      await noNames(page);
+    },
+  },
+  {
+    name: "access-person-no-accounts",
+    path: "/access?person=7a1b",
+    mock: "recruiter",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByText("2 accounts", { exact: true }).waitFor();
+      await noNames(page);
+    },
+  },
+  {
+    name: "routing-no-accounts",
+    path: "/routing?key=phone&model=claude-sonnet-5-6",
+    mock: "auditor",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByText("The names are for people who see accounts.").waitFor();
+      await noNames(page);
     },
   },
   { name: "pool", path: "/pools/client", mock: "next" },

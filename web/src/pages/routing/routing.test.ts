@@ -52,6 +52,21 @@ test("tells the next one, the ones in trouble and the ones without access apart"
   expect(all.map((one) => one.text).slice(1)).toEqual(["Answers", "Next, when a is full", "Next, lower rank", "Needs a sign-in", "Does not offer Luna", "No access: f"]);
 });
 
+test("without the right to see accounts it says how many answer and how many don't", () => {
+  const a = answer({ result: "one_of", answers: ["", ""], accounts: [line(""), line(""), line("", ["needs_sign_in"]), line("", ["needs_sign_in"]), line("", ["lower_priority"]), line("", ["model_not_offered", "limit_reached"])] });
+  expect(headline(a, (id) => id)).toBe("One of 2 accounts");
+  expect(way(a, []).slice(1).map((one) => [one.kind, one.title, one.text])).toEqual([
+    ["yes", "2 accounts", "May answer. The names are for people who see accounts."],
+    ["no", "2 accounts", "Needs a sign-in"],
+    ["skip", "1 account", "Next, lower rank"],
+    ["skip", "1 account", "Does not offer Luna"],
+  ]);
+  expect(headline(answer({ result: "one", answers: [""], accounts: [line("")] }), (id) => id)).toBe("One account answers");
+  const none = answer({ accounts: [line("", ["resting"])] });
+  expect(headline(none, (id) => id)).toBe("Refused");
+  expect(way(none, []).at(-1)).toMatchObject({ title: "Refused", text: "No account of this key can answer" });
+});
+
 test("500 accounts stay a short list", () => {
   const accounts = Array.from({ length: 500 }, (_, i) => line(`a${i}`, i % 2 ? ["resting"] : ["not_in_accounts"], { reachable: i % 2 === 1 }));
   const all = way(answer({ accounts }), []);

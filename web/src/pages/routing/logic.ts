@@ -1,7 +1,7 @@
 import type { Account } from "@/api/accounts";
 import { leftOf, namesOf } from "@/api/accounts";
 import type { KeyList } from "@/api/keys";
-import { count, percent, type Times } from "@/lib/format";
+import { count, percent, plural, type Times } from "@/lib/format";
 import { keyName } from "@/lib/words";
 
 export type Setting = { path: string; kind: string; min: number; max: number; choices?: string[]; value: unknown };
@@ -89,10 +89,14 @@ const most = 12;
 
 type Input = { answer: Answer; model: string; key: string; keys?: KeyList; accounts?: Account[]; shares?: Map<string, number>; times: Times; now: Date };
 
+/** The gateway left the names out: the reader does not see accounts, and gets the accounts of the key without their ids */
+export const unnamed = (answer: Answer) => answer.accounts.some((a) => !a.id) || (answer.answers ?? []).some((id) => !id);
+
 /** The big line: who it will be */
 export function headline(answer: Answer, name: (id: string) => string) {
   const who = answer.answers ?? [];
   if (!who.length) return answer.goes_on_with ? `Goes on with ${answer.goes_on_with}` : "Refused";
+  if (unnamed(answer)) return who.length === 1 ? "One account answers" : `One of ${count(who.length)} accounts`;
   if (who.length === 1) return `${name(who[0]!)} answers`;
   return who.length === 2 ? `${name(who[0]!)} or ${name(who[1]!)}` : `One of ${count(who.length)} accounts`;
 }
@@ -109,6 +113,7 @@ export function steps({ answer, model, key, keys, accounts, shares: known, times
   const of = (id: string) => accounts?.find((a) => a.account_ids.includes(id));
   const out: Step[] = [{ id: "key", kind: "key", title: keyName(key), text: keyText(key, answer, keys) }];
   const who = answer.answers ?? [];
+  if (unnamed(answer)) return [...out, ...unnamedSteps(answer, model, times, now)];
   // what a share is worth among those that answer. Nothing is said when one is not known, as for bought keys
   const shares = who.map((id) => (known?.get(of(id)?.id ?? "") ?? Number.NaN));
   const all = shares.reduce((a, n) => a + n, 0);
@@ -147,6 +152,31 @@ export function steps({ answer, model, key, keys, accounts, shares: known, times
     out.push({ id: "no access", kind: "skip", title: `${count(shut.length)} other ${shut.length === 1 ? "account" : "accounts"}`, text: `No access: ${some(shut.map((a) => name(a.id)))}` });
   }
   if (!who.length) {
+    out.push(
+      answer.goes_on_with
+        ? { id: "goes on", kind: "yes", title: answer.goes_on_with, text: "The pool goes on with this model" }
+        : { id: "refused", kind: "no", title: "Refused", text: refusedText(answer, model) },
+    );
+  }
+  return out;
+}
+
+/** Without names: how many accounts answer, and how many don't for each reason */
+function unnamedSteps(answer: Answer, model: string, times: Times, now: Date): Step[] {
+  const out: Step[] = [];
+  const yes = answer.accounts.filter((a) => a.answers).length || (answer.answers ?? []).length;
+  if (yes) out.push({ id: "answer", kind: "yes", title: plural(yes, "account"), text: `${yes > 1 ? "May answer" : "Answers"}. The names are for people who see accounts.` });
+  const why = new Map<string, { n: number; skip: boolean }>();
+  for (const a of answer.accounts.filter((a) => !a.answers)) {
+    const reasons = a.reasons ?? [];
+    const behind = reasons.length === 1 && reasons[0]!.reason === "lower_priority";
+    const reason = reasons.find((r) => r.reason === "model_not_offered") ?? reasons.find((r) => r.reason !== "lower_priority") ?? reasons[0];
+    const text = behind ? "Next, lower rank" : reasonText(reason, model, times, now);
+    const one = why.get(text) ?? { n: 0, skip: behind || ["model_not_offered", "model_left_out", "off"].includes(reason?.reason ?? "") };
+    why.set(text, { ...one, n: one.n + 1 });
+  }
+  for (const [text, { n, skip }] of why) out.push({ id: text, kind: skip ? "skip" : "no", title: plural(n, "account"), text });
+  if (!yes) {
     out.push(
       answer.goes_on_with
         ? { id: "goes on", kind: "yes", title: answer.goes_on_with, text: "The pool goes on with this model" }

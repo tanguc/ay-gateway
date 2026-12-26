@@ -67,6 +67,8 @@ export type Row = {
   key?: Key;
   group: string;
   accounts: Choice[];
+  /** the gateway did not say which accounts: this reader sees none, and gets how many a key has */
+  blind: boolean;
   lastUsed?: string;
   sees?: "own" | "all";
   programs: Program[];
@@ -74,7 +76,8 @@ export type Row = {
   askAi?: boolean;
 };
 
-export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] = []): Row[] {
+/** named is false for someone who does not see accounts, see useNamesAccounts */
+export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] = [], named = true): Row[] {
   const choices = choicesOf(keys, accounts);
   const byId = new Map(choices.map((c) => [c.id, c]));
   const seen = new Map<string, Program[]>();
@@ -90,7 +93,8 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       own: !!keys.gateway_key && k.key_list.some((one) => one.fingerprint === keys.gateway_key),
       key: k,
       group: k.scope,
-      accounts: k.accounts.map((a) => byId.get(a.id) ?? { id: a.id, name: a.label || a.id.replace(/\.json$/, ""), kind: provider(a.provider), group: k.scope, off: a.disabled }),
+      accounts: k.accounts.map((a) => byId.get(a.id) ?? { id: a.id, name: a.label || a.id.replace(/\.json$/, ""), kind: a.id ? provider(a.provider) : "", group: k.scope, off: a.disabled }),
+      blind: !named || k.accounts.some((a) => !a.id),
       lastUsed: k.last_used_at,
       sees: k.usage_access,
       programs: seen.get(k.name) ?? [],
@@ -100,7 +104,7 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       const id = k.usage_name || `unnamed:${k.fingerprint}`;
       const group = k.scope || keys.default_scope || "main";
       const own = !!k.first || k.fingerprint === keys.gateway_key;
-      return { id, name: noName, code: k.fingerprint, shown: keyEnd(k), kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [], askAi: k.ask_ai };
+      return { id, name: noName, code: k.fingerprint, shown: keyEnd(k), kind: "open", own, index: k.index, group, accounts: choices.filter((c) => c.group === group), blind: !named, lastUsed: k.last_used_at, sees: k.usage_access, programs: seen.get(id) ?? [], askAi: k.ask_ai };
     }),
     ...(keys.scope_list ?? []).map((k): Row => ({
       id: `group:${k.fingerprint}`,
@@ -111,6 +115,7 @@ export function rowsOf(keys: KeyList, accounts?: Account[], programs: Program[] 
       own: k.fingerprint === keys.gateway_key,
       group: k.scope,
       accounts: choices.filter((c) => c.group === k.scope),
+      blind: !named,
       programs: [],
       askAi: k.ask_ai,
     })),
@@ -138,7 +143,8 @@ export function stateOf(row: Row, now: Date): State {
   if (key?.state === "no_pool") return look("out", "Its pool is gone");
   const left = limitLeft(key);
   if (left && left.left <= 0) return look("full", "Limit reached");
-  if (!row.accounts.some(works)) return look("out", "No working account");
+  // a key without a name reaches its group, and what is in it is not known here
+  if (!(row.blind && row.kind !== "named") && !row.accounts.some(works)) return look("out", "No working account");
   const ends = endsIn(key, now);
   if (ends !== null && ends < 7 * day) return look("soon", ends < day ? "Expires today" : `Expires in ${plural(Math.ceil(ends / day), "day")}`);
   if (left && left.left < 25) return look("low", `${percent(left.left)} left ${left.per}`);
@@ -255,6 +261,10 @@ export function byHand(app: string, { addresses: at }: Setup, secret: string): {
   return { text: "Most apps ask for these two. Apps in the Claude format use the address without /v1.", lines: `Address ${at.openai}\nKey ${secret}` };
 }
 
+/** What a key can use, for someone who reads no names of accounts */
+export const blindText = (row: Pick<Row, "kind" | "group" | "accounts">) => (row.kind === "named" ? plural(row.accounts.length, "account") : `All of ${row.group}`);
+export const blindNote = "Their names are for people who see accounts.";
+
 export const poolText = (pool: Pool, choices: Choice[]) => {
   // without the right to see accounts the gateway says how many, not which
   if (pool.accounts.some((a) => !a.id)) return plural(pool.accounts.length, "account");
@@ -320,7 +330,7 @@ export function warningOf(row: Row, state: State, times: Times, refused?: number
   if (state.tone === "out") {
     const only = row.accounts.length === 1 && row.accounts[0]!;
     if (!row.accounts.length) return "It has no account. Every request is refused.";
-    return only ? `Its only account, ${only.name}, ${howFull(only).text === "Signed out" ? "is signed out" : howFull(only).text === "Turned off" ? "is turned off" : "does not work"}. Every request is refused.` : "None of its accounts works. Every request is refused.";
+    return only ? `Its only account${only.name && `, ${only.name},`} ${howFull(only).text === "Signed out" ? "is signed out" : howFull(only).text === "Turned off" ? "is turned off" : "does not work"}. Every request is refused.` : "None of its accounts works. Every request is refused.";
   }
   if (state.tone === "soon") return `It expires on ${times.longDate(key?.rules?.expires_at)}. Renew it before then, and the old key can keep working while you change it.`;
   if (state.tone === "low") {

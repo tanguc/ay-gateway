@@ -3,7 +3,7 @@ import type { Account } from "@/api/accounts";
 import { askPool, type Key, type KeyList } from "@/api/keys";
 import { timesIn } from "@/lib/format";
 import type { Program, Setup } from "./data";
-import { appOf, auditWords, badName, byHand, choicesOf, endsIn, letters, limitLeft, notWith, readAmount, rowsOf, rulesDiff, setupPrompt, stateOf, warningOf, writeAmount } from "./logic";
+import { appOf, auditWords, badName, blindText, byHand, choicesOf, endsIn, letters, limitLeft, notWith, readAmount, rowsOf, rulesDiff, setupPrompt, stateOf, warningOf, writeAmount } from "./logic";
 
 const now = new Date("2026-12-24T15:22:00Z");
 const times = timesIn("+01:00");
@@ -87,6 +87,25 @@ test("keys without a name", () => {
   const all = rowsOf(list([], { unnamed_list: [{ index: 0, fingerprint: "86f4aa10", first: true, usage_name: "unnamed:86f4aa10" }, { index: 1, fingerprint: "1f4e77d0" }], gateway_key: "86f4aa10" } as Partial<KeyList>));
   expect(all.map((r) => [r.id, r.own])).toEqual([["unnamed:86f4aa10", true], ["unnamed:1f4e77d0", false]]);
   expect(stateOf(all[1]!, now).text).toBe("Reaches all of main");
+});
+
+test("without the right to see accounts a key says how many it has", () => {
+  // as the gateway answers then: no id, no label, and no accounts to choose from
+  const blank = (disabled = false) => ({ id: "", disabled }) as Key["accounts"][number];
+  const keys = list([key({ accounts: [blank(), blank()] }), key({ name: "off", accounts: [blank(true)] }), key({ name: "none", accounts: [] })], { accounts: [], key_names: {}, unnamed_list: [{ index: 0, fingerprint: "1f4e77d0" }], scope_list: [{ fingerprint: "86f4aa10", scope: "team" }] } as Partial<KeyList>);
+  const [two, off, none, open, group] = rowsOf(keys, undefined, [], false);
+  expect([two, off, none, open, group].map((r) => r!.blind)).toEqual([true, true, true, true, true]);
+  expect([two, off, none, open, group].map((r) => blindText(r!))).toEqual(["2 accounts", "1 account", "0 accounts", "All of main", "All of team"]);
+  expect(two!.accounts.map((a) => a.name)).toEqual(["", ""]);
+  expect(stateOf(two!, now).text).toBe("Works");
+  expect(stateOf(off!, now).text).toBe("No working account");
+  expect(warningOf(off!, stateOf(off!, now), times)).toBe("Its only account is turned off. Every request is refused.");
+  expect(stateOf(none!, now).text).toBe("No working account");
+  // what a group holds is not known, so nothing is said about it
+  expect(stateOf(group!, now).text).toBe("Works");
+  // with names nothing changes
+  expect(row().blind).toBe(false);
+  expect(row({}, []).accounts.map((a) => a.name)).toEqual(["a.json".replace(".json", "")]);
 });
 
 test("accounts that stay apart", () => {

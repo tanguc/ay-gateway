@@ -22,7 +22,7 @@ import { usePeople, useRoles } from "./data";
 import { InviteDialog, NewLinkDialog } from "./invite";
 import { LinkDialog, type Sent } from "./link";
 import { Matrix } from "./matrix";
-import { type Invite, lastSeen, mayDo, type People, type Someone } from "./model";
+import { type Invite, lastSeen, mayDo, type People, type Someone, unnamedOf } from "./model";
 import { PersonPanel } from "./person";
 import { RemovedDialog } from "./removed";
 import { RolesTab } from "./roles";
@@ -248,7 +248,7 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
         ) : (
           can("people", "remove") && (
             <span className="inline-flex flex-wrap justify-end gap-1">
-              {can("people", "change") && (
+              {can("people", "change") && !unnamedOf(invite!) && (
                 <Button small variant="ghost" aria-label={`New link for ${name}`} onClick={() => onNewLink(invite!)}>
                   New link
                 </Button>

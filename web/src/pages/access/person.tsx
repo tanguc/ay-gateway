@@ -10,14 +10,14 @@ import { Failed, State, useSlow } from "@/components/ui/states";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/status";
 import { ConfirmField, useConfirmed } from "@/confirm";
-import { useNow, useTimes } from "@/lib/format";
+import { plural, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { list } from "@/lib/words";
 import { useHistory } from "../history/data";
 import { linesOf } from "../history/words";
 import { useOwnPerson, usePeople, usePerson, useReachables, useRoles } from "./data";
 import type { Sent } from "./link";
-import { a, canLimit, type Invite, lastSeen, type Link, manager, nameIn, onlyOwner, roleNote, type Role, type Someone } from "./model";
+import { a, canLimit, type Invite, lastSeen, type Link, manager, nameIn, onlyOwner, roleNote, type Role, type Someone, unnamedOf } from "./model";
 import { PasswordDialog } from "./password";
 import { noPicking, PickAccounts, PickRole, Problem } from "./parts";
 
@@ -181,7 +181,7 @@ function PersonSheet({ person, mine, everybody, link, onClose, onStep }: SheetPr
           <div className="fld">
             <span className="lb">{mine ? "Accounts you may give out" : "Accounts this person may give out"}</span>
             <div className="flex flex-wrap items-center gap-1.5">
-              {person.accounts?.map((id) => <Tag key={id}>{nameIn(accounts.all, id)}</Tag>) ?? <Tag>All accounts</Tag>}
+              {unnamedOf(person) ? <Tag>{plural(unnamedOf(person), "account")}</Tag> : (person.accounts?.map((id) => <Tag key={id}>{nameIn(accounts.all, id)}</Tag>) ?? <Tag>All accounts</Tag>)}
               {change && role && accounts.may && (
                 <Button small variant="ghost" onClick={() => onStep({ on: "role", to: role })}>
                   Change

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { type Ctx, type Handler, now, Refusal, type Routes, wantsConfirm } from "./lib";
+import { type Ctx, type Handler, now, Refusal, type Routes, wantsConfirm, withoutAccounts } from "./lib";
 
 // A gateway that isn't one: answers the API of the back office with made-up
 // data. It also serves the built page with the headers of the real gateway.
@@ -10,6 +10,7 @@ import { type Ctx, type Handler, now, Refusal, type Routes, wantsConfirm } from 
 //   manager, viewer       another role (an owner otherwise), adminkey: signed in with it
 //   deputy                a role with every right, held by somebody who is no owner
 //   recruiter             a role for people and keys that does not see the accounts
+//   auditor               a role that reads keys, usage, routing, logs and the history, and does not see the accounts
 //   out, first            signed out, first start
 //   blocked:<code>        /entry refuses with this code
 //   always                every change is confirmed, as with management.confirm-changes: always
@@ -37,6 +38,7 @@ const roles = {
   manager: { id: "7a1b", name: "Sam", role: "manager", role_name: "Key manager", owner: false, rights: { usage: see, keys: ["see", "change", "remove"], accounts: ["see", "change"], ask: ["use"] }, accounts: null },
   viewer: { id: "9c2d", name: "Lee", role: "viewer", role_name: "Viewer", owner: false, rights: { usage: see, logs: see }, accounts: null },
   recruiter: { id: "6b5a", name: "Pat", role: "r-2c4d", role_name: "People and keys", owner: false, rights: { keys: ["see", "change", "remove"], people: ["see", "change"] }, accounts: null },
+  auditor: { id: "8e7f", name: "Kit", role: "r-5a6b", role_name: "Auditor", owner: false, rights: { usage: see, keys: ["see", "change", "remove"], routing: see, logs: see, texts: see, history: see }, accounts: null },
   deputy: {
     id: "4d3e",
     name: "Noor",
@@ -54,7 +56,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const no = (status: number, error: string, message = error, more = {}) => json({ error, message, ...more }, status);
 
 function who(flags: Set<string>) {
-  const role = flags.has("viewer") ? "viewer" : flags.has("manager") ? "manager" : flags.has("deputy") ? "deputy" : flags.has("recruiter") ? "recruiter" : "owner";
+  const role = flags.has("viewer") ? "viewer" : flags.has("manager") ? "manager" : flags.has("deputy") ? "deputy" : flags.has("recruiter") ? "recruiter" : flags.has("auditor") ? "auditor" : "owner";
   return { version: "1.9.2", idle_minutes: 10_080, ...(!flags.has("adminkey") && { person: { ...roles[role], session: "91ab" } }) };
 }
 
@@ -120,7 +122,10 @@ async function answer(req: Request, url: URL, flags: Set<string>): Promise<Respo
   if (wantsConfirm(hit.run, ctx) && !flags.delete(confirmFlag(name))) return no(403, "confirm_needed", "Confirm this.", { action: name, with: by });
   const out = await hit.run(ctx);
   if (out instanceof Response) return out;
-  return out instanceof Refusal ? json(out.body, out.status) : json(out);
+  if (out instanceof Refusal) return json(out.body, out.status);
+  // pools.ts does its own
+  const named = flags.has("adminkey") || !(flags.has("recruiter") || flags.has("auditor"));
+  return json(named || !out || typeof out !== "object" || Array.isArray(out) ? out : withoutAccounts(hit.name, out as Record<string, any>));
 }
 
 const built = path.resolve(import.meta.dir, "../../internal/adminpage/web2");

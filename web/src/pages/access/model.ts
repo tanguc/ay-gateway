@@ -79,6 +79,9 @@ export function rightsText(rights: Rights) {
 export const roleText = (role: Pick<Role, "id" | "rights">) => (Object.hasOwn(known, role.id) ? known[role.id]!.about : rightsText(role.rights));
 
 /** What a person may do, for the list */
+/** How many accounts of someone came without a name: the reader does not see accounts */
+export const unnamedOf = (person: { accounts: string[] | null }) => person.accounts?.filter((id) => !id).length ?? 0;
+
 export function mayDo(person: Pick<Someone, "role" | "accounts">, roles: Role[] | undefined) {
   if (person.accounts) return `Keys, for ${person.accounts.length} ${person.accounts.length === 1 ? "account" : "accounts"}`;
   const role = roles?.find((one) => one.id === person.role);

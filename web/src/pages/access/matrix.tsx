@@ -4,7 +4,7 @@ import { api, part } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
 import { type KeyList, useKeys } from "@/api/keys";
-import { useCan } from "@/api/session";
+import { useCan, useNamesAccounts } from "@/api/session";
 import { Icon } from "@/components/icon";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,6 +26,16 @@ const mostAccounts = 24;
 
 export function Matrix() {
   const keys = useKeys();
+  // the gateway names the accounts of a key only to people who see accounts
+  if (!useNamesAccounts()) {
+    return (
+      <Card>
+        <Empty icon="acct" title="Which key reaches which account is for people who see accounts" action={<ButtonLink to="/keys">Open Keys</ButtonLink>}>
+          The page Keys says how many accounts each key has.
+        </Empty>
+      </Card>
+    );
+  }
   return (
     <Loaded what="The keys" query={keys} loading={<Loading />}>
       {(data) => <Table data={data} />}

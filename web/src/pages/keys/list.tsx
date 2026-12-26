@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
 import { type KeyList, useKeys } from "@/api/keys";
-import { useCan } from "@/api/session";
+import { useCan, useNamesAccounts } from "@/api/session";
 import { tokensOf } from "@/api/usage";
 import { Button, TextButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,7 +17,7 @@ import { type Column, Table } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { tokens, useNow, useTimes } from "@/lib/format";
 import { useDay, usePrograms } from "./data";
-import { appOf, letters, limitLeft, type Row, rowsOf, type State, stateOf } from "./logic";
+import { appOf, blindText, letters, limitLeft, type Row, rowsOf, type State, stateOf } from "./logic";
 
 type Line = Row & { state: State; app: ReturnType<typeof appOf>; today: number };
 /** more are drawn after a click, the search finds them all */
@@ -55,6 +55,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
   const times = useTimes();
   const seesUsage = can("usage");
   const accounts = useAccounts(can("accounts"));
+  const named = useNamesAccounts();
   const programs = usePrograms(undefined, seesUsage);
   const day = useDay(times.dayKey(now), seesUsage && times.ready);
   const [text, setText] = useState("");
@@ -65,8 +66,8 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
 
   const lines = useMemo(() => {
     const used = new Map((day.data?.totals ?? []).map((t) => [t.consumer, tokensOf(t)]));
-    return rowsOf(list, accounts.data, programs.data?.apps).map((row): Line => ({ ...row, state: stateOf(row, new Date(minute * 60_000)), app: appOf(row, seesUsage), today: used.get(row.id) ?? 0 }));
-  }, [list, accounts.data, programs.data, day.data, seesUsage, minute]);
+    return rowsOf(list, accounts.data, programs.data?.apps, named).map((row): Line => ({ ...row, state: stateOf(row, new Date(minute * 60_000)), app: appOf(row, seesUsage), today: used.get(row.id) ?? 0 }));
+  }, [list, accounts.data, programs.data, day.data, seesUsage, minute, named]);
   const of = { all: lines, look: lines.filter((l) => l.state.look), paused: lines.filter((l) => l.state.tone === "paused") };
   const shown = of[which].filter((l) => !asked || [l.name, l.code, l.shown, l.app.name, l.app.below, l.key?.note, l.key?.pool, ...l.accounts.map((a) => a.name)].some((one) => one?.toLowerCase().includes(asked)));
 
@@ -215,7 +216,8 @@ function Lines({ list, picked, onPick, onBulk, onNew, mayChange }: Props & { lis
 function CanUse({ row }: { row: Row }) {
   if (row.key?.pool) return <Tag icon="pool" className="max-w-full [overflow-wrap:anywhere]">{row.key.pool}</Tag>;
   const names = row.accounts.map((a) => a.name);
-  if (!names.length) return <span className="dim">Nothing</span>;
+  if (!names.length && !row.blind) return <span className="dim">Nothing</span>;
+  if (row.blind) return names.length || row.kind !== "named" ? <Tag className="max-w-full">{blindText(row)}</Tag> : <span className="dim">Nothing</span>;
   return (
     <span className="flex flex-wrap gap-1.5 py-1.5" title={names.slice(0, 20).join(", ")}>
       {names.slice(0, 2).map((name, i) => (

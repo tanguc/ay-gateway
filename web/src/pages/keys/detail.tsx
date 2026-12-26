@@ -3,7 +3,7 @@ import { Icon } from "@/components/icon";
 import { useAccounts } from "@/api/accounts";
 import { isCode, say } from "@/api/errors";
 import { type KeyList, useKeys } from "@/api/keys";
-import { useCan, useMe } from "@/api/session";
+import { useCan, useMe, useNamesAccounts } from "@/api/session";
 import { type StatsQuery, tokenSeries, tokensOf, type UsageStats, useStats } from "@/api/usage";
 import { api, part } from "@/api/client";
 import { useReadAgain } from "@/api/gateway";
@@ -29,7 +29,7 @@ import { type Program, usePrograms, useSetup } from "./data";
 import { OldKey } from "./dialogs";
 import { TypeName } from "./fields";
 import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
-import { appOf, auditWords, type Choice, endsIn, howFull, mainProgram, noteOf, type Row, setupPrompt, stateOf, warningOf, works } from "./logic";
+import { appOf, auditWords, blindNote, blindText, type Choice, endsIn, howFull, mainProgram, noteOf, type Row, setupPrompt, stateOf, warningOf, works } from "./logic";
 
 export type Ask = "renew" | "pause" | "revoke" | "access" | "edit" | "sees" | "name";
 type Props = { row: Row; list: KeyList; onAsk: (what: Ask) => void; mayChange: boolean; /** false: the key sees all usage, so a new or kept key for it is for owners */ mayKey: boolean; /** the config file is broken */ locked: boolean };
@@ -112,7 +112,7 @@ function Undo({ row }: { row: Row }) {
       <Icon name="check" size={16} className="shrink-0 text-success" />
       <div className="min-w-0 flex-[1_1_300px]">
         <p className="b">The accounts changed {fresh ? "just now" : times.ago(undo.at, now)}</p>
-        <p className="sec">Now: {row.key?.pool ? `the pool ${row.key.pool}` : listed(row.accounts.map((a) => a.name), 4)}. Open sessions on an account that is gone move at their next request.</p>
+        <p className="sec">Now: {row.key?.pool ? `the pool ${row.key.pool}` : row.blind ? blindText(row) : listed(row.accounts.map((a) => a.name), 4)}. Open sessions on an account that is gone move at their next request.</p>
       </div>
       <Button small busy={confirmed.busy} onClick={back}>
         Undo
@@ -169,7 +169,11 @@ function Access({ row, action }: { row: Row; action: ReactNode }) {
   );
   return (
     <Card title="Accounts it can use" action={action}>
-      {shown.length ? (
+      {row.blind && (shown.length || row.kind !== "named") ? (
+        <p className="sec px-card pb-4">
+          {blindText(row)}. {blindNote}
+        </p>
+      ) : shown.length ? (
         <div className="wire">
           <div className="plug">
             <span className="b">{row.name}</span>
@@ -190,7 +194,7 @@ function Access({ row, action }: { row: Row; action: ReactNode }) {
       ) : (
         <p className="sec px-card pb-4">No account. Every request of this key is refused.</p>
       )}
-      {row.accounts.length > most && (
+      {row.accounts.length > most && !row.blind && (
         <p className="px-card pb-4">
           <TextButton className="underline" onClick={() => setAll(!all)}>
             {all ? "Show fewer" : `Show all ${row.accounts.length} accounts`}
@@ -535,5 +539,5 @@ export function useRowData() {
   const keys = useKeys();
   const accounts = useAccounts(can("accounts"));
   const programs = usePrograms(undefined, can("usage"));
-  return { keys, accounts, programs };
+  return { keys, accounts, programs, named: useNamesAccounts() };
 }

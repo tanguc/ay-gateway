@@ -254,10 +254,25 @@ accounts are the exception: they name accounts within their own as before, see [
 `accounts` see, somebody with the rights for `people` invites and changes people only without such a list
 (`"accounts": null`), and the page shows the reason in place of the accounts to pick.
 
+An answer names accounts only to who sees them. Without `accounts` see, an account in an answer of the routes below
+has `"id": ""` and no name, label or provider, so a list says how many accounts there are and not which. That holds
+for the answer of a change and of an undo too, and for what [Ask AI](ask-ai.md) reads for such a person, since its
+tools use these routes. People limited to accounts read the names of their own, and get nothing else anyway. The page
+then shows `2 accounts` where it has names for others.
+
+| Answer | Without `accounts` see |
+|---|---|
+| `GET /consumers` | each key has `"accounts": [{"id": "", "disabled": false}]`, `""` for each entry of `credential_globs`, `shared_globs` and `undo.accounts`. `accounts`, the ones a key can be given, is `[]` and `key_names` is `{}` |
+| `consumer` in the answer of `POST /consumers` and of every change of a key: its accounts, pool, template, rules, note, a new key, the end of an overlap, an undo, a name for a key without one | the same as in the list |
+| `GET /key-templates`, `template` in the answer of a change | `"accounts": [{"id": "", "present": true}]` |
+| `GET /pools`, `pool` in the answer of a change and of an undo | `"accounts": [{"id": "", "share": null, "present": true}]`, no `provider` or `kind` |
+| `GET /consumers/<name>/answers`, `GET /routing/answers` | `""` for each id in `answers` and `next_answers`. `accounts` has the accounts of the key with `"id": ""`, `disabled`, `answers`, `reachable` and `reasons`. Accounts the key does not reach (`not_in_accounts`, `other_group`) are left out, so the list does not say how many accounts the gateway has. With `account=` the answer is 403 `no_right` |
+| `GET /people`, `GET /people/<id>` | `accounts` of someone limited to accounts, and of an invite, has `""` for each. `GET /me` and the session keep one's own list |
+
 | Route | Right | |
 |---|---|---|
-| `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key |
-| `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools). Without `accounts` see each account has `"id": ""`, with its `share` and `present` and no `provider` or `kind`, so the list says how many accounts a pool has and not which. The answers of a change and of an undo are the same. People limited to accounts read the names, their pools hold only accounts of their own |
+| `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key. `account=` takes `accounts` see |
+| `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools). People limited to accounts read the names, their pools hold only accounts of their own |
 | `POST /pools` | `keys` change and `accounts` see | `{"name", "note", "order", "accounts", "next_models"}`. A pool names accounts, so a key manager who is limited to some accounts makes none |
 | `PATCH /pools/<name>` | `keys` change, with `accounts` also `accounts` see | the same fields |
 | `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back, for 7 days |

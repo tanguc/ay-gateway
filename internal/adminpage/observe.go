@@ -42,7 +42,7 @@ func (p *Page) registerObserve(api *gin.RouterGroup) {
 			refuse(c, http.StatusBadRequest, "invalid_query", "Say which client key the test is for.")
 			return
 		}
-		p.pass(c, s, http.MethodGet, v8+"/consumers/"+url.PathEscape(name)+"/answers", url.Values{"model": {c.Query("model")}}, nil)
+		p.passAnswers(c, s, name, url.Values{"model": {c.Query("model")}})
 	}))
 }
 

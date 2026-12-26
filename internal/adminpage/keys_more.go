@@ -53,7 +53,7 @@ func (p *Page) registerKeysMore(api *gin.RouterGroup) {
 				badBody(c)
 				return
 			}
-			p.pass(c, s, http.MethodPut, v8+"/consumers/"+url.PathEscape(c.Param("name"))+"/"+what, nil, body)
+			p.passKeys(c, s, http.MethodPut, v8+"/consumers/"+url.PathEscape(c.Param("name"))+"/"+what, nil, body)
 		}))
 	}
 	put("usage-access")

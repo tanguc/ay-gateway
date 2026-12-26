@@ -107,6 +107,11 @@ func (p *Page) listConsumers(c *gin.Context, s session) {
 	out["login"] = json.RawMessage(strconv.FormatBool(login))
 	out["limits"] = json.RawMessage(`"` + limits + `"`)
 	out["open"] = json.RawMessage(strconv.FormatBool(open))
+	if !s.namesAccounts() {
+		raw, _ := json.Marshal(out)
+		c.Data(http.StatusOK, "application/json; charset=utf-8", withoutKeyAccounts(raw))
+		return
+	}
 	c.JSON(http.StatusOK, out)
 }
 
@@ -160,7 +165,7 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 		} else if suffix == "/key" {
 			body = gin.H{"overlap_minutes": req.Overlap}
 		}
-		p.pass(c, s, method, v8+"/consumers/"+url.PathEscape(name)+suffix, query, body)
+		p.passKeys(c, s, method, v8+"/consumers/"+url.PathEscape(name)+suffix, query, body)
 	})
 }
 
@@ -201,7 +206,7 @@ func (p *Page) changeRules(c *gin.Context, s session) {
 			query = url.Values{"force": {"true"}}
 		}
 	}
-	p.pass(c, s, http.MethodPatch, v8+"/consumers/"+url.PathEscape(name)+"/rules", query, req)
+	p.passKeys(c, s, http.MethodPatch, v8+"/consumers/"+url.PathEscape(name)+"/rules", query, req)
 }
 
 // mayForce says whether a change of this pin needs force. ok is false when it
@@ -278,9 +283,9 @@ func (p *Page) changeUnnamed(method, suffix string) gin.HandlerFunc {
 		}
 		target := v8 + "/unnamed-keys/" + url.PathEscape(fingerprint) + suffix
 		if revoke {
-			p.pass(c, s, method, target, url.Values{"index": {strconv.Itoa(*req.Index)}}, nil)
+			p.passKeys(c, s, method, target, url.Values{"index": {strconv.Itoa(*req.Index)}}, nil)
 			return
 		}
-		p.pass(c, s, method, target, nil, gin.H{"index": *req.Index, "name": req.Name, "accounts": req.Accounts, "pool": req.Pool, "force": own})
+		p.passKeys(c, s, method, target, nil, gin.H{"index": *req.Index, "name": req.Name, "accounts": req.Accounts, "pool": req.Pool, "force": own})
 	})
 }

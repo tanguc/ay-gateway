@@ -17,12 +17,12 @@ import (
 func (p *Page) registerTemplates(api *gin.RouterGroup) {
 	const templates = v8 + "/key-templates"
 	api.GET("/consumers/:name/answers", p.signedIn(func(c *gin.Context, s session) {
-		p.pass(c, s, http.MethodGet, v8+"/consumers/"+url.PathEscape(c.Param("name"))+"/answers", url.Values{"model": {c.Query("model")}, "account": {c.Query("account")}}, nil)
+		p.passAnswers(c, s, c.Param("name"), url.Values{"model": {c.Query("model")}, "account": {c.Query("account")}})
 	}))
 	api.PUT("/consumers/:name/template", p.changeConsumer(http.MethodPut, "/template"))
 	api.POST("/consumers/:name/template/remove", p.changeConsumer(http.MethodDelete, "/template"))
 	api.GET("/key-templates", p.signedIn(func(c *gin.Context, s session) {
-		p.pass(c, s, http.MethodGet, templates, nil, nil)
+		p.passKeys(c, s, http.MethodGet, templates, nil, nil)
 	}))
 	api.POST("/key-templates", p.signedIn(func(c *gin.Context, s session) {
 		p.saveTemplate(c, s, http.MethodPost, templates)
@@ -42,7 +42,7 @@ func (p *Page) registerTemplates(api *gin.RouterGroup) {
 		if req.Detach {
 			query.Set("detach", "true")
 		}
-		p.pass(c, s, http.MethodDelete, templates+"/"+url.PathEscape(c.Param("name")), query, nil)
+		p.passKeys(c, s, http.MethodDelete, templates+"/"+url.PathEscape(c.Param("name")), query, nil)
 	}))
 }
 
@@ -69,5 +69,5 @@ func (p *Page) saveTemplate(c *gin.Context, s session, method, path string) {
 			delete(body, name)
 		}
 	}
-	p.pass(c, s, method, path, nil, body)
+	p.passKeys(c, s, method, path, nil, body)
 }

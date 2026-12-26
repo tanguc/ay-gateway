@@ -139,6 +139,15 @@ func accountsOf(limited bool, list []string) any {
 	return append([]string{}, list...)
 }
 
+// unnamedOf leaves how many accounts someone is limited to, for a reader who
+// does not see accounts.
+func unnamedOf(s session, view gin.H) gin.H {
+	if list, limited := view["accounts"].([]string); limited && !s.namesAccounts() {
+		view["accounts"] = make([]string, len(list))
+	}
+	return view
+}
+
 func when(t time.Time) any {
 	if t.IsZero() {
 		return nil
@@ -355,12 +364,12 @@ func (p *Page) listPeople(c *gin.Context, s session) {
 	names := map[string]string{}
 	for _, one := range people {
 		names[one.ID] = one.Name
-		list = append(list, personView(one, sessions, roles, current))
+		list = append(list, unnamedOf(s, personView(one, sessions, roles, current)))
 	}
 	for _, i := range invites {
 		role := i.Role
-		open = append(open, gin.H{"id": i.ID, "name": i.Name, "kind": linkKind(i), "role": role, "role_name": roleName(roles, role),
-			"accounts": accountsOf(i.Limited, i.Accounts), "by": names[i.By], "created": i.Created, "expires": i.Expires})
+		open = append(open, unnamedOf(s, gin.H{"id": i.ID, "name": i.Name, "kind": linkKind(i), "role": role, "role_name": roleName(roles, role),
+			"accounts": accountsOf(i.Limited, i.Accounts), "by": names[i.By], "created": i.Created, "expires": i.Expires}))
 	}
 	state := "ready"
 	switch {
@@ -410,7 +419,7 @@ func (p *Page) showPerson(c *gin.Context, s session) {
 	if s.who != nil {
 		current = s.who.Session.ID
 	}
-	out := personView(people[at], sessions, p.opts.People.Roles(), current)
+	out := unnamedOf(s, personView(people[at], sessions, p.opts.People.Roles(), current))
 	p.heldKeys(c, s, people[at].ID, out)
 	c.JSON(http.StatusOK, out)
 }
