@@ -271,6 +271,7 @@ the last account of a group.
 
 ## Working on it
 
-The files are in `internal/adminpage/web`, plain JavaScript modules without a build step. The page
-runs under a Content-Security-Policy without inline script or style, so text from the API goes into
-the document as text nodes only (`el()` in `ui.js`).
+The page is in `web/`: React and TypeScript, built with Vite and Bun. The build goes to `internal/adminpage/web2`
+and is committed, so `go build` needs no Bun. [web/README.md](../web/README.md) has the commands and where things
+are. The page runs under a Content-Security-Policy without inline script or style and with Trusted Types, so text
+from the API reaches the document as text only.

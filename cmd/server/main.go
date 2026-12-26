@@ -43,7 +43,7 @@ import (
 )
 
 var (
-	Version           = "0.2.0"
+	Version           = "dev"
 	Commit            = "none"
 	BuildDate         = "unknown"
 	DefaultConfigPath = ""

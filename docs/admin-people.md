@@ -7,7 +7,8 @@ open on a phone and other devices too.
 Nothing changes on a gateway that has no people and no `management.people.address`. The management key
 keeps all rights, for the page as for `ay`, `curl` and MCP clients.
 
-There is no screen for this yet. This page describes the API under `/admin/api` that one will use. Coming from
+The back office has the screens for this: people and roles are on the Access page, and your own password is in the
+Settings. This page also describes the API under `/admin/api` that they use. Coming from
 0.8 to 0.10, where people had passkeys? See [Updating from passkeys](#updating-from-passkeys).
 
 ## Setting it up

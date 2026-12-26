@@ -10,11 +10,13 @@ RUN go mod download
 
 COPY . .
 
-ARG VERSION=0.2.0
+ARG VERSION=dev
 ARG COMMIT=none
 ARG BUILD_DATE=unknown
 
-RUN CGO_ENABLED=1 GOOS=linux go build -buildvcs=false -ldflags="-s -w -X 'main.Version=${VERSION}' -X 'main.Commit=${COMMIT}' -X 'main.BuildDate=${BUILD_DATE}'" -o ./ay-gateway ./cmd/server/
+# a tag is v0.11.0 and the version is 0.11.0, as in the release binaries
+RUN case "${VERSION}" in v[0-9]*) VERSION="${VERSION#v}" ;; esac && \
+    CGO_ENABLED=1 GOOS=linux go build -buildvcs=false -ldflags="-s -w -X 'main.Version=${VERSION}' -X 'main.Commit=${COMMIT}' -X 'main.BuildDate=${BUILD_DATE}'" -o ./ay-gateway ./cmd/server/
 
 FROM debian:bookworm
 
