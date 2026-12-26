@@ -74,12 +74,13 @@ at. So a website you visit can't try keys on your gateway, and can't lock you ou
 ## Nothing else on this address runs script
 
 The session of this page can be used by any document the browser loads from the same address, so the gateway serves no
-other page that runs script. Every answer outside `/admin` has `X-Content-Type-Options: nosniff`, and one a browser
-could open as a page (HTML, SVG, XML, or a body without a content type) also has
-`Content-Security-Policy: sandbox; default-src 'none'`: the browser shows it without script and as if it came from
-another site. That holds for the page after a sign-in at a provider, for what a plugin serves below
-`/v0/resource/plugins/` and for files a provider sends through. JSON and streams are unchanged. So a page of a plugin can
-show text and links, and no more.
+other page that runs script. Every answer outside `/admin` has `X-Content-Type-Options: nosniff`, and every one a
+browser could open as a page also has `Content-Security-Policy: sandbox; default-src 'none'`: the browser shows it
+without script and as if it came from another site. That is every answer but those with one of a few types that are
+never a page: JSON, a stream of events, `application/octet-stream`, pictures (not SVG), sound, video and fonts. An
+answer that names two types, or none with a body, gets the policy as well. That holds for the page after a sign-in at
+a provider, for what a plugin serves below `/v0/resource/plugins/` and for files a provider sends through. So a page of
+a plugin can show text and links, and no more.
 
 ## Names of the gateway
 

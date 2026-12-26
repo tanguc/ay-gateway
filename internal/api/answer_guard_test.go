@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -38,8 +39,22 @@ func TestDocumentsOutsideTheBackOfficeAreSandboxed(t *testing.T) {
 		"a page of the gateway":   {kind: "text/html", policy: styledSandboxPolicy, body: page, want: styledSandboxPolicy},
 		"json":                    {kind: "application/json; charset=utf-8", body: `{"a":"<html>"}`},
 		"events":                  {kind: "text/event-stream", body: "data: <html>\n\n"},
-		"text":                    {kind: "text/plain; charset=utf-8", body: page},
+		"text":                    {kind: "text/plain; charset=utf-8", body: page, want: sandboxPolicy},
+		"xsl":                     {kind: "text/xsl", body: "<a/>", want: sandboxPolicy},
+		"a type nobody knows":     {kind: "application/acme", body: page, want: sandboxPolicy},
+		"pdf":                     {kind: "application/pdf", body: "%PDF", want: sandboxPolicy},
+		"script":                  {kind: "text/javascript", body: "1", want: sandboxPolicy},
+		"svg as a picture":        {kind: "image/svg", body: "<svg/>", want: sandboxPolicy},
+		"xml as a film":           {kind: "video/svg+xml", body: "<svg/>", want: sandboxPolicy},
+		"two types in one line":   {kind: "application/json, text/html", body: page, want: sandboxPolicy},
+		"only a family":           {kind: "image/", body: page, want: sandboxPolicy},
 		"video":                   {kind: "video/mp4", body: "x"},
+		"picture":                 {kind: "image/png", body: "x"},
+		"sound":                   {kind: "Audio/MPEG", body: "x"},
+		"font":                    {kind: "font/woff2", body: "x"},
+		"a file":                  {kind: "application/octet-stream", body: page},
+		"lines of json":           {kind: "application/x-ndjson", body: "{}\n"},
+		"a json of a kind":        {kind: "application/problem+json", body: "{}"},
 		// only the gate of the back office gives its policy, the address is not enough
 		"below /admin without the gate": {path: "/admin/x", kind: "text/html", body: page, want: sandboxPolicy},
 		"below /admin, another policy":  {path: "/admin/x", kind: "text/html", policy: "script-src *", body: page, want: sandboxPolicy},
@@ -85,6 +100,35 @@ func TestDocumentsOutsideTheBackOfficeAreSandboxed(t *testing.T) {
 	}
 }
 
+// A browser goes by the last type an answer names, and nosniff doesn't change
+// that. text/xsl is XML to Chromium.
+func TestEveryTypeABrowserOpensIsSandboxed(t *testing.T) {
+	const page = "<html><script>1</script></html>"
+	for name, kinds := range map[string][]string{
+		"two types in one line":       {"text/plain, text/html"},
+		"two types in two lines":      {"text/plain", "text/html"},
+		"json first, in two lines":    {"application/json", "text/html"},
+		"json last, in two lines":     {"text/html", "application/json"},
+		"twice json":                  {"application/json", "application/json"},
+		"a comma in what follows it":  {"application/json; a=\"x, text/html\""},
+		"xsl":                         {"text/xsl"},
+		"an empty type and a body":    {""},
+		"an empty type and a second":  {"", "text/html"},
+		"a type that is only a space": {" "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			guardAnswers(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header()["Content-Type"] = kinds
+				_, _ = io.WriteString(w, page)
+			})).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v0/resource/plugins/acme/file", nil))
+			if got := rec.Header().Get("Content-Security-Policy"); got != sandboxPolicy {
+				t.Errorf("policy = %q, want %q", got, sandboxPolicy)
+			}
+		})
+	}
+}
+
 // The redirect of a path with a slash too many is written by the router before
 // any middleware of it runs, and has a link in it.
 func TestRedirectsOfTheRouterAreSandboxed(t *testing.T) {
@@ -114,6 +158,7 @@ func TestGuardLeavesAPIAnswersAsTheyAre(t *testing.T) {
 		}
 	})
 	engine.GET("/empty", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	// "/nothing" is the 404 of the router, a text: its policy is a header more
 	for _, path := range []string{"/json", "/sse", "/empty", "/nothing"} {
 		plain, guarded := httptest.NewRecorder(), httptest.NewRecorder()
 		engine.ServeHTTP(plain, httptest.NewRequest(http.MethodGet, path, nil))
@@ -123,6 +168,9 @@ func TestGuardLeavesAPIAnswersAsTheyAre(t *testing.T) {
 		}
 		want := plain.Header().Clone()
 		want.Set("X-Content-Type-Options", "nosniff")
+		if path == "/nothing" {
+			want.Set("Content-Security-Policy", sandboxPolicy)
+		}
 		if fmt.Sprint(want) != fmt.Sprint(guarded.Header()) {
 			t.Errorf("%s: headers %v became %v", path, plain.Header(), guarded.Header())
 		}
@@ -197,7 +245,7 @@ func TestNoRouteAnswersADocumentWithoutTheSandbox(t *testing.T) {
 					t.Errorf("%s %s: no nosniff, %d %v", route.Method, path+query, rec.Code, h)
 				}
 				kind := h.Get("Content-Type")
-				if !document(kind) && !(kind == "" && rec.Body.Len() > 0) {
+				if types := h.Values("Content-Type"); notAPage(types) || len(types) == 0 && rec.Body.Len() == 0 {
 					continue
 				}
 				policy := h.Get("Content-Security-Policy")
