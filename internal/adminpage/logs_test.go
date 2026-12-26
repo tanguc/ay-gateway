@@ -40,6 +40,21 @@ func TestASecretThatStartsLikeAnotherIsHiddenWhole(t *testing.T) {
 	}
 }
 
+// Somebody who tests an account without being an owner reads why it failed,
+// not which address the gateway asked.
+func TestTheReasonOfAFailedAccountTestHasNoAddressForOthersThanOwners(t *testing.T) {
+	const failed = `Post "https://claude.example.com/v1/messages": dial tcp 192.0.2.7:8443: connect: connection refused`
+	if got := testReason(failed, false); got != "dial tcp: connect: connection refused" {
+		t.Errorf("for a person who is no owner: %q", got)
+	}
+	if got := testReason(failed, true); got != failed {
+		t.Errorf("for an owner: %q", got)
+	}
+	if got := testReason("the key sk-acme1234567890 was refused", false); got != "the key "+hidden+" was refused" {
+		t.Errorf("a secret in it: %q", got)
+	}
+}
+
 func TestSecretsAreBlankedInLogs(t *testing.T) {
 	out := hideHeaders(hideSecrets(keptRequest, "acme-query-key"))
 	for _, secret := range []string{"acme-query-key", "acme...", "api03", "hunter2", "sk-a...9999", "abcdef123456"} {
