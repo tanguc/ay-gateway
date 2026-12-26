@@ -92,6 +92,20 @@ func (p *Page) changeBought(c *gin.Context, s session) {
 		p.changeWay(c, s, req)
 		return
 	}
+	if s.who != nil && !s.who.Access.Owner {
+		// ranks and models decide which key of the account answers
+		f, ok := p.readConfig(c, s)
+		if !ok {
+			return
+		}
+		index := -1
+		if req.Group != nil {
+			index = *req.Group
+		}
+		if group := groupNode(f.root, req.Provider, index, req.Name); group != nil && !p.keepsAsk(c, s, f.root, idsOf(req.Provider, group)...) {
+			return
+		}
+	}
 	status, raw, ok := p.call(c, s, http.MethodPatch, v8+"/bought-keys", nil, sent(map[string]json.RawMessage{
 		"provider": asJSON(req.Provider), "group": asJSON(req.Group), "name": asJSON(req.Name), "ranks": req.Ranks, "models": req.Models, "note": req.Note,
 	}))

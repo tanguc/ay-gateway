@@ -13,13 +13,8 @@ package adminpage
 
 import (
 	"context"
-	"crypto/sha256"
-	"embed"
-	"encoding/hex"
-	"mime"
 	"net"
 	"net/http"
-	"path"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -42,44 +37,13 @@ const (
 	ModeOff    = "off"
 )
 
-const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; " +
+// ContentPolicy is the policy of every answer below Path.
+const ContentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; " +
 	"connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'"
-
-//go:embed web
-var webFiles embed.FS
-
-type asset struct {
-	body []byte
-	kind string
-	etag string
-}
 
 var assetKinds = map[string]string{
 	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
 	".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
-}
-
-var assets = loadAssets()
-
-func loadAssets() map[string]asset {
-	out := map[string]asset{}
-	entries, err := webFiles.ReadDir("web")
-	if err != nil {
-		return out
-	}
-	for _, e := range entries {
-		body, errRead := webFiles.ReadFile("web/" + e.Name())
-		if errRead != nil {
-			continue
-		}
-		kind := assetKinds[path.Ext(e.Name())]
-		if kind == "" {
-			kind = mime.TypeByExtension(path.Ext(e.Name()))
-		}
-		sum := sha256.Sum256(body)
-		out[e.Name()] = asset{body: body, kind: kind, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
-	}
-	return out
 }
 
 // Gateway is what the page needs from the management handler.
@@ -194,7 +158,7 @@ func (p *Page) Register(engine *gin.Engine) {
 // of remoteProblem.
 func (p *Page) gate(c *gin.Context) {
 	h := c.Writer.Header()
-	h.Set("Content-Security-Policy", contentPolicy)
+	h.Set("Content-Security-Policy", ContentPolicy)
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -245,33 +209,10 @@ func secureRequest(c *gin.Context) bool {
 	return strings.EqualFold(strings.TrimSpace(first), "https")
 }
 
-func (p *Page) document(c *gin.Context) { serve(c, "index.html") }
-
 func (p *Page) asset(c *gin.Context) {
-	name := c.Param("file")
-	if newPage && builtAsset(c, name) {
-		return
-	}
-	if name == "index.html" {
-		name = ""
-	}
-	serve(c, name)
-}
-
-func serve(c *gin.Context, name string) {
-	a, ok := assets[name]
-	if !ok {
+	if !builtAsset(c, c.Param("file")) {
 		c.AbortWithStatus(http.StatusNotFound)
-		return
 	}
-	// kept, but asked for again each time, so an update shows at once
-	c.Header("Cache-Control", "no-cache")
-	c.Header("ETag", a.etag)
-	if c.GetHeader("If-None-Match") == a.etag {
-		c.Status(http.StatusNotModified)
-		return
-	}
-	c.Data(http.StatusOK, a.kind, a.body)
 }
 
 // cookieName holds the port: browsers share cookies between the ports of one

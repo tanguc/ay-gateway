@@ -287,7 +287,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 			if rec.Code != 401 {
 				t.Errorf("%s without a session = %d", name, rec.Code)
 			}
-			if strings.HasPrefix(short, "/me") || strings.HasPrefix(short, "/confirm") || short == "/session" || short == "/ask" || strings.HasPrefix(short, "/ask/c") || slices.Contains(mine, name) {
+			if strings.HasPrefix(short, "/me") || strings.HasPrefix(short, "/confirm") || short == "/session" || short == "/ask" || slices.Contains(mine, name) {
 				continue
 			}
 			rec, out := bob.try(t, r.Method, concrete(short), nil)

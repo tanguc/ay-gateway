@@ -39,7 +39,7 @@ func (p *Page) moveAccount(c *gin.Context, s session, save bool) {
 		return
 	}
 	f, ok := p.readConfig(c, s)
-	if !ok {
+	if !ok || save && !p.keepsAsk(c, s, f.root, row.AccountIDs...) {
 		return
 	}
 	live, ok := p.runningNow(c, s)

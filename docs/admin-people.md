@@ -84,7 +84,8 @@ included. Everyone else goes on, so nobody can lock an owner out from somewhere 
   cookie. Every request needs both: the cookie, and the token in `X-Ay-Admin-Token`. That header is what another
   website can't send for you. Such a request is refused with `other_site` before that.
 - The token stays the same during a session, and every sign-in gives a new one. 401 `signed_out` means the session
-  is over.
+  is over. The page keeps the token in the tab it signed in with and hands it to no other tab: a new tab signs in
+  again, with the user name filled in.
 - A person's session ends after 7 days without use and after 30 days in any case. It outlives a restart of
   the gateway. One with the management key ends after 30 minutes, 12 hours, or at a restart.
 - The file has only the SHA-256 of cookie and token. It keeps at most 20 sessions a person; the one unused for
@@ -160,10 +161,15 @@ never ask. `/me/password` has the current password in it.
 A bought key goes to its account's address through its proxy, with the account's headers. Whoever sets a new address or
 proxy gets the stored keys with the next request, so the right to change accounts is not enough for that.
 
-- `POST /providers/change` with `base_url` or `proxy`: a person sends one key the account has now as `current_key`. Any
-  key of the account will do when it has several. The gateway compares it with the stored ones and never shows them.
-  Without it the answer is 403 `key_needed`, with another one 403 `key_mismatch`, both with the `fingerprints` of the
-  keys that would do. An account that has headers and no key is for owners: 403 `owner_only`.
+- `POST /providers/change` with `base_url` or `proxy`. The rule: a person sends to a new place only what they have
+  already. So someone who is no owner can do it for an account with exactly one key and no headers, and sends that key
+  as `current_key`. An account with several keys, or with headers on the account or on a key, is for owners: 403
+  `owner_only`, whatever key comes with the request. One key says nothing about the others, and it can be one the
+  person added or put in the place of another a moment ago. This holds in every order of adding, replacing and
+  removing keys: what was stored before a person's own key never goes to an address that person chose.
+- An owner sends one key the account has now as `current_key`, any of them. The gateway compares it with the stored
+  ones and never shows them. Without it the answer is 403 `key_needed`, with another one 403 `key_mismatch`, both with
+  the `fingerprints` of the keys that would do. The same two answers go to a person at an account with one key.
 - `POST /accounts/settings` with `proxy`: a login has no key to ask for, so its proxy is for owners, 403 `owner_only`.
 
 The admin key and the management API are not asked: that key reads the config file anyway. Going back to an earlier
@@ -173,7 +179,15 @@ routing together. Replacing a key and adding one to an account send only the new
 ### The key of Ask AI
 
 The client key [Ask AI](ask-ai.md) answers with, and the pool or template it follows, change for owners and the admin key
-only: 409 `ask_key_owner_only` for everybody else, whatever their role may do with keys. Its note is the exception.
+only: 409 `ask_key_owner_only` for everybody else, whatever their role may do with keys. Its note is no exception.
+
+The same holds for every account that key reaches, the ones of its pool or the ones its lists name: whatever answers
+there reads everybody's questions. For everybody but owners and the admin key these answer 409 `ask_key_owner_only` on
+such an account: `POST /providers` into it, `/providers/replace`, `/providers/change` with any field, `/providers/status`,
+`/providers/remove`, `/accounts/scope`, `/accounts/status`, `/accounts/remove` and `/accounts/settings`. An account the
+key names that is not there counts too, so nobody makes it anew. `GET /accounts` marks these rows with `"ask_ai": true`.
+Asking an account for its models, testing it, ending its cooldown and a new sign-in change nothing of it and stay with
+the role.
 
 ## Routes
 
@@ -209,7 +223,7 @@ For people with the rights for `people`, and the management key. All but the lis
 | `POST /invites/<id>/cancel` | take a link back |
 | `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts` |
 | `POST /people/<id>/remove` | `{"confirm_name"}`. Answers with `client_keys` |
-| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself it is good for 15 minutes at most. For someone who may do as much as the one who asks, only an owner makes it: 403 `equal_rights` |
+| `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself only an owner and the admin key make one, good for 15 minutes at most: 403 `owner_only` for everybody else, who change their password with the old one (`POST /me/password`). For someone who may do as much as the one who asks, only an owner makes it: 403 `equal_rights` |
 | `POST /people/<id>/sessions/end`, `.../sessions/<id>/end` | sign them out |
 | `GET /roles`, `POST /roles`, `PUT /roles/<id>`, `POST /roles/<id>/remove` | `{"name", "rights"}` |
 | `POST /people/start-over` | put a damaged file aside, see below |
@@ -221,7 +235,8 @@ them ask is in [Confirming](#confirming):
 |---|---|---|
 | `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key |
 | `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools) |
-| `POST /pools`, `PATCH /pools/<name>` | `keys` change | `{"name", "note", "order", "accounts", "next_models"}` |
+| `POST /pools` | `keys` change and `accounts` see | `{"name", "note", "order", "accounts", "next_models"}`. A pool names accounts, so a key manager who is limited to some accounts makes none |
+| `PATCH /pools/<name>` | `keys` change | the same fields |
 | `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back, for 7 days |
 | `POST /pools/<name>/remove` | `keys` remove | refused while keys use it. Asks each time |
 | `PUT /consumers/<name>/pool` | `keys` change | `{"pool"}`. For a key made elsewhere also `confirm_name` |
@@ -238,12 +253,12 @@ them ask is in [Confirming](#confirming):
 | `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
 | `POST /consumers` | `keys` change | takes `pool` or `template` in place of `accounts` |
 | `PATCH /consumers/<name>/rules` | `keys` change | the [rules](management-api-v8.md#rules) of a key. For a key made elsewhere also `confirm_name` |
-| `GET /ask`, `POST /ask` and below | everyone, the settings owners only | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
+| `GET /ask`, `POST /ask` and below | `ask` use, the settings owners only. Without it `GET /ask` says only `{"may_ask": false}` | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit` |
 | `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules), and makes no key when one is wrong |
 | `POST /consumers/<name>/key` | `keys` change | takes `overlap_minutes`. For the gateway's own key: owners only (`owner_only`), with `confirm_name` and an overlap (`overlap_needed`). Asks each time |
 | `POST /consumers/<name>/overlap/end` | `keys` change | the old key stops now |
-| `PUT /consumers/<name>/usage-access` | owners and the admin key | `{"access": "own"}` or `all`. Never asks. Everyone else gets 403 `no_right` |
+| `PUT /consumers/<name>/usage-access` | owners and the admin key | `{"access": "own"}` or `all`. Never asks. Everyone else gets 403 `no_right`. While a key has `all`, a new key for it, the end of its overlap, a key under its name again and a name for it are for owners and the admin key too: 409 `sees_all_usage`. Pausing and revoking it stay with the role |
 | `POST /keys/pause-all`, `POST /keys/resume-all` | `keys` change | [refuse every client key](management-api-v8.md#state-of-the-gateway), and end that. The first asks each time. Not for people limited to accounts |
 | `POST /rules/start` | `settings` change | switches `account-scope` on, without a restart |
 | `GET /gateway` | everyone | the [state of the gateway](management-api-v8.md#state-of-the-gateway) with its `address`. `rules`, `paused` and `keys` with `keys` see, `accounts` with `accounts` see |

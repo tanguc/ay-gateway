@@ -491,6 +491,19 @@ func TestPoolToolsAndCommands(t *testing.T) {
 	}
 }
 
+// A new pool names accounts, as the page does when it offers them.
+func TestANewPoolTakesTheRightToSeeAccounts(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	keys := ada.sure(t, "POST", "/roles", m{"name": "Keys", "rights": m{"keys": []string{"see", "change", "remove"}}}).ID
+	both := ada.sure(t, "POST", "/roles", m{"name": "Keys and accounts", "rights": m{"keys": []string{"see", "change"}, "accounts": []string{"see"}}}).ID
+	before := e.file(t)
+	e.member(t, ada, "Kim", keys, nil).no(t, 403, "no_right", "POST", "/pools", m{"name": "mine", "accounts": []string{"one.json"}})
+	same(t, e.file(t), before)
+	e.member(t, ada, "Lee", both, nil).ok(t, "POST", "/pools", m{"name": "mine", "accounts": []string{"one.json"}})
+	e.member(t, ada, "Eddy", "admin", nil).ok(t, "POST", "/pools", m{"name": "more", "accounts": []string{"one.json"}})
+}
+
 func TestAKeyManagerAndPools(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)
 	ada := e.owner(t)
@@ -513,7 +526,8 @@ func TestAKeyManagerAndPools(t *testing.T) {
 		{"not_found", "PUT", "/consumers/wide/pool", m{"pool": "shared"}},
 		{"not_found", "PATCH", "/pools/hers", m{"accounts": []string{"two.json"}}},
 		{"outside_accounts", "PATCH", "/pools/shared", m{"accounts": []string{"one.json"}}},
-		{"outside_accounts", "POST", "/pools", m{"name": "mine", "accounts": []string{"one.json"}}},
+		{"no_right", "POST", "/pools", m{"name": "mine", "accounts": []string{"one.json"}}},
+		{"no_right", "POST", "/pools", m{"name": "mine", "accounts": []string{"two.json"}}},
 		{"not_found", "GET", "/consumers/wide/setup", nil},
 		{"no_right", "GET", "/accounts", nil},
 	} {

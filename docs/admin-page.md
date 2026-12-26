@@ -29,8 +29,7 @@ The API behind it also has [Ask AI](ask-ai.md), a chat that answers questions an
 | `off`, or anything else | nowhere, `/admin` answers 404 |
 
 The API can [open and close it](admin-people.md#open-to-other-devices) and [replace the management
-key](admin-people.md#replace-the-admin-key), and [restart the gateway](admin-people.md#restart). The setting applies without a restart. Without a management key there is no page, and
-`disable-control-panel` has no effect on it.
+key](admin-people.md#replace-the-admin-key), and [restart the gateway](admin-people.md#restart). The setting applies without a restart. Without a management key there is no page.
 
 **Behind a proxy.** A request counts as coming from this machine when its connection does and no proxy
 shows in it. It is refused in `local` mode when it has
@@ -65,12 +64,22 @@ Every route that takes the management key answers only pages the gateway serves 
 origin, another port of this machine included, is refused with `other_site` before its key is looked
 at. So a website you visit can't try keys on your gateway, and can't lock you out with wrong ones.
 
-- A web panel served from another origin stops working, and no setting brings it back. Serve it from
-  the gateway or use this page. `/management.html` is served by the gateway and still works.
+- A web panel served from another origin stops working, and no setting brings it back. Use this
+  page. The control panel at `/management.html` is gone since 0.11.
 - Clients that are not browsers (`ay`, `curl`, MCP clients) work as before, and so do the model
   routes for every website.
 - Browsers tell where a request comes from only over https and on `localhost`. Elsewhere the gateway
   compares `Origin` with `Host`, so a proxy in front over plain http has to pass `Host` on.
+
+## Nothing else on this address runs script
+
+The session of this page can be used by any document the browser loads from the same address, so the gateway serves no
+other page that runs script. Every answer outside `/admin` has `X-Content-Type-Options: nosniff`, and one a browser
+could open as a page (HTML, SVG, XML, or a body without a content type) also has
+`Content-Security-Policy: sandbox; default-src 'none'`: the browser shows it without script and as if it came from
+another site. That holds for the page after a sign-in at a provider, for what a plugin serves below
+`/v0/resource/plugins/` and for files a provider sends through. JSON and streams are unchanged. So a page of a plugin can
+show text and links, and no more.
 
 ## Names of the gateway
 

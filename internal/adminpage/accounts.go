@@ -73,7 +73,7 @@ func (p *Page) switchAccount(c *gin.Context, s session) {
 	if *req.Disabled && !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 		return
 	}
-	if a, ok := p.listedAccount(c, s, req.Name); ok {
+	if a, ok := p.listedAccount(c, s, req.Name); ok && p.keepsAsk(c, s, nil, a.ID) {
 		p.pass(c, s, http.MethodPatch, v8+"/credentials/status", nil,
 			gin.H{"name": a.Name, "auth_index": a.AuthIndex, "disabled": *req.Disabled})
 	}
@@ -91,7 +91,7 @@ func (p *Page) removeAccount(c *gin.Context, s session) {
 		return
 	}
 	a, ok := p.listedAccount(c, s, req.Name)
-	if !ok {
+	if !ok || !p.keepsAsk(c, s, nil, a.ID) {
 		return
 	}
 	// the page shows an account by the first of these it has
@@ -313,7 +313,7 @@ func (p *Page) changeAccount(c *gin.Context, s session) {
 		return
 	}
 	a, ok := p.listedAccount(c, s, req.Name)
-	if !ok {
+	if !ok || !p.keepsAsk(c, s, nil, a.ID) {
 		return
 	}
 	fields := gin.H{"name": a.Name}

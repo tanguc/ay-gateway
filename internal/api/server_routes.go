@@ -58,7 +58,6 @@ func (s *Server) setupRoutes() {
 	s.engine.GET("/healthz", healthzHandler)
 	s.engine.HEAD("/healthz", healthzHandler)
 
-	s.engine.GET("/management.html", s.serveManagementControlPanel)
 	openaiHandlers := openai.NewOpenAIAPIHandler(s.handlers)
 	geminiHandlers := gemini.NewGeminiAPIHandler(s.handlers)
 	claudeCodeHandlers := claude.NewClaudeCodeAPIHandler(s.handlers)
@@ -192,6 +191,7 @@ func (s *Server) setupRoutes() {
 				_, _ = managementHandlers.WriteOAuthCallbackFileForPendingSession(cfg.AuthDir, "anthropic", state, code, errStr)
 			}
 		}
+		c.Header("Content-Security-Policy", styledSandboxPolicy)
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(http.StatusOK, oauthCallbackSuccessHTML)
 	})
@@ -211,6 +211,7 @@ func (s *Server) setupRoutes() {
 				}
 			}
 		}
+		c.Header("Content-Security-Policy", styledSandboxPolicy)
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(http.StatusOK, oauthCallbackSuccessHTML)
 	})
@@ -227,6 +228,7 @@ func (s *Server) setupRoutes() {
 				_, _ = managementHandlers.WriteOAuthCallbackFileForPendingSession(cfg.AuthDir, "antigravity", state, code, errStr)
 			}
 		}
+		c.Header("Content-Security-Policy", styledSandboxPolicy)
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(http.StatusOK, oauthCallbackSuccessHTML)
 	})
@@ -252,6 +254,7 @@ func (s *Server) setupRoutes() {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid or expired OAuth callback"})
 			return
 		}
+		c.Header("Content-Security-Policy", styledSandboxPolicy)
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(http.StatusOK, oauthCallbackSuccessHTML)
 	}
@@ -602,9 +605,8 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 		s.handlers.AuthManager.ReportHomeUnauthorized(ctx, selected, "codex", selectionModel, upstreamBody)
 		log.WithField("status", resp.StatusCode).Warnf("codex alpha search upstream request failed: %s", logging.SafeDiagnosticForLog(string(upstreamBody)))
 	}
-	if contentType := resp.Header.Get("Content-Type"); contentType != "" {
-		c.Header("Content-Type", contentType)
-	}
+	// an error of the upstream can be a page, which goes on as text
+	c.Header("Content-Type", handlers.UpstreamContentType(resp.Header.Get("Content-Type"), "text/plain; charset=utf-8", "application/json", "text/event-stream", "text/plain"))
 	c.Status(resp.StatusCode)
 	_, _ = c.Writer.Write(upstreamBody)
 }

@@ -46,6 +46,12 @@ There is no way to let a key read the limits of an account without letting it se
 
 Without `account-scope` nothing changes.
 
+A third one: **the control panel at `/management.html` is gone.** Earlier versions downloaded it from another
+project's releases and served it. The gateway no longer downloads it and `/management.html` answers 404, also when the
+file is still there. Use the back office at `/admin`. You can delete `static/management.html` next to the config. The
+settings `management.disable-control-panel`, `disable-auto-update-panel` and `panel-github-repository` are ignored, and
+the next save of the config removes them. The management API has not changed.
+
 ## What is new
 
 - [Pools](management-api-v8.md#pools): named sets of accounts that several client keys use, with an order of their

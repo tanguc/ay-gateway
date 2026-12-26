@@ -15,15 +15,23 @@ import (
 // newAssistant connects Ask AI: the settings and the key come from the running
 // config at each question, so a change applies at once.
 func (s *Server) newAssistant() *adminask.Assistant {
+	// a key with a name of its own only: scope:<name> and unnamed:<hash> are
+	// names of the usage, not of one key somebody chose
 	keyOf := func(consumer string) string {
 		cfg, state := s.getConfig(), s.keyScopes.Load()
 		if cfg == nil || state == nil {
 			return ""
 		}
-		return guessKey(cfg, state.Names(), consumer)
+		return guessKey(cfg, state.PinNames(), consumer)
+	}
+	// what answers Ask AI reads everybody's questions, so its key reaches only
+	// accounts that were chosen for it one by one
+	fits := func(consumer string) bool {
+		state := s.keyScopes.Load()
+		return state != nil && state.Exact(consumer)
 	}
 	return adminask.New(adminask.Options{
-		Router: s.engine, Base: adminpage.Path + "/api", KeyOf: keyOf, Secrets: s.allSecrets, Counts: adminpeople.Default(),
+		Router: s.engine, Base: adminpage.Path + "/api", KeyOf: keyOf, Fits: fits, Secrets: s.allSecrets, Counts: adminpeople.Default(),
 		Settings: func() adminask.Settings {
 			cfg := s.getConfig()
 			if cfg == nil {
@@ -33,7 +41,11 @@ func (s *Server) newAssistant() *adminask.Assistant {
 			if set.PerDay == 0 {
 				set.PerDay = config.DefaultAskPerDay
 			}
-			return adminask.Settings{Model: set.Model, Consumer: set.Consumer, Key: keyOf(set.Consumer), PerDay: set.PerDay}
+			out := adminask.Settings{Model: set.Model, Consumer: set.Consumer, PerDay: set.PerDay}
+			if fits(set.Consumer) {
+				out.Key = keyOf(set.Consumer)
+			}
+			return out
 		},
 	})
 }

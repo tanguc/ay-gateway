@@ -18,7 +18,6 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/githubauth"
 	"github.com/tanguc/ay-gateway/internal/logging"
-	"github.com/tanguc/ay-gateway/internal/managementasset"
 	"github.com/tanguc/ay-gateway/internal/redisqueue"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor"
 	responsesclaude "github.com/tanguc/ay-gateway/internal/translator/claude/openai/responses"
@@ -243,7 +242,6 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 		s.wsAuthChanged(oldCfg.WebsocketAuth, cfg.WebsocketAuth)
 	}
 	githubauth.SetToken(cfg.GitHubToken)
-	managementasset.SetCurrentConfig(cfg)
 	if errContext := ctx.Err(); errContext != nil {
 		return false
 	}

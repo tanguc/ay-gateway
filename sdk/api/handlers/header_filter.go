@@ -117,8 +117,52 @@ func WriteUpstreamHeaders(dst http.Header, src http.Header) {
 		if dst.Get(key) != "" {
 			continue
 		}
+		if http.CanonicalHeaderKey(key) == "Content-Type" {
+			// an upstream never makes an answer of the gateway a page
+			for _, v := range values {
+				if IsDocumentType(v) {
+					v = "application/octet-stream"
+				}
+				dst.Add(key, v)
+			}
+			continue
+		}
 		for _, v := range values {
 			dst.Add(key, v)
 		}
 	}
+}
+
+func mediaType(contentType string) string {
+	kind, _, _ := strings.Cut(contentType, ";")
+	return strings.ToLower(strings.TrimSpace(kind))
+}
+
+// IsDocumentType says whether a browser could show an answer of this type as a
+// page that runs script: HTML, SVG and XML.
+func IsDocumentType(contentType string) bool {
+	switch kind := mediaType(contentType); kind {
+	case "text/html", "text/xml", "application/xml", "image/svg":
+		return true
+	default:
+		return strings.HasSuffix(kind, "+xml")
+	}
+}
+
+// UpstreamContentType returns the content type an upstream gave when its media
+// type is one of the given. For anything else it returns fallback. A prefix
+// ending in "/" takes every subtype but no document.
+func UpstreamContentType(contentType, fallback string, prefixes ...string) string {
+	kind := mediaType(contentType)
+	if kind == "" || IsDocumentType(kind) || strings.ContainsFunc(kind, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("/.+-", r))
+	}) {
+		return fallback
+	}
+	for _, prefix := range prefixes {
+		if family := strings.HasSuffix(prefix, "/"); !family && kind == prefix || family && strings.HasPrefix(kind, prefix) && len(kind) > len(prefix) {
+			return strings.TrimSpace(contentType)
+		}
+	}
+	return fallback
 }

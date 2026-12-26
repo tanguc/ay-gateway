@@ -1815,24 +1815,36 @@ func TestHomeEnabledHidesManagementEndpointsAndControlPanel(t *testing.T) {
 		}
 	})
 
-	t.Run("management control panel returns 404", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/management.html", nil)
-		rr := httptest.NewRecorder()
-		server.engine.ServeHTTP(rr, req)
-		if rr.Code != http.StatusNotFound {
-			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusNotFound, rr.Body.String())
+}
+
+// The control panel of earlier versions is gone. A file one of them left in
+// static/ is not served either.
+func TestOldControlPanelIsNotServed(t *testing.T) {
+	t.Setenv("MANAGEMENT_PASSWORD", "test-management-key")
+	staticDir := t.TempDir()
+	t.Setenv("MANAGEMENT_STATIC_PATH", staticDir)
+	server := newTestServer(t)
+	for _, dir := range []string{staticDir, filepath.Join(filepath.Dir(server.configFilePath), "static")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
 		}
-	})
+		if err := os.WriteFile(filepath.Join(dir, "management.html"), []byte("<html><script>alert(1)</script></html>"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, target := range []string{"/management.html", "/management.html?safe-mode=configure", "/static/management.html"} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			rr := httptest.NewRecorder()
+			server.engine.ServeHTTP(rr, httptest.NewRequest(method, target, nil))
+			if rr.Code != http.StatusNotFound || strings.Contains(rr.Body.String(), "script") {
+				t.Fatalf("%s %s = %d %q, want 404", method, target, rr.Code, rr.Body.String())
+			}
+		}
+	}
 }
 
 func TestExampleAPIKeySafeModeShowsWarningAndKeepsManagement(t *testing.T) {
 	t.Setenv("MANAGEMENT_PASSWORD", "test-management-key")
-	staticDir := t.TempDir()
-	t.Setenv("MANAGEMENT_STATIC_PATH", staticDir)
-	if err := os.WriteFile(filepath.Join(staticDir, "management.html"), []byte("<html>management app</html>"), 0o600); err != nil {
-		t.Fatalf("failed to write management asset: %v", err)
-	}
-
 	server := newTestServerWithOptions(t, WithExampleAPIKeySafeMode())
 	cfg := *server.cfg
 	cfg.APIKeys = []string{"your-api-key-1"}
@@ -1846,27 +1858,15 @@ func TestExampleAPIKeySafeModeShowsWarningAndKeepsManagement(t *testing.T) {
 			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusOK, rr.Body.String())
 		}
 		body := rr.Body.String()
-		for _, want := range []string{"Example API key detected", "Open Management", `href="/management.html?safe-mode=configure"`} {
+		for _, want := range []string{"Example API key detected", "Open Management", `href="/admin"`} {
 			if !strings.Contains(body, want) {
 				t.Fatalf("warning page missing %q: %s", want, body)
 			}
 		}
 	})
 
-	t.Run("management html defaults to warning page", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/management.html", nil)
-		rr := httptest.NewRecorder()
-		server.engine.ServeHTTP(rr, req)
-		if rr.Code != http.StatusOK {
-			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusOK, rr.Body.String())
-		}
-		if !strings.Contains(rr.Body.String(), "Example API key detected") {
-			t.Fatalf("management.html did not show warning page: %s", rr.Body.String())
-		}
-	})
-
-	t.Run("management html head stops at warning page", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodHead, "/management.html", nil)
+	t.Run("head of the warning page has no body", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodHead, "/", nil)
 		rr := httptest.NewRecorder()
 		server.engine.ServeHTTP(rr, req)
 		if rr.Code != http.StatusOK {
@@ -1880,15 +1880,11 @@ func TestExampleAPIKeySafeModeShowsWarningAndKeepsManagement(t *testing.T) {
 		}
 	})
 
-	t.Run("management button query opens control panel", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/management.html?safe-mode=configure", nil)
+	t.Run("the old control panel is not behind the warning", func(t *testing.T) {
 		rr := httptest.NewRecorder()
-		server.engine.ServeHTTP(rr, req)
-		if rr.Code != http.StatusOK {
-			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusOK, rr.Body.String())
-		}
-		if !strings.Contains(rr.Body.String(), "management app") {
-			t.Fatalf("management panel body missing: %s", rr.Body.String())
+		server.engine.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/management.html?safe-mode=configure", nil))
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 body=%s", rr.Code, rr.Body.String())
 		}
 	})
 
@@ -1908,7 +1904,7 @@ func TestExampleAPIKeySafeModeShowsWarningAndKeepsManagement(t *testing.T) {
 		if strings.Contains(rr.Body.String(), "management_url") {
 			t.Fatalf("body should not include management_url field: %s", rr.Body.String())
 		}
-		if !strings.Contains(rr.Body.String(), "/management.html?safe-mode=configure") {
+		if !strings.Contains(rr.Body.String(), "Open /admin,") {
 			t.Fatalf("body missing management link in message: %s", rr.Body.String())
 		}
 		if got := rr.Header().Get(internallogging.CPATraceIDHeader); got != "" {

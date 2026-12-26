@@ -515,6 +515,42 @@ func UnnamedName(sum string) string { return "unnamed:" + Short(sum) }
 // Short is the part of a key hash that is shown.
 func Short(sum string) string { return sum[:min(8, len(sum))] }
 
+// Exact says whether a consumer is a named key that can never reach an account
+// nobody chose for it: it uses a pool, or its lists name each account, with no
+// pattern that would take in one that comes later.
+func (s *State) Exact(name string) bool {
+	if s == nil {
+		return false
+	}
+	pin, ok := s.Pins[name]
+	if !ok || len(pin.KeySums) == 0 {
+		return false
+	}
+	if entry := s.Entry(name); entry != nil && entry.Pool != "" {
+		// see Serves: only accounts of the pool answer such a key
+		return s.Pools.Pool(entry.Pool) != nil
+	}
+	return len(pin.Credentials)+len(pin.Shared) > 0 && !slices.ContainsFunc(pin.Credentials, isPattern) && !slices.ContainsFunc(pin.Shared, isPattern)
+}
+
+// Names says whether a list of the pin takes this id in, whatever group the
+// account is in and whether the gateway has it now.
+func (p Pin) Names(id string) bool { return matchAny(p.Credentials, id) || matchAny(p.Shared, id) }
+
+// isPattern says whether a credential glob can match more than one id.
+func isPattern(glob string) bool {
+	glob = strings.TrimSpace(glob)
+	for i := 0; i < len(glob); i++ {
+		switch glob[i] {
+		case '\\':
+			i++
+		case '*', '?', '[':
+			return true
+		}
+	}
+	return false
+}
+
 // Glob is the credential glob that matches this id and no other.
 func Glob(id string) string {
 	var b strings.Builder

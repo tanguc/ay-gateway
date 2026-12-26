@@ -81,6 +81,9 @@ func (p *Page) changeWay(c *gin.Context, s session, req boughtChange) {
 			}
 		}
 	}
+	if !p.keepsAsk(c, s, f.root, idsOf(req.Provider, group)...) {
+		return
+	}
 	if s.who != nil && (req.BaseURL != nil || req.Proxy != nil) && !holdsKey(c, s, group, req.CurrentKey) {
 		return
 	}
@@ -140,7 +143,8 @@ func (p *Page) changeWay(c *gin.Context, s session, req boughtChange) {
 			gone, made = append(gone, before[i]), append(made, after[i])
 		}
 	}
-	if !p.followIDs(c, s, f, gone, made) {
+	// a new id can be one the key of Ask AI names from before
+	if !p.keepsAsk(c, s, f.root, made...) || !p.followIDs(c, s, f, gone, made) {
 		return
 	}
 	if req.Provider == compatible && isOff(req.Provider, group, nil) {
@@ -185,24 +189,28 @@ func (p *Page) changeWay(c *gin.Context, s session, req boughtChange) {
 }
 
 // holdsKey answers unless the person gave a key the account has now. A new
-// address or proxy gets the stored keys and headers with the next request, so
-// the right to change accounts is not enough: only who has a key already
-// learns nothing by sending it somewhere else. An account with headers and no
-// key has nothing to show, so that one is for owners.
+// address or proxy gets every stored key and header with the next request, so
+// the right to change accounts is not enough: only who has all of that already
+// learns nothing by sending it somewhere else. That is so for an account with
+// one key and no headers, when the person shows that key. With more keys, or
+// with headers, one key says nothing about the rest, whoever added or replaced
+// it: such an account is for owners, who show one key.
 func holdsKey(c *gin.Context, s session, group *yaml.Node, given string) bool {
 	prints, stored := []string{}, [][sha256.Size]byte{}
+	set := func(n *yaml.Node) bool { return n != nil && len(n.Content) > 0 }
+	headers := set(at(group, "headers"))
 	for _, key := range items(at(group, "keys")) {
+		headers = headers || set(at(key, "headers"))
 		if value := strings.TrimSpace(scalar(key, "api-key")); value != "" {
 			prints, stored = append(prints, fingerprint(key)), append(stored, sha256.Sum256([]byte(value)))
 		}
 	}
-	headers := at(group, "headers")
-	if len(stored) == 0 {
-		if headers == nil || len(headers.Content) == 0 || s.who.Access.Owner {
-			return true
-		}
-		refuse(c, http.StatusForbidden, "owner_only", "This account has headers and no key to show that you know it. Only an owner can send them to another address or proxy.")
+	if !s.who.Access.Owner && (headers || len(stored) > 1) {
+		refuse(c, http.StatusForbidden, "owner_only", "A new address or proxy gets every key and header of this account, and it has more than one key you could show. Only an owner can change where it goes.")
 		return false
+	}
+	if len(stored) == 0 {
+		return true
 	}
 	given = strings.TrimSpace(given)
 	if given == "" {

@@ -2,8 +2,10 @@ package openai
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -20,9 +22,11 @@ import (
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/netguard"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 const (
@@ -995,8 +999,14 @@ func (h *OpenAIAPIHandler) writeVideoContentFromURL(c *gin.Context, contentURL s
 		return err
 	}
 
-	httpClient := h.videoContentHTTPClient(c)
+	httpClient := guardedVideoClient(h.videoContentHTTPClient(c), ownPort(c))
 	resp, err := httpClient.Do(req)
+	if errors.Is(err, netguard.ErrAddress) {
+		// the address is the provider's, the caller need not learn where it led
+		err = errVideoAddress
+		h.WriteErrorResponse(c, &interfaces.ErrorMessage{StatusCode: http.StatusBadGateway, Error: err})
+		return err
+	}
 	if err != nil {
 		errMsg := &interfaces.ErrorMessage{
 			StatusCode: clienterror.HTTPStatusFromErrorOr(err, http.StatusBadGateway),
@@ -1012,7 +1022,7 @@ func (h *OpenAIAPIHandler) writeVideoContentFromURL(c *gin.Context, contentURL s
 	}()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		errDownloadStatus := fmt.Errorf("video content download failed: %s", strings.TrimSpace(string(body)))
 		if strings.TrimSpace(string(body)) == "" {
 			errDownloadStatus = fmt.Errorf("video content download failed: %s", resp.Status)
@@ -1022,13 +1032,76 @@ func (h *OpenAIAPIHandler) writeVideoContentFromURL(c *gin.Context, contentURL s
 		return errDownloadStatus
 	}
 
-	copyVideoContentHeaders(c.Writer.Header(), resp.Header)
-	if c.Writer.Header().Get("Content-Type") == "" {
-		c.Writer.Header().Set("Content-Type", "application/octet-stream")
+	if resp.ContentLength > maxVideoContentBytes {
+		err = fmt.Errorf("video content is larger than %d bytes", int64(maxVideoContentBytes))
+		h.WriteErrorResponse(c, &interfaces.ErrorMessage{StatusCode: http.StatusBadGateway, Error: err})
+		return err
 	}
+	copyVideoContentHeaders(c.Writer.Header(), resp.Header)
 	c.Status(resp.StatusCode)
-	_, err = io.Copy(c.Writer, resp.Body)
+	n, err := io.Copy(c.Writer, io.LimitReader(resp.Body, maxVideoContentBytes+1))
+	if err == nil && n > maxVideoContentBytes {
+		// the status is sent, so the caller sees a file that ends early
+		err = fmt.Errorf("video content is larger than %d bytes", int64(maxVideoContentBytes))
+		c.Abort()
+	}
 	return err
+}
+
+// maxVideoContentBytes is the most one download passes on.
+const maxVideoContentBytes = 1 << 30
+
+var errVideoAddress = errors.New("video content is at an address the gateway does not ask")
+
+// ownPort is the port this request came in on.
+func ownPort(c *gin.Context) int {
+	if c == nil || c.Request == nil {
+		return 0
+	}
+	if at, ok := c.Request.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr); ok && at != nil {
+		return at.Port
+	}
+	return 0
+}
+
+// videoAddressGuard checks every address of a download, the ones a redirect
+// leads to as well: the provider names them, and what they answer goes to the
+// caller. With a proxy the proxy looks the name up, as in a check of a key.
+type videoAddressGuard struct {
+	next http.RoundTripper
+	own  int
+}
+
+func (g videoAddressGuard) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL == nil || (req.URL.Scheme != "http" && req.URL.Scheme != "https") || req.URL.Hostname() == "" {
+		return nil, netguard.ErrAddress
+	}
+	if err := netguard.Host(req.Context(), req.URL.Hostname(), netguard.PortOf(req.URL), g.own); err != nil {
+		return nil, err
+	}
+	return g.next.RoundTrip(req)
+}
+
+func guardedVideoClient(client *http.Client, own int) *http.Client {
+	guarded := &http.Client{Timeout: client.Timeout, Jar: client.Jar}
+	next := client.Transport
+	if next == nil {
+		// no proxy of an account or of the config: the address is also checked
+		// when the connection is made, after the name was looked up
+		direct := proxyutil.NewDirectTransport()
+		direct.Proxy = http.ProxyFromEnvironment
+		direct.DialContext = (&net.Dialer{Timeout: 30 * time.Second, Control: netguard.Dial(own)}).DialContext
+		direct.DisableKeepAlives = true
+		next = direct
+	}
+	guarded.Transport = videoAddressGuard{next: next, own: own}
+	guarded.CheckRedirect = func(_ *http.Request, via []*http.Request) error {
+		if len(via) > 5 {
+			return errors.New("video content: too many redirects")
+		}
+		return nil
+	}
+	return guarded
 }
 
 func (h *OpenAIAPIHandler) videoContentHTTPClient(c *gin.Context) *http.Client {
@@ -1064,12 +1137,19 @@ func (h *OpenAIAPIHandler) videoContentDownloadAuth(c *gin.Context) *coreauth.Au
 	return auth
 }
 
+// copyVideoContentHeaders sets the headers of a download. The file is whatever
+// the provider's address answers, so it is never a page: only a video type is
+// passed on, and a browser saves it instead of showing it.
 func copyVideoContentHeaders(dst http.Header, src http.Header) {
-	for _, key := range []string{"Content-Type", "Content-Length", "Content-Disposition", "Cache-Control", "ETag", "Last-Modified"} {
+	for _, key := range []string{"Content-Length", "Cache-Control", "ETag", "Last-Modified"} {
 		if value := src.Get(key); value != "" {
 			dst.Set(key, value)
 		}
 	}
+	dst.Set("Content-Type", handlers.UpstreamContentType(src.Get("Content-Type"), "application/octet-stream", "video/"))
+	dst.Set("Content-Disposition", "attachment")
+	dst.Set("X-Content-Type-Options", "nosniff")
+	dst.Set("Content-Security-Policy", "sandbox; default-src 'none'")
 }
 
 func (h *OpenAIAPIHandler) collectXAIVideosNative(c *gin.Context, rawJSON []byte, model string, bindCreatedVideoAuth bool) {

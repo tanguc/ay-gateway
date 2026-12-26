@@ -33,8 +33,9 @@ export const session = store<Session>({ state: "starting" });
 export const wrongHost = store("");
 
 // The token is worth nothing without the cookie, which scripts can't read. It
-// stays in this tab and is handed to a new tab of this page on request, so it
-// is never written where it outlives the browser.
+// stays in this tab and never leaves it: a new tab signs in again. A channel
+// between tabs is open to every script of this address, and nothing tells a
+// tab of this page from another one that asks, see the README.
 const slot = "ay-admin-tab";
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("ay-admin");
 
@@ -42,18 +43,35 @@ export function token() {
   return sessionStorage.getItem(slot) ?? "";
 }
 
-channel?.addEventListener("message", (event: MessageEvent<{ type?: string; token?: string }>) => {
-  const { type, token: given } = event.data ?? {};
-  if (type === "ask" && token() && session.get().state === "in") channel.postMessage({ type: "give", token: token() });
-  if (type === "give" && given && !token()) sessionStorage.setItem(slot, given);
-  if (type === "out") end(true, false);
+// the name of who was signed in here, or is in another tab, for the sign-in form
+let known = "";
+
+/** The user name to start the sign-in form with, "" when none is known */
+export const knownName = () => known;
+
+const nameNow = () => {
+  const now = session.get();
+  return now.state === "in" ? (now.person?.name ?? "") : "";
+};
+session.watch(() => {
+  known = nameNow() || known;
 });
 
-/** Asks the other tabs for the session. Resolves at once when this tab has one */
-export async function borrow(wait = 150) {
-  if (token() || !channel) return;
-  channel.postMessage({ type: "ask" });
-  for (let tries = wait / 15; !token() && tries > 0; tries--) await new Promise((done) => setTimeout(done, 15));
+channel?.addEventListener("message", (event: MessageEvent<{ type?: string; name?: unknown }>) => {
+  const { type, name } = event.data ?? {};
+  if (type === "who" && nameNow()) channel.postMessage({ type: "name", name: nameNow() });
+  if (type === "name" && typeof name === "string" && !known) known = name.slice(0, 200);
+  if (type === "out") {
+    known = "";
+    end(true, false);
+  }
+});
+
+/** Asks the other tabs who is signed in, for the name in the sign-in form. Nothing else crosses tabs */
+export async function askName(wait = 150) {
+  if (known || !channel) return;
+  channel.postMessage({ type: "who" });
+  for (let tries = wait / 15; !known && tries > 0; tries--) await new Promise((done) => setTimeout(done, 15));
 }
 
 export function begin(answer: SignInAnswer) {
@@ -68,6 +86,8 @@ export function hold(answer: SignInAnswer) {
 }
 
 export function end(ended: boolean, tell = true) {
+  // who signs out leaves no name for the next person at this browser
+  if (!ended && tell) known = "";
   sessionStorage.removeItem(slot);
   if (session.get().state !== "out") session.set({ state: "out", ended });
   if (tell) channel?.postMessage({ type: "out" });

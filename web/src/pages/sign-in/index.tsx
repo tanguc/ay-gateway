@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import { type Entry, finishLink, type JoinInfo, makeFirstOwner, readEntry, readLink, signIn, signInWithKey } from "@/api/entry";
 import { isCode, say } from "@/api/errors";
-import { begin, end, hold, session, type SignInAnswer } from "@/api/session";
+import { begin, end, hold, knownName, session, type SignInAnswer } from "@/api/session";
 import { Logo } from "@/components/drawings";
 import { Button, TextButton } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/choice";
@@ -177,7 +177,9 @@ function Form({ entry, ended, onForgot }: { entry: Entry; ended: boolean; onForg
 }
 
 function ByPassword({ entry, onForgot }: { entry: Entry; onForgot: () => void }) {
-  const [name, setName] = useState("");
+  // a new tab signs in again: the name is there, and typing starts at the password
+  const [name, setName] = useState(knownName);
+  const [named] = useState(() => !!knownName());
   const [password, setPassword] = useState("");
   const { busy, wrong, setWrong, submit } = useSubmit(async () => begin(await signIn(name.trim(), password)), {
     wrong_password: "The user name or the password is wrong. After 5 wrong tries, this device waits 30 minutes.",
@@ -185,8 +187,8 @@ function ByPassword({ entry, onForgot }: { entry: Entry; onForgot: () => void })
   });
   return (
     <form className="contents" onSubmit={submit}>
-      <TextField label="User name" value={name} onChange={(text) => (setName(text), setWrong(""))} autoComplete="username" autoCapitalize="none" spellCheck={false} inputClass="h-11" autoFocus />
-      <Secret label="Password" auto="current-password" value={password} onChange={(text) => (setPassword(text), setWrong(""))} bad={!!wrong} />
+      <TextField label="User name" value={name} onChange={(text) => (setName(text), setWrong(""))} autoComplete="username" autoCapitalize="none" spellCheck={false} inputClass="h-11" autoFocus={!named} />
+      <Secret label="Password" auto="current-password" value={password} onChange={(text) => (setPassword(text), setWrong(""))} bad={!!wrong} focus={named} />
       <Wrong text={wrong} />
       <Go busy={busy}>Sign in</Go>
       {entry.without_password && <p className="sm sec">You used a passkey before? Ask an owner for a link to set a password.</p>}

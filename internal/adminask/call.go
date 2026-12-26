@@ -130,7 +130,47 @@ func (a *Assistant) redact(who Caller, raw []byte) string {
 	if who.Hide != nil {
 		text = who.Hide(text)
 	}
-	return text
+	return withoutKeyEnds(text)
+}
+
+func keyLetter(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_'
+}
+
+// withoutKeyEnds takes out what the gateway's logs leave of a key: its first
+// and last characters around three dots, 4, 2 or 1 on each side. A word of that
+// shape goes too. A model has no use for either.
+func withoutKeyEnds(text string) string {
+	const dots = "..."
+	if !strings.Contains(text, dots) {
+		return text
+	}
+	var out strings.Builder
+	rest := text
+	for {
+		at := strings.Index(rest, dots)
+		if at < 0 {
+			break
+		}
+		from, to := at, at+len(dots)
+		for from > 0 && keyLetter(rest[from-1]) {
+			from--
+		}
+		for to < len(rest) && keyLetter(rest[to]) {
+			to++
+		}
+		head, tail := at-from, to-at-len(dots)
+		if head != tail || head != 4 && head != 2 && head != 1 {
+			out.WriteString(rest[:at+len(dots)])
+			rest = rest[at+len(dots):]
+			continue
+		}
+		out.WriteString(rest[:from])
+		out.WriteString("[hidden]")
+		rest = rest[to:]
+	}
+	out.WriteString(rest)
+	return out.String()
 }
 
 // without leaves out what is of no use to a model and could open something:

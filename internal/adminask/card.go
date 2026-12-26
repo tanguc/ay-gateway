@@ -72,6 +72,15 @@ func (one *card) view(now time.Time) View {
 	return v
 }
 
+// size is what a card takes of a conversation: all the page shows of it.
+func (one *card) size() int {
+	n := len(one.plan.title) + len(one.plan.text) + len(one.plan.typed) + len(one.request.Path) + len(one.request.Body) + len(one.digest) + 256
+	for _, c := range one.plan.changes {
+		n += len(c.Label) + len(c.Before) + len(c.After)
+	}
+	return n
+}
+
 // prepare works a change out: the request, what it does and what it is now.
 func (a *Assistant) prepare(ctx context.Context, who Caller, t *tool, args map[string]any) (request, *plan, error) {
 	r, rest, err := t.build(args)
@@ -127,6 +136,7 @@ func (a *Assistant) propose(ctx context.Context, who Caller, t *talk, tool *tool
 	one.expires = now.Add(cardTime)
 	a.cards[one.id] = one
 	t.items = append(t.items, &item{Type: "card", card: one})
+	a.trim(t)
 	return one, nil
 }
 

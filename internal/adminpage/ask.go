@@ -13,8 +13,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminask"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
+	"gopkg.in/yaml.v3"
 )
 
 // registerAsk adds Ask AI. The assistant calls the other routes here with the
@@ -25,10 +27,28 @@ func (p *Page) registerAsk(api *gin.RouterGroup) {
 		return
 	}
 	ask := p.opts.Ask
+	// asks answers for someone without the right, and takes what they asked
+	// before away: the rule of these routes lets everybody in, so that the page
+	// can find out, and so that this runs
+	asks := func(c *gin.Context, s session, quiet bool) bool {
+		if s.who == nil || s.who.Access.May(adminpeople.Ask, adminpeople.Use) {
+			return true
+		}
+		ask.Leave(s.who.Person.ID)
+		if quiet {
+			c.JSON(http.StatusOK, gin.H{"may_ask": false})
+		} else {
+			refuse(c, http.StatusForbidden, "no_right", "Your role does not allow this.")
+		}
+		return false
+	}
 	api.GET("/ask", p.signedIn(func(c *gin.Context, s session) {
+		if !asks(c, s, true) {
+			return
+		}
 		out := ask.Overview(p.asker(c, s))
 		out["may_set"] = s.who == nil || s.who.Access.Owner
-		out["may_ask"] = s.who == nil || s.who.Access.May(adminpeople.Ask, adminpeople.Use)
+		out["may_ask"] = true
 		c.JSON(http.StatusOK, out)
 	}))
 	api.POST("/ask", p.signedIn(func(c *gin.Context, s session) {
@@ -38,12 +58,18 @@ func (p *Page) registerAsk(api *gin.RouterGroup) {
 		}
 	}))
 	api.GET("/ask/conversations/:id", p.signedIn(func(c *gin.Context, s session) {
+		if !asks(c, s, false) {
+			return
+		}
 		out, no := ask.Conversation(p.asker(c, s), c.Param("id"))
 		if !p.refusal(c, no) {
 			c.JSON(http.StatusOK, out)
 		}
 	}))
 	api.DELETE("/ask/conversations/:id", p.signedIn(func(c *gin.Context, s session) {
+		if !asks(c, s, false) {
+			return
+		}
 		if !p.refusal(c, ask.Forget(p.asker(c, s), c.Param("id"))) {
 			c.JSON(http.StatusOK, gin.H{"status": "ok"})
 		}
@@ -58,7 +84,7 @@ func (p *Page) registerAsk(api *gin.RouterGroup) {
 		var in struct {
 			Conversation string `json:"conversation"`
 		}
-		if readBody(c, &in) {
+		if asks(c, s, false) && readBody(c, &in) {
 			c.JSON(ask.Dismiss(p.asker(c, s), c.Param("id"), in.Conversation))
 		}
 	}))
@@ -70,6 +96,28 @@ func (p *Page) registerAsk(api *gin.RouterGroup) {
 			c.JSON(http.StatusOK, gin.H{"models": list})
 		}
 	}))
+}
+
+// keepsAsk answers when someone who is no owner changes an account the key of
+// Ask AI reaches: its keys, where they go, its group, whether it is on. Whoever
+// decides what answers there reads everybody's questions. root is the config,
+// read here when the caller has none.
+func (p *Page) keepsAsk(c *gin.Context, s session, root *yaml.Node, ids ...string) bool {
+	if s.who == nil || s.who.Access.Owner {
+		return true
+	}
+	if root == nil {
+		f, ok := p.readConfig(c, s)
+		if !ok {
+			return false
+		}
+		root = f.root
+	}
+	if reach := management.AskReach(root); reach != nil && slices.ContainsFunc(ids, reach) {
+		refuse(c, http.StatusConflict, management.AskKeyOwnerOnly, "Ask AI answers through this account, and what answers there reads everybody's questions. Only an owner can change it.")
+		return false
+	}
+	return true
 }
 
 func (p *Page) refusal(c *gin.Context, no *adminask.Refusal) bool {
@@ -141,8 +189,11 @@ func (p *Page) showAsk(c *gin.Context, s session) {
 	}
 	names := []string{}
 	if state, errState := consumers.FromRoot(f.root); errState == nil {
+		// only the keys Ask AI may answer with, see adminask.KeyNotExact
 		for name := range state.Pins {
-			names = append(names, name)
+			if state.Exact(name) {
+				names = append(names, name)
+			}
 		}
 	}
 	slices.Sort(names)
@@ -166,6 +217,10 @@ func (p *Page) changeAsk(c *gin.Context, s session) {
 	}
 	if set.Consumer != "" && !p.opts.Ask.HasKey(set.Consumer) {
 		refuse(c, http.StatusNotFound, "consumer_gone", "There is no client key with this name.")
+		return
+	}
+	if set.Consumer != "" && !p.opts.Ask.Fits(set.Consumer) {
+		p.refusal(c, adminask.KeyNotExact)
 		return
 	}
 	change := map[string]any{"consumer": set.Consumer, "model": set.Model, "per-day": set.PerDay}

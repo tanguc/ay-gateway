@@ -102,6 +102,7 @@ var rules = map[string]rule{
 	"POST /me/password":         {own: true, counts: true, urgent: true}, // has the password in it
 
 	// each tool of the assistant is checked by the route it calls
+	// the handlers of the ones that are everybody's own ask for the right
 	"GET /ask":                      {own: true},
 	"POST /ask":                     right(adminpeople.Ask, adminpeople.Use, askNever),
 	"GET /ask/conversations/:id":    {own: true},
@@ -139,7 +140,7 @@ var rules = map[string]rule{
 	"POST /consumers/:name/undo":            right(adminpeople.Keys, adminpeople.Change, askSet),
 	"GET /consumers/:name/setup":            right(adminpeople.Keys, adminpeople.See, askNever),
 	"GET /pools":                            right(adminpeople.Keys, adminpeople.See, askNever),
-	"POST /pools":                           right(adminpeople.Keys, adminpeople.Change, askSet),
+	"POST /pools":                           {any: []need{{adminpeople.Keys, adminpeople.Change}}, all: []need{{adminpeople.Accounts, adminpeople.See}}, ask: askSet}, // it names accounts
 	"PATCH /pools/:name":                    right(adminpeople.Keys, adminpeople.Change, askSet),
 	"POST /pools/:name/remove":              right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"POST /pools/:name/undo":                right(adminpeople.Keys, adminpeople.Change, askSet),

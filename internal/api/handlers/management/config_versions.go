@@ -525,6 +525,46 @@ type versionChange struct {
 	// Change is added, removed or changed, seen from now
 	Change string `json:"change"`
 	Count  int    `json:"count,omitempty"`
+	// Before and After are there for the settings of plainValues only
+	Before *string `json:"before,omitempty"`
+	After  *string `json:"after,omitempty"`
+}
+
+// plainValues are the settings whose value is shown with a change: switches,
+// numbers and choices that the settings page shows to the same people. All
+// else is named and no more, since a value there can be a key, an address or
+// a name of somebody.
+var plainValues = []string{
+	"routing.strategy", "routing.session-affinity", "routing.session-affinity-ttl", "routing.session-affinity-rebind-on", "routing.session-affinity-subagents",
+	"routing.retry.request-retry", "routing.retry.max-retry-credentials", "routing.retry.max-retry-interval",
+	"routing.cooldown.disable-cooling", "routing.cooldown.transient-error-cooldown-seconds", "routing.cooldown.save-cooldown-status",
+	"observability.logs.logging-to-file", "observability.logs.logs-max-total-size-mb", "observability.logs.error-request-logs", "observability.logs.error-logs-max-files", "observability.logs.debug",
+}
+
+// ShowsValue says whether a change of this setting comes with its values.
+func ShowsValue(path string) bool { return slices.Contains(plainValues, path) }
+
+const maxShownValue = 80
+
+// valued is one change, with what the setting is and would be where that may
+// be shown.
+func valued(path, change string, now, next *yaml.Node) versionChange {
+	one := versionChange{Path: path, Change: change}
+	if ShowsValue(path) {
+		one.Before, one.After = plainValue(now), plainValue(next)
+	}
+	return one
+}
+
+func holdsPlain(path string, n *yaml.Node) bool {
+	return n.Kind == yaml.MappingNode && slices.ContainsFunc(plainValues, func(one string) bool { return strings.HasPrefix(one, path+".") })
+}
+
+func plainValue(n *yaml.Node) *string {
+	if n = resolved(n); n == nil || n.Kind != yaml.ScalarNode || len(n.Value) > maxShownValue {
+		return nil
+	}
+	return &n.Value
 }
 
 func resolved(n *yaml.Node) *yaml.Node {
@@ -563,11 +603,18 @@ func differences(path string, now, next *yaml.Node, out []versionChange) []versi
 	if sameNode(now, next) {
 		return out
 	}
+	// a whole section that comes or goes is listed by its settings where some
+	// of them are shown with their value
+	if empty := (&yaml.Node{Kind: yaml.MappingNode}); now == nil && holdsPlain(path, next) {
+		now = empty
+	} else if next == nil && holdsPlain(path, now) {
+		next = empty
+	}
 	switch {
 	case now == nil:
-		return append(out, versionChange{Path: path, Change: "added"})
+		return append(out, valued(path, "added", now, next))
 	case next == nil:
-		return append(out, versionChange{Path: path, Change: "removed"})
+		return append(out, valued(path, "removed", now, next))
 	case now.Kind == yaml.MappingNode && next.Kind == yaml.MappingNode:
 		names := []string{}
 		for _, n := range []*yaml.Node{now, next} {
@@ -611,7 +658,7 @@ func differences(path string, now, next *yaml.Node, out []versionChange) []versi
 		}
 		return out
 	}
-	return append(out, versionChange{Path: path, Change: "changed"})
+	return append(out, valued(path, "changed", now, next))
 }
 
 // GetConfigVersion shows what going back to a version would change.

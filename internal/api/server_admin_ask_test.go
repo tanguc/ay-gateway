@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -346,11 +347,18 @@ func TestAskingTakesARight(t *testing.T) {
 		}
 		who := e.member(t, ada, "Person "+role, role, accounts)
 		rec, _ := who.try(t, "GET", "/ask", nil)
-		has(t, rec.Body.String(), fmt.Sprintf(`"may_ask":%v`, may), `"state":"ready"`)
 		if !may {
+			// nothing about Ask AI but that it is not for them
+			if got := strings.TrimSpace(rec.Body.String()); got != `{"may_ask":false}` {
+				t.Errorf("%s: GET /ask = %s", role, got)
+			}
 			who.no(t, 403, "no_right", "POST", "/ask", m{"text": "hi"})
+			who.no(t, 403, "no_right", "GET", "/ask/conversations/c-1", nil)
+			who.no(t, 403, "no_right", "DELETE", "/ask/conversations/c-1", nil)
+			who.no(t, 403, "no_right", "POST", "/ask/cards/k-1/dismiss", m{"conversation": "c-1"})
 			continue
 		}
+		has(t, rec.Body.String(), `"may_ask":true`, `"state":"ready"`)
 		f.next(step{say: "Hello."})
 		if out := who.ask(t, m{"text": "hi"}); out.reason != "end" {
 			t.Errorf("%s: %s", role, out.raw)
@@ -362,6 +370,15 @@ func TestAskingTakesARight(t *testing.T) {
 	ada.sure(t, "PATCH", "/people/"+bob.id, m{"role": silent, "accounts": []string{"one.json"}})
 	path, body := acceptOf(out.conversation, card, m{"confirm_name": "acme"})
 	bob.no(t, 403, "no_right", "POST", path, body)
+	// what was asked with the right is not read without it, and does not come back with it
+	bob.no(t, 403, "no_right", "GET", "/ask/conversations/"+out.conversation, nil)
+	bob.no(t, 403, "no_right", "POST", strings.Replace(path, "/accept", "/dismiss", 1), m{"conversation": out.conversation})
+	bob.no(t, 403, "no_right", "DELETE", "/ask/conversations/"+out.conversation, nil)
+	ada.sure(t, "PATCH", "/people/"+bob.id, m{"role": "key-manager", "accounts": []string{"one.json"}})
+	bob.no(t, 404, "conversation_gone", "GET", "/ask/conversations/"+out.conversation, nil)
+	if again, _ := bob.try(t, "GET", "/ask", nil); !strings.Contains(again.Body.String(), `"conversations":[]`) {
+		t.Errorf("a conversation came back with the right: %s", again.Body)
+	}
 	rec, _ := e.keyUser(t).try(t, "GET", "/ask", nil)
 	has(t, rec.Body.String(), `"may_ask":true`)
 }
@@ -902,6 +919,55 @@ func TestAskSettings(t *testing.T) {
 	ada.no(t, 409, "ask_off", "POST", "/ask", m{"text": "hi"})
 }
 
+// reload runs the gateway on the file, after an edit by hand.
+func (e *peopleEnv) reload(t *testing.T) {
+	t.Helper()
+	cfg, err := config.LoadConfig(e.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AuthDir = filepath.Dir(e.path)
+	e.server.mgmt.SetConfig(cfg)
+	e.use(cfg)
+}
+
+// Ask AI answers with a key that has a name and reaches only accounts somebody
+// chose for it: a pattern, a group or a key without a name would let an
+// account that comes later read everybody's questions.
+func TestAskAnswersOnlyWithAKeyOfChosenAccounts(t *testing.T) {
+	e, _ := newAskEnv(t, "")
+	ada := e.owner(t)
+	loose := consumers.Sum("loose-planted-key-888999000111")
+	e.edit(t, "      pins:\n", "      pins:\n        wide:\n          credentials:\n            - \"*.json\"\n          client_keys_sha256:\n            - \""+loose+"\"\n")
+	e.reload(t)
+	ada.ok(t, "POST", "/pools", m{"name": "answers", "accounts": []string{"one.json"}})
+	ada.ok(t, "POST", "/consumers", m{"name": "pooled", "pool": "answers"})
+	first := consumers.Sum("first-planted-key-444555666777")
+	for name, code := range map[string]string{"wide": "ask_key_not_exact", "scope:client": "consumer_gone", consumers.UnnamedName(first): "consumer_gone"} {
+		status := map[string]int{"ask_key_not_exact": 409, "consumer_gone": 404}[code]
+		ada.sureNo(t, status, code, "PUT", "/ask/settings", m{"consumer": name, "model": "acme-large-1"})
+		ada.no(t, status, code, "GET", "/ask/models?consumer="+url.QueryEscape(name), nil)
+	}
+	rec, _ := ada.try(t, "GET", "/ask/settings", nil)
+	has(t, rec.Body.String(), `"consumers":["acme","pooled"]`)
+	for _, name := range []string{"acme", "pooled"} {
+		ada.sure(t, "PUT", "/ask/settings", m{"consumer": name, "model": "acme-large-1"})
+		ada.untilAsk(t, "ready")
+	}
+	// a config that names such a key, written by hand or from before this rule
+	e.edit(t, "consumer: \"pooled\"", "consumer: \"wide\"")
+	e.reload(t)
+	ada.untilAsk(t, "no_key")
+	ada.no(t, 409, "ask_no_key", "POST", "/ask", m{"text": "hi"})
+	// and a key whose list got a pattern later
+	e.edit(t, "consumer: \"wide\"", "consumer: \"acme\"")
+	e.reload(t)
+	ada.untilAsk(t, "ready")
+	e.edit(t, "- \"one.json\"\n          client_keys", "- \"one*\"\n          client_keys")
+	e.reload(t)
+	ada.untilAsk(t, "no_key")
+}
+
 // Whoever decides which account answers Ask AI reads everybody's questions.
 func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 	e, _ := newAskEnv(t, askSetting)
@@ -913,11 +979,13 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 	ada.ok(t, "PUT", "/consumers/acme/pool", m{"pool": "answers", "confirm_name": "acme"})
 	ada.ok(t, "PATCH", "/pools/answers", m{"note": "for Ask AI"})
 	before := e.file(t)
-	for _, c := range []struct {
+	table := []struct {
 		method, path string
 		body         m
 		each         bool
 	}{
+		{"PUT", "/consumers/acme/note", m{"note": "answers Ask AI"}, false},
+		{"POST", "/consumers/acme/template/remove", m{}, false},
 		{"PUT", "/consumers/acme/accounts", m{"accounts": []string{"two.json"}}, false},
 		{"PUT", "/consumers/acme/pool", m{"pool": "other"}, false},
 		{"PUT", "/consumers/acme/template", m{"template": "plain"}, false},
@@ -931,7 +999,29 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 		{"PATCH", "/pools/answers", m{"order": "in-turn"}, false},
 		{"PATCH", "/pools/answers", m{"name": "renamed"}, false},
 		{"POST", "/pools/answers/undo", m{}, false},
-	} {
+	}
+	// every route that changes one key is in the table, or is for owners anyway
+	for _, r := range e.server.engine.Routes() {
+		short, page := strings.CutPrefix(r.Path, "/admin/api/consumers/:name")
+		if !page || r.Method == "GET" {
+			continue
+		}
+		path := "/consumers/acme" + short
+		if short == "/usage-access" {
+			eddy.no(t, 403, "no_right", r.Method, path, m{"access": "all"})
+			continue
+		}
+		if !slices.ContainsFunc(table, func(c struct {
+			method, path string
+			body         m
+			each         bool
+		}) bool {
+			return c.method == r.Method && c.path == path
+		}) {
+			t.Errorf("%s %s is not tried on the key of Ask AI", r.Method, path)
+		}
+	}
+	for _, c := range table {
 		if c.each {
 			eddy.confirm(t, c.method+" "+c.path)
 		}
@@ -941,9 +1031,10 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 		}
 		same(t, e.file(t), before)
 	}
-	// the rest of the keys, and a note on this one, stay with the role
-	eddy.ok(t, "PUT", "/consumers/acme/note", m{"note": "answers Ask AI"})
+	// the rest of the keys stay with the role
 	eddy.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}})
+	eddy.ok(t, "PUT", "/consumers/bot/note", m{"note": "not for Ask AI"})
+	ada.ok(t, "PUT", "/consumers/acme/note", m{"note": "answers Ask AI"})
 	eddy.ok(t, "PUT", "/consumers/bot/pool", m{"pool": "other"})
 	eddy.ok(t, "PATCH", "/pools/other", m{"note": "x"})
 	rec, _ := eddy.try(t, "GET", "/consumers", nil)

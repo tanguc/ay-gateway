@@ -27,7 +27,6 @@ import (
 	"github.com/tanguc/ay-gateway/internal/home"
 	"github.com/tanguc/ay-gateway/internal/homeplugins"
 	"github.com/tanguc/ay-gateway/internal/logging"
-	"github.com/tanguc/ay-gateway/internal/managementasset"
 	"github.com/tanguc/ay-gateway/internal/pluginhost"
 	"github.com/tanguc/ay-gateway/internal/redisqueue"
 	"github.com/tanguc/ay-gateway/internal/registry"
@@ -639,7 +638,6 @@ func run() (exitStatus int) {
 		cfg.AuthDir = resolvedAuthDir
 	}
 	githubauth.SetToken(cfg.GitHubToken)
-	managementasset.SetCurrentConfig(cfg)
 
 	// Create login options to be used in authentication flows.
 	options := &cmd.LoginOptions{
@@ -744,7 +742,6 @@ func run() (exitStatus int) {
 		if tuiMode {
 			if standalone {
 				// Standalone mode: start an embedded local server and connect TUI client to it.
-				managementasset.StartAutoUpdater(context.Background(), configFilePath)
 				registry.SetLocalModelCatalogs(localModel)
 				hook := tui.NewLogHook(2000)
 				hook.SetFormatter(&logging.LogFormatter{})
@@ -836,7 +833,6 @@ func run() (exitStatus int) {
 			}
 		} else {
 			// Start the main proxy service
-			managementasset.StartAutoUpdater(context.Background(), configFilePath)
 			registry.SetLocalModelCatalogs(localModel)
 			if errStart := cmd.StartServiceWithPluginHost(cfg, configFilePath, password, pluginHost, serverOptions...); errors.Is(errStart, cmd.ErrRestart) {
 				return supervisor.ExitCode

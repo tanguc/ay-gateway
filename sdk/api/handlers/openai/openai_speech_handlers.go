@@ -253,7 +253,8 @@ func speechContentTypeNeedsDefault(contentType string) bool {
 
 func speechResponseContentType(format, upstream string) string {
 	if !speechContentTypeNeedsDefault(upstream) {
-		return upstream
+		// only a sound type of the upstream is passed on
+		return handlers.UpstreamContentType(upstream, speechContentType(format), "audio/")
 	}
 	return speechContentType(format)
 }

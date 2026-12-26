@@ -95,7 +95,7 @@ func TestAdminRoutesRefuseOtherSites(t *testing.T) {
 		}
 	}
 	// and a link may open the back office
-	for _, path := range []string{"/admin", "/admin/assets/app.js"} {
+	for _, path := range []string{"/admin", "/admin/assets/" + pageAsset(t, ".js")} {
 		rec := do("GET", path, "", elsewhere["another site, no origin"])
 		closed(t, rec)
 		if rec.Code != http.StatusOK {

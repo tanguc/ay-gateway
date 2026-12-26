@@ -83,7 +83,7 @@ func (a *Assistant) Ask(w http.ResponseWriter, who Caller, q Question) *Refusal 
 	case "off":
 		return &Refusal{http.StatusConflict, "ask_off", "Ask AI is off. An owner can choose a key and a model for it in the settings."}
 	case "no_key":
-		return &Refusal{http.StatusConflict, "ask_no_key", "The client key chosen for Ask AI is no longer there."}
+		return &Refusal{http.StatusConflict, "ask_no_key", "The client key chosen for Ask AI is no longer there, or it no longer names its accounts one by one. An owner can choose another in the settings."}
 	}
 	// it has nothing of the page's own request but its end
 	ctx, stop := context.WithTimeout(context.Background(), answerTime)
@@ -133,7 +133,7 @@ func (a *Assistant) Ask(w http.ResponseWriter, who Caller, q Question) *Refusal 
 func (n *answer) show(one *item) {
 	n.assistant.mu.Lock()
 	n.talk.items = append(n.talk.items, one)
-	n.talk.trim()
+	n.assistant.trim(n.talk)
 	n.assistant.mu.Unlock()
 }
 
@@ -163,7 +163,19 @@ Answer briefly, in the language of the person, in plain words. Use Markdown with
 // all of a conversation: the instructions name one, and what earlier answers
 // read is still in the history.
 func (t *talk) data(text string) string {
-	return "<data-" + t.fence + ">\n" + strings.ReplaceAll(text, t.fence, "") + "\n</data-" + t.fence + ">"
+	// until none is left: taking one out of the middle of another makes one
+	for strings.Contains(text, t.fence) {
+		text = strings.ReplaceAll(text, t.fence, "")
+	}
+	return "<data-" + t.fence + ">\n" + text + "\n</data-" + t.fence + ">"
+}
+
+// pageName is the name of a page of the back office, or nothing.
+func pageName(s string) string {
+	if len(s) > 30 || strings.ContainsFunc(s, func(r rune) bool { return (r < 'a' || r > 'z') && r != '-' }) {
+		return ""
+	}
+	return s
 }
 
 // write runs the steps of an answer and returns how it ended.
@@ -173,10 +185,12 @@ func (n *answer) write(ctx context.Context, q Question) (reason string) {
 	notes := n.talk.notesOf()
 	history := append([]message{}, n.talk.history...)
 	n.talk.items = append(n.talk.items, &item{Type: "question", Text: q.Text})
-	n.talk.trim()
+	n.assistant.trim(n.talk)
 	a.mu.Unlock()
 
-	hints, _ := json.Marshal(map[string]string{"open_page": q.Context.Page, "open_object": q.Context.Object, "cards_since_the_last_question": notes})
+	// what is open comes from the address of the page, which anybody who makes
+	// a link can write. It is data like a note: fenced, and never an instruction
+	hints, _ := json.Marshal(map[string]string{"open_page": pageName(q.Context.Page), "open_object": printable(q.Context.Object), "cards_since_the_last_question": notes})
 	turn := []message{{Role: "user", Content: n.talk.data(n.talk.mails.hide(a.redact(n.who, hints))) + "\n\n" + n.talk.mails.hide(q.Text)}}
 	defer func() {
 		if caught := recover(); caught != nil {
@@ -213,7 +227,7 @@ func (n *answer) write(ctx context.Context, q Question) (reason string) {
 				n.talk.items = append(n.talk.items, text)
 			}
 			text.Text += more
-			n.talk.trim()
+			n.assistant.trim(n.talk)
 			a.mu.Unlock()
 			n.out.send("text", map[string]string{"text": more})
 		}

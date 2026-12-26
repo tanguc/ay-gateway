@@ -374,9 +374,12 @@ func TestANewAddressIsConfirmed(t *testing.T) {
 	}
 }
 
-// A new address or proxy gets the stored keys, so a person has to show one.
+// A new address or proxy gets every stored key and header. A person may send
+// there only what they have already: the one key of an account without headers.
+// The rest is for owners, in whatever order keys were added, replaced or removed.
 func TestANewAddressTakesAKeyOfTheAccount(t *testing.T) {
 	r := rankedEnv(t)
+	r.server.askModels = func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer { return adminpage.ModelAnswer{} }
 	e := peopleOn(t, r.consumersEnv)
 	ada := e.owner(t)
 	some := ada.sure(t, "POST", "/roles", m{"name": "Changer", "rights": m{"accounts": []string{"see", "change"}}}).ID
@@ -388,27 +391,88 @@ func TestANewAddressTakesAKeyOfTheAccount(t *testing.T) {
 		}
 		return body
 	}
-	before := e.file(t)
-	for _, who := range []*user{cleo, ada} {
-		for _, change := range []m{{"base_url": "https://elsewhere.example.com/v1"}, {"proxy": "http://elsewhere.example.com:3128"}} {
-			who.sureNo(t, 403, "key_needed", "POST", "/providers/change", router(change))
-			change["current_key"] = upNew
-			who.sureNo(t, 403, "key_mismatch", "POST", "/providers/change", router(change))
-		}
-	}
-	rec, _ := cleo.try(t, "POST", "/providers/change", router(m{"base_url": "https://elsewhere.example.com/v1"}))
-	wantCode(t, rec, 403, "confirm_needed")
-	cleo.confirm(t, "POST /providers/change")
-	rec, _ = cleo.try(t, "POST", "/providers/change", router(m{"base_url": "https://elsewhere.example.com/v1"}))
 	sum := func(key string) string { return consumers.Short(consumers.Sum(key)) }
+	elsewhere := []m{{"base_url": "https://elsewhere.example.com/v1"}, {"proxy": "http://elsewhere.example.com:3128"}}
+	with := func(change m, key string) m {
+		body := router(change)
+		if key != "" {
+			body["current_key"] = key
+		}
+		return body
+	}
+	// two keys: showing one says nothing about the other
+	before := e.file(t)
+	for _, change := range elsewhere {
+		for _, key := range []string{"", upNew, upRanked} {
+			cleo.sureNo(t, 403, "owner_only", "POST", "/providers/change", with(change, key))
+		}
+		ada.sureNo(t, 403, "key_needed", "POST", "/providers/change", with(change, ""))
+		ada.sureNo(t, 403, "key_mismatch", "POST", "/providers/change", with(change, upNew))
+	}
+	ada.confirm(t, "POST /providers/change")
+	rec, _ := ada.try(t, "POST", "/providers/change", router(elsewhere[0]))
 	if raw := rec.Body.String(); !strings.Contains(raw, sum("up-acme-router")) || !strings.Contains(raw, sum(upRanked)) || strings.Contains(raw, upRanked) {
 		t.Errorf("the refusal names %s", raw)
 	}
 	same(t, e.file(t), before)
-	// any key of the account will do, and the rest of the route asks for none
-	cleo.sure(t, "POST", "/providers/change", router(m{"base_url": "https://elsewhere.example.com/v1", "current_key": upRanked}))
-	has(t, e.file(t), "https://elsewhere.example.com/v1")
+	// a key of her own in the place of one of them is no way to the other
+	own := "up-cleo-own-key-1"
+	cleo.sure(t, "POST", "/providers/replace", m{"provider": "openai-compatibility", "group": 0, "key": 0, "fingerprint": sum("up-acme-router"), "new_key": own})
+	has(t, e.file(t), own, upRanked)
+	before = e.file(t)
+	for _, change := range elsewhere {
+		cleo.sureNo(t, 403, "owner_only", "POST", "/providers/change", with(change, own))
+	}
+	same(t, e.file(t), before)
+	// an owner shows any key of the account, and the rest of the route asks for none
+	ada.sure(t, "POST", "/providers/change", with(m{"base_url": "https://owner.example.com/v1"}, upRanked))
+	has(t, e.file(t), "https://owner.example.com/v1")
 	cleo.ok(t, "POST", "/providers/change", router(m{"priority": 2}))
+
+	// one key and no headers: who shows it sends nothing they don't have
+	ada.sure(t, "POST", "/providers/remove", router(m{"key": 1, "fingerprint": sum(upRanked), "confirm_name": "router"}))
+	if strings.Contains(e.file(t), upRanked) {
+		t.Fatal("the second key is still there")
+	}
+	before = e.file(t)
+	cleo.sureNo(t, 403, "key_needed", "POST", "/providers/change", with(elsewhere[0], ""))
+	cleo.sureNo(t, 403, "key_mismatch", "POST", "/providers/change", with(elsewhere[0], upRanked))
+	same(t, e.file(t), before)
+	cleo.sure(t, "POST", "/providers/change", with(elsewhere[0], own))
+	has(t, e.file(t), "https://elsewhere.example.com/v1")
+
+	// headers go to the new place too, and no key shows that somebody has them
+	token := "X-Team: \"team-token-0123456789\"\n"
+	for _, place := range [][2]string{
+		{"      keys:\n", "      headers:\n        " + token + "      keys:\n"},
+		{"        - api-key: \"" + own + "\"", "        - headers:\n            " + token + "          api-key: \"" + own + "\""},
+	} {
+		plain := e.file(t)
+		at := strings.Index(plain, "    - name: router")
+		if at < 0 {
+			t.Fatal(plain)
+		}
+		group := strings.Replace(plain[at:], place[0], place[1], 1)
+		if group == plain[at:] {
+			t.Fatalf("no place for headers in\n%s", plain)
+		}
+		if err := os.WriteFile(e.path, []byte(plain[:at]+group), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		e.load(t)
+		before = e.file(t)
+		for _, change := range []m{{"base_url": "https://third.example.com/v1"}, {"proxy": "http://third.example.com:3128"}} {
+			cleo.sureNo(t, 403, "owner_only", "POST", "/providers/change", with(change, own))
+		}
+		same(t, e.file(t), before)
+		if strings.HasPrefix(place[0], "      keys") {
+			ada.sure(t, "POST", "/providers/change", with(m{"proxy": "direct"}, own))
+		}
+		if err := os.WriteFile(e.path, []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		e.load(t)
+	}
 	// the admin key is the key to everything already
 	r.post(t, "/api/providers/change", `{"provider":"openai-compatibility","group":0,"name":"router",`+confirm+`,"proxy":"direct"}`)
 

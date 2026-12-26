@@ -305,13 +305,29 @@ func TestAdminPageRefusesOtherSites(t *testing.T) {
 	same(t, e.file(t), e.start)
 }
 
+// pageAsset is a file of the built page. Their names change with each build.
+func pageAsset(t *testing.T, ext string) string {
+	t.Helper()
+	entries, err := os.ReadDir("../adminpage/web2/assets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ext) {
+			return e.Name()
+		}
+	}
+	t.Fatalf("the page has no %s file", ext)
+	return ""
+}
+
 func TestAdminPageHeaders(t *testing.T) {
 	e := newConsumersEnv(t, consumersDoc)
 	b := newAdminBrowser(e)
 	b.signIn(t)
 	for path, kind := range map[string]string{
-		"": "text/html", "/": "text/html", "/keys/bot": "text/html", "/old": "text/html", "/assets/app.js": "text/javascript", "/assets/app.css": "text/css",
-		"/assets/archivo.woff2": "font/woff2", "/api/consumers": "application/json", "/api/nothing": "",
+		"": "text/html", "/": "text/html", "/keys/bot": "text/html", "/old": "", "/assets/app.js": "", "/assets/" + pageAsset(t, ".js"): "text/javascript", "/assets/" + pageAsset(t, ".css"): "text/css",
+		"/assets/" + pageAsset(t, ".woff2"): "font/woff2", "/api/consumers": "application/json", "/api/nothing": "",
 	} {
 		rec := b.do(t, "GET", path, "")
 		if kind == "" {
@@ -334,12 +350,9 @@ func TestAdminPageHeaders(t *testing.T) {
 			}
 		}
 		want := "no-store"
-		// the document of the new page names files that change with each build
-		if kind != "application/json" && (kind != "text/html" || path == "/old") {
-			want = "no-cache"
-			if again := b.do(t, "GET", path, "", "If-None-Match", h.Get("ETag")); again.Code != http.StatusNotModified {
-				t.Errorf("%s again = %d", path, again.Code)
-			}
+		// the document names files that change with each build, and those never change
+		if kind != "application/json" && kind != "text/html" {
+			want = "private, max-age=31536000, immutable"
 		}
 		if h.Get("Cache-Control") != want {
 			t.Errorf("%s: Cache-Control = %q", path, h.Get("Cache-Control"))
@@ -385,7 +398,7 @@ func TestAdminPageOpensOnlyWhereItMay(t *testing.T) {
 			e := newConsumersEnv(t, strings.Replace(consumersDoc, `secret-key: "SECRET"`, `secret-key: "SECRET"`+setting, 1))
 			b := newAdminBrowser(e)
 			b.remote = tc.remote
-			for _, call := range [][3]string{{"GET", "", ""}, {"GET", "/assets/app.js", ""}, {"POST", "/api/session", `{"key":"` + mcpTestKey + `"}`}} {
+			for _, call := range [][3]string{{"GET", "", ""}, {"GET", "/assets/" + pageAsset(t, ".js"), ""}, {"POST", "/api/session", `{"key":"` + mcpTestKey + `"}`}} {
 				if rec := b.do(t, call[0], call[1], call[2], tc.header...); rec.Code != tc.want {
 					t.Errorf("%s %s = %d %s", call[0], call[1], rec.Code, rec.Body)
 				}

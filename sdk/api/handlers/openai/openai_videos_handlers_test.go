@@ -509,7 +509,7 @@ func TestWriteVideoContentFromURL(t *testing.T) {
 	if got := resp.Header().Get("Content-Type"); got != "video/mp4" {
 		t.Fatalf("Content-Type = %q, want video/mp4", got)
 	}
-	if got := resp.Header().Get("Content-Disposition"); got != `attachment; filename="video.mp4"` {
+	if got := resp.Header().Get("Content-Disposition"); got != "attachment" {
 		t.Fatalf("Content-Disposition = %q", got)
 	}
 	if got := resp.Body.String(); got != "video-bytes" {

@@ -94,11 +94,11 @@ func askConsumer(root *yaml.Node) string {
 
 // keepsAsk refuses a change of the key Ask AI answers with to everybody but
 // owners and the management key: whoever decides which account answers there
-// gets the questions of all. A note changes nothing for the key. change is nil
-// before the plan is made.
+// gets the questions of all. Its note is theirs too: it says to everybody what
+// the key is for. change is nil before the plan is made.
 func (p Person) keepsAsk(root *yaml.Node, before *consumers.State, req consumerRequest, change *consumers.Change) error {
 	ask := askConsumer(root)
-	if p.ID == "" || p.Owner || ask == "" || req.note {
+	if p.ID == "" || p.Owner || ask == "" {
 		return nil
 	}
 	if req.Name == ask || change != nil && change.Name == ask {
@@ -120,6 +120,30 @@ func (p Person) keepsAsk(root *yaml.Node, before *consumers.State, req consumerR
 		return errAskKey
 	}
 	return nil
+}
+
+// AskReach says which accounts the key of Ask AI reaches: the ones of its pool
+// and the ones its lists name, also one that is not there now and would be
+// reached when it comes. It is nil without such a key. What changes one of
+// them is for owners, like the key itself: every route that does asks this.
+func AskReach(root *yaml.Node) func(id string) bool {
+	ask := askConsumer(root)
+	if ask == "" {
+		return nil
+	}
+	state, err := consumers.FromRoot(root)
+	if err != nil {
+		return nil
+	}
+	pin, ok := state.Pins[ask]
+	if !ok {
+		return nil
+	}
+	var pool []string
+	if _, one := state.PoolOf(ask); one != nil {
+		pool = one.IDs()
+	}
+	return func(id string) bool { return id != "" && (slices.Contains(pool, id) || pin.Names(id)) }
 }
 
 // keepsAskShared is keepsAsk for a pool or a key template the key follows.
@@ -228,17 +252,24 @@ func (p Person) sees(t *config.KeyTemplate) bool {
 // usage of everyone.
 func (p Person) seesAll() bool { return p.ID == "" || p.AllUsage && !p.Limited }
 
-// mayRenew refuses a new key for a consumer that sees all usage: the key sees
-// it too, and whoever makes a key gets to know it.
+// mayRenew refuses, to everybody but owners and the management key, a change
+// to which keys a consumer has when it sees all usage: a new key, a key made
+// under its name again, the end of an overlap, an undo that brings keys back, a
+// name for a key that sees everything. Such a key sees all usage too, and
+// whoever makes one gets to know it. Revoking, pausing and the accounts stay
+// with the role: they hand no key to anybody.
 func (p Person) mayRenew(before *consumers.State, change *consumers.Change) error {
-	if p.seesAll() || change.AddKey == "" || change.New || change.Pin == nil {
+	if p.ID == "" || p.Owner || change.Pin == nil || change.RulesOnly {
 		return nil
 	}
-	sums := slices.Concat(before.Pins[change.Name].KeySums, change.Pin.KeySums, change.DropSums)
-	if !usageaccess.Default().Had(sums...) {
+	was, now := slices.Sorted(slices.Values(before.Pins[change.Name].KeySums)), slices.Sorted(slices.Values(change.Pin.KeySums))
+	if change.AddKey == "" && len(change.DropSums) == 0 && slices.Equal(was, now) {
 		return nil
 	}
-	return &updateError{http.StatusConflict, "sees_all_usage", "this consumer sees the usage of everyone, and a new key would too. An owner has to replace the key, or set its usage access to own first. Revoking it works"}
+	if !usageaccess.Default().Had(slices.Concat(was, now, change.DropSums)...) {
+		return nil
+	}
+	return &updateError{http.StatusConflict, "sees_all_usage", "this consumer sees the usage of everyone, and so would a key that is made or kept for it. Only an owner can do this, or set its usage access to own first. Revoking and pausing it work"}
 }
 
 // others says whether a consumer outside the person's accounts uses a template.

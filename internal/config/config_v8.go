@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	log "github.com/sirupsen/logrus"
@@ -72,6 +73,25 @@ var v8KeyFamilies = []configPath{
 	{"vertex-api-key", "vertex"}, {"codex-api-key", "codex"},
 	{"claude-api-key", "claude"}, {"xai-api-key", "xai"}, {"meta-api-key", "meta"},
 	{"openai-compatibility", "openai-compatibility"},
+}
+
+// retiredFields configured the control panel that versions before 0.11
+// downloaded. A config that still has them loads, and a save drops them.
+var retiredFields = []string{"disable-control-panel", "disable-auto-update-panel", "panel-github-repository"}
+
+var retiredNoted atomic.Bool
+
+func dropRetiredFields(root *yaml.Node) bool {
+	dropped := false
+	for _, section := range []string{"management", "remote-management"} {
+		for _, field := range retiredFields {
+			dropped = deleteYAMLPath(root, section+"."+field) || dropped
+		}
+	}
+	if dropped && retiredNoted.CompareAndSwap(false, true) {
+		log.Info("config: the control panel settings under management (disable-control-panel, disable-auto-update-panel, panel-github-repository) are ignored, the panel is gone. The back office is at /admin")
+	}
+	return dropped
 }
 
 func buildV8Paths() []configPath {
@@ -347,6 +367,7 @@ func flattenV8(node *yaml.Node) (*yaml.Node, error) {
 		}
 	}
 	root := deepCopyNode(node)
+	dropRetiredFields(root)
 	for _, path := range v8Aliases {
 		if yamlPath(root, path.old) != nil {
 			if yamlPath(root, path.current) == nil {
@@ -608,6 +629,7 @@ func normalizeConfigLayout(data []byte, migrate bool, originalSecrets map[string
 	if err != nil {
 		return nil, false, nil, err
 	}
+	changed = dropRetiredFields(root) || changed
 	// Move leaf fields before checking empty containers so migrating a leaf into
 	// an existing empty container (e.g. claude.oauth-include-create-api-key into
 	// oauth.providers.claude: {}) populates it instead of moving it away.

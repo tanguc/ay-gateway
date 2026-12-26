@@ -231,6 +231,24 @@ func TestAVersionThePluginRefusesIsUndone(t *testing.T) {
 	same(t, e.file(t), now)
 }
 
+// Going back shows what a plain setting is and would be. Everything else is
+// named and no more: a value there can be a key.
+func TestGoingBackShowsPlainValuesOnly(t *testing.T) {
+	e := newVersionsEnv(t, consumersDoc)
+	first := versionID(e.versions(t)[0])
+	e.edit(t, "server:", "routing:\n  strategy: fill-first\n  retry:\n    request-retry: 4\nserver:\n  shutdown-timeout: 9")
+	e.waitVersions(t, 2)
+	_, _, raw := e.do(t, "GET", versionsPath+"/"+first, "")
+	for _, want := range []string{`{"path":"routing.strategy","change":"removed","before":"fill-first"}`, `{"path":"routing.retry.request-retry","change":"removed","before":"4"}`, `{"path":"server.shutdown-timeout","change":"removed"}`} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("no %s in %s", want, raw)
+		}
+	}
+	if strings.Count(raw, `"before"`) != 2 || strings.Contains(raw, `"after"`) {
+		t.Errorf("a value that is not plain is shown: %s", raw)
+	}
+}
+
 func TestVersionsSayWhatChangedThem(t *testing.T) {
 	e := newVersionsEnv(t, consumersDoc)
 	first := versionID(e.versions(t)[0])
