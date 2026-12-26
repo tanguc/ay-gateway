@@ -245,12 +245,17 @@ For people with the rights for `people`, and the management key. All but the lis
 For keys, logs and settings, besides what the page uses already. The right is what a person needs. Which of
 them ask is in [Confirming](#confirming):
 
+A request that names accounts takes the right to see them: whenever the body of one of these routes has `accounts`,
+a role without `accounts` see gets 403 `no_right` and nothing changes, whether the accounts exist or not. Such a
+person gives a key its accounts through a pool or a template somebody else made. People who are limited to some
+accounts are the exception: they name accounts within their own as before, see [below](#roles).
+
 | Route | Right | |
 |---|---|---|
 | `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key |
 | `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools) |
 | `POST /pools` | `keys` change and `accounts` see | `{"name", "note", "order", "accounts", "next_models"}`. A pool names accounts, so a key manager who is limited to some accounts makes none |
-| `PATCH /pools/<name>` | `keys` change | the same fields |
+| `PATCH /pools/<name>` | `keys` change, with `accounts` also `accounts` see | the same fields |
 | `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back, for 7 days |
 | `POST /pools/<name>/remove` | `keys` remove | refused while keys use it. Asks each time |
 | `PUT /consumers/<name>/pool` | `keys` change | `{"pool"}`. For a key made elsewhere also `confirm_name` |
@@ -261,11 +266,12 @@ them ask is in [Confirming](#confirming):
 | `POST /accounts/scope/check`, `POST /accounts/scope` | `accounts` change | [the group of an account](admin-page.md#the-group-of-an-account): what a move changes, and the move. The move asks each time |
 | `POST /providers/change` | `accounts` change | [ranks, models and note](management-api-v8.md#accounts) of a bought key, and `base_url`, `proxy`, `priority`, `weight`, `new_name`. Asks each time with `base_url` or `proxy`, and a person sends a key the account has now as `current_key` with them, see [a new address or proxy](#a-new-address-or-proxy) |
 | `GET /key-templates` | `keys` see | the [key templates](management-api-v8.md#key-templates) |
-| `POST /key-templates`, `PATCH /key-templates/<name>` | `keys` change | `{"name", "accounts", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}`. `PATCH` takes no `name`, and `replace_edits` when asked for |
+| `POST /key-templates`, `PATCH /key-templates/<name>` | `keys` change, with `accounts` also `accounts` see | `{"name", "accounts", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"}`. `PATCH` takes no `name`, and `replace_edits` when asked for |
 | `POST /key-templates/<name>/remove` | `keys` remove | `{"detach"}`. Asks each time |
 | `PUT /consumers/<name>/template` | `keys` change | `{"template"}`. For a key made elsewhere also `confirm_name` |
 | `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
-| `POST /consumers` | `keys` change | takes `pool` or `template` in place of `accounts` |
+| `POST /consumers` | `keys` change, with `accounts` also `accounts` see | takes `pool` or `template` in place of `accounts` |
+| `PUT /consumers/<name>/accounts`, `POST /keys/<fingerprint>/name` | `keys` change, with `accounts` also `accounts` see | the second takes `pool` in place of `accounts` |
 | `PATCH /consumers/<name>/rules` | `keys` change | the [rules](management-api-v8.md#rules) of a key. For a key made elsewhere also `confirm_name` |
 | `GET /ask`, `POST /ask` and below | `ask` use, the settings owners only. Without it `GET /ask` says only `{"may_ask": false}` | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit` |

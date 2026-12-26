@@ -109,6 +109,13 @@ export function useCan() {
   return (area: Area, act: Act = "see") => allows(now, area, act);
 }
 
+/** Whether a request of this session may name accounts: the gateway takes them from who sees accounts, and from a key manager within their own */
+export function useNamesAccounts() {
+  const can = useCan();
+  const limited = !!useMe()?.person?.accounts;
+  return can("accounts") || limited;
+}
+
 /** Somebody who is no owner. A session of the admin key counts as one */
 export function useNoOwner() {
   const person = useMe()?.person;

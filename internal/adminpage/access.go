@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
@@ -51,6 +52,9 @@ type rule struct {
 	// owner leaves everybody out who is no owner, whatever their role may do
 	owner bool
 	ask   ask
+	// accounts is for a route whose body can name accounts. Whoever names one
+	// needs to see them, see namesAccounts
+	accounts bool
 	// counts is for changes the page itself writes to the history, see access
 	counts bool
 	// quiet does not count as activity of the session
@@ -69,6 +73,12 @@ func (r rule) now() rule {
 // owners marks a rule as one for owners.
 func (r rule) owners() rule {
 	r.owner = true
+	return r
+}
+
+// naming marks a rule as one whose body can name accounts.
+func (r rule) naming() rule {
+	r.accounts = true
 	return r
 }
 
@@ -125,8 +135,8 @@ var rules = map[string]rule{
 	"GET /audit":          right(adminpeople.History, adminpeople.See, askNever),
 
 	"GET /consumers":                        right(adminpeople.Keys, adminpeople.See, askNever),
-	"POST /consumers":                       right(adminpeople.Keys, adminpeople.Change, askSet),
-	"PUT /consumers/:name/accounts":         right(adminpeople.Keys, adminpeople.Change, askSet),
+	"POST /consumers":                       right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
+	"PUT /consumers/:name/accounts":         right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
 	"POST /consumers/:name/key":             right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
 	"POST /consumers/:name/overlap/end":     right(adminpeople.Keys, adminpeople.Change, askSet),
 	"PUT /consumers/:name/usage-access":     right(adminpeople.Keys, adminpeople.Change, askNever).owners(),
@@ -141,14 +151,14 @@ var rules = map[string]rule{
 	"GET /consumers/:name/setup":            right(adminpeople.Keys, adminpeople.See, askNever),
 	"GET /pools":                            right(adminpeople.Keys, adminpeople.See, askNever),
 	"POST /pools":                           {any: []need{{adminpeople.Keys, adminpeople.Change}}, all: []need{{adminpeople.Accounts, adminpeople.See}}, ask: askSet}, // it names accounts
-	"PATCH /pools/:name":                    right(adminpeople.Keys, adminpeople.Change, askSet),
+	"PATCH /pools/:name":                    right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
 	"POST /pools/:name/remove":              right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"POST /pools/:name/undo":                right(adminpeople.Keys, adminpeople.Change, askSet),
 	"GET /key-templates":                    right(adminpeople.Keys, adminpeople.See, askNever),
-	"POST /key-templates":                   right(adminpeople.Keys, adminpeople.Change, askSet),
-	"PATCH /key-templates/:name":            right(adminpeople.Keys, adminpeople.Change, askSet),
+	"POST /key-templates":                   right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
+	"PATCH /key-templates/:name":            right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
 	"POST /key-templates/:name/remove":      right(adminpeople.Keys, adminpeople.Remove, askEach),
-	"POST /keys/:fingerprint/name":          right(adminpeople.Keys, adminpeople.Change, askSet),
+	"POST /keys/:fingerprint/name":          right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
 	"POST /keys/:fingerprint/revoke":        right(adminpeople.Keys, adminpeople.Remove, askEach),
 
 	"GET /accounts":                  right(adminpeople.Accounts, adminpeople.See, askNever),
@@ -258,6 +268,26 @@ func takeBody(c *gin.Context) bool {
 	return true
 }
 
+// namesAccounts says whether the body of a request has accounts in it. A role
+// that does not see accounts would learn from the answer which ones there are,
+// and choose who answers a key without knowing them. People limited to some
+// accounts are left out: the gateway keeps them within their own. The decoders
+// take a name in any case, so this does too.
+func namesAccounts(c *gin.Context) bool {
+	var body map[string]json.RawMessage
+	raw, _ := io.ReadAll(c.Request.Body)
+	c.Request.Body = io.NopCloser(bytes.NewReader(raw))
+	if json.Unmarshal(raw, &body) != nil {
+		return false
+	}
+	for name, value := range body {
+		if strings.EqualFold(name, "accounts") && string(bytes.TrimSpace(value)) != "null" {
+			return true
+		}
+	}
+	return false
+}
+
 // allows says whether someone may use a route. Without a rule only owners may.
 func (r rule) allows(who adminpeople.Access) bool {
 	return r.own || who.Owner || !r.owner && slices.ContainsFunc(r.any, func(n need) bool { return who.May(n.area, n.act) }) &&
@@ -293,12 +323,15 @@ func (p *Page) access(c *gin.Context) {
 		return
 	}
 	s.rule = r
+	if r.accounts && s.who != nil && !s.who.Access.Limited && namesAccounts(c) {
+		s.also = append(s.also, need{adminpeople.Accounts, adminpeople.See})
+	}
 	c.Set(sessionKey, s)
 	if s.who == nil {
 		c.Next()
 		return
 	}
-	if !r.allows(s.who.Access) {
+	if !r.allows(s.who.Access) || slices.ContainsFunc(s.also, func(n need) bool { return !s.who.Access.May(n.area, n.act) }) {
 		noRight(c)
 		return
 	}

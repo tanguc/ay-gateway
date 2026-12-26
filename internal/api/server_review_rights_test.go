@@ -17,7 +17,7 @@ import (
 
 // A role with keys but without accounts can't make a pool, because a pool
 // names accounts. The other routes that name accounts have to say the same.
-func TestReviewNamingAccountsTakesTheRightToSeeThem(t *testing.T) {
+func TestNamingAccountsTakesTheRightToSeeThem(t *testing.T) {
 	for name, c := range map[string]struct {
 		method, path string
 		body         m
@@ -27,6 +27,10 @@ func TestReviewNamingAccountsTakesTheRightToSeeThem(t *testing.T) {
 		"other accounts for a key":  {"PUT", "/consumers/wide/accounts", m{"accounts": []string{"one.json", "two.json"}}},
 		"a new template":            {"POST", "/key-templates", m{"name": "tpl", "accounts": []string{"one.json"}}},
 		"a template that was there": {"PATCH", "/key-templates/hers", m{"accounts": []string{"one.json", "two.json"}}},
+		"a name for a key":          {"POST", "/keys/0123456789ab/name", m{"index": 0, "name": "bot", "accounts": []string{"one.json"}}},
+		// the decoders take a field in any case
+		"another spelling":  {"PUT", "/consumers/wide/accounts", m{"Accounts": []string{"one.json", "two.json"}}},
+		"no account at all": {"PUT", "/consumers/wide/accounts", m{"accounts": []string{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newPeopleEnv(t, peopleSetting)
@@ -46,6 +50,9 @@ func TestReviewNamingAccountsTakesTheRightToSeeThem(t *testing.T) {
 			if e.file(t) != before {
 				t.Error("the config changed")
 			}
+			// without accounts in it the same role goes on
+			kim.ok(t, "PUT", "/consumers/wide/note", m{"note": "for the shop"})
+			kim.ok(t, "PATCH", "/pools/hers", m{"note": "hers"})
 		})
 	}
 }

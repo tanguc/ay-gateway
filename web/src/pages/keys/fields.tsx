@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { noRight } from "@/api/errors";
+import { useNamesAccounts } from "@/api/session";
 import type { KeyRules } from "@/api/keys";
 import { Icon } from "@/components/icon";
 import { RadioCards, Segmented } from "@/components/ui/choice";
@@ -26,11 +28,25 @@ type SourceProps = { value: Source; onChange: (s: Source) => void; choices: Choi
 /** What a key can use: accounts picked by hand, or a pool */
 export function SourceField({ value, onChange, choices, main, noPool }: SourceProps) {
   const pools = usePools(!noPool);
+  // without the right to see accounts the gateway refuses a request that names one
+  const names = useNamesAccounts();
+  const closed = !names && value.by === "accounts";
+  useEffect(() => {
+    if (closed && !noPool) onChange({ ...value, by: "pool" });
+  }, [closed, noPool, onChange, value]);
+  if (!names && (noPool || closed)) {
+    return (
+      <div className="fld" role="group" aria-label="What it can use">
+        <span className="lb">What it can use</span>
+        <p className="note sec">Picking accounts takes the right to see them. {noRight}</p>
+      </div>
+    );
+  }
   return (
     <div className="fld" role="group" aria-label="What it can use">
       <div className="flex items-center justify-between gap-3">
         <span className="lb">What it can use</span>
-        {!noPool && (
+        {!noPool && names && (
           <Segmented
             label="Accounts or a pool"
             className="bg-background"
@@ -43,6 +59,7 @@ export function SourceField({ value, onChange, choices, main, noPool }: SourcePr
           />
         )}
       </div>
+      {!names && <p className="sm sec">Picking accounts one by one takes the right to see them. {noRight} Pick a pool.</p>}
       {value.by === "accounts" ? (
         <Accounts picked={value.ids} onPick={(ids) => onChange({ ...value, ids })} choices={choices} main={main} />
       ) : (
@@ -54,7 +71,7 @@ export function SourceField({ value, onChange, choices, main, noPool }: SourcePr
                 <p className="sm sec">Change the pool later, and this key follows.</p>
               </>
             ) : (
-              <p className="note sec">There is no pool yet. Pick accounts, or make a pool on the page Pools.</p>
+              <p className="note sec">{names ? "There is no pool yet. Pick accounts, or make a pool on the page Pools." : `There is no pool yet, and picking accounts takes the right to see them. ${noRight}`}</p>
             )
           }
         </Loaded>

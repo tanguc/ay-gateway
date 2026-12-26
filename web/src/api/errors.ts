@@ -22,10 +22,13 @@ export function isCode(e: unknown, ...codes: string[]): e is ApiError {
 
 // Only codes whose text from the gateway is not enough on a page. Everything
 // else shows the message of the gateway. Pages can add their own with say().
+/** What the gateway says to 403 no_right, for a field that is closed before it is sent */
+export const noRight = "Your role does not allow this.";
+
 const words: Record<string, string> = {
   unreachable: "The gateway does not answer. This change may or may not be saved, so look again once it is back.",
   other_site: "The gateway only takes this from its own page.",
-  no_right: "Your role does not allow this.",
+  no_right: noRight,
   body_missing: "The gateway did not get the whole request in time. Try again.",
   invalid_body: "The gateway could not read this request. Reload the page, it may be older than the gateway.",
   too_many_changes: "Too many changes at once. Nothing was changed. Try again in a few minutes. Signing someone out still works.",
