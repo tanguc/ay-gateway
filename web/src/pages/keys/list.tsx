@@ -245,11 +245,15 @@ function PhoneLine({ line: l, seesUsage }: { line: Line; seesUsage: boolean }) {
         <span className="b min-w-0 [overflow-wrap:anywhere]">
           {l.name} <span className="num dim text-[12px] font-normal">{l.shown}</span>
         </span>
-        {seesUsage && <span className="num">{tokens(l.today)}</span>}
+        {seesUsage && (
+          <span className="shrink-0">
+            <span className="num">{tokens(l.today)}</span> <span className="sm sec">today</span>
+          </span>
+        )}
       </span>
       <span className="sm sec">
         <span className="truncate">{l.app.name}</span>
-        <span className="shrink-0">{times.ago(l.lastUsed)}</span>
+        <span className="shrink-0">{l.lastUsed ? `used ${times.ago(l.lastUsed)}` : "never used"}</span>
       </span>
       <Status tone={l.state.tone} className="sm self-start">
         {l.state.text}

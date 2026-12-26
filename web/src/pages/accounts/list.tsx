@@ -151,6 +151,7 @@ function Accounts({ all }: { all: Account[] }) {
       <div className="ch flex-wrap">
         <Segmented
           label="Show"
+          className="phone:[&>button]:px-1.5!"
           value={show}
           onChange={setShow}
           items={[

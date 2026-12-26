@@ -237,7 +237,7 @@ function partsOf(stats: UsageStats, table: UsageStats | undefined, { by }: View)
   });
   if (!stats.rest || !isUsed(stats.rest)) return parts;
   const only = stats.rest.groups === 1 ? table?.groups.find((g) => !stats.groups.some((one) => idOf(one, by) === idOf(g, by))) : undefined;
-  const name = only ? (names.get(idOf(only, by)) ?? "Other") : `Other, ${count(stats.rest.groups)}`;
+  const name = only ? (names.get(idOf(only, by)) ?? "Other") : `${count(stats.rest.groups)} others`;
   return [...parts, { ...stats.rest, id: "rest of all", name, color: restColor }];
 }
 

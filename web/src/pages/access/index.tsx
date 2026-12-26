@@ -218,7 +218,7 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
     {
       id: "may",
       head: "May do",
-      width: 30,
+      width: 28,
       wide: true,
       className: "sec",
       cell: ({ invite, may }) =>
@@ -234,7 +234,7 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
     {
       id: "seen",
       head: "Last seen",
-      width: 14,
+      width: 12,
       wide: true,
       className: "sec",
       cell: ({ person }) => {
@@ -245,7 +245,7 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
     {
       id: "open",
       head: <span className="vh">Open</span>,
-      width: 14,
+      width: 18,
       className: "text-right",
       cell: ({ person, invite, name }) =>
         person ? (
@@ -254,7 +254,7 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
           </Button>
         ) : (
           can("people", "remove") && (
-            <span className="inline-flex flex-wrap justify-end gap-1">
+            <span className="inline-flex justify-end gap-1 phone:flex-wrap">
               {can("people", "change") && !unnamedOf(invite!) && (
                 <Button small variant="ghost" aria-label={`New link for ${name}`} onClick={() => onNewLink(invite!)}>
                   New link

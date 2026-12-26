@@ -272,7 +272,7 @@ function WhyCard({ row, account, accounts, data }: { row: KeyRow; account: Reach
         )}
         {elsewhere && can("keys", "change") && <ButtonLink to={`/keys/${part(row.name)}`}>Change it in Keys</ButtonLink>}
         {why.pool && (
-          <ButtonLink variant="ghost" to={`/pools/${part(why.pool)}`}>
+          <ButtonLink to={`/pools/${part(why.pool)}`}>
             Open the pool
           </ButtonLink>
         )}

@@ -20,6 +20,13 @@ test("a setting has a name", () => {
   expect(deed(entry({ ...change, target: "" })).text).toBe("changed the setting");
 });
 
+test("every change the gateway offers has words of its own", async () => {
+  const routes = await Bun.file(new URL("../../../../internal/api/server_management_v8.go", import.meta.url)).text();
+  const all = [...routes.matchAll(/v8\.(POST|PUT|PATCH|DELETE)\("([^"]+)"/g)];
+  expect(all.length).toBeGreaterThan(50);
+  expect(all.map(([, method, path]) => deed(entry({ method, route: `/v8/management${path}`, target: "x" })).text).filter((text) => text.startsWith("used "))).toEqual([]);
+});
+
 test("a route the page doesn't know keeps its own name", () => {
   expect(deed(entry({ route: "/v8/management/something/new", target: "" }))).toEqual({ topic: "rules", text: "used POST /something/new" });
   expect(deed(entry({ route: "/v8/management/pools/:name/later", target: "x" })).topic).toBe("keys");

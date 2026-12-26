@@ -29,7 +29,7 @@ export function Limits() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <p className="sec flex-[1_1_320px]">How full each limit got on each of the last 35 days. Empty blocks at the top are what nobody used.</p>
+        <p className="sec flex-[1_1_320px]">How full each limit got on each of the last 35 days. Yellow is over 75%, orange 90% and more.</p>
         <Segmented
           label="Limit"
           value={window}

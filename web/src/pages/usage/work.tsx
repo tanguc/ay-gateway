@@ -106,6 +106,7 @@ function Work({ stats, by, days, change }: { stats: UsageStats; by: "key" | "acc
       </div>
       <Table className="wt" label="Working time" tall rows={rows} rowKey={(g) => idOf(g, by)} columns={columns} />
       <p className="sm sec border-t border-border px-card py-3">
+        {rows.length > 1 && `Click ${/^[aeiou]/i.test(byWords[by]) ? "an" : "a"} ${byWords[by].toLowerCase()} to see its days above. `}
         All hours are about right, not exact: only the start of each request counts. After more than 30 minutes without a request, a new session starts.
         {stats.rest && ` ${plural(stats.rest.groups, `more ${byWords[by].toLowerCase()} is`, `more ${byWords[by].toLowerCase()}s are`)} not shown, those with the fewest requests.`}
       </p>
