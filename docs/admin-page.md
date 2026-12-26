@@ -173,7 +173,10 @@ changed in between. Comments and order stay; blank lines between entries can go.
 - **Before it saves a new key** the gateway asks the service for its list of models, which costs nothing.
   A key the service refuses is not saved. When the service doesn't answer or has no list, it takes
   `save_anyway`. Addresses on your own network are fine; link-local and cloud metadata addresses are not
-  asked, and the key never follows a redirect to another host. The gateway's own port on this machine is not
+  asked, and the key never follows a redirect to another host. This holds for the check and for the save: the
+  address of a saved account is not looked at again each time the gateway connects to it, so a name that led to
+  an allowed address when it was saved is trusted afterwards (a check at every connection is planned for a later
+  release). The gateway's own port on this machine is not
   asked and not saved as an address or proxy either: a provider key sent there would be a wrong admin key, and five of
   them stop the admin key for 30 minutes. Every such check has the header `X-Ay-Model-Check`, and the admin routes
   refuse what has it (403 `own_check`) before a key is counted, in case a relay leads back here. The limit is per person
