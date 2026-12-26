@@ -872,6 +872,42 @@ export const shots: Shot[] = [
     },
     sizes: ["wide", "phone"],
   },
+  {
+    // the arrow keys keep the sum, typing does not
+    name: "pool-share-keys",
+    path: "/pools",
+    act: async (page) => {
+      await button("New pool")(page);
+      await page.getByLabel("Name", { exact: true }).fill("shop");
+      for (const name of ["claude-personal", "codex-work", "acme-ai"]) await page.getByRole("checkbox", { name: new RegExp(`^${name}`) }).click();
+      await page.getByRole("radio", { name: /^By share/ }).click();
+      const fields = page.getByRole("spinbutton");
+      const values = async () => (await fields.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value))).join(" ");
+      const must = async (want: string) => {
+        if ((await values()) !== want) throw new Error(`the shares are ${await values()}, not ${want}`);
+      };
+      await fields.first().click({ position: { x: 20, y: 18 } });
+      const top = () => page.evaluate(() => [...document.querySelectorAll("*")].reduce((n, el) => n + el.scrollTop, 0));
+      const before = await top();
+      await must("34 33 33");
+      for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowUp");
+      await must("43 29 28");
+      for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+      await must("34 33 33");
+      await page.keyboard.press("Shift+ArrowUp");
+      await must("44 28 28");
+      if ((await top()) !== before) throw new Error("the page scrolled with the arrow keys");
+      if ((await page.evaluate(() => getSelection()?.toString())) !== "44") throw new Error("the number is not selected after a step");
+      // the selected number is replaced, and the others stay
+      await page.keyboard.type("50");
+      await must("50 28 28");
+      await page.getByText("Together 106%").waitFor();
+      await page.getByRole("button", { name: "One more" }).nth(1).click();
+      await must("46 29 25");
+      await page.getByText("Together 100%").scrollIntoViewIfNeeded();
+    },
+    sizes: ["wide", "phone"],
+  },
   { name: "pool-remove", path: "/pools/client", act: button("Remove") },
   { name: "pool-remove-free", path: "/pools/spare", mock: "lost", act: button("Remove"), sizes: ["wide"] },
 

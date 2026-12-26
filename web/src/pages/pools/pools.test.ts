@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { Account } from "@/api/accounts";
-import { apart, bodyOf, evenShares, memberOf, membersOf, modelsOf, move, statusOf, unnamedIn, unnamedText, whatNext } from "./logic";
+import { apart, balance, bodyOf, evenShares, memberOf, membersOf, modelsOf, move, statusOf, unnamedIn, unnamedText, whatNext } from "./logic";
 
 const now = new Date("2026-01-10T12:00:00Z");
 const account = (name: string, more: Partial<Account> = {}): Account => ({
@@ -90,4 +90,45 @@ test("accounts of two groups stay apart, those of main go with all", () => {
 test("a model lists each account once", () => {
   const members = membersOf(ids("k1", "k2", "a.json"), [a, bought]);
   expect(modelsOf([{ id: "m", name: "M", accounts: [{ id: "k1" }, { id: "k2" }] }, { id: "other", accounts: [{ id: "zzz" }] }], members)).toEqual([{ id: "m", name: "M", who: ["shop"] }]);
+});
+
+describe("a step of one share", () => {
+  test("the others give and take in proportion", () => {
+    expect(balance([50, 50], 0, 51)).toEqual([51, 49]);
+    expect(balance([50, 30, 20], 0, 60)).toEqual([60, 24, 16]);
+    expect(balance([50, 30, 20], 0, 40)).toEqual([40, 36, 24]);
+    expect(balance([20, 20, 20, 20, 20], 2, 21)).toEqual([20, 20, 21, 20, 19]);
+    // the one that moves may stand anywhere
+    expect(balance([10, 30, 60], 2, 50)).toEqual([13, 37, 50]);
+  });
+
+  test("always whole numbers from 0 that make 100, and nobody shrinks when there is more to give", () => {
+    for (const base of [[70, 30], [34, 33, 33], [97, 1, 1, 1, 0], [20, 20, 20, 20, 20], [1, 2, 3, 5, 89]]) {
+      for (let at = 0; at < base.length; at++) {
+        let before = balance(base, at, 100);
+        for (let value = 99; value >= 0; value--) {
+          const now = balance(base, at, value);
+          expect(now[at]).toBe(value);
+          expect(now.reduce((a, b) => a + b)).toBe(100);
+          expect(now.every((n, i) => Number.isInteger(n) && n >= 0 && (i === at || n >= before[i]!))).toBe(true);
+          before = now;
+        }
+        // up and down again, however far
+        expect(balance(base, at, base[at]!)).toEqual(base);
+      }
+    }
+  });
+
+  test("stops at the ends", () => {
+    expect(balance([100, 0, 0], 0, 101)).toEqual([100, 0, 0]);
+    expect(balance([0, 60, 40], 0, -1)).toEqual([0, 60, 40]);
+    // the others have nothing to go by, so they get the same
+    expect(balance([100, 0, 0], 0, 90)).toEqual([90, 5, 5]);
+    expect(balance([100], 0, 40)).toEqual([100]);
+  });
+
+  test("a sum that was off is 100 after a step", () => {
+    expect(balance([71, 25, 25], 0, 72)).toEqual([72, 14, 14]);
+    expect(balance([Number.NaN, 0, 30], 0, 1)).toEqual([1, 0, 99]);
+  });
 });

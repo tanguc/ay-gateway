@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { type Account, leftOf, useAccountGroups } from "@/api/accounts";
 import { part } from "@/api/client";
@@ -7,14 +7,14 @@ import { useReadAgain } from "@/api/gateway";
 import { Button } from "@/components/ui/button";
 import { Checkbox, RadioCards } from "@/components/ui/choice";
 import { DialogBody, DialogFoot, Sheet } from "@/components/ui/dialog";
-import { SearchInput, Select, TextField } from "@/components/ui/field";
+import { NumberInput, SearchInput, Select, TextField } from "@/components/ui/field";
 import { useConfirmed } from "@/confirm";
 import { cn } from "@/lib/cn";
 import { percent } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { provider } from "@/lib/words";
 import { makePool, type Order, type Pool, type PoolBody, savePool } from "./api";
-import { apart, bodyOf, evenShares, type Member, memberOf, orders, poolWords, whyNoWeek } from "./logic";
+import { apart, balance, bodyOf, evenShares, type Member, memberOf, orders, poolWords, whyNoWeek } from "./logic";
 import { useUndo } from "./undo";
 
 type Props = { accounts: Account[]; onClose: () => void; pool?: Pool; members?: Member[] };
@@ -34,6 +34,8 @@ export function PoolForm({ accounts, onClose, pool, members = [] }: Props) {
   const [order, setOrder] = useState<Order>(pool?.order ?? "fill-first");
   const [picked, setPicked] = useState<Member[]>(members);
   const [shares, setShares] = useState<Record<string, string>>(() => Object.fromEntries(members.map((m) => [m.id, String(m.share ?? "")])));
+  // the shares before the arrows of one field moved them, so steps don't add up what was rounded
+  const steps = useRef<{ id: string; base: number[] } | null>(null);
   const [find, setFind] = useState("");
   const [only, setOnly] = useState("");
   const [wrong, setWrong] = useState<{ at: "name" | "note" | "all"; text: string } | null>(null);
@@ -53,7 +55,14 @@ export function PoolForm({ accounts, onClose, pool, members = [] }: Props) {
   };
   const even = (list: Member[]) => {
     const parts = evenShares(list.length);
+    steps.current = null;
     setShares(Object.fromEntries(list.map((m, i) => [m.id, String(parts[i])])));
+  };
+  const step = (id: string, to: number) => {
+    if (steps.current?.id !== id) steps.current = { id, base: picked.map((m) => Number(shares[m.id]) || 0) };
+    const next = balance(steps.current.base, picked.findIndex((m) => m.id === id), to);
+    setShares({ ...shares, ...Object.fromEntries(picked.map((m, i) => [m.id, String(next[i])])) });
+    setWrong(null);
   };
   const pickOrder = (next: Order) => {
     setOrder(next);
@@ -165,21 +174,27 @@ export function PoolForm({ accounts, onClose, pool, members = [] }: Props) {
           {order === "by-share" && picked.length > 0 && (
             <div className="flex flex-col gap-2">
               <span className="lb">Shares, together 100</span>
+              <p className="sm sec">Arrow up and down change a share by 1, with Shift by 10, and the others make up the rest. Typing changes only that share.</p>
               {picked.map((m) => (
-                <label key={m.id} className="flex items-center gap-3">
+                <div key={m.id} className="flex items-center gap-3">
                   <span className="min-w-0 grow [overflow-wrap:anywhere]">{m.name}</span>
-                  <input
-                    className="inp num w-20! shrink-0 text-right"
-                    inputMode="numeric"
+                  <NumberInput
+                    className="text-right w-[84px] shrink-0 phone:w-[140px]"
+                    aria-label={`Share of ${m.name}, in percent`}
                     maxLength={3}
+                    min={0}
+                    max={100}
                     value={shares[m.id] ?? ""}
-                    onChange={(e) => {
-                      setShares({ ...shares, [m.id]: e.target.value.trim() });
+                    onFocus={() => (steps.current = null)}
+                    onStep={(to) => step(m.id, to)}
+                    onChange={(text) => {
+                      steps.current = null;
+                      setShares({ ...shares, [m.id]: text.trim() });
                       setWrong(null);
                     }}
                   />
                   <span className="sec">%</span>
-                </label>
+                </div>
               ))}
               <p className={cn("sm", sum === 100 ? "sec" : "low")} role="status">
                 Together {sum}%

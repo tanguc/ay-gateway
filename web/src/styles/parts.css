@@ -333,6 +333,58 @@ h3 {
   color: var(--muted-foreground);
   opacity: 1;
 }
+/* a number with two small arrows at its end, next to it on a phone */
+.nin {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.nin .inp {
+  min-width: 0;
+  text-align: inherit;
+}
+.nin .inp:not(:last-child) {
+  padding-right: 26px;
+}
+.nin .ud {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  width: 22px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+.nin .ud button {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.nin .ud button:hover:not(:disabled) {
+  color: var(--foreground);
+  background: var(--hover);
+}
+.nin .ud button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+@media (max-width: 640px) {
+  .nin .inp:not(:last-child) {
+    padding-right: 86px;
+  }
+  .nin .ud {
+    width: 80px;
+    flex-direction: row;
+  }
+  .nin .ud button + button {
+    border-left: 1px solid var(--border);
+  }
+}
 .fld {
   display: flex;
   flex-direction: column;

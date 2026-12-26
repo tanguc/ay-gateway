@@ -9,7 +9,7 @@ import type { Warm } from "@/routes";
 import { Button, TextLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { RadioCards, Switch } from "@/components/ui/choice";
-import { Input, Select } from "@/components/ui/field";
+import { NumberInput, Select } from "@/components/ui/field";
 import { Note } from "@/components/ui/note";
 import { Loaded } from "@/components/ui/states";
 import { useConfirmed } from "@/confirm";
@@ -225,7 +225,7 @@ function Ranks({ accounts, shares, mayChange, draft, onRank, onShare }: RankProp
             {shared && (
               <label className="flex items-center gap-2">
                 <span className="sm sec">Share</span>
-                <Input className="num w-[58px]! text-right" inputMode="numeric" aria-label={`Share of ${a.name}`} aria-invalid={!!wrong} value={share} onChange={(e) => onShare(a.id, e.target.value)} />
+                <NumberInput className="text-right w-[84px] phone:w-[140px]" aria-label={`Share of ${a.name}`} min={0} max={1_000_000} aria-invalid={!!wrong} value={share} onChange={(text) => onShare(a.id, text)} />
               </label>
             )}
             {may ? (
@@ -266,7 +266,7 @@ function Rules({ now, draft, mayChange, set }: RulesProps) {
           </span>
         </div>
         <span className="flex items-center gap-2">
-          <Input className="num w-[72px]! text-right" inputMode="numeric" aria-label={`${name}, ${unit}`} aria-invalid={!!wrong} readOnly={!mayChange} value={text} onChange={(e) => set(path, e.target.value)} />
+          <NumberInput className="text-right w-[84px] phone:w-[140px]" aria-label={`${name}, ${unit}`} min={one.min} max={one.max} aria-invalid={!!wrong} readOnly={!mayChange} value={text} onChange={(next) => set(path, next)} />
           <span className="sec w-[58px]">{unit}</span>
         </span>
       </div>

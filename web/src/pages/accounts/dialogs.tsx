@@ -4,7 +4,7 @@ import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
 import { Button, TextButton } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFoot, Sheet } from "@/components/ui/dialog";
-import { TextField } from "@/components/ui/field";
+import { Field, NumberInput, TextField } from "@/components/ui/field";
 import { Note } from "@/components/ui/note";
 import { ConfirmField, useConfirmed } from "@/confirm";
 import { ms } from "@/lib/format";
@@ -446,14 +446,9 @@ function EditForm({ a, all, was: first, onClose }: { a: Account; all: Account[];
             The gateway takes a higher account first. The others wait until it can't answer.
           </RankField>
           {plan && (
-            <TextField
-              label="Share"
-              value={form.share}
-              onChange={set("share")}
-              error={error("share")}
-              hint="Only counts when Routing is set to By share. Twice the number gets twice the requests."
-              inputMode="numeric"
-            />
+            <Field label="Share" error={error("share")} hint="Only counts when Routing is set to By share. Twice the number gets twice the requests.">
+              {(tie) => <NumberInput {...tie} className="w-full" min={0} max={999_999} value={form.share} onChange={set("share")} />}
+            </Field>
           )}
           <TextField
             label={<Optional>Way out</Optional>}

@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useId } from "react";
+import { type ComponentProps, type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { Icon } from "../icon";
 
@@ -32,6 +32,87 @@ export function Field({ label, hint, error, className, children }: FieldProps) {
 
 export function Input({ className, ...rest }: ComponentProps<"input">) {
   return <input className={cn("inp", className)} autoComplete="off" {...rest} />;
+}
+
+type NumberProps = Omit<ComponentProps<"input">, "onChange" | "value" | "min" | "max"> & {
+  value: string;
+  onChange: (value: string) => void;
+  min: number;
+  max: number;
+  /** instead of onChange for a step: the pool form moves the other shares too */
+  onStep?: (to: number) => void;
+  /** outer width, like w-20 */
+  className?: string;
+};
+
+/**
+ * A whole number. Up and Down change it by 1, with Shift by 10. The text stays
+ * as it is typed, so the form says what is wrong with it. No type="number": that
+ * changes with the wheel and hides what can't be read
+ */
+export function NumberInput({ value, onChange, min, max, onStep, className, readOnly, disabled, onKeyDown, ...rest }: NumberProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const stepped = useRef(false);
+  const now = value.trim() === "" ? Number.NaN : Number(value);
+  const fixed = readOnly || disabled;
+  const step = (by: number) => {
+    const from = Number.isNaN(now) && value.trim() === "" ? 0 : now;
+    if (fixed || !Number.isFinite(from)) return;
+    const to = Math.min(max, Math.max(min, Math.round(from) + by));
+    if (to === now) return;
+    stepped.current = true;
+    if (onStep) onStep(to);
+    else onChange(String(to));
+  };
+  // the number stays selected, so the next digit replaces it
+  useLayoutEffect(() => {
+    if (stepped.current && document.activeElement === input.current) input.current?.select();
+    stepped.current = false;
+  }, [value]);
+  const button = (by: 1 | -1) => (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={by > 0 ? "One more" : "One less"}
+      disabled={by > 0 ? now >= max : now <= min}
+      // the field keeps the focus, and a phone does not open its keyboard
+      onPointerDown={(e) => e.preventDefault()}
+      onClick={(e) => step(e.shiftKey ? by * 10 : by)}
+    >
+      <Icon name="down" size={12} className={by > 0 ? "rotate-180" : undefined} />
+    </button>
+  );
+  return (
+    <span className={cn("nin", className)}>
+      <Input
+        {...rest}
+        ref={input}
+        className="num"
+        role="spinbutton"
+        inputMode="numeric"
+        aria-valuenow={Number.isFinite(now) ? now : undefined}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        readOnly={readOnly}
+        disabled={disabled}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.altKey || e.ctrlKey || e.metaKey) return;
+          // the caret and the page stay where they are, also at the end of the range
+          e.preventDefault();
+          step((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1));
+        }}
+      />
+      {!fixed && (
+        <span className="ud">
+          {button(1)}
+          {button(-1)}
+        </span>
+      )}
+    </span>
+  );
 }
 
 type TextFieldProps = Omit<ComponentProps<"input">, "onChange" | "value"> & {

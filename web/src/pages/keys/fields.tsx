@@ -4,7 +4,7 @@ import { useNamesAccounts } from "@/api/session";
 import type { KeyRules } from "@/api/keys";
 import { Icon } from "@/components/icon";
 import { RadioCards, Segmented } from "@/components/ui/choice";
-import { Field, Input, SearchInput, Select, TextField } from "@/components/ui/field";
+import { Field, Input, NumberInput, SearchInput, Select, TextField } from "@/components/ui/field";
 import { Loaded } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { count, useTimes } from "@/lib/format";
@@ -216,7 +216,9 @@ export function LimitsField({ value, onChange, noStore, keep }: { value: Limits;
     const n = readAmount(value[name]);
     return (
       <Field label={<span className="sm sec font-normal">{label}</span>} error={Number.isNaN(n) ? "Write a number, like 20M" : undefined} hint={n && n >= 1000 ? count(n) : undefined}>
-        {(tie) => (
+        {(tie) => name === "minute" ? (
+          <NumberInput {...tie} className="w-full" min={1} max={100_000} value={value.minute} placeholder={keep ? "As it is" : "No limit"} onChange={(minute) => onChange({ ...value, minute })} />
+        ) : (
           <Input {...tie} className="num" value={value[name]} placeholder={off ? "Not possible" : keep ? "As it is" : "No limit"} disabled={off} onChange={(e) => onChange({ ...value, [name]: e.target.value })} />
         )}
       </Field>

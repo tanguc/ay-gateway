@@ -55,6 +55,33 @@ export function evenShares(n: number) {
   return Array.from({ length: n }, (_, i) => Math.floor(100 / n) + (i < 100 % n ? 1 : 0));
 }
 
+const whole = (n: number) => Math.min(100, Math.max(0, Math.round(n) || 0));
+
+/**
+ * The shares when the one at `at` becomes `value`: the others get what is left
+ * of 100, in proportion to `base`, which is what they were before the first
+ * step. So up and down again gives the same numbers. The gateway takes 0 as a
+ * share, so that is the least. Each percent goes to the one furthest below its
+ * part: that way no other share shrinks when there is more to give.
+ */
+export function balance(base: number[], at: number, value: number): number[] {
+  if (base.length < 2) return base.map(() => 100);
+  const next = whole(value);
+  let weights = base.map((n, i) => (i === at ? 0 : whole(n)));
+  if (!weights.some(Boolean)) weights = base.map((_, i) => (i === at ? 0 : 1));
+  const out = base.map((_, i) => (i === at ? next : 0));
+  for (let left = 100 - next; left > 0; left--) {
+    let to = -1;
+    let most = 0;
+    for (const [i, weight] of weights.entries()) {
+      const want = weight / (2 * out[i]! + 1);
+      if (i !== at && want > most) [to, most] = [i, want];
+    }
+    out[to]!++;
+  }
+  return out;
+}
+
 /** The form the gateway takes. The share of a bought key is split between its keys */
 export function bodyOf(members: Member[], order: Order) {
   if (order !== "by-share") return members.flatMap((m) => m.ids.map((id) => ({ id })));

@@ -7,7 +7,7 @@ import { useCan } from "@/api/session";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/choice";
-import { Select } from "@/components/ui/field";
+import { NumberInput, Select } from "@/components/ui/field";
 import { Note } from "@/components/ui/note";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { Loaded } from "@/components/ui/states";
@@ -147,7 +147,7 @@ function Editor({ data }: { data: AskSettings }) {
               <p className="sm sec">For each person, 1 to 10,000</p>
               {!rightAmount && <p className="sm bad">Type a whole number from 1 to 10,000.</p>}
             </div>
-            <input className="inp num !w-24 text-right" aria-label="Questions a day" inputMode="numeric" value={perDay} aria-invalid={!rightAmount} onChange={(e) => setPerDay(e.target.value.trim())} />
+            <NumberInput className="text-right w-28 phone:w-40" aria-label="Questions a day" min={1} max={10_000} value={perDay} aria-invalid={!rightAmount} onChange={(text) => setPerDay(text.trim())} />
           </div>
         </>
       )}
