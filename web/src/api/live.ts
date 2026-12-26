@@ -15,12 +15,16 @@ export type LiveAccount = {
   recent: UsageTotals;
   models: LiveModel[];
 };
+/** A key by its name in /usage/stats. A refused request counts for its key */
+export type LiveConsumer = { consumer: string; today: UsageTotals; recent: UsageTotals };
 export type LiveUsage = {
   at: string;
   day: string;
   timezone: string;
   totals: { today: UsageTotals; recent: UsageTotals & { seconds: number }; models: LiveModel[] };
   accounts: LiveAccount[];
+  /** a gateway from before the split by key has none */
+  consumers?: LiveConsumer[];
 };
 
 export type Live = {
@@ -30,7 +34,7 @@ export type Live = {
   reason?: string;
 };
 
-type Patch = { full?: boolean; totals?: Partial<LiveUsage["totals"]>; accounts?: LiveAccount[] } & Partial<Omit<LiveUsage, "totals" | "accounts">>;
+type Patch = { full?: boolean; totals?: Partial<LiveUsage["totals"]>; accounts?: LiveAccount[]; consumers?: LiveConsumer[] } & Partial<Omit<LiveUsage, "totals" | "accounts" | "consumers">>;
 
 /** The first event has everything, the next ones the parts that changed. Many at once cost little more than one */
 export function merge(now: LiveUsage | null, ...patches: Patch[]): LiveUsage {
@@ -58,6 +62,11 @@ export function merge(now: LiveUsage | null, ...patches: Patch[]): LiveUsage {
       start.accounts,
       rest.flatMap((one) => one.accounts ?? []),
       (a) => a.account_ref,
+    ),
+    consumers: over(
+      start.consumers ?? [],
+      rest.flatMap((one) => one.consumers ?? []),
+      (c) => c.consumer,
     ),
   };
 }

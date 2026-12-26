@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useReadsNames } from "@/api/session";
+import { useKeys } from "@/api/keys";
+import { useCan, useReadsNames } from "@/api/session";
 import { type LiveUsage, useLive } from "@/api/live";
 import { tokensOf, type UsageTotals } from "@/api/usage";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { useSlow } from "@/components/ui/states";
 import { type Column, Table } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { count, money, plural, tokens, useTimes } from "@/lib/format";
-import { type Change, clockSeconds, type LiveRow, liveRows, unpriced } from "./logic";
+import { byWords, type Change, clockSeconds, type LiveBy, type LiveRow, liveRows, liveSplits, unpriced } from "./logic";
 import { PeriodPick } from "./period";
 
 export function LiveView({ change }: { change: Change }) {
@@ -127,36 +128,41 @@ const most = 50;
 
 function Split({ usage }: { usage: LiveUsage }) {
   const named = useReadsNames();
-  const [picked, setBy] = useState<"account" | "model">("account");
-  const by = named ? picked : "model";
+  const [picked, setBy] = useState<LiveBy>("account");
+  const by = picked === "account" && !named ? "model" : picked;
+  // the list of keys says what a key without a name is called
+  useKeys(useCan()("keys") && by === "key");
   const [all, setAll] = useState(false);
   const rows = liveRows(usage, by);
+  const refused = by === "key" && rows.some((r) => r.today.refused > 0);
   const number = (id: string, head: string, cell: (r: LiveRow) => string, wide = true): Column<LiveRow> => ({ id, head, cell, right: true, wide });
   const columns: Column<LiveRow>[] = [
-    { id: "name", head: by === "account" ? "Account" : "Model", width: 26, className: "b [overflow-wrap:anywhere]", cell: (r) => r.name },
+    {
+      id: "name",
+      head: byWords[by],
+      width: 26,
+      className: "b [overflow-wrap:anywhere]",
+      cell: (r) => (
+        <>
+          {r.name}
+          {refused && r.today.refused > 0 && <span className="mo sm bad font-normal">{count(r.today.refused)} refused today</span>}
+        </>
+      ),
+    },
     number("r5", "Requests, 5 min", (r) => count(r.recent.requests), false),
     number("t5", "Tokens, 5 min", (r) => tokens(tokensOf(r.recent)), false),
     number("r", "Requests today", (r) => count(r.today.requests)),
+    ...(refused ? [number("x", "Refused today", (r) => count(r.today.refused))] : []),
     number("t", "Tokens today", (r) => tokens(tokensOf(r.today))),
     number("c", "Cache reads today", (r) => tokens(r.today.cache_read_tokens)),
-    number("p", "List price today", (r) => price(r.today)),
+    number("p", "List price today", (r) => (r.today.requests ? price(r.today) : "-")),
   ];
   return (
     <Card
       className="ug"
       title="Last 5 minutes and today"
       action={
-        named && (
-          <Segmented
-            label="Split by"
-            value={by}
-            items={[
-              { value: "account", label: "Account" },
-              { value: "model", label: "Model" },
-            ]}
-            onChange={setBy}
-          />
-        )
+        <Segmented label="Split by" value={by} items={liveSplits(named).map((value) => ({ value, label: byWords[value] }))} onChange={setBy} />
       }
     >
       {rows.length ? (
@@ -172,7 +178,7 @@ function Split({ usage }: { usage: LiveUsage }) {
         </div>
       )}
       <p className="sm sec border-t border-border px-card py-3">
-        Refused requests belong to no account or model. The live view has no split by key, choose Today for that. List prices of the makers, not your bill.
+        {by === "key" ? "A refused request counts for its key." : "Refused requests belong to no account or model, choose Key to see whose they are."} List prices of the makers, not your bill.
       </p>
     </Card>
   );

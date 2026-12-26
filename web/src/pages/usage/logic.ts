@@ -108,9 +108,24 @@ export function ticksOf(names: string[], most = 5): string[] {
   return Array.from({ length: most }, (_, i) => names[Math.round((i / (most - 1)) * (names.length - 1))]!);
 }
 
+export type LiveBy = "key" | "account" | "model";
 export type LiveRow = { id: string; name: string; today: UsageTotals; recent: UsageTotals };
 
-export function liveRows(usage: LiveUsage, by: "account" | "model"): LiveRow[] {
+/** What the live view can be split by. An account is one only for who reads the names of accounts */
+export const liveSplits = (named: boolean) => splits(named).filter((by): by is LiveBy => by === "key" || by === "account" || by === "model");
+
+const busiest = (a: LiveRow, b: LiveRow) => b.recent.requests - a.recent.requests || tokensOf(b.today) - tokensOf(a.today) || a.name.localeCompare(b.name);
+
+export function liveRows(usage: LiveUsage, by: LiveBy): LiveRow[] {
+  if (by === "key") {
+    const keys = usage.consumers ?? [];
+    // the names they have under Today
+    const names = namesOf(keys.map((k) => ({ ...k.today, consumer: k.consumer })), "key");
+    return keys
+      .filter((k) => isUsed(k.today) || isUsed(k.recent))
+      .map((k) => ({ ...k, id: k.consumer, name: names.get(k.consumer)! }))
+      .sort(busiest);
+  }
   const rows =
     by === "model"
       ? usage.totals.models.map((m) => ({ ...m, id: m.model, name: nameOf({ model: m.model }, "model") }))
@@ -121,7 +136,7 @@ export function liveRows(usage: LiveUsage, by: "account" | "model"): LiveRow[] {
   return rows
     .filter((r) => r.today.requests > 0 || r.recent.requests > 0)
     .map((r) => (by === "account" && twice.has(r.name) ? { ...r, name: `${r.name}, ${provider((r as { provider?: string }).provider ?? "")}` } : r))
-    .sort((a, b) => b.recent.requests - a.recent.requests || tokensOf(b.today) - tokensOf(a.today) || a.name.localeCompare(b.name));
+    .sort(busiest);
 }
 
 // working time

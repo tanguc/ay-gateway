@@ -3,7 +3,7 @@ import { merge } from "@/api/live";
 import type { UsageGroup } from "@/api/usage";
 import { timesIn } from "@/lib/format";
 import { daily, dayStart, howClose, usedNow } from "./limits-logic";
-import { countTop, hasHours, hours, hoursADay, liveRows, namesOf, orderRows, questions, readView, ticksOf, unpriced } from "./logic";
+import { countTop, hasHours, hours, hoursADay, liveRows, liveSplits, namesOf, orderRows, questions, readView, ticksOf, unpriced } from "./logic";
 
 const row = (more: Partial<UsageGroup>): UsageGroup => ({ requests: 1, failed: 0, refused: 0, input_tokens: 10, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, other_tokens: 0, ...more });
 const view = (text: string) => readView(new URLSearchParams(text));
@@ -89,6 +89,32 @@ test("live rows stay in order with thousands of events, the busiest first", () =
   expect(rows[0]!.name).toBe("a499");
 });
 
+test("live keys: each change over what was there, a full event over all, and the names of Today", () => {
+  const key = (consumer: string, requests: number, recent = 0, refused = 0) => ({ consumer, today: row({ requests, refused }), recent: row({ requests: recent, input_tokens: recent }) });
+  const totals = { today: row({}), recent: { ...row({}), seconds: 300 }, models: [] };
+  const full = (consumers: ReturnType<typeof key>[]) => ({ full: true, at: "", day: "", timezone: "", totals, accounts: [], consumers });
+  let usage = merge(null, full([key("acme-ci", 5, 1), key("laptop", 3)]));
+  usage = merge(usage, { consumers: [key("laptop", 4, 2)] }, { accounts: [] }, { consumers: [key("scope:acme", 1, 1), key("laptop", 5, 3)] });
+  expect(liveRows(usage, "key").map((r) => [r.id, r.name, r.today.requests, r.recent.requests])).toEqual([
+    ["laptop", "laptop", 5, 3],
+    ["acme-ci", "acme-ci", 5, 1],
+    ["scope:acme", "Group acme", 1, 1],
+  ]);
+  // a name went to a new key. One that was only refused has a row, one without anything has none
+  const refused = { ...key("other:no-key", 0, 0, 2), today: row({ requests: 0, refused: 2, input_tokens: 0 }) };
+  const nothing = { consumer: "idle", today: row({ requests: 0, input_tokens: 0 }), recent: row({ requests: 0, input_tokens: 0 }) };
+  usage = merge(usage, { consumers: [key("laptop", 9)] }, full([key("acme-ci", 1, 9), key("acme-ci#1", 5, 8), key("acme-ci#2", 5, 7), refused, nothing]));
+  const names = liveRows(usage, "key").map((r) => r.name);
+  expect(names).toEqual(["acme-ci", "acme-ci, revoked, acme-ci#1", "acme-ci, revoked, acme-ci#2", "Without a key"]);
+  expect([...namesOf(usage.consumers!.map((k) => row({ consumer: k.consumer })), "key").values()]).toEqual([...names, "idle"]);
+});
+
+test("a gateway from before the split by key", () => {
+  const totals = { today: row({}), recent: { ...row({}), seconds: 300 }, models: [] };
+  const usage = merge(null, { full: true, at: "", day: "", timezone: "", totals, accounts: [] });
+  expect(liveRows(merge(usage, { accounts: [] }), "key")).toEqual([]);
+});
+
 test("without the right to see accounts nothing is split or filtered by account", () => {
   // as the gateway answers then: each account without ref and name
   const account = (n: number) => ({ account_ref: "", account_name: "", provider: "claude", today: row({ requests: n }), recent: row({ requests: n }), models: [] });
@@ -96,6 +122,7 @@ test("without the right to see accounts nothing is split or filtered by account"
   const usage = merge(null, { full: true, at: "", day: "", timezone: "", totals, accounts: [account(1), account(2)] });
   expect(liveRows(usage, "account")).toEqual([]);
   expect(liveRows(usage, "model")).toHaveLength(1);
+  expect(liveSplits(false)).toEqual(["key", "model"]);
   const typed = new URLSearchParams("by=account&account=claude-work.json&model=m");
   expect(readView(typed, false)).toMatchObject({ by: "key", filters: { model: "m" } });
   expect(readView(typed)).toMatchObject({ by: "account", filters: { account: "claude-work.json", model: "m" } });
