@@ -2,17 +2,17 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Series, tokenSeries, tokensOf, type UsageStats, useStats } from "@/api/usage";
 import { Card, Metric, Metrics } from "@/components/ui/card";
-import { CompareBars, LegendItem } from "@/components/ui/charts";
+import { HourBars } from "@/components/ui/charts";
 import { Loaded } from "@/components/ui/states";
 import { addDays, count, money, plural, share, type Times, tokens, useNow, useTimes } from "@/lib/format";
 
 type What = "tokens" | "requests" | "failed" | "refused";
 
-const words: Record<What, { title: string; unit: string }> = {
-  tokens: { title: "Tokens by hour", unit: "tokens" },
-  requests: { title: "Requests by hour", unit: "requests" },
-  failed: { title: "Requests that failed at a provider", unit: "failed" },
-  refused: { title: "Requests no account could take", unit: "refused" },
+const words: Record<What, { title: string; some: (n: number) => string }> = {
+  tokens: { title: "Tokens by hour", some: (n) => `${tokens(n)} tokens` },
+  requests: { title: "Requests by hour", some: (n) => plural(n, "request") },
+  failed: { title: "Requests that failed at a provider, by hour", some: (n) => plural(n, "failed request") },
+  refused: { title: "Requests no account could take, by hour", some: (n) => plural(n, "refused request") },
 };
 
 const seriesOf = (what: What, series: Series | undefined) => (what === "tokens" ? tokenSeries(series) : (series?.[what] ?? []));
@@ -28,7 +28,16 @@ export function byHour(stats: UsageStats | undefined, what: What, times: Times):
   return out;
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
+const clock = (hour: number) => `${String(hour % 24).padStart(2, "0")}:00`;
+
+/** Both numbers of an hour in one sentence. before is undefined until yesterday is read */
+export function hourText(what: What, i: number, now: number, today: number, before?: number) {
+  const { some } = words[what];
+  const short = what === "tokens" ? tokens : count;
+  if (i > now) return `${clock(i)} to ${clock(i + 1)} is still to come.${before === undefined ? "" : ` Yesterday it had ${some(before)}.`}`;
+  if (i === now) return `Since ${clock(i)}: ${some(today)} so far.${before === undefined ? "" : ` Yesterday the whole hour had ${short(before)}.`}`;
+  return `${clock(i)} to ${clock(i + 1)}: ${some(today)} today${before === undefined ? "" : `, ${short(before)} yesterday`}.`;
+}
 
 /** Today, hour by hour, against yesterday */
 export function Today({ query, day }: { query: UseQueryResult<UsageStats>; day: string }) {
@@ -59,14 +68,14 @@ export function Today({ query, day }: { query: UseQueryResult<UsageStats>; day: 
                 <Metric
                   name="Tokens today"
                   value={tokens(tokensOf(totals))}
-                  note={earlier ? `${tokens(tokensOf(earlier))} yesterday by ${times.clock(hour)}` : " "}
+                  note={earlier ? `${tokens(tokensOf(earlier))} yesterday until ${times.clock(hour)}` : " "}
                   on={what === "tokens"}
                   onPick={() => setWhat("tokens")}
                 />
                 <Metric
                   name="Requests"
                   value={count(totals.requests)}
-                  note={earlier ? `${count(earlier.requests)} yesterday by ${times.clock(hour)}` : " "}
+                  note={earlier ? `${count(earlier.requests)} yesterday until ${times.clock(hour)}` : " "}
                   on={what === "requests"}
                   onPick={() => setWhat("requests")}
                 />
@@ -81,22 +90,11 @@ export function Today({ query, day }: { query: UseQueryResult<UsageStats>; day: 
                 />
               </Metrics>
               <div className="px-card pt-4 pb-3.5">
-                <CompareBars
+                <HourBars
                   title={words[what].title}
                   format={format}
-                  colors={[what === "failed" || what === "refused" ? "var(--destructive)" : "var(--chart-1)", "var(--chart-3)"]}
-                  ticks={["00:00", "06:00", "12:00", "18:00", "23:00"]}
-                  legend={
-                    <>
-                      <LegendItem color={what === "failed" || what === "refused" ? "var(--destructive)" : "var(--chart-1)"}>Today</LegendItem>
-                      <LegendItem color="var(--chart-3)">Yesterday</LegendItem>
-                    </>
-                  }
-                  buckets={a.map((n, i) => ({
-                    key: two(i),
-                    values: [n, b[i]!],
-                    label: `${two(i)}:00 to ${two(i + 1)}:00: ${i > at ? "" : `${format(n)} ${words[what].unit}, `}${format(b[i])} yesterday`,
-                  }))}
+                  now={at}
+                  hours={a.map((n, i) => ({ key: clock(i), today: n, yesterday: b[i]!, label: hourText(what, i, at, n, yesterday.data && b[i]!) }))}
                 />
               </div>
               <p className="sm dim border-t border-border px-card py-[11px]">

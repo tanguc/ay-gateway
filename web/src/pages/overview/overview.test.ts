@@ -3,7 +3,7 @@ import { niceTop } from "@/components/ui/charts";
 import { timesIn } from "@/lib/format";
 import { accountList, keyList } from "../../../mock/data";
 import { needsYou } from "./attention";
-import { byHour } from "./today";
+import { byHour, hourText } from "./today";
 
 test("what needs someone, the worst first", () => {
   const input = { times: timesIn("+01:00"), now: new Date() } as const;
@@ -21,4 +21,13 @@ test("hours in UTC land on the clock of the gateway", () => {
 test("the axis ends on a round number", () => {
   expect(niceTop(2_800_000)).toBe(3_000_000);
   expect(niceTop(0)).toBe(1);
+});
+
+test("an hour says both days in words, and one to come does not read as none", () => {
+  expect(hourText("tokens", 14, 16, 1_200_000, 900_000)).toBe("14:00 to 15:00: 1.2M tokens today, 900k yesterday.");
+  expect(hourText("requests", 3, 16, 1, 0)).toBe("03:00 to 04:00: 1 request today, 0 yesterday.");
+  expect(hourText("tokens", 16, 16, 953_000, 2_300_000)).toBe("Since 16:00: 953k tokens so far. Yesterday the whole hour had 2.3M.");
+  expect(hourText("failed", 23, 16, 0, 1)).toBe("23:00 to 00:00 is still to come. Yesterday it had 1 failed request.");
+  // yesterday is not read yet
+  expect(hourText("refused", 2, 16, 5)).toBe("02:00 to 03:00: 5 refused requests today.");
 });

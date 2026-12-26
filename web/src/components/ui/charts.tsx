@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/cn";
 import { count } from "@/lib/format";
 
+/** For parts of one bar, in this order. Orange stands for today and red for a fault, so neither is here */
 export const seriesColors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
 /** A round number at or above the highest value, so the half line is round too */
@@ -17,7 +18,7 @@ type FrameProps = {
   format: (n: number) => string;
   height: number;
   /** names under the first, some middle and the last bucket */
-  ticks: string[];
+  ticks?: string[];
   onLeave?: () => void;
   children: ReactNode;
 };
@@ -35,18 +36,20 @@ function Frame({ top, format, height, ticks, onLeave, children }: FrameProps) {
           {children}
         </div>
       </div>
-      <div className="num dim mt-1.5 flex justify-between pl-[46px] text-[11px]" aria-hidden="true">
-        {ticks.map((one) => (
-          <span key={one}>{one}</span>
-        ))}
-      </div>
+      {ticks && (
+        <div className="num dim mt-1.5 flex justify-between pl-[46px] text-[11px]" aria-hidden="true">
+          {ticks.map((one) => (
+            <span key={one}>{one}</span>
+          ))}
+        </div>
+      )}
     </>
   );
 }
 
 export type Bucket = {
   key: string;
-  /** read aloud and shown above on hover: "14:00 to 15:00: 1.2M tokens, 900k yesterday" */
+  /** read aloud and shown above on hover: "22 Dec: laptop 1.2M, bot 900k" */
   label: string;
   values: number[];
   onOpen?: () => void;
@@ -83,40 +86,57 @@ function Heading({ children, legend, lead }: { children: ReactNode; legend?: Rea
   );
 }
 
-/** One value in front of another, like today before yesterday. values: [front, back] */
-export function CompareBars({ buckets, ticks, format = count, height = 170, colors = ["var(--chart-1)", "var(--chart-3)"], title, legend }: BarProps) {
+export type Hour = {
+  key: string;
+  today: number;
+  yesterday: number;
+  /** a sentence with both numbers: "From 14:00 to 15:00: 1.2M tokens today, 900k yesterday." */
+  label: string;
+};
+
+type HourProps = { hours: Hour[]; /** the hour that runs, by its place */ now: number; format?: (n: number) => string; height?: number; title: ReactNode };
+
+const middle = (i: number, of: number) => `${((i + 0.5) / of) * 100}%`;
+
+/**
+ * Today in orange in front of the outline of yesterday. The line below is orange
+ * as far as today went, so an hour without use differs from one still to come.
+ */
+export function HourBars({ hours, now, format = count, height = 170, title }: HourProps) {
   const { at, over, leave } = useHover();
-  const top = niceTop(Math.max(...buckets.flatMap((b) => b.values)));
+  const top = niceTop(Math.max(...hours.flatMap((h) => [h.today, h.yesterday])));
+  // names of hours, without those that would run into "Now"
+  const ticks = [0, 6, 12, 18, 23].filter((i) => Math.abs(i - now) > 2);
   return (
     <>
-      <Heading legend={legend}>{at === null ? title : buckets[at]?.label}</Heading>
-      <Frame top={top} format={format} height={height} ticks={ticks} onLeave={leave}>
-        {buckets.map((b, i) => (
-          <button
-            type="button"
-            key={b.key}
-            className={cn("relative h-full min-w-0 flex-1 cursor-default", at === i && "bg-foreground/10")}
-            aria-label={b.label}
-            onClick={b.onOpen}
-            {...over(i)}
-          >
-            <Bar value={b.values[1] ?? 0} top={top} color={colors[1]!} side="12%" />
-            <Bar value={b.values[0] ?? 0} top={top} color={colors[0]!} side="28%" />
+      <div className="mb-1 flex flex-wrap justify-between gap-x-3 gap-y-1">
+        <span className="b">{title}</span>
+        <span className="sm sec flex flex-wrap gap-x-3.5">
+          <LegendItem color="var(--today)">Today</LegendItem>
+          <LegendItem outline="var(--yesterday)">Yesterday, same hour</LegendItem>
+        </span>
+      </div>
+      {/* two lines on a phone, so the chart stays where it is */}
+      <p className="sec mb-2.5 phone:min-h-10">{hours[at ?? now]?.label}</p>
+      <Frame top={top} format={format} height={height} onLeave={leave}>
+        {hours.map((h, i) => (
+          <button type="button" key={h.key} className={cn("hrb", i === now && "now", i > now && "next", at === i && "at")} aria-label={h.label} {...over(i)}>
+            {h.yesterday > 0 && <span className="y" style={{ height: `${(h.yesterday / top) * 100}%` }} />}
+            {h.today > 0 && <span className="d" style={{ height: `${(h.today / top) * 100}%` }} />}
           </button>
         ))}
       </Frame>
+      <div className="num dim relative mt-1.5 ml-[46px] h-4 text-[11px]/4" aria-hidden="true">
+        {ticks.map((i) => (
+          <span key={i} className="absolute -translate-x-1/2" style={{ left: middle(i, hours.length) }}>
+            {hours[i]?.key}
+          </span>
+        ))}
+        <span className="b absolute -translate-x-1/2 text-foreground" style={{ left: middle(now, hours.length) }}>
+          Now
+        </span>
+      </div>
     </>
-  );
-}
-
-function Bar({ value, top, color, side }: { value: number; top: number; color: string; side: string }) {
-  if (!(value > 0)) return null;
-  // one pixel at least, so a small number doesn't read as none
-  return (
-    <span
-      className="absolute bottom-0 min-h-px rounded-t-[2px]"
-      style={{ left: side, right: side, height: `${(value / top) * 100}%`, background: color }}
-    />
   );
 }
 
@@ -159,24 +179,13 @@ export function StackedBars({ buckets, ticks, format = count, height = 200, colo
   );
 }
 
-/** A square of a colour with its name */
-export function LegendItem({ color, children }: { color: string; children: ReactNode }) {
+/** A square of a colour with its name, or the outline of one */
+export function LegendItem({ color, outline, children }: { color?: string; outline?: string; children: ReactNode }) {
   return (
     <span className="st">
-      <span className="size-2 rounded-[2px]" style={{ background: color }} aria-hidden="true" />
+      <span className="size-2 rounded-[2px]" style={{ background: color, boxShadow: outline && `inset 0 0 0 1px ${outline}` }} aria-hidden="true" />
       {children}
     </span>
-  );
-}
-
-/** One bar cut into parts, like apps by tokens */
-export function SplitBar({ parts }: { parts: { name: string; value: number; color?: string }[] }) {
-  return (
-    <div className="flex h-2 gap-0.5" aria-hidden="true">
-      {parts.map((one, i) => (
-        <span key={one.name} className="min-w-0.5 rounded-[2px]" style={{ flex: `${one.value} 1 0`, background: one.color ?? seriesColors[i % 5] }} />
-      ))}
-    </div>
   );
 }
 

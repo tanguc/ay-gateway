@@ -883,6 +883,45 @@ select.inp {
   display: block;
   flex-shrink: 0;
 }
+/* an hour of today in front of the same hour of yesterday */
+.hrb {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  cursor: default;
+  border-bottom: 2px solid var(--today);
+}
+.hrb.now {
+  background: var(--secondary);
+}
+.hrb.next {
+  border-bottom-color: transparent;
+}
+.hrb.at {
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+.hrb span {
+  position: absolute;
+  bottom: 0;
+  /* a small number doesn't read as none */
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+}
+.hrb .y {
+  inset-inline: 8%;
+  border: 1px solid var(--yesterday);
+  border-bottom: 0;
+}
+.hrb.next .y {
+  border-style: dashed;
+}
+.hrb .d {
+  inset-inline: 26%;
+  background: var(--today);
+}
 .fx {
   display: flex;
   flex-wrap: wrap;

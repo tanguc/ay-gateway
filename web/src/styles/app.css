@@ -44,10 +44,13 @@
   --success: #8ad9ae;
   --ring: #f7efeb;
   --chart-1: #f7efeb;
-  --chart-2: #b9927f;
-  --chart-3: #7a5546;
-  --chart-4: #ff6a45;
-  --chart-5: #a99a92;
+  --chart-2: #4a90c4;
+  --chart-3: #c8862a;
+  --chart-4: #9a6fc0;
+  --chart-5: #7d6f68;
+  /* everywhere today stands next to yesterday */
+  --today: var(--primary);
+  --yesterday: #95847b;
   --radius: 10px;
   /* side space inside a card, use it as px-card */
   --px: 20px;

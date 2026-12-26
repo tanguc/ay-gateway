@@ -174,7 +174,7 @@ export function RenewDialog({ row, onName, onClose }: { row: Row; onName: () => 
           <div className="grid grid-cols-[62px_minmax(0,1fr)] items-center gap-x-3 gap-y-2" role="img" aria-label={grace === "0" ? "The old key stops now, the new key works from now on" : `The old key works for ${graces[grace]} more, the new key from now on`}>
             <span className="sm sec">Old key</span>
             <span className="block h-3.5 rounded-[3px] bg-background">
-              <span className="block h-3.5 rounded-[3px] bg-chart-2" style={{ width: `${24 + part24}%` }} />
+              <span className="block h-3.5 rounded-[3px] bg-muted-foreground" style={{ width: `${24 + part24}%` }} />
             </span>
             <span className="sm sec">New key</span>
             <span className="block h-3.5 rounded-[3px] bg-background">
