@@ -90,7 +90,9 @@ export function end(ended: boolean, tell = true) {
   if (!ended && tell) known = "";
   sessionStorage.removeItem(slot);
   if (session.get().state !== "out") session.set({ state: "out", ended });
-  if (tell) channel?.postMessage({ type: "out" });
+  // only a sign-out is told. A session the gateway ended is this tab's own: a
+  // sign-in in another tab ends it, and telling would sign that tab out again
+  if (tell && !ended) channel?.postMessage({ type: "out" });
 }
 
 /** May this session do that? The gateway checks again, this only hides what would be refused */

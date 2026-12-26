@@ -44,3 +44,22 @@ test("a new tab knows the name and nothing else", async () => {
   expect(knownName()).toBe("");
   other.close();
 });
+
+// a sign-in in a second tab ends the session of the first. What the first then learns must not reach the second
+test("a session the gateway ended is told to no other tab, a sign-out is", async () => {
+  const other = new BroadcastChannel("ay-admin");
+  const got: unknown[] = [];
+  other.onmessage = (event) => got.push(event.data);
+  begin({ token: "tab-token-2", version: "1", idle_minutes: 30, person });
+  end(true);
+  await wait(30);
+  expect(token()).toBe("");
+  expect(session.get()).toEqual({ state: "out", ended: true });
+  expect(got).toEqual([]);
+
+  begin({ token: "tab-token-3", version: "1", idle_minutes: 30, person });
+  end(false);
+  await wait(30);
+  expect(got).toEqual([{ type: "out" }]);
+  other.close();
+});

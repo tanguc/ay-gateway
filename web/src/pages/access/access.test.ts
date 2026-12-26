@@ -33,6 +33,7 @@ test("roles in words", () => {
   expect(mayDo({ role: "key-manager", accounts: ["x"] }, undefined)).toBe("Keys, for 1 account");
   expect(mayDo({ role: "viewer", accounts: null }, undefined)).toBe("Usage and logs, no request texts");
   expect([a("Admin"), a("Viewer"), a("Owner")]).toEqual(["an Admin", "a Viewer", "an Owner"]);
+  expect([a("Usage reader"), a("Uploader"), a("Editor")]).toEqual(["a Usage reader", "an Uploader", "an Editor"]);
 });
 
 test("the last owner is the last one who can sign in", () => {

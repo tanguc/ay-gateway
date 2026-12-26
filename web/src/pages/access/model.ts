@@ -92,7 +92,8 @@ export function roleNote(name: string, role: Role) {
   return { bold: `${name} ${one?.bold ?? "may then do this."}`, text: `${one?.text ?? `${rightsText(role.rights)}.`} It works at once.` };
 }
 
-export const a = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+// by sound, as far as the first letters tell: a Usage reader, an Admin
+export const a = (word: string) => `${/^(?!us|uni|eu|one)[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
 
 /** Only a role with nothing but keys can be limited to accounts. A key manager has to be */
 export const canLimit = (role: Pick<Role, "id" | "rights"> | undefined) =>
