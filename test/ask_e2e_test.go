@@ -125,8 +125,13 @@ func TestAskE2E(t *testing.T) {
 	if status, out := key.call("POST", "/ask", map[string]any{"text": "hi"}); status != 409 || out["error"] != "ask_off" {
 		t.Fatalf("before the setting: %d %v", status, out)
 	}
-	key.must("PUT", "/ask/settings", map[string]any{"consumer": "by-hand", "model": "solo", "admin_key": e2eAdminKey})
-	if models := fmt.Sprint(key.must("GET", "/ask/models?consumer=by-hand", nil)["models"]); !strings.Contains(models, "solo") {
+	// a key that reaches its accounts by a pattern is not one Ask AI answers with
+	if status, out := key.call("PUT", "/ask/settings", map[string]any{"consumer": "by-hand", "model": "solo", "admin_key": e2eAdminKey}); status != 409 || out["error"] != "ask_key_not_exact" {
+		t.Fatalf("a key with a pattern: %d %v", status, out)
+	}
+	e.admin(201, "POST", "/consumers", fmt.Sprintf(`{"name":"asks","accounts":%s}`, ids("main-b")))
+	key.must("PUT", "/ask/settings", map[string]any{"consumer": "asks", "model": "solo", "admin_key": e2eAdminKey})
+	if models := fmt.Sprint(key.must("GET", "/ask/models?consumer=asks", nil)["models"]); !strings.Contains(models, "solo") {
 		t.Errorf("models = %s", models)
 	}
 
@@ -234,7 +239,7 @@ func TestAskE2E(t *testing.T) {
 	}
 
 	// counted under its key with the name of its own
-	if usage := fmt.Sprint(e.admin(200, "GET", "/observability/usage/apps?consumer=by-hand", "")); !strings.Contains(usage, "ay-back-office") {
+	if usage := fmt.Sprint(e.admin(200, "GET", "/observability/usage/apps?consumer=asks", "")); !strings.Contains(usage, "ay-back-office") {
 		t.Errorf("usage = %s", usage)
 	}
 	model.mu.Lock()

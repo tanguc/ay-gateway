@@ -55,7 +55,7 @@ func TestConfigVersionsE2E(t *testing.T) {
 	e.stop()
 	e.start()
 	kept(6)
-	if out := e.admin(200, "GET", "/config-versions/"+then, ""); fmt.Sprint(out["changes"]) != "[map[change:changed path:routing.strategy]]" || out["refused"] != nil {
+	if out := e.admin(200, "GET", "/config-versions/"+then, ""); fmt.Sprint(out["changes"]) != "[map[after:round-robin before:fill-first change:changed path:routing.strategy]]" || out["refused"] != nil {
 		t.Errorf("%v", out)
 	}
 	e.admin(200, "POST", "/config-versions/"+then+"/restore", "")
