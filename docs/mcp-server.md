@@ -78,8 +78,9 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
   credential listings are shown.
 - Write tools accept secrets as input and refuse masked values, so an agent can't save a mask
   over a real key.
-- Credential download and the upstream `api-call` route are not exposed: one returns raw
-  tokens, the other sends a stored credential to any URL.
+- Credential download, the upstream `api-call` route and `POST /v8/management/devices` are not
+  exposed: the first returns raw tokens, the second sends a stored credential to any URL, the
+  third returns the token of a [computer](management-api-v8.md#computers).
 - `/mcp` requests are never written to the request log. The changes tools make are in the audit
   trail as front `mcp`, see `admin_audit`.
 
@@ -161,6 +162,7 @@ or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gatew
 | `consumer_end_overlap` | write, destructive | `DELETE /v8/management/consumers/:name/overlap` |
 | `consumer_set_rules` | write, destructive | `PATCH /v8/management/consumers/:name/rules` |
 | `consumer_note` | write | `PUT /v8/management/consumers/:name/note` |
+| `consumer_set_users` | write, destructive | `PUT /v8/management/consumers/:name/users` |
 | `consumer_set_usage_access` | write, destructive | `PUT /v8/management/consumers/:name/usage-access` |
 | `unnamed_key_note` | write | `PUT /v8/management/unnamed-keys/:fingerprint/note` |
 | `unnamed_key_set_usage_access` | write, destructive | `PUT /v8/management/unnamed-keys/:fingerprint/usage-access` |

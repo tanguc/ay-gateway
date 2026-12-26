@@ -40,6 +40,7 @@ var providerNames = []string{"gemini", "interactions", "claude", "codex", "xai",
 var blockedPaths = []string{
 	v0 + "/auth-files/download", v8 + "/credentials/download",
 	v0 + "/api-call", v8 + "/requests/api-call",
+	v8 + "/devices", // answers with the token of a computer
 }
 
 // a stream has no end, so a tool call would never come back

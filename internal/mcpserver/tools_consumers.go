@@ -68,6 +68,7 @@ func callForKey(ctx context.Context, c *caller, path string, body any) (*mcp.Cal
 const (
 	forceText    = "Set true to change a protected consumer: a pin made by ay or by hand, or the one of the gateway's first client key. Ask the user first; an ay profile can depend on it."
 	accountsText = "Account ids, file names or auth indexes from consumers_list. All must be in one account-scope scope, plus any of the default scope."
+	usersText    = "People whose computers get this key by themselves, as person ids from the back office or \"me\" for its only owner. Never add somebody the user did not name."
 	answersText  = accountsText + " In order. For by-share give objects {\"id\", \"share\"}: whole percents that add up to 100."
 )
 
@@ -115,6 +116,7 @@ var consumerTools = []toolSpec{
 			"order", pOrder(), "next_models", pObj(nextModelsText), "same_as", pStr(sameAsText),
 			"template", pStr("Instead of accounts: a key template from key_templates_list."),
 			"note", pStr("A line for people, see consumer_note. Optional."),
+			"users", pStrs(usersText+" Left out: nobody."),
 			"expires_at", pStr("Optional rule, as in consumer_set_rules, like the ones below. A key with rules never exists without them."),
 			"models", pStrs("The only models it can use. Not with a template."),
 			"tokens_per_day", pInt("Tokens per calendar day. Not with a template."),
@@ -123,7 +125,7 @@ var consumerTools = []toolSpec{
 		),
 		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "order", "next_models", "same_as", "template", "note", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"))
+			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "order", "next_models", "same_as", "template", "note", "users", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"))
 		},
 	},
 	{
@@ -206,6 +208,16 @@ var consumerTools = []toolSpec{
 		req: []string{"fingerprint", "index", "note"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
 			return call(ctx, c, http.MethodPut, v8+"/unnamed-keys/"+segment(a.str("fingerprint"))+"/note", nil, a.pick("index", "note"))
+		},
+	},
+	{
+		name: "consumer_set_users", title: "Change who uses a consumer", effect: destructive, idempotent: true,
+		description: "Set the people who use a client key. The computers they connected get the key by themselves, now and after each renewal, and take it away when a person is no longer in the list. The key works on wherever else it is: consumer_replace_key ends it there. consumers_list shows the users of each key.",
+		routes:      []string{"PUT /v8/management/consumers/:name/users"},
+		props:       props("name", pStr("Name of the consumer."), "users", pStrs(usersText+" The whole new list, empty for nobody.")),
+		req:         []string{"name", "users"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			return call(ctx, c, http.MethodPut, consumerPath(a, "/users"), nil, a.pick("users"))
 		},
 	},
 	{
