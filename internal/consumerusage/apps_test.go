@@ -111,6 +111,22 @@ func TestUnknownAppsAreCapped(t *testing.T) {
 	}
 }
 
+func TestAgentsOfAskModelAreCapped(t *testing.T) {
+	now := noon
+	r := acmeRecorder(openBolt(t), &now)
+	for i := range 3 * maxUnknownApps {
+		usedBy(r, "bot-key", clientapp.AskModel("agent-"+string(rune('a'+i/26))+string(rune('a'+i%26)), nil), now)
+	}
+	flush2(t, r)
+	counts := map[string]int64{}
+	for _, g := range r.Query(context.Background(), today(now, "app")).Groups {
+		counts[g.App] = g.Requests
+	}
+	if len(counts) != maxUnknownApps+1 || counts["ask_model"] != 2*maxUnknownApps || counts["ask_model:agent-aa"] != 1 {
+		t.Errorf("%v", counts)
+	}
+}
+
 func TestAFullSlotFoldsApps(t *testing.T) {
 	rows := slotRows{}
 	for i := range maxAppRows + 5 {

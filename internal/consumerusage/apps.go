@@ -96,6 +96,19 @@ func (s *appState) seenLocked(consumer string, app clientapp.App, at time.Time) 
 	}
 	id := app.ID
 	known, ok := s.seen[consumer][id]
+	if !ok && strings.HasPrefix(id, clientapp.AskingPrefix) {
+		// the agent chooses its name, and any text can come
+		others := 0
+		for name := range s.seen[consumer] {
+			if strings.HasPrefix(name, clientapp.AskingPrefix) {
+				others++
+			}
+		}
+		if others >= maxUnknownApps || s.count >= maxSeenApps {
+			id, app.ID = clientapp.Asking, clientapp.Asking
+			known, ok = s.seen[consumer][id]
+		}
+	}
 	if !ok && id != clientapp.Unknown && strings.HasPrefix(id, clientapp.UnknownPrefix) && s.names[clientapp.Fingerprint(id)].Name == "" {
 		others := 0
 		for name := range s.seen[consumer] {

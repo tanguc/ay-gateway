@@ -256,6 +256,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	if (oldCfg.KeysPaused == nil) != (newCfg.KeysPaused == nil) {
 		changes = append(changes, fmt.Sprintf("keys-paused: %t -> %t", oldCfg.KeysPaused != nil, newCfg.KeysPaused != nil))
 	}
+	if oldCfg.ServesMCPModels() != newCfg.ServesMCPModels() {
+		changes = append(changes, fmt.Sprintf("mcp-models: %t -> %t", oldCfg.ServesMCPModels(), newCfg.ServesMCPModels()))
+	}
 	if !maps.Equal(oldCfg.KeyNotes, newCfg.KeyNotes) {
 		changes = append(changes, "key-notes: updated")
 	}

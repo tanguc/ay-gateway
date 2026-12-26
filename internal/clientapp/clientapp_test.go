@@ -185,6 +185,28 @@ func TestUnknownProgramsKeepNothingPrivate(t *testing.T) {
 	}
 }
 
+func TestAskModelNamesTheAgent(t *testing.T) {
+	agent := http.Header{"User-Agent": {"claude-code/2.1.0 (cli)"}}
+	for _, tc := range []struct {
+		name string
+		h    http.Header
+		want string
+	}{
+		{"claude-code", nil, "ask_model:claude-code"},
+		{"Codex MCP Client", nil, "ask_model:codex"},
+		{"cursor-vscode", nil, "ask_model:cursor-vscode"},
+		{"/Users/ada/tool", nil, "ask_model"},
+		{"", agent, "ask_model:claude-code"},
+		{"", http.Header{"User-Agent": {"Go-http-client/1.1"}}, "ask_model"},
+		{"", nil, "ask_model"},
+	} {
+		app := AskModel(tc.name, tc.h)
+		if app.ID != tc.want || KindOf(app.ID) != app.Kind {
+			t.Errorf("%q %v = %+v", tc.name, tc.h, app)
+		}
+	}
+}
+
 func TestFingerprints(t *testing.T) {
 	id := func(body string, lines ...string) string { return Identify(headers(lines...)).look([]byte(body)).ID }
 	const tools = `{"tools":[{"name":"b"},{"name":"a"},{"name":"mcp__x__y"}]}`

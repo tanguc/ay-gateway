@@ -262,9 +262,7 @@ func (r *Recorder) HandleUsage(ctx context.Context, record coreusage.Record) {
 	if at.IsZero() {
 		at = r.now()
 	}
-	detail := coreusage.EnsureTokenBreakdownForProvider(record.Detail, record.Provider, record.ExecutorType)
-	use := tokensOf(detail.TokenBreakdown)
-	use.CacheWrite1h, use.CacheWrite12h = longWrites(detail)
+	use := TokensIn(record)
 	failed := !record.Additional && (record.Failed || internallogging.GetResponseStatus(ctx) >= 400)
 	add := attempt(record.Provider, record.Model, use, at, failed, record.Additional)
 	if !failed && !record.Additional {

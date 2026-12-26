@@ -817,7 +817,7 @@ func (h *BaseAPIHandler) GetContextWithCancel(handler interfaces.APIHandler, c *
 		if app.ID == "" {
 			app = clientapp.Identify(c.Request.Header)
 		}
-		newCtx = clientapp.With(newCtx, app)
+		newCtx = coreusage.PassListener(clientapp.With(newCtx, app), requestCtx)
 	}
 	newCtx = logging.WithResponseStatusHolder(newCtx)
 	newCtx = logging.WithResponseHeadersHolder(newCtx)

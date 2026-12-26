@@ -66,7 +66,7 @@ var accountTools = []toolSpec{
 	},
 	{
 		name: "consumer_setup", title: "Setup of an app", effect: read,
-		description: "What an app needs to use the gateway as a consumer: the addresses for the Claude, OpenAI and Gemini formats, the models it can use and its limits. The client key is not in it.",
+		description: "What an app needs to use the gateway as a consumer: the addresses for the Claude, OpenAI and Gemini formats and of the MCP server that asks models (mcp), the models it can use and its limits. The client key is not in it.",
 		routes:      []string{"GET /v8/management/consumers/:name/setup"},
 		props:       props("name", pStr("Name of the consumer."), "app", pStr("Name of the app.")), req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {

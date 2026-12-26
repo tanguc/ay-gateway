@@ -16,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/consumers"
+	"github.com/tanguc/ay-gateway/internal/mcpmodels"
 	"github.com/tanguc/ay-gateway/internal/registry"
 )
 
@@ -146,10 +147,16 @@ func (h *Handler) GetConsumerSetup(c *gin.Context) {
 		status = consumerViewOf(state, name, pin, nil, nil, present).State
 	}
 	base, from := h.baseAddress(c)
+	addresses := gin.H{"base": base, "claude": base, "openai": base + "/v1", "gemini": base}
+	h.mu.Lock()
+	if h.cfg.ServesMCPModels() {
+		addresses["mcp"] = base + mcpmodels.Path
+	}
+	h.mu.Unlock()
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
 		"consumer": name, "app": app, "state": status,
-		"addresses":    gin.H{"base": base, "claude": base, "openai": base + "/v1", "gemini": base},
+		"addresses":    addresses,
 		"address_from": from, "only_this_machine": onlyHere(base),
 		"models": models, "limits": limits, "next_models": next,
 	})

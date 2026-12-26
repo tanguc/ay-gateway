@@ -1,5 +1,10 @@
 # MCP server
 
+There are two MCP servers, with different keys:
+
+- `/mcp` manages the gateway with the management key. This page is about it, except for one section.
+- `/mcp/models` lets an agent ask models with a client key. See [Ask models from an agent](#ask-models-from-an-agent).
+
 The gateway serves its management API as an MCP server at `/mcp`, on the same
 listener as everything else. Any MCP client that speaks streamable HTTP can
 read and change the gateway, local or remote. It is on whenever
@@ -64,6 +69,123 @@ tested here):
 ```
 
 or `agy mcp add --type http -H "Authorization: Bearer <management key>" ay-gateway http://127.0.0.1:8317/mcp`.
+
+## Ask models from an agent
+
+With `/mcp/models` an agent such as Claude Code, Codex or Cursor keeps its own model and asks the others behind the
+gateway: a second opinion, a review, a model that is better at one thing. It takes a client key, the same one as `/v1`.
+The management key does not work there, and no management tool can be reached from it.
+
+It is on as soon as there is a client key. To turn it off:
+
+```yaml
+access:
+  mcp-models: false
+```
+
+When you make a key in the back office, "As a tool" has the text for your agent with the address and the key in it.
+By hand, with the key in `AY_KEY`:
+
+Claude Code:
+
+```sh
+claude mcp add --transport http --scope user ay-models http://127.0.0.1:8317/mcp/models \
+  --header "Authorization: Bearer $AY_KEY"
+```
+
+Codex, in `~/.codex/config.toml`. Codex ends a tool call after a minute or two unless `tool_timeout_sec` says otherwise:
+
+```toml
+[mcp_servers.ay-models]
+url = "http://127.0.0.1:8317/mcp/models"
+bearer_token_env_var = "AY_KEY"
+tool_timeout_sec = 900
+```
+
+Cursor, in `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "ay-models": {
+      "url": "http://127.0.0.1:8317/mcp/models",
+      "headers": { "Authorization": "Bearer <client key>" }
+    }
+  }
+}
+```
+
+Any other client works that speaks streamable HTTP and sends the key as `Authorization: Bearer` or `X-Api-Key`.
+
+### Tools
+
+`list_models` lists the models the key can use, one line each: context size, longest answer, whether it takes images,
+and the list price. `search` keeps the names with all of its words in them.
+
+`ask_model` asks one of them.
+
+| Argument | Meaning |
+| --- | --- |
+| `model` | Name from `list_models`. Required for a new conversation |
+| `prompt` | The question, with everything the model needs to know. It sees nothing of the agent's own conversation |
+| `system` | Instructions, only with the first question |
+| `images` | Up to 20, each an https URL or base64. PNG, JPEG, GIF or WebP. Gemini models take base64 only |
+| `max_tokens` | Longest answer. For most models the thinking counts too |
+| `effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`, as far as the model has it |
+| `conversation_id` | Goes on with an earlier answer |
+| `commands` | `true` lets the model ask for commands and files, see below |
+| `command_results` | The results: a list of `{"id": "c1", "output": "..."}` |
+
+The answer is the text of the model, then one line of JSON:
+
+```json
+{"conversation_id": "conv_ABC", "model": "claude-opus-5-6", "input_tokens": 100, "cached_input_tokens": 2000,
+ "output_tokens": 50, "cost_usd": "0.00275", "stopped": "finished"}
+```
+
+`input_tokens` are those that were not read from a cache. `cost_usd` is the API list price, and missing when the gateway
+knows no price. `stopped` says when an answer was cut off at `max_tokens`. When another model answered, because of the
+next models of the key, `asked_model` is the one that was asked. The thinking of the model is not returned.
+
+While the model works the client gets a progress message every few seconds, if it asked for them. When the client
+cancels or goes away, the request to the provider ends too.
+
+### Conversations
+
+The gateway keeps a conversation in memory for an hour after its last question, for the key that began it. Another key
+gets the same answer as for an id that never existed. A key has room for 20 conversations and 16 MiB, all keys together
+for 64 MiB, and the oldest one makes place. Nothing of it is written to disk or to a log. After a restart of the gateway
+the agent is told to start again with the full question.
+
+### Commands
+
+With `commands: true` the model can ask to have a command run or a file read. The gateway runs nothing. The tool returns
+the requests to the agent:
+
+```json
+{"conversation_id": "conv_ABC", "stopped": "waiting for command_results",
+ "commands": [{"id": "c1", "run": "git log -3", "why": "to see what changed"}, {"id": "c2", "read": "go.mod", "why": "to see the version"}]}
+```
+
+The agent runs what it agrees with, under the rules and permissions its user gave it, and sends the output back with
+`conversation_id` and `command_results`. What it leaves out counts as not run.
+
+**These commands are text from another model, and that model may have read something hostile.** An agent that runs
+commands without asking you will run these too. Use `commands` only with an agent whose permissions you would also trust
+with a web page it reads.
+
+### Rules, usage and errors
+
+- Every question is a request to `/v1/chat/completions` of the same gateway with the same key. Accounts, models, limits,
+  pause, expiry, next models and prices are those of the key, and a question counts once.
+- Usage shows these requests as the program `ask_model:<agent>`, for example `ask_model:claude-code`.
+- A refusal reaches the agent in the words of the gateway, with the time to try again when it is known.
+- Other machines can use it like `/v1`. Websites can't: a browser request from another site gets 403.
+- Without a client key in the config it stays closed, also when `/v1` is open to all.
+- `/mcp/models` and its requests to `/v1` are never written to the request log. Plugins see these requests like any
+  other.
+- A client key that comes from a plugin, in a header other than `Authorization`, `X-Api-Key` or `X-Goog-Api-Key`, does
+  not work here.
 
 ## Security
 

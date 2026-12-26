@@ -17,6 +17,14 @@ func tokensOf(b coreusage.TokenBreakdown) usageprices.Tokens {
 		CacheWrite: b.Input.CacheWriteTokens, Other: b.UnclassifiedTokens}
 }
 
+// TokensIn are the tokens of a usage record as they are counted and priced.
+func TokensIn(record coreusage.Record) usageprices.Tokens {
+	detail := coreusage.EnsureTokenBreakdownForProvider(record.Detail, record.Provider, record.ExecutorType)
+	use := tokensOf(detail.TokenBreakdown)
+	use.CacheWrite1h, use.CacheWrite12h = longWrites(detail)
+	return use
+}
+
 // raw takes the numbers of a record as if its input was without cache, which is
 // how 0.9.0 imported them all.
 func (rec *ImportRecord) raw() usageprices.Tokens {

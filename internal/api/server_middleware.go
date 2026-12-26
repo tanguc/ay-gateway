@@ -23,6 +23,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/home"
 	"github.com/tanguc/ay-gateway/internal/httpwire"
 	"github.com/tanguc/ay-gateway/internal/logging"
+	"github.com/tanguc/ay-gateway/internal/mcpmodels"
 	"github.com/tanguc/ay-gateway/internal/safemode"
 	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
@@ -423,6 +424,8 @@ func isExampleAPIKeySafeModeProxyPath(path string) bool {
 	case path == "/backend-api/codex" || strings.HasPrefix(path, "/backend-api/codex/"):
 		return true
 	case path == "/muse-code" || strings.HasPrefix(path, "/muse-code/"):
+		return true
+	case path == mcpmodels.Path:
 		return true
 	default:
 		return false

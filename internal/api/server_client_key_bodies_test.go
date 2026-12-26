@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/mcpmodels"
 )
 
 func formParts(more string, fields ...string) string {
@@ -57,6 +58,9 @@ func TestNoContentTypeHidesAModel(t *testing.T) {
 		}
 		if r.Path == "/v1/usage/live" {
 			continue // it reads no body, and its answer has no end
+		}
+		if r.Path == mcpmodels.Path {
+			continue // it takes no model itself: its tools ask /v1, see TestAskModelFollowsTheRulesOfTheKey
 		}
 		path := strings.NewReplacer("*model", "m", "*action", "rules-allowed:generateContent", ":call_id", "c", ":request_id", "r", ":video_id", "v").Replace(r.Path)
 		if send(s, r.Method, path, "", "{}").Code != http.StatusUnauthorized {

@@ -173,6 +173,9 @@ func KindOf(app string) string {
 	if strings.HasPrefix(app, UnknownPrefix) || app == Unknown {
 		return Unknown
 	}
+	if strings.HasPrefix(app, AskingPrefix) || app == Asking {
+		return auto
+	}
 	if o := own.Load(); o != nil && o.kinds[app] != "" {
 		return o.kinds[app]
 	}
@@ -308,6 +311,44 @@ func Gateway() App {
 // BackOffice is the app of the questions people ask in the back office.
 func BackOffice() App {
 	return App{ID: "ay-back-office", Kind: chat, By: ByHeader, looked: true}
+}
+
+// Asking is the app of the requests that ask_model makes for an agent. The name
+// of the agent follows when it is known: ask_model:claude-code
+const (
+	Asking       = "ask_model"
+	AskingPrefix = Asking + ":"
+)
+
+// AskModel is the app of a request that an agent made with ask_model. name is
+// how the agent calls itself, and without one its headers are looked at.
+func AskModel(name string, h http.Header) App {
+	app := App{ID: Asking, Kind: auto, By: ByHeader, looked: true}
+	name = strings.TrimSuffix(strings.ToLower(strings.Join(strings.Fields(name), "-")), "-mcp-client")
+	if name = CleanName(name); name == "" {
+		if name = AgentIn(h); name == "" {
+			return app
+		}
+	}
+	app.ID = AskingPrefix + name
+	return app
+}
+
+// AgentIn is the name of the program that sent the headers, "" when they only
+// name a library.
+func AgentIn(h http.Header) string {
+	seen := Identify(h)
+	switch {
+	case seen.generic:
+		return ""
+	case strings.HasPrefix(seen.ID, UnknownPrefix):
+		name, _, _ := strings.Cut(strings.TrimPrefix(seen.ID, UnknownPrefix), ":")
+		if name == Fingerprint(seen.ID) {
+			return "" // it has no name
+		}
+		return name
+	}
+	return seen.ID
 }
 
 type contextKey struct{}

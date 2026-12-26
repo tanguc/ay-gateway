@@ -810,14 +810,14 @@ func (m *Manager) dispatch(item queueItem) {
 	plugins := make([]Plugin, len(m.plugins))
 	copy(plugins, m.plugins)
 	m.pluginsMu.RUnlock()
-	if len(plugins) == 0 {
-		return
-	}
 	for _, plugin := range plugins {
 		if plugin == nil {
 			continue
 		}
 		safeInvoke(plugin, item.ctx, item.record)
+	}
+	if listener := listenerFrom(item.ctx); listener != nil {
+		safeInvoke(listener, item.ctx, item.record)
 	}
 }
 

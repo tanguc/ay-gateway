@@ -752,14 +752,16 @@ without sources while `server.remote-lookups` is `false`, the default.
 ```json
 {"consumer": "bot", "app": "Billing tool", "state": "active",
  "addresses": {"base": "https://gateway.example.com", "claude": "https://gateway.example.com",
-               "openai": "https://gateway.example.com/v1", "gemini": "https://gateway.example.com"},
+               "openai": "https://gateway.example.com/v1", "gemini": "https://gateway.example.com",
+               "mcp": "https://gateway.example.com/mcp/models"},
  "address_from": "config", "only_this_machine": false,
  "models": [{"id": "claude-opus-5-6"}],
  "limits": {"models": ["claude-*"], "tokens_per_day": null, "tokens_per_month": null, "requests_per_minute": 60, "expires_at": null},
  "next_models": []}
 ```
 
-The client key is never in it. `address_from` says where the address is from: `management.people.address` (`config`), the
+The client key is never in it. `mcp` is the address of the [MCP server for models](mcp-server.md#ask-models-from-an-agent),
+and is missing when `access.mcp-models` is `false`. `address_from` says where the address is from: `management.people.address` (`config`), the
 address this request came to (`request`), or the port of the gateway (`listen`). Behind a reverse proxy the forwarded host
 and protocol count only when the proxy is in `server.trusted-proxies`.
 
@@ -1068,6 +1070,9 @@ tokens and cost are those of `from` to `to`, the last 30 days when missing:
   `unknown` when it never said. These two are in this list only and can't be filtered.
 - `claims` is there when a program presents itself as another, like `claude-code`. `app` is the real one then.
 - `recognized_by` is `header`, `prompt`, `own_rule`, `person` or `guessed`, and missing for an unknown program.
+- `ask_model:claude-code` are the questions an agent asked other models with
+  [`ask_model`](mcp-server.md#ask-models-from-an-agent), with the name the agent gives itself. Without a name, and for
+  the names after the 20th of a key, it is `ask_model`.
 - `(not recorded)` is usage from before 0.10, from an import or from an older version that ran in between. A minute in
   which the same key, account and model also has a known program counts as working time of that program only. When its
   last request came before one of a known program, only the day or the hour is known, and `last_seen` is its start.

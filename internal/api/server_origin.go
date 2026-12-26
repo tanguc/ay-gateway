@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminpage"
+	"github.com/tanguc/ay-gateway/internal/mcpmodels"
 	"github.com/tanguc/ay-gateway/internal/mcpserver"
 )
 
@@ -28,7 +29,8 @@ func within(path, root string) bool {
 }
 
 func isAdminRoute(path string) bool {
-	return slices.ContainsFunc(adminRoots, func(root string) bool { return within(path, root) })
+	// client keys go there, and any name of the gateway, like at /v1
+	return !within(path, mcpmodels.Path) && slices.ContainsFunc(adminRoots, func(root string) bool { return within(path, root) })
 }
 
 // opensFromElsewhere are the admin routes a link or a redirect may lead to: the
@@ -44,11 +46,29 @@ func opensFromElsewhere(r *http.Request) bool {
 // originMiddleware opens the gateway to every website, except for the admin
 // routes: those refuse another site before any key is looked at, so it can
 // neither run something nor use up the attempts of this address. They also
-// refuse a Host that is no name of the gateway, see strangeHost.
+// refuse a Host that is no name of the gateway, see strangeHost. /mcp/models
+// refuses other websites too, as an agent is no page of one.
 func (s *Server) originMiddleware() gin.HandlerFunc {
 	open := corsMiddleware()
 	origin := http.NewCrossOriginProtection()
+	fromElsewhere := func(c *gin.Context) bool {
+		// the check lets every GET through, here reading is refused as well
+		asked := c.Request.WithContext(c.Request.Context())
+		asked.Method = http.MethodPost
+		if c.Request.Method != http.MethodOptions && origin.Check(asked) == nil {
+			return false
+		}
+		closeUnconsumedRequestOnAbort(c)
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "other_site", "message": "Requests from another website are refused here."})
+		return true
+	}
 	return func(c *gin.Context) {
+		if within(c.Request.URL.Path, mcpmodels.Path) {
+			if !fromElsewhere(c) {
+				c.Next()
+			}
+			return
+		}
 		if !isAdminRoute(c.Request.URL.Path) {
 			open(c)
 			return
@@ -68,14 +88,8 @@ func (s *Server) originMiddleware() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		// the check lets every GET through, here reading is refused as well
-		asked := c.Request.WithContext(c.Request.Context())
-		asked.Method = http.MethodPost
-		if c.Request.Method == http.MethodOptions || origin.Check(asked) != nil {
-			closeUnconsumedRequestOnAbort(c)
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "other_site", "message": "Requests from another website are refused here."})
-			return
+		if !fromElsewhere(c) {
+			c.Next()
 		}
-		c.Next()
 	}
 }

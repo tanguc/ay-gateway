@@ -114,6 +114,10 @@ type SDKConfig struct {
 	// KeyNotes are texts about the consumers.
 	KeyNotes KeyNotes `yaml:"key-notes,omitempty" json:"key-notes,omitempty"`
 
+	// MCPModels turns /mcp/models off when it is false: the MCP server that lets
+	// agents ask models with a client key.
+	MCPModels *bool `yaml:"mcp-models,omitempty" json:"mcp-models,omitempty"`
+
 	// PassthroughHeaders controls whether upstream response headers are forwarded to downstream clients.
 	// Default is false (disabled).
 	PassthroughHeaders bool `yaml:"passthrough-headers" json:"passthrough-headers"`
@@ -124,6 +128,11 @@ type SDKConfig struct {
 	// NonStreamKeepAliveInterval controls how often blank lines are emitted for non-streaming responses.
 	// <= 0 disables keep-alives. Value is in seconds.
 	NonStreamKeepAliveInterval int `yaml:"nonstream-keepalive-interval,omitempty" json:"nonstream-keepalive-interval,omitempty"`
+}
+
+// ServesMCPModels says whether /mcp/models is on. It still needs a client key.
+func (c *SDKConfig) ServesMCPModels() bool {
+	return c != nil && (c.MCPModels == nil || *c.MCPModels)
 }
 
 // TLSHandshakeTimeout returns the configured upstream TLS handshake bound

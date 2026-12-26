@@ -229,6 +229,10 @@ access:
   # key-notes:
   #   acme: "Build jobs of the shop"
 
+  # /mcp/models, the MCP server that lets agents ask other models with a client key, see
+  # docs/mcp-server.md#ask-models-from-an-agent. On by default, and closed while there is no client key.
+  # mcp-models: false
+
 # Optional credential concurrency and observation contracts.
 
 # credentials:

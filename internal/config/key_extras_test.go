@@ -34,3 +34,13 @@ func TestKeysPausedAndNotes(t *testing.T) {
 		t.Errorf("%v %v\n%s", err, sections, same)
 	}
 }
+
+func TestMCPModelsIsOnUnlessTurnedOff(t *testing.T) {
+	for add, want := range map[string]bool{"": true, "  mcp-models: true\n": true, "  mcp-models: false\n": false} {
+		raw := []byte("config-version: 8\naccess:\n  api-keys: [\"your-key\"]\n" + add)
+		cfg, err := ParseConfigBytes(raw)
+		if err != nil || ValidateV8Config(raw) != nil || cfg.ServesMCPModels() != want {
+			t.Errorf("%q: %v", add, err)
+		}
+	}
+}

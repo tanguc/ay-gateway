@@ -196,7 +196,7 @@ ay-gateway and the tools around it, each in its own repository:
 
 - [docs/install.md](docs/install.md): install by hand, build from source, the LaunchAgent, what each file is
 - [docs/plugins.md](docs/plugins.md): how plugins are found, loaded and written
-- [docs/mcp-server.md](docs/mcp-server.md): let an agent manage the gateway over MCP
+- [docs/mcp-server.md](docs/mcp-server.md): let an agent manage the gateway over MCP, or ask other models with a client key
 - [docs/management-api-v8.md](docs/management-api-v8.md): the management API
 - [docs/admin-page.md](docs/admin-page.md): the back office at `/admin`
 - [docs/ask-ai.md](docs/ask-ai.md): Ask AI, the chat of the back office

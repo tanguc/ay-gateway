@@ -344,7 +344,7 @@ func TestTheSetupOfAnApp(t *testing.T) {
 		{"127.0.0.1:1", "http://10.0.0.5:8317", "request"}, // not a proxy the gateway trusts
 	} {
 		out, _ = ask(c.remote, "10.0.0.5:8317", forwarded...)
-		if a := out["addresses"].(map[string]any); a["claude"] != c.want || a["openai"] != c.want+"/v1" || a["gemini"] != c.want || out["address_from"] != c.from {
+		if a := out["addresses"].(map[string]any); a["claude"] != c.want || a["openai"] != c.want+"/v1" || a["gemini"] != c.want || a["mcp"] != c.want+"/mcp/models" || out["address_from"] != c.from {
 			t.Errorf("from %s: %v", c.remote, out)
 		}
 	}

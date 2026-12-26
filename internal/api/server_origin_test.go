@@ -49,7 +49,7 @@ func TestAdminRoutesRefuseOtherSites(t *testing.T) {
 	routes := [][2]string{
 		{"GET", "/v0/management/config"}, {"PUT", "/v0/management/debug"}, {"GET", "/v0/management/plugin-made"},
 		{"GET", "/v8/management/config"}, {"PATCH", "/v8/management/config"}, {"POST", "/v8/management/oauth/callback"},
-		{"POST", "/mcp"}, {"GET", "/mcp"}, {"GET", "/keep-alive"}, {"POST", "/admin/api/session"}, {"GET", "/admin/api/session"},
+		{"POST", "/mcp"}, {"GET", "/mcp"}, {"POST", "/mcp/models"}, {"GET", "/keep-alive"}, {"POST", "/admin/api/session"}, {"GET", "/admin/api/session"},
 	}
 	for name, header := range elsewhere {
 		for _, route := range routes {
