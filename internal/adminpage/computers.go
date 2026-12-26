@@ -102,13 +102,14 @@ func (p *Page) finishConnect(c *gin.Context) {
 		c.JSON(http.StatusAccepted, gin.H{"status": "waiting"})
 		return
 	case errors.Is(err, adminpeople.ErrCode):
-		// after the look, so that nobody can stop somebody else
+		// after the look, and not together with the codes people type, so that
+		// nobody can stop somebody else
 		address := management.AttemptsOf(c)
-		if p.codes.tooMany(address) {
+		if p.secrets.tooMany(address) {
 			p.slowDown(c)
 			return
 		}
-		p.codes.add(address)
+		p.secrets.add(address)
 		codeOver(c)
 		return
 	case err != nil:

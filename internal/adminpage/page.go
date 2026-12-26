@@ -110,9 +110,11 @@ type Page struct {
 	opts     Options
 	sessions *sessions
 	tries    *tries
-	// connects counts computers that ask to connect, codes the wrong codes
+	// connects counts computers that ask to connect, codes the wrong codes and
+	// secrets the wrong secrets of computers
 	connects *tries
 	codes    *tries
+	secrets  *tries
 	guesses  *guesses
 	checks   *checks
 	lines    *adminaudit.Lines
@@ -139,7 +141,7 @@ func New(opts Options) *Page {
 	if opts.TrustedProxy == nil {
 		opts.TrustedProxy = func(string) bool { return false }
 	}
-	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), connects: newTries(), codes: newTries(), guesses: newGuesses(), checks: newChecks(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
+	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), connects: newTries(), codes: newTries(), secrets: newTries(), guesses: newGuesses(), checks: newChecks(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
 }
 
 // Register adds the page's routes. The gateway refuses other websites on its

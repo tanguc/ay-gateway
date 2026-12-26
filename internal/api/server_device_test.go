@@ -241,6 +241,14 @@ func TestConnectingIsLimited(t *testing.T) {
 		t.Errorf("another address waits too = %d", rec.Code)
 	}
 
+	// wrong secrets are counted by themselves: who sends them from the address of
+	// somebody else stops no code
+	for i := range 10 {
+		mac.no(t, 410, "code_over", "POST", "/connect/finish", m{"secret": fmt.Sprint("guess", i)})
+	}
+	mac.no(t, 429, "slow_down", "POST", "/connect/finish", m{"secret": "guess"})
+	ada.ok(t, "GET", "/me/devices/code/"+last.Code, nil)
+
 	// guessing ends for the person and the address, and then a right code does
 	// not work either. One who waits with a real secret is not stopped by that
 	for i := range 10 {
@@ -248,7 +256,6 @@ func TestConnectingIsLimited(t *testing.T) {
 	}
 	ada.no(t, 429, "slow_down", "GET", "/me/devices/code/"+last.Code, nil)
 	ada.sureNo(t, 429, "slow_down", "POST", "/me/devices", m{"code": last.Code})
-	mac.no(t, 429, "slow_down", "POST", "/connect/finish", m{"secret": "guess"})
 	if rec, _ = mac.try(t, "POST", "/connect/finish", m{"secret": last.Secret}); rec.Code != http.StatusAccepted {
 		t.Errorf("a computer that waits = %d %s", rec.Code, rec.Body)
 	}

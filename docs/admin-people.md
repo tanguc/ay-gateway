@@ -419,7 +419,7 @@ request is in the request log.
 | Route | Who | |
 |---|---|---|
 | `POST /connect` | anybody | `{"name": "MacBook"}`. Answers with `code`, `secret`, `url` and `expires`, 10 minutes later. 10 tries in 10 minutes for an address, then 429 `slow_down` |
-| `POST /connect/finish` | who has the secret | `{"secret"}`: 202 `{"status": "waiting"}`, once 200 with `token` and `person`, and 410 `code_over` after that |
+| `POST /connect/finish` | who has the secret | `{"secret"}`: 202 `{"status": "waiting"}`, once 200 with `token` and `person`, and 410 `code_over` after that and for a wrong secret. After 10 wrong ones in 10 minutes an address gets 429 `slow_down` for more of them, and a right one still works |
 | `GET /keys` | `Authorization: Bearer <token>` | the keys of the person now, with an `ETag`. `If-None-Match` gives 304 |
 | `POST /keys/done` | the same | `{"revision"}`: this computer has them. 409 `revision_over` when they changed since, so it looks again |
 
