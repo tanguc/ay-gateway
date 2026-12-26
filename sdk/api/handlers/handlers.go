@@ -540,6 +540,9 @@ type BaseAPIHandler struct {
 	// for all. It narrows the lists of GET /v1/models.
 	ModelsForClient func(c *gin.Context) map[string]bool
 
+	// outOfReach is set by SetModelReach
+	outOfReach func(c *gin.Context, models ...string) bool
+
 	// OwnersForClient returns owned_by of the models as the accounts of the
 	// client have it, nil when the client can use all accounts.
 	OwnersForClient func(c *gin.Context) map[string]string
@@ -648,6 +651,14 @@ func (h *BaseAPIHandler) SetPluginHost(host PluginInterceptorHost) {
 	h.runtimeMu.Lock()
 	h.PluginHost = host
 	h.runtimeMu.Unlock()
+}
+
+// SetModelReach tells the handlers how to find out that none of the accounts
+// a client's key reaches has one of the given names of a model.
+func (h *BaseAPIHandler) SetModelReach(outOfReach func(c *gin.Context, models ...string) bool) {
+	if h != nil {
+		h.outOfReach = outOfReach
+	}
 }
 
 // SetModelRouterHost configures the optional plugin model router host.

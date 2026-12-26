@@ -17,6 +17,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/util"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"github.com/tanguc/ay-gateway/sdk/pluginapi"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 	xcurrency "golang.org/x/text/currency"
 )
 
@@ -444,7 +445,8 @@ func (h *Handler) executeQuotaProbe(c *gin.Context, auth *coreauth.Auth, probe m
 	}
 
 	client := &http.Client{
-		Transport: h.apiCallTransport(auth, ""),
+		Transport:     h.apiCallTransport(auth, ""),
+		CheckRedirect: proxyutil.CheckRedirect,
 	}
 
 	resp, errDo := client.Do(req)

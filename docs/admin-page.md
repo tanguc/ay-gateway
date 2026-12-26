@@ -98,7 +98,12 @@ before a key is looked at or counted, with the name of the line to add.
 | `management.people.address` and `local-address` | |
 | `management.hosts` | a list for every other name: `hosts: ["gateway.lan", "box.tail1234.ts.net"]`. It applies without a restart |
 
-A request that a proxy in `server.trusted-proxies` passes on is not checked: that proxy decides which names it serves.
+A request that a proxy on another machine in `server.trusted-proxies` passes on is not checked: that proxy decides
+which names it serves. A proxy on the gateway's own machine (`127.0.0.1` or `::1` in that list) is checked like a
+direct caller, because every page and program on that machine has its address: both `Host` and the first name in
+`X-Forwarded-Host`, when it sends one, have to be names from the table. With such a proxy the Redis protocol on the
+same port no longer takes a connection from this machine for a local one: it needs `allow-remote: true` and the
+management key.
 A proxy or tunnel that is not trusted and passes its own name on as `Host` needs that name in `management.hosts`.
 The model routes (`/v1/...`) answer under every name, and so does the address a provider sends the browser back to
 after a login.
@@ -170,8 +175,10 @@ changed in between. Comments and order stay; blank lines between entries can go.
   asked, and the key never follows a redirect to another host. The gateway's own port on this machine is not
   asked and not saved as an address or proxy either: a provider key sent there would be a wrong admin key, and five of
   them stop the admin key for 30 minutes. Every such check has the header `X-Ay-Model-Check`, and the admin routes
-  refuse what has it (403 `own_check`) before a key is counted, in case a relay leads back here. One person can check
-  20 keys a minute (429 `too_many_checks`). The answer of a check has the reason and the names of the models, never a
+  refuse what has it (403 `own_check`) before a key is counted, in case a relay leads back here. The limit is per person
+  (for the management key per session): 20 calls a minute to an address someone chose, then 429 `too_many_checks` with
+  `Retry-After`. Checking a key, saving a new or replaced one, asking an account for its models and testing an account
+  count together, so a check and the save after it are two. The answer of a check has the reason and the names of the models, never a
   text of the service.
 - **Change** can also set the name, address, proxy, priority and weight. The first three give the account's keys
   new ids; pins, pools, templates, the note and the usage follow.
@@ -203,7 +210,10 @@ also in the moment before the gateway has read it.
 The log needs `observability.logs.logging-to-file`, the failed requests `error-request-logs`. Those files
 hold whole prompts. The list shows time, status, route, model, error, account and consumer; the request
 itself opens on a click. Client keys, provider keys, tokens and passwords are blanked by what they look
-like, so something private in the text of a prompt still shows. The consumer comes from the shortened key in the
+like, so something private in the text of a prompt still shows. In an address every value of the query is
+blanked, whatever its name. The values of the `headers` a provider
+group or key has in the config are blanked wherever they stand, and of the headers the gateway sent to the
+provider only plain ones like `Content-Type`, `Accept`, `User-Agent` and `Anthropic-Version` keep their value. The consumer comes from the shortened key in the
 file and is left out when two keys look the same. A request of more than 16 MB is listed, but doesn't
 open here. With `request-log`, which keeps every request, the failed ones have no files of their own and don't open either.
 

@@ -32,7 +32,7 @@ func (p *Page) registerAccounts(api *gin.RouterGroup) {
 	api.POST("/accounts/settings", p.signedIn(p.changeAccount))
 	api.POST("/accounts/status", p.signedIn(p.switchAccount))
 	api.POST("/accounts/cooldown", p.signedIn(p.clearCooldown))
-	api.POST("/accounts/test", p.signedIn(p.testAccount))
+	api.POST("/accounts/test", p.signedIn(p.counted(p.testAccount)))
 	api.POST("/accounts/remove", p.signedIn(p.removeAccount))
 }
 
@@ -264,7 +264,7 @@ func (p *Page) showAccount(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	set.Proxy = hideUser(set.Proxy)
+	set.Proxy = plainProxy(set.Proxy)
 	aliases := []modelAlias{}
 	for _, raw := range set.Aliases {
 		var one modelAlias

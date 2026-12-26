@@ -35,7 +35,7 @@ import (
 //   - *http.Client: An HTTP client with configured proxy or transport
 func NewProxyAwareHTTPClient(ctx context.Context, cfg *config.Config, auth *ayauth.Auth, timeout time.Duration) (clientOut *http.Client) {
 	defer func() { clientOut = httptransport.Decorate(ctx, clientOut) }()
-	httpClient := &http.Client{}
+	httpClient := &http.Client{CheckRedirect: proxyutil.CheckRedirect}
 	if timeout > 0 {
 		httpClient.Timeout = timeout
 	}
@@ -524,7 +524,7 @@ var devinTransportCache = NewTransportCache[string](DefaultTransportCacheCapacit
 // NewDevinHTTPClient creates an HTTP client customized for Devin Connect-RPC upstream.
 // Suppresses automatic Accept-Encoding: gzip while preserving connection reuse across requests.
 func NewDevinHTTPClient(ctx context.Context, cfg *config.Config, auth *ayauth.Auth, timeout time.Duration) (clientOut *http.Client) {
-	defer func() { clientOut = httptransport.Decorate(ctx, clientOut) }()
+	defer func() { clientOut = httptransport.Decorate(ctx, proxyutil.GuardRedirects(clientOut)) }()
 	// A request proxy replaces both the injected round tripper and credential/global proxy.
 	// Respect explicitly injected context RoundTripper only when no request override is set.
 	if ayexecutor.RequestProxyURL(ctx) == "" && ctx != nil {

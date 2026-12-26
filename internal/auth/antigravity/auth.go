@@ -18,6 +18,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/misc"
 	"github.com/tanguc/ay-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 // TokenResponse represents OAuth token response from Google
@@ -139,7 +140,7 @@ func NewAntigravityAuth(cfg *config.Config, httpClient *http.Client) *Antigravit
 		return &AntigravityAuth{httpClient: httpClient}
 	}
 	return &AntigravityAuth{
-		httpClient: util.SetProxy(&cfg.SDKConfig, &http.Client{}),
+		httpClient: util.SetProxy(&cfg.SDKConfig, &http.Client{CheckRedirect: proxyutil.CheckRedirect}),
 	}
 }
 

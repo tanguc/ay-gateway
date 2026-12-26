@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -258,14 +259,15 @@ func TestEnrichAuthSelectionError_DefaultsTo503WithContext(t *testing.T) {
 	if got.StatusCode() != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", got.StatusCode(), http.StatusServiceUnavailable)
 	}
-	if !strings.Contains(got.Message, "providers=claude") {
-		t.Fatalf("message missing provider context: %q", got.Message)
+	// providers are account names for bought keys: for the log, not the client
+	if strings.Contains(got.Message, "providers=") || strings.Contains(got.Message, "claude,") {
+		t.Fatalf("message names the providers: %q", got.Message)
 	}
 	if !strings.Contains(got.Message, "model=claude-sonnet-4-6") {
 		t.Fatalf("message missing model context: %q", got.Message)
 	}
-	if !strings.Contains(got.Message, "/v0/management/auth-files") {
-		t.Fatalf("message missing management hint: %q", got.Message)
+	if strings.Contains(got.Message, "/v0/management/auth-files") {
+		t.Fatalf("message has the hint for the operator: %q", got.Message)
 	}
 }
 
@@ -304,8 +306,8 @@ func TestEnrichAuthSelectionError_IncludesUpstreamErrorFromCause(t *testing.T) {
 	if got.StatusCode() != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", got.StatusCode(), http.StatusServiceUnavailable)
 	}
-	if !strings.Contains(got.Message, "providers=codex") {
-		t.Fatalf("message missing provider context: %q", got.Message)
+	if strings.Contains(got.Message, "providers=") {
+		t.Fatalf("message names the providers: %q", got.Message)
 	}
 	if !strings.Contains(got.Message, "model=gpt-5.6-sol") {
 		t.Fatalf("message missing model context: %q", got.Message)
@@ -900,7 +902,8 @@ func TestExecutionErrorMessageMapsContextStatuses(t *testing.T) {
 			if msg.StatusCode != tc.want {
 				t.Fatalf("StatusCode = %d, want %d", msg.StatusCode, tc.want)
 			}
-			if msg.Error != tc.err {
+			// an error of net/http comes without its address, the original is inside
+			if !errors.Is(msg.Error, tc.err) {
 				t.Fatalf("Error = %v, want original %v", msg.Error, tc.err)
 			}
 		})
@@ -944,5 +947,42 @@ func TestWriteErrorResponse_ContextCanceledUses499(t *testing.T) {
 
 	if recorder.Code != clienterror.StatusClientClosedRequest {
 		t.Fatalf("status = %d, want %d", recorder.Code, clienterror.StatusClientClosedRequest)
+	}
+}
+
+// A request that got no answer fails with the whole address in the error of
+// net/http. The client gets the reason only.
+func TestAClientIsNotToldWhereItsRequestWent(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	sent := &url.Error{Op: "Post", URL: "https://joe:made-up-word@api.acme.test/v1/made-up-path?key=made-up-key", Err: errors.New("dial tcp: connection refused")}
+	for name, err := range map[string]error{
+		"as it is":  sent,
+		"wrapped":   fmt.Errorf("acme executor: %w", sent),
+		"as a text": errors.New(`{"error":{"message":"` + strings.ReplaceAll(sent.Error(), `"`, `\"`) + `"}}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			for way, msg := range map[string]*interfaces.ErrorMessage{
+				"an execution": executionErrorMessage(err),
+				"a message":    {StatusCode: http.StatusBadGateway, Error: err},
+			} {
+				recorder := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(recorder)
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+				NewBaseAPIHandlers(nil, nil).WriteErrorResponse(c, msg)
+				raw := recorder.Body.String()
+				for _, private := range []string{"acme.test", "made-up-path", "made-up-word", "made-up-key", "joe", "https://"} {
+					if strings.Contains(raw, private) || strings.Contains(msg.Error.Error(), private) {
+						t.Errorf("%s shows %q: %s", way, private, raw)
+					}
+				}
+				if !strings.Contains(raw, "dial tcp: connection refused") {
+					t.Errorf("%s lost the reason: %s", way, raw)
+				}
+				var same *url.Error
+				if name != "as a text" && !errors.As(msg.Error, &same) {
+					t.Errorf("%s: the error is no longer a *url.Error", way)
+				}
+			}
+		})
 	}
 }

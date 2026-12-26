@@ -107,7 +107,12 @@ function PersonSheet({ person, mine, everybody, link, onClose, onStep }: SheetPr
     }
   };
   const outHere = async () => {
-    await api.delete("/session").catch(() => null);
+    try {
+      await api.delete("/session");
+    } catch (e) {
+      // the gateway still has the session, so this page keeps it too
+      if (isCode(e, "not_saved")) return toast({ text: "The gateway could not sign you out. You are still signed in.", tone: "warn" });
+    }
     end(false);
   };
   const letIn = async () => {

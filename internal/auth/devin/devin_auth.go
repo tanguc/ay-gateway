@@ -18,6 +18,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/util"
+	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
 const (
@@ -55,7 +56,7 @@ func NewDevinAuthService(client *http.Client) *DevinAuthService {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
 	return &DevinAuthService{
-		client:        client,
+		client:        proxyutil.GuardRedirects(client),
 		appBaseURL:    DefaultAppBaseURL,
 		apiBaseURL:    DefaultAPIBaseURL,
 		serverBaseURL: DefaultServerURL,

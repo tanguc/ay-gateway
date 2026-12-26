@@ -10,9 +10,18 @@ model routes (`/v1/...`) and `/healthz` answer under every name, as before.
 | `127.0.0.1`, `localhost`, any IP address of the machine | as before |
 | an SSH tunnel to `127.0.0.1` or `localhost`, which is how `ay` reaches a gateway on another machine | as before |
 | the machine's own name, a name of the gateway's certificate, `server.host` when it is a name, `management.people.address` | as before |
-| a name behind a proxy that is in `server.trusted-proxies` | as before |
+| a name behind a proxy on another machine that is in `server.trusted-proxies` | as before |
+| a name behind a proxy on the gateway's own machine (`127.0.0.1` or `::1` in `server.trusted-proxies`) | 421 until the name is in `management.hosts`; the names of the third row go on working |
 | a name behind a proxy that is not in `server.trusted-proxies` and keeps the `Host` it was asked under, on the same machine too | 421 until the name is in `management.hosts` |
 | a name that points straight at the gateway, in DNS or in a hosts file | 421 until the name is in `management.hosts` |
+
+Who has to add a name: everybody who reaches these routes under a name directly, and **everybody whose proxy runs on
+the gateway's own machine**, so with `127.0.0.1` or `::1` in `server.trusted-proxies`, like Caddy, nginx or a tunnel
+next to the gateway. Such a proxy has the address of every page and program on that machine, so it does not answer for
+its names: add each name it serves the back office under, unless it is `management.people.address` or another name
+from the table already. The name counts in `Host` and, when the proxy sends it, in `X-Forwarded-Host`. With such a proxy the Redis protocol on
+the gateway's port also stops treating a connection from this machine as local: it needs `allow-remote: true` and the
+management key, and the key a launcher passes for this machine alone does not open it.
 
 The answer and a line in the log name the setting. It is a list, and it applies without a restart:
 
@@ -25,7 +34,9 @@ In a config that still has the layout from before `config-version: 8`, the same 
 `ay` prints the 421 with its message when its address for the gateway is such a name.
 See [names of the gateway](admin-page.md#names-of-the-gateway).
 
-A second one, for programs that show limits or credits: **`GET /v1/claude/usage` and `GET /v1/claude/credits` answer a
+A second one, for programs that show limits or credits, like ay-bar: **the key of ay-bar needs usage access `all`
+to show the accounts of other scopes** (`ay-gateway usage access <consumer> all`, or the key's dialog on the page). A
+key with it reads the limits and the credit of every account and still sends no request there. Without it: **`GET /v1/claude/usage` and `GET /v1/claude/credits` answer a
 client key only for accounts that key reaches**, like its requests. Up to 0.10 every client key could read them for
 every account. A login of others now answers 404 like one that is not there, and the list of credits leaves out what
 the key does not reach. A `claude-console` account has no login file: it counts as the account `claude-console:<name>`,
@@ -42,7 +53,8 @@ pins:
     credentials: ["claude-*", "claude-console:work"]
 ```
 
-There is no way to let a key read the limits of an account without letting it send requests there.
+A key reads the limits of an account it sends no requests to only with usage access `all`, which is for every
+account at once.
 
 Without `account-scope` nothing changes.
 
@@ -51,6 +63,29 @@ project's releases and served it. The gateway no longer downloads it and `/manag
 file is still there. Use the back office at `/admin`. You can delete `static/management.html` next to the config. The
 settings `management.disable-control-panel`, `disable-auto-update-panel` and `panel-github-repository` are ignored, and
 the next save of the config removes them. The management API has not changed.
+
+A fourth one, for providers behind an address of your own: **the gateway no longer follows a provider's redirect to
+another host, port or scheme with the key or the request**. Up to 0.10 only `Authorization` was left out there, and
+`x-api-key`, `x-goog-api-key`, configured `headers` and the body went along. A request with a body now ends with the
+provider's redirect as its answer (a 307 or 308). A download (a `GET`) is still followed, without the headers of the
+first request. Redirects on the same host, port and scheme work as before. So a `base-url` with `http://` whose host
+sends everything on to `https://` has to be written with `https://`, and one that sends on to another host has to name
+that host.
+
+For a group of `api-keys.openai-compatibility` with a `proxy-url` of its own: **the proxy of the group now counts**,
+for each of its keys that has none, as it does for the other providers. Up to 0.10 it was read by nobody: the requests
+went out without it, and every change through the API or the page answered 422 `invalid_config`. Take the line out if
+these keys should go on without a proxy. The ids of the accounts stay as they are, so pins and pools still fit.
+
+For clients that read error texts: **an error no longer says where the request went**. When a provider can't be
+reached, the client gets the reason (`dial tcp: ...: connection refused`) without the method and the address in front
+of it. The whole error is in the gateway's log as `request to a provider failed`, with a login and the values of a
+query blanked. The 503 `auth_not_found` and `auth_unavailable` keep status and type and name the model only:
+`no auth available (model=...)`. The providers, which are account names for bought keys, are in the log.
+
+With `account-scope`: **a model that only accounts outside the reach of a key have is an unknown model for that
+key**, in every format, like in its model list: 400 `unknown provider for model ...` where it was 503
+`auth_not_found`. A model of the key's own accounts that none of them takes right now stays a 503.
 
 ## What is new
 

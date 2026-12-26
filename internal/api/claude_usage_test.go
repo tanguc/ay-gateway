@@ -15,8 +15,12 @@ import (
 	"github.com/MoeForge/moego/json"
 	proxyconfig "github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
+	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/usageaccess"
 	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
+	"path/filepath"
 )
 
 const (
@@ -293,4 +297,103 @@ func TestClaudeUsageAndCreditsGoByWhatAKeyReaches(t *testing.T) {
 	if _, data := getClaudeCredits(t, s, "", firstKey); usage(firstKey, "two.json") != http.StatusOK || len(data) != 1 {
 		t.Error("without account-scope a key gets no answer")
 	}
+}
+
+// A program that watches the gateway has a key with usage access all. It
+// reads the limits and the credit of every account, as it reads the usage of
+// everyone, and gets nothing else from an account outside its reach: no
+// request and no model. Every other key reads what it read before.
+func TestAKeyThatSeesAllUsageReadsTheLimitsOfEveryAccount(t *testing.T) {
+	newFakeAnthropic(t)
+	console := newFakeConsole(t)
+	if err := kvstore.ConfigureLocal(true, filepath.Join(t.TempDir(), "kv.db")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = kvstore.ShutdownLocal() })
+	s := modelListServer(t)
+	s.cfg.ClaudeConsole = []proxyconfig.ClaudeConsoleAccount{{Name: "work", SessionKey: "sk-test", BaseURL: console.server.URL}}
+	ids := []string{"one.json", "two.json", "client-1.json"}
+	for _, id := range ids {
+		if _, err := s.handlers.AuthManager.Register(ayauth.WithSkipPersist(context.Background()), claudeLogin(id, "uuid-of-"+id, "token")); err != nil {
+			t.Fatal(err)
+		}
+		registry.GetGlobalRegistry().RegisterClient(id, "claude", []*registry.ModelInfo{{ID: "limtest-" + id, Object: "model", OwnedBy: "acme", Type: "claude"}})
+	}
+	s.watchRules(&fakeScopeHost{running: s.cfg})
+	t.Cleanup(func() { s.watchRules(nil) })
+	missing := getClaudeUsage(t, s, "?auth="+sha256Hex("nobody.json"), acmeKey)
+
+	// acme is pinned to one.json, the first key has the scope client, the loose
+	// one the default scope with one.json and two.json
+	reads := func(key string) (logins []string, console int) {
+		t.Helper()
+		for _, id := range ids {
+			byID, byUUID := getClaudeUsage(t, s, "?auth="+sha256Hex(id), key), getClaudeUsage(t, s, "?account=uuid-of-"+id, key)
+			if byID.Code != byUUID.Code {
+				t.Errorf("%s: %d by its id, %d by its account", id, byID.Code, byUUID.Code)
+			}
+			switch {
+			case byID.Code == http.StatusOK:
+				logins = append(logins, id)
+			case byID.Code != missing.Code || byID.Body.String() != missing.Body.String():
+				t.Errorf("%s answers %d %s, a login that is not there %d %s", id, byID.Code, byID.Body, missing.Code, missing.Body)
+			}
+		}
+		rr, data := getClaudeCredits(t, s, "", key)
+		named, _ := getClaudeCredits(t, s, "?account=work", key)
+		if rr.Code != http.StatusOK || (named.Code == http.StatusOK) != (len(data) == 1) {
+			t.Errorf("credits = %d with %d accounts, by name %d", rr.Code, len(data), named.Code)
+		}
+		return logins, len(data)
+	}
+	before := map[string][]string{acmeKey: {"one.json"}, firstKey: {"client-1.json"}, looseKey: {"one.json", "two.json"}}
+	same := func(when string, keys ...string) {
+		t.Helper()
+		for _, key := range keys {
+			logins, console := reads(key)
+			if want := map[bool]int{true: 1, false: 0}[key == looseKey]; !slices.Equal(logins, before[key]) || console != want {
+				t.Errorf("%s %s reads %v and %d console accounts, want %v and %d", when, key[:5], logins, console, before[key], want)
+			}
+		}
+	}
+	same("at first", acmeKey, firstKey, looseKey)
+
+	grant := func(give, take []string) {
+		t.Helper()
+		if _, err := usageaccess.Default().Set(context.Background(), give, take); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grant([]string{consumers.Sum(acmeKey)}, nil)
+	t.Cleanup(func() { _, _ = usageaccess.Default().Set(context.Background(), nil, []string{consumers.Sum(acmeKey)}) })
+	if logins, console := reads(acmeKey); !slices.Equal(logins, ids) || console != 1 {
+		t.Errorf("with usage access all it reads %v and %d console accounts", logins, console)
+	}
+	same("next to a key with usage access all", firstKey, looseKey)
+
+	// numbers only: no model and no request from an account out of reach
+	list := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	list.Header.Set("Authorization", "Bearer "+acmeKey)
+	rec := httptest.NewRecorder()
+	s.engine.ServeHTTP(rec, list)
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, "limtest-one.json") || strings.Contains(body, "limtest-two.json") || strings.Contains(body, "limtest-client-1.json") {
+		t.Errorf("its models = %d %s", rec.Code, body)
+	}
+	ask := func(model string) (int, string) {
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`))
+		req.Header.Set("Authorization", "Bearer "+acmeKey)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		s.engine.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	unknown, text := ask("limtest-nobody")
+	for _, foreign := range []string{"limtest-two.json", "limtest-client-1.json"} {
+		if status, body := ask(foreign); status != unknown || body != strings.ReplaceAll(text, "limtest-nobody", foreign) || status != http.StatusBadRequest {
+			t.Errorf("a request for %s = %d %s, want it like a model nobody has: %d %s", foreign, status, body, unknown, text)
+		}
+	}
+
+	grant(nil, []string{consumers.Sum(acmeKey)})
+	same("with usage access own again", acmeKey)
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/auth/copilot"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
+	"gopkg.in/yaml.v3"
 )
 
 func (m *manageEnv) list(t *testing.T) any {
@@ -541,4 +542,131 @@ func TestPlanOfAnAccount(t *testing.T) {
 			t.Errorf("%s = %q, want %q", a.ID, got, want)
 		}
 	}
+}
+
+// Every route that makes the gateway call an address a person chose counts
+// with the checks of keys: 20 a minute, and then no call goes out.
+func TestCallsOutOfTheGatewayAreCounted(t *testing.T) {
+	replace := `{` + at("claude", 1, 0, upSpare) + `,"new_key":"` + upNew + `"}`
+	spare := `{"provider":"claude","group":1,"group_name":"spare","key":"` + upNew + `"`
+	for name, route := range map[string]struct {
+		path, body string
+		status     int
+		code       string
+		// calls is how many of 30 requests reach the service
+		calls int
+	}{
+		"a new key":       {"/api/providers", "", http.StatusConflict, "key_refused", 20},
+		"a replaced key":  {"/api/providers/replace", replace, http.StatusConflict, "key_refused", 20},
+		"asking models":   {"/api/accounts/models/refresh", `{"id":"openai-compatibility/0"}`, http.StatusConflict, "key_refused", 20},
+		"testing a login": {"/api/accounts/test", `{"id":"nope.json"}`, 0, "", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := rankedEnv(t)
+			calls := 0
+			m.server.askModels = func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer {
+				calls++
+				return adminpage.ModelAnswer{Reason: "key_refused"}
+			}
+			allowed := 20
+			if route.body == "" { // what the page showed comes from a check, which counts as one
+				var plan struct{ Reach json.RawMessage }
+				if err := json.Unmarshal([]byte(m.post(t, "/api/providers/check", spare+`}`)), &plan); err != nil {
+					t.Fatal(err)
+				}
+				route.body = spare + `,"reach":` + string(plan.Reach) + `,` + confirm + `}`
+				allowed, calls = 19, 0
+			}
+			before := m.file(t)
+			for i := range 30 {
+				rec := m.adminBrowser.do(t, "POST", route.path, route.body)
+				switch {
+				case i >= allowed:
+					if wantCode(t, rec, http.StatusTooManyRequests, "too_many_checks"); rec.Header().Get("Retry-After") == "" {
+						t.Fatal("no Retry-After")
+					}
+				case route.status != 0:
+					wantCode(t, rec, route.status, route.code)
+				case rec.Code == http.StatusTooManyRequests:
+					t.Fatalf("request %d = %d %s", i, rec.Code, rec.Body)
+				}
+			}
+			if want := min(route.calls, allowed); calls != want {
+				t.Errorf("%d calls went out, want %d", calls, want)
+			}
+			same(t, m.file(t), before)
+		})
+	}
+}
+
+// A proxy can have its secret in the query as well as in the login.
+func TestTheProxyOfAnAccountIsShownWithoutLoginAndQuery(t *testing.T) {
+	m := newManageEnvOf(t, swap(t, manageDoc, `      base-url: "https://router.acme.test/v1"`+"\n",
+		`      base-url: "https://router.acme.test/v1"`+"\n"+`      proxy-url: "http://joe:made-up-word@proxy.acme.test:3128/out?token=made-up-token#made-up-mark"`+"\n"))
+	for name, raw := range map[string]string{
+		"GET /providers":              m.adminBrowser.do(t, "GET", "/api/providers", "").Body.String(),
+		"GET /v8/management/accounts": fmt.Sprint(m.must(t, http.StatusOK, "GET", "/v8/management/accounts", "")),
+	} {
+		if !strings.Contains(raw, "proxy.acme.test:3128/out") {
+			t.Errorf("%s has no proxy: %s", name, raw)
+		}
+		for _, secret := range []string{"made-up-word", "made-up-token", "made-up-mark", "joe"} {
+			if strings.Contains(raw, secret) {
+				t.Errorf("%s shows %s of the proxy: %s", name, secret, raw)
+			}
+		}
+	}
+}
+
+// A save through the API writes the whole file again. What somebody wrote by
+// hand stays: Console accounts, a proxy with a login, and a setting the
+// gateway does not know, which may become a comment but is not lost.
+func TestASaveThroughTheAPIKeepsWhatItDoesNotChange(t *testing.T) {
+	const byHand = `claude-console:
+  - name: work
+    session-key: "sk-ant-sid-made-up"
+acme-own-tool:
+  color: acme-blue
+`
+	m := newManageEnvOf(t, swap(t, manageDoc, `      base-url: "https://router.acme.test/v1"`+"\n",
+		`      base-url: "https://router.acme.test/v1"`+"\n"+`      proxy-url: "http://joe:made-up-word@10.0.0.8:3128"`+"\n")+byHand)
+	check := func(after string) {
+		t.Helper()
+		now := m.file(t)
+		var doc struct {
+			Console []map[string]string `yaml:"claude-console"`
+		}
+		if err := yaml.Unmarshal([]byte(now), &doc); err != nil {
+			t.Fatalf("after %s the file is no YAML: %v", after, err)
+		}
+		if len(doc.Console) != 1 || doc.Console[0]["session-key"] != "sk-ant-sid-made-up" {
+			t.Errorf("after %s claude-console = %v", after, doc.Console)
+		}
+		for _, kept := range []string{"color: acme-blue", "http://joe:made-up-word@10.0.0.8:3128"} {
+			if !strings.Contains(now, kept) {
+				t.Errorf("after %s %q is gone", after, kept)
+			}
+		}
+		// a file written whole is applied a moment later, by another goroutine
+		m.host.mu.Lock()
+		got := len(m.host.running.ClaudeConsole)
+		m.host.mu.Unlock()
+		if got != 1 {
+			t.Errorf("after %s the gateway runs with %d Console accounts", after, got)
+		}
+	}
+	id := configAccounts(t, m.host.running)["up-acme-router"].ID
+	m.must(t, http.StatusOK, "PUT", "/v0/management/debug", `{"value":true}`)
+	check("a setting of the old API")
+	m.must(t, http.StatusCreated, "POST", v8c, fmt.Sprintf(`{"name":"direct","accounts":[%q]}`, id))
+	check("a new consumer")
+	m.must(t, http.StatusCreated, "POST", v8p, fmt.Sprintf(`{"name":"p","accounts":[%q]}`, id))
+	check("a new pool")
+	m.post(t, "/api/providers/change", `{"provider":"openai-compatibility","group":0,"name":"router",`+confirm+`,"note":"moved"}`)
+	check("a change on the page")
+	status, _, raw := m.consumersEnv.do(t, "PUT", "/v8/management/config.yaml", m.file(t), "Content-Type", "application/yaml")
+	if status != http.StatusOK {
+		t.Fatalf("PUT config.yaml = %d %s", status, raw)
+	}
+	check("the file written whole")
 }

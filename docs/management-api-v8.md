@@ -25,8 +25,9 @@ to the OAuth callbacks still works, and so does every client that is not a brows
 
 The same routes answer only under a name the gateway knows as its own: an IP address, `localhost`, the machine's name,
 `server.host`, the names of its certificate, `management.people.address` and the list `management.hosts`. Under any
-other `Host` the answer is `421` with `unknown_host`, before the key is looked at, unless a proxy in
-`server.trusted-proxies` passed the request on. See [names of the gateway](admin-page.md#names-of-the-gateway).
+other `Host` the answer is `421` with `unknown_host`, before the key is looked at, unless a proxy on another machine in
+`server.trusted-proxies` passed the request on. A proxy on the gateway's own machine is checked like a direct caller,
+with the name in `X-Forwarded-Host` as well. See [names of the gateway](admin-page.md#names-of-the-gateway).
 
 `GET /v8/management/server/server-id` returns the active server identity:
 
@@ -260,8 +261,14 @@ is replaced before that is not kept.
   [admin page](admin-page.md) shows under Settings come with `before` and `after`; no other value is ever
   in the answer. Past 500 changes `not_shown` counts the rest. `widens` says in words what client keys could do afterwards that they can't
   do now, for example because provider accounts come back. `refused` says why it can't be restored now.
+  `owner_only` lists the settings that make it a version for owners, like `api-keys.claude[].base-url`, and is empty
+  for every other version.
 - `POST /config-versions/<id>/restore` goes back in one write. `If-Match` works as for `/config`. When a
-  plugin does not take the result, the config is put back and the answer is `not_applied`.
+  plugin does not take the result, the config is put back and the answer is `not_applied`. A version that changes
+  where provider keys and requests go is for owners and the management key: an address (`base-url`), a proxy
+  (`proxy-url`, the one for all in `requests` or one of a group or a key) or `headers`, also when only the key or the
+  name they belong to is another one. A [person](admin-people.md) who is no owner gets 403 `owner_only` with `paths`,
+  the same list as `owner_only` above, and nothing is written. A new order of the same entries is no such change.
 
 Going back does not change who gets in, or over which address. These settings stay as they are now and are
 listed in `stays_as_now`:
@@ -575,7 +582,9 @@ and a second time brings that change back. `undo` in `GET /consumers` says where
 
 A change can be taken back for 7 days. After that `undo` is `null` and the answer is 409 `undo_expired`. It also needs
 all of what was there: the answer is 409 `undo_outdated` when the pool or one of the accounts of then is gone, because
-going back to a part of them would be another change than the one taken back. [Config versions](#config-versions) don't
+going back to a part of them would be another change than the one taken back. Going back to a pool means the pool as
+it was: when its accounts or their order were changed since, or one of them is gone, the answer is `undo_outdated` as
+well, until `POST /pools/<name>/undo` has put the pool back. [Config versions](#config-versions) don't
 help here: they leave client keys and their accounts as they are.
 
 ### Accounts
@@ -605,6 +614,7 @@ form for every format:
 - `used_by.consumers` are the consumers that can reach the account. Keys nothing limits aren't in it.
 - Not in the example: `email` (who is signed in), `plan` (`Max 20x`, missing until it is known), `scope` (the group of
   account-scope), `since` (the first sign-in, for logins from this version on), `proxy` of a bought key and `weight`.
+  The proxy comes without its login (`hidden` stands for it) and without a query, as both can be secret.
   Bought keys have a `weight` each, and the account has one when they are the same. `groups` lists the groups with how many
   client keys reach all of each.
 - `display_name` in `PATCH /credentials/fields` names a login in this list. The file and the id stay.
@@ -1052,7 +1062,13 @@ the key is replaced and ends when the consumer is revoked. Setting it needs the 
 [person](admin-people.md) who sees the usage of everyone. Changing which keys a consumer with `all` has is for owners
 and the management key, because a key that is made or kept for it sees everything too: a new key, a key under its
 name again, the end of an overlap, and a name for a key without one that has `all`. Everybody else gets 409
-`sees_all_usage`, also someone who sees all usage, and can still pause it, change its accounts and revoke it. In a shell:
+`sees_all_usage`, also someone who sees all usage, and can still pause it, change its accounts and revoke it.
+
+A consumer with `all` also reads the limits and the credit of every account: `GET /v1/claude/usage` and
+`GET /v1/claude/credits` answer its key for all logins and `claude-console` accounts, those of other scopes too. That
+is for a program that shows the state of the gateway, like a menu bar app. It reads numbers only: the key still sends
+no request to an account outside its reach and does not see its models. Every other key reads the limits of the
+accounts it reaches, and one of others answers 404 like one that is not there. In a shell:
 
 ```sh
 ay-gateway usage access acme all

@@ -53,6 +53,20 @@ func TestSecretsAreBlankedInLogs(t *testing.T) {
 	}
 }
 
+// A service can take its key under any name of the query.
+func TestEveryValueInTheQueryOfAnAddressIsBlanked(t *testing.T) {
+	for in, want := range map[string]string{
+		`Post "https://api.acme.test/v1/chat?sig=acme1&team=blue#top": EOF`: `Post "https://api.acme.test/v1/chat?sig=` + hidden + `&team=` + hidden + `#top": EOF`,
+		`see https://api.acme.test/v1/models?x=1, then retry`:               `see https://api.acme.test/v1/models?x=` + hidden + ` then retry`,
+		`{\"url\":\"wss://api.acme.test/live?k=abc\"}`:                      `{\"url\":\"wss://api.acme.test/live?k=` + hidden + `\"}`,
+		"https://api.acme.test/v1/models and a=b?":                          "https://api.acme.test/v1/models and a=b?",
+	} {
+		if got := hideSecrets(in); got != want {
+			t.Errorf("%s became %s, want %s", in, got, want)
+		}
+	}
+}
+
 func TestLogKeepsWarningsNewestFirst(t *testing.T) {
 	got := problems([]string{
 		"[2026-12-24 10:00:00] [aabbccdd] [warn ] [a.go:1] first acme-client-key", "[2026-12-24 10:00:01] [--------] [info ] [a.go:1] fine", "not of a warning",

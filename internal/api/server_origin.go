@@ -43,7 +43,7 @@ func opensFromElsewhere(r *http.Request) bool {
 // originMiddleware opens the gateway to every website, except for the admin
 // routes: those refuse another site before any key is looked at, so it can
 // neither run something nor use up the attempts of this address. They also
-// refuse a Host that is no name of the gateway, see ownHost.
+// refuse a Host that is no name of the gateway, see strangeHost.
 func (s *Server) originMiddleware() gin.HandlerFunc {
 	open := corsMiddleware()
 	origin := http.NewCrossOriginProtection()
@@ -53,8 +53,8 @@ func (s *Server) originMiddleware() gin.HandlerFunc {
 			return
 		}
 		// a callback has the state of a login and no key, and comes as the provider was told
-		if !slices.Contains(loginCallbacks, c.Request.URL.Path) && !s.ownHost(c.Request) {
-			refuseHost(c)
+		if host, strange := s.strangeHost(c.Request); strange && !slices.Contains(loginCallbacks, c.Request.URL.Path) {
+			refuseHost(c, host)
 			return
 		}
 		if c.GetHeader(adminpage.CheckHeader) != "" {

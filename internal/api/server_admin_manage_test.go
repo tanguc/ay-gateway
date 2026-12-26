@@ -764,3 +764,43 @@ func TestAModelSwitchedOffOnABoughtKeyIsStillListed(t *testing.T) {
 	}
 	t.Errorf("the model is gone from the list: %s", raw)
 }
+
+// A config can send a key to a provider under any header name. A kept
+// request shows no value of such a header, wherever it stands, and of the
+// headers the gateway sent only the ones known to be plain.
+func TestAKeptRequestShowsNoConfiguredHeader(t *testing.T) {
+	m := newManageEnvOf(t, swap(t, manageDoc,
+		`      base-url: "https://claude.acme.test"`+"\n      keys:\n        - api-key: \"sk-acme-upstream-3333\"\n",
+		`      base-url: "https://claude.acme.test"`+"\n      headers:\n        X-Extra-Auth: \"made-up-group-pass\"\n      keys:\n        - api-key: \"sk-acme-upstream-3333\"\n          headers:\n            X-Team: \"made-up-team-pass\"\n"))
+	dir := filepath.Join(filepath.Dir(m.path), "logs")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m.server.mgmt.SetLogDirectory(dir)
+	const name = "error-v1-messages-cccc3333.log"
+	kept := "=== REQUEST INFO ===\nURL: /v1/messages\nMethod: POST\n\n" +
+		"=== API REQUEST 1 ===\nUpstream URL: https://claude.acme.test/v1/messages\nHTTP Method: POST\n\nHeaders:\n" +
+		"Anthropic-Version: 2023-06-01\nContent-Type: application/json\nX-Extra-Auth: made-up-group-pass\nX-Team: made-up-team-pass\nX-Tenant: acme7\n" +
+		"\nBody:\n{\"model\":\"claude-opus-5-6\",\"note\":\"X-Tenant: stays in a body\"}\n\n" +
+		"=== API RESPONSE 1 ===\nStatus: 401\n\nBody:\n{\"error\":\"made-up-group-pass is not a key, made-up-team-pass neither\"}\n"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(kept), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/logs/failed?name=" + name, "/api/logs/requests/text?id=cccc3333"} {
+		rec := m.adminBrowser.do(t, "GET", path, "")
+		raw := rec.Body.String()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", path, rec.Code, raw)
+		}
+		for _, secret := range []string{"made-up-group-pass", "made-up-team-pass", "acme7"} {
+			if strings.Contains(raw, secret) {
+				t.Errorf("%s shows %s: %s", path, secret, raw)
+			}
+		}
+		for _, plain := range []string{"Anthropic-Version: 2023-06-01", "Content-Type: application/json", "X-Tenant: [hidden]", "X-Tenant: stays in a body", "claude-opus-5-6"} {
+			if !strings.Contains(raw, plain) {
+				t.Errorf("%s has no %q: %s", path, plain, raw)
+			}
+		}
+	}
+}

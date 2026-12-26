@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { api } from "@/api/client";
+import { isCode } from "@/api/errors";
 import { end, useCan, useMe } from "@/api/session";
 import { useZone } from "@/api/usage";
 import { Icon, type IconName } from "@/components/icon";
@@ -14,6 +15,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { ConfirmHost } from "@/confirm";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
+import { toast } from "@/lib/toast";
 import { places } from "@/routes";
 import { Boundary } from "./boundary";
 import { Page } from "./page";
@@ -207,8 +209,13 @@ function Me() {
   if (!me) return null;
   const name = me.person?.name ?? "Admin key";
   const signOut = async () => {
-    // the cookie of a gateway that doesn't answer ends by itself
-    await api.delete("/session").catch(() => null);
+    try {
+      await api.delete("/session");
+    } catch (e) {
+      // the gateway still has the session, so this page keeps it too
+      if (isCode(e, "not_saved")) return toast({ text: "The gateway could not sign you out. You are still signed in.", tone: "warn" });
+      // the cookie of a gateway that doesn't answer ends by itself
+    }
     end(false);
   };
   return (

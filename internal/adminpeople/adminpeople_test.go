@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -825,4 +826,141 @@ func TestOnlyAnOwnerMakesALinkForAnEqual(t *testing.T) {
 	e.must(err)
 	_, err = e.Remove(bob, dan.Person.ID)
 	e.must(err)
+}
+
+func TestOnlyAnOwnerChangesTheRightsOfAnEqual(t *testing.T) {
+	e := newEnv(t)
+	ada := e.actor(e.first())
+	rights := Rights{People: {See, Change, Remove}, Keys: {See, Change}}
+	boss, same := e.role("Boss", rights), e.role("Other boss", rights)
+	less := e.role("Keys", Rights{Keys: {See}})
+	bob := e.actor(e.join(ada, "Bob", Grant{Role: boss}))
+	carol, dan, eve := e.join(ada, "Carol", Grant{Role: boss}), e.join(ada, "Dan", Grant{Role: same}), e.join(ada, "Eve", Grant{Role: less})
+
+	// not by giving them less first, and not through the role they have
+	for _, equal := range []SignedIn{carol, dan} {
+		_, err := e.Edit(bob, equal.Person.ID, Edit{Grant: &Grant{Role: less}})
+		want(t, err, ErrEqual)
+	}
+	for _, id := range []string{same, boss} { // Dan's, and his own
+		_, err := e.SaveRole(bob, id, "Lower", Rights{Keys: {See}})
+		want(t, err, ErrEqualRole)
+	}
+	_, _, err := e.PasswordLink(bob, dan.Person.ID, InviteTime)
+	want(t, err, ErrEqual)
+	if people, _, _ := e.People(); people[2].Role != boss || people[3].Role != same || !reflect.DeepEqual(e.Roles()[5].Rights, rights) {
+		t.Fatalf("an equal was changed: %+v, %+v", people, e.Roles())
+	}
+
+	// a name is no right, and the role they have already changes nothing
+	name := "Caroline"
+	_, err = e.Edit(bob, carol.Person.ID, Edit{Name: &name, Grant: &Grant{Role: boss}})
+	e.must(err)
+	// people who may do less, and their role
+	_, err = e.SaveRole(bob, less, "Keys", Rights{Keys: {See, Change}})
+	e.must(err)
+	_, err = e.Edit(bob, eve.Person.ID, Edit{Grant: &Grant{Role: Viewer}})
+	want(t, err, ErrBeyond) // he sees no logs
+	_, err = e.Edit(bob, eve.Person.ID, Edit{Grant: &Grant{Role: boss}})
+	e.must(err)
+	_, err = e.Edit(bob, eve.Person.ID, Edit{Grant: &Grant{Role: less}})
+	want(t, err, ErrEqual) // she is one now
+	// an owner and the management key change everybody
+	_, err = e.Edit(ada, carol.Person.ID, Edit{Grant: &Grant{Role: less}})
+	e.must(err)
+	_, err = e.SaveRole(Key(), same, "Other boss", Rights{People: {See, Change}, Keys: {See}})
+	e.must(err)
+
+	// switching off and on again opens no way to a link
+	off, on := true, false
+	_, err = e.Edit(bob, eve.Person.ID, Edit{Off: &off})
+	e.must(err)
+	_, _, err = e.PasswordLink(bob, eve.Person.ID, InviteTime)
+	want(t, err, ErrNotFound)
+	_, err = e.Edit(bob, eve.Person.ID, Edit{Grant: &Grant{Role: less}})
+	want(t, err, ErrEqual)
+	_, err = e.Edit(bob, eve.Person.ID, Edit{Off: &on})
+	e.must(err)
+	_, _, err = e.PasswordLink(bob, eve.Person.ID, InviteTime)
+	want(t, err, ErrEqual)
+
+	// removing and inviting under the same name makes somebody new, with no more
+	// than the one who invites may give
+	_, err = e.Remove(bob, eve.Person.ID)
+	e.must(err)
+	_, _, err = e.Invite(bob, "Eve", Grant{Role: Owner}, InviteTime)
+	want(t, err, ErrBeyond)
+	again := e.join(bob, "Eve", Grant{Role: less})
+	if again.Person.ID == eve.Person.ID || again.Person.Role != less {
+		t.Fatalf("the new Eve is %+v, the old one was %s", again.Person, eve.Person.ID)
+	}
+	// his own role he can still give up
+	_, err = e.Edit(bob, bob.ID, Edit{Grant: &Grant{Role: less}})
+	e.must(err)
+}
+
+func TestALinkEndsWhenTheRightsOfItsPersonChange(t *testing.T) {
+	e := newEnv(t)
+	ada := e.actor(e.first())
+	boss := e.role("Boss", Rights{People: {See, Change, Remove}, Keys: {See, Change, Remove}, Ask: {Use}})
+	half := Rights{People: {See, Change}, Keys: {See}}
+	lead, other := e.role("Lead", half), e.role("Other lead", half)
+	less := e.role("Keys", Rights{Keys: {See}})
+	bobIn := e.join(ada, "Bob", Grant{Role: boss})
+	bob := e.actor(bobIn)
+	link := func(id string) string {
+		t.Helper()
+		_, token, err := e.PasswordLink(bob, id, InviteTime)
+		e.must(err)
+		if _, ok := e.OpenInvite(token); !ok {
+			t.Fatal("a new link does not open")
+		}
+		return token
+	}
+	over := func(what, token string) {
+		t.Helper()
+		if _, ok := e.OpenInvite(token); ok {
+			t.Errorf("%s: the link still opens", what)
+		}
+		if _, err := e.open(token, "another long password"); !errors.Is(err, ErrInvite) {
+			t.Errorf("%s: the link gave a session: %v", what, err)
+		}
+	}
+
+	// made for someone with fewer rights, who then gets as many
+	carol := e.join(ada, "Carol", Grant{Role: less})
+	token := link(carol.Person.ID)
+	_, err := e.Edit(ada, carol.Person.ID, Edit{Grant: &Grant{Role: boss}})
+	e.must(err)
+	over("a new role", token)
+
+	// the role stays and gets other rights
+	dan := e.join(ada, "Dan", Grant{Role: less})
+	token = link(dan.Person.ID)
+	_, err = e.SaveRole(ada, less, "Keys", Rights{Keys: {See, Change}})
+	e.must(err)
+	over("other rights in the role", token)
+	token = link(dan.Person.ID)
+	_, err = e.SaveRole(ada, less, "Keys, some", Rights{Keys: {See, Change}})
+	e.must(err)
+	if _, ok := e.OpenInvite(token); !ok {
+		t.Error("a new name of the role took the link back")
+	}
+
+	// other accounts
+	eve := e.join(ada, "Eve", Grant{Role: KeyManager, Limited: true, Accounts: []string{"one.json"}})
+	token = link(eve.Person.ID)
+	_, err = e.Edit(ada, eve.Person.ID, Edit{Grant: &Grant{Role: KeyManager, Limited: true, Accounts: []string{"two.json"}}})
+	e.must(err)
+	over("other accounts", token)
+
+	// the one who made it comes down to the rights of the person
+	fay := e.join(ada, "Fay", Grant{Role: lead})
+	token = link(fay.Person.ID)
+	_, err = e.Edit(ada, bob.ID, Edit{Grant: &Grant{Role: other}})
+	e.must(err)
+	over("the maker is an equal now", token)
+	if !e.alive(fay) {
+		t.Error("Fay was signed out")
+	}
 }

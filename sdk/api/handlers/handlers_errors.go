@@ -8,8 +8,10 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/thinking"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"golang.org/x/net/context"
 )
@@ -35,6 +37,21 @@ func isAuthSelectionUnavailable(err error) bool {
 	return code == "auth_not_found" || code == "auth_unavailable"
 }
 
+// selectionError is the error of a request no account took, as the client
+// gets it. requested is the model as the client wrote it.
+func (h *BaseAPIHandler) selectionError(ctx context.Context, err error, providers []string, model, requested string) error {
+	if h != nil && h.outOfReach != nil && isAuthSelectionUnavailable(err) {
+		if c, _ := ctx.Value("gin").(*gin.Context); c != nil && h.outOfReach(c, model, thinking.ParseSuffix(model).ModelName) {
+			log.Warnf("no account of this key has model %.120q (providers=%s)", requested, strings.Join(providers, ","))
+			return modelOutOfReach{body: unknownModelBody(requested)}
+		}
+	}
+	return enrichAuthSelectionError(err, providers, model)
+}
+
+// enrichAuthSelectionError adds the model to the error of a request no
+// account took. The providers are account names for bought keys, so they go to
+// the log and not to the client.
 func enrichAuthSelectionError(err error, providers []string, model string) error {
 	if err == nil {
 		return nil
@@ -79,15 +96,16 @@ func enrichAuthSelectionError(err error, providers []string, model string) error
 	}
 	var detail string
 	if upstreamSummary != "" && !strings.Contains(baseMessage, upstreamSummary) {
-		detail = fmt.Sprintf("%s (providers=%s, model=%s; last upstream error: %s)", baseMessage, providerText, modelText, upstreamSummary)
+		detail = fmt.Sprintf("%s (model=%s; last upstream error: %s)", baseMessage, modelText, upstreamSummary)
 	} else {
-		detail = fmt.Sprintf("%s (providers=%s, model=%s)", baseMessage, providerText, modelText)
+		detail = fmt.Sprintf("%s (model=%s)", baseMessage, modelText)
 	}
-
+	inLog := fmt.Sprintf("%s (providers=%s, model=%.120q)", baseMessage, providerText, modelText)
 	// Clarify the most common alias confusion between Anthropic route names and internal provider keys.
 	if strings.Contains(","+providerText+",", ",claude,") {
-		detail += "; check Claude auth/key session and cooldown state via /v0/management/auth-files"
+		inLog += "; check Claude auth/key session and cooldown state via /v0/management/auth-files"
 	}
+	log.Warn(inLog)
 
 	status := authErr.HTTPStatus
 	if status <= 0 {
@@ -147,6 +165,8 @@ func (h *BaseAPIHandler) WriteErrorResponse(c *gin.Context, msg *interfaces.Erro
 
 	errText := http.StatusText(status)
 	if msg != nil && msg.Error != nil {
+		// for the messages no executionErrorMessage made
+		msg.Error = withoutAddress(msg.Error)
 		if v := strings.TrimSpace(msg.Error.Error()); v != "" {
 			errText = v
 		}

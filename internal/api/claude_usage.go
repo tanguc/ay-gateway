@@ -72,7 +72,7 @@ func (s *Server) claudeUsage(c *gin.Context) {
 	}
 	auth := claudeUsageAuth(manager, ref, account)
 	// a login the key does not reach is like one that is not there
-	if serves, all := s.accountsForClient(c); auth != nil && !all && !serves(auth.ID) {
+	if serves, all := s.limitsForClient(c); auth != nil && !all && !serves(auth.ID) {
 		auth = nil
 	}
 	if auth == nil {

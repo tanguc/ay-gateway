@@ -1701,3 +1701,32 @@ func TestSameRedirectOriginAndRedirectLimit(t *testing.T) {
 		t.Fatalf("redirect loop error = %v, want stopped after 10 redirects", errDo)
 	}
 }
+
+func TestHostHTTPClientKeepsTheBodyFromAnotherHost(t *testing.T) {
+	t.Parallel()
+
+	for name, profile := range map[string]*pluginapi.HTTPWireProfile{"standard": nil, "wire profile": {HTTP1Only: true}} {
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int32
+			destination := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+			t.Cleanup(destination.Close)
+			origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, destination.URL, http.StatusTemporaryRedirect)
+			}))
+			t.Cleanup(origin.Close)
+
+			response, errDo := New().newHTTPClient(nil).Do(context.Background(), pluginapi.HTTPRequest{
+				Method:      http.MethodPost,
+				URL:         origin.URL,
+				Body:        []byte(`{"prompt":"private"}`),
+				WireProfile: profile,
+			})
+			if errDo != nil {
+				t.Fatalf("host HTTP redirect request error = %v", errDo)
+			}
+			if response.StatusCode != http.StatusTemporaryRedirect || calls.Load() != 0 {
+				t.Fatalf("status = %d with %d calls to the other host, want the redirect and none", response.StatusCode, calls.Load())
+			}
+		})
+	}
+}

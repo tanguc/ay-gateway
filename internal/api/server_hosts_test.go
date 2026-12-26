@@ -113,3 +113,59 @@ func TestAdminRoutesAnswerOnlyUnderTheirOwnNames(t *testing.T) {
 		}
 	}
 }
+
+func TestAProxyOnThisMachineDoesNotAnswerForEveryName(t *testing.T) {
+	t.Setenv("MANAGEMENT_PASSWORD", "")
+	old := extraHosts
+	extraHosts = nil
+	t.Cleanup(func() { extraHosts = old })
+	const key = "local-test"
+	s := newTestServerWithOptions(t, WithLocalManagementPassword(key))
+	cfg := s.cfg.CloneForRuntime()
+	hash, err := bcrypt.GenerateFromPassword([]byte("configured-secret"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ServerID, cfg.RemoteManagement.SecretKey = testServerID, string(hash)
+	cfg.RemoteManagement.AllowRemote = true
+	cfg.RemoteManagement.Hosts = []string{"listed.acme.test"}
+	s.mgmt.SetConfig(cfg)
+	s.cfgMu.Lock()
+	s.cfg = cfg
+	s.cfgMu.Unlock()
+	s.trustedProxies = []string{"127.0.0.1", "::1", "198.51.100.0/24"}
+	const here, here6, far, lan = "127.0.0.1:9000", "[::1]:9000", "198.51.100.1:4000", "192.168.1.20:9000"
+	for _, c := range []struct {
+		host, forwarded, remote string
+		want                    int
+	}{
+		// a page or a program on this machine has the address of the proxy
+		{"evil.example.net", "", here, http.StatusMisdirectedRequest},
+		{"evil.example.net:8317", "", here6, http.StatusMisdirectedRequest},
+		{"127.0.0.1:8317", "evil.example.net", here, http.StatusMisdirectedRequest},
+		{"listed.acme.test", "evil.example.net, listed.acme.test", here, http.StatusMisdirectedRequest},
+		{"evil.example.net", "listed.acme.test", here, http.StatusMisdirectedRequest},
+		// the proxy itself, under a name the gateway knows
+		{"listed.acme.test", "", here, http.StatusOK},
+		{"127.0.0.1:8317", "listed.acme.test", here, http.StatusOK},
+		{"127.0.0.1:8317", "Listed.Acme.Test:443, 127.0.0.1", here6, http.StatusOK},
+		{"localhost:8317", "", here, http.StatusOK},
+		// a proxy on another machine still answers for its names
+		{"elsewhere.acme.test", "", far, http.StatusOK},
+		{"10.0.0.5:8317", "elsewhere.acme.test", far, http.StatusOK},
+		// and nobody else says what the client used
+		{"192.168.1.5:8317", "evil.example.net", lan, http.StatusOK},
+	} {
+		req := httptest.NewRequest("GET", "http://placeholder/v8/management/server/server-id", nil)
+		req.Host, req.RemoteAddr = c.host, c.remote
+		req.Header.Set("Authorization", "Bearer configured-secret")
+		if c.forwarded != "" {
+			req.Header.Set("X-Forwarded-Host", c.forwarded)
+		}
+		rec := httptest.NewRecorder()
+		s.engine.ServeHTTP(rec, req)
+		if rec.Code != c.want || c.want == http.StatusMisdirectedRequest && !strings.Contains(rec.Body.String(), "unknown_host") {
+			t.Errorf("Host %q, X-Forwarded-Host %q from %s = %d %s, want %d", c.host, c.forwarded, c.remote, rec.Code, rec.Body, c.want)
+		}
+	}
+}

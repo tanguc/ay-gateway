@@ -516,7 +516,7 @@ func newAntigravityHTTPClient(ctx context.Context, cfg *config.Config, auth *aya
 	// existing lifecycle and different OAuth identities remain isolated.
 	if proxyURL := antigravityProxyURL(ctx, cfg, auth); proxyURL != "" {
 		if transport := antigravityProxiedHTTP11Transport(auth, proxyURL, cfg); transport != nil {
-			return &http.Client{Transport: transport, Timeout: timeout}
+			return &http.Client{Transport: transport, Timeout: timeout, CheckRedirect: proxyutil.CheckRedirect}
 		}
 		// Fall through so NewProxyAwareHTTPClient reports the failure and applies the
 		// context transport fallback, preserving the previous behavior.

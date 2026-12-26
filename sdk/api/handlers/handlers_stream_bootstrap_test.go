@@ -992,8 +992,8 @@ func TestExecuteStreamWithAuthManager_EnrichesBootstrapRetryAuthUnavailableError
 	if authErr.Code != "auth_unavailable" {
 		t.Fatalf("code = %q, want %q", authErr.Code, "auth_unavailable")
 	}
-	if !strings.Contains(authErr.Message, "providers=codex") {
-		t.Fatalf("message missing provider context: %q", authErr.Message)
+	if strings.Contains(authErr.Message, "providers=") {
+		t.Fatalf("message names the providers: %q", authErr.Message)
 	}
 	if !strings.Contains(authErr.Message, "model=test-model") {
 		t.Fatalf("message missing model context: %q", authErr.Message)

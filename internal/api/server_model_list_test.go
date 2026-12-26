@@ -232,3 +232,158 @@ func TestModelListNamesNoAccountTheKeyCannotReach(t *testing.T) {
 		}
 	}
 }
+
+// Every route that lists models, for a key whose pin is wider than its pool:
+// one.json is in the pin and not in the pool, client-1.json is in another
+// scope. Nothing of either shows, not as a model and not as the owner of a
+// model the pool has as well.
+// poolOfTwo is a gateway where the key acmeKey has a pool with the account
+// two.json. That one and two others each have a model of their own.
+func poolOfTwo(t *testing.T) *Server {
+	t.Helper()
+	s := modelListServer(t)
+	s.watchRules(&fakeScopeHost{running: s.cfg})
+	t.Cleanup(func() { s.watchRules(nil) })
+	doc := strings.Replace(strings.Replace(consumersDoc, "ACMESUM", consumers.Sum(acmeKey), 1), `- "one.json"`, `- "one.json"
+            - "two.json"`, 1)
+	parsed, err := config.ParseConfigBytes([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := s.cfg.CloneForRuntime()
+	next.Plugins = parsed.Plugins
+	next.Pools = config.Pools{{Name: "p", Accounts: []config.PoolAccount{{ID: "two.json"}}}}
+	next.PoolKeys = config.PoolKeys{{ID: "acme", Name: "acme", Pool: "p"}}
+	s.applyAccessConfig(s.cfg, next)
+
+	reg := registry.GetGlobalRegistry()
+	account := func(id, provider, owner, own string) {
+		models := []*registry.ModelInfo{
+			{ID: "listtest-shared", Object: "model", OwnedBy: owner, Type: provider, DisplayName: "Shared"},
+			{ID: own, Object: "model", OwnedBy: owner, Type: provider, DisplayName: "Own"},
+		}
+		reg.RegisterClient(id, provider, models)
+	}
+	account("two.json", "openai-compatible-ours", "ours", "listtest-two")
+	account("one.json", "openai-compatible-foreigncorp", "foreigncorp", "listtest-one")
+	account("client-1.json", "openai-compatible-othercorp", "othercorp", "listtest-client")
+	return s
+}
+
+func TestNoModelListNamesAnAccountOutsideThePool(t *testing.T) {
+	s := poolOfTwo(t)
+
+	for _, route := range []struct {
+		name, path string
+		header     []string
+		// owner is set where the format has owned_by
+		owner bool
+	}{
+		{"openai list", "/v1/models", nil, true},
+		{"openai detail", "/v1/models/listtest-shared", nil, true},
+		{"anthropic list", "/v1/models", []string{"Anthropic-Version", "2023-06-01"}, false},
+		{"anthropic detail", "/v1/models/listtest-shared", []string{"Anthropic-Version", "2023-06-01"}, false},
+		{"claude cli list", "/v1/models", []string{"User-Agent", "claude-cli/2.1.0"}, false},
+		{"codex list", "/v1/models?client_version=0.99.0", nil, false},
+		{"codex list of the gateway", "/v1/models?client_version=cpa", nil, false},
+		{"grok list", "/v1/models", []string{"User-Agent", "grok-shell/1.0"}, false},
+		{"gemini list", "/v1beta/models", nil, false},
+		{"gemini detail", "/v1beta/models/listtest-shared", nil, false},
+		{"muse code list", "/muse-code/models", nil, true},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, route.path, nil)
+			req.Header.Set("Authorization", "Bearer "+acmeKey)
+			for i := 0; i+1 < len(route.header); i += 2 {
+				req.Header.Set(route.header[i], route.header[i+1])
+			}
+			rec := httptest.NewRecorder()
+			s.engine.ServeHTTP(rec, req)
+			body := rec.Body.String()
+			if rec.Code != http.StatusOK || !strings.Contains(body, "listtest-shared") || !strings.Contains(body, "listtest-two") && !strings.Contains(route.name, "detail") {
+				t.Fatalf("%d, the models of the pool are missing: %s", rec.Code, body)
+			}
+			for _, foreign := range []string{"foreigncorp", "othercorp", "listtest-one", "listtest-client"} {
+				if strings.Contains(body, foreign) {
+					t.Errorf("%s is in the answer: %s", foreign, body)
+				}
+			}
+			if route.owner && !strings.Contains(body, `"owned_by":"ours"`) {
+				t.Errorf("owned_by is not the account of the pool: %s", body)
+			}
+		})
+	}
+	// a model only an account outside the pool has is no model for this key
+	for _, path := range []string{"/v1/models/listtest-one", "/v1/models/listtest-client", "/v1beta/models/listtest-one"} {
+		for _, header := range []string{"", "Anthropic-Version"} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Authorization", "Bearer "+acmeKey)
+			if header != "" {
+				req.Header.Set(header, "2023-06-01")
+			}
+			rec := httptest.NewRecorder()
+			s.engine.ServeHTTP(rec, req)
+			if body := rec.Body.String(); rec.Code != http.StatusNotFound || strings.Contains(body, "corp") {
+				t.Errorf("%s %s = %d %s", path, header, rec.Code, body)
+			}
+		}
+	}
+}
+
+// A model that only an account outside the reach of the key has is answered
+// like a model nobody has, in every format. A model of the key's own accounts
+// that no account takes now keeps its answer, without the names of accounts.
+func TestAModelOfAnotherAccountIsAnUnknownModel(t *testing.T) {
+	s := poolOfTwo(t)
+	ask := func(path, model string, header ...string) (int, string) {
+		t.Helper()
+		body := `{"model":"` + strings.TrimSuffix(model, " streamed") + `","stream":` + fmt.Sprint(strings.HasSuffix(model, " streamed")) + `,"max_tokens":8,"messages":[{"role":"user","content":"hi"}],"input":"hi","contents":[{"role":"user","parts":[{"text":"hi"}]}]}`
+		req := httptest.NewRequest(http.MethodPost, strings.Replace(path, "MODEL", strings.TrimSuffix(model, " streamed"), 1), strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+acmeKey)
+		req.Header.Set("Content-Type", "application/json")
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		rec := httptest.NewRecorder()
+		s.engine.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	for _, route := range []struct {
+		name, path string
+		header     []string
+	}{
+		{"chat completions", "/v1/chat/completions", nil},
+		{"chat completions streamed", "/v1/chat/completions", nil},
+		{"messages streamed", "/v1/messages", []string{"Anthropic-Version", "2023-06-01"}},
+		{"messages", "/v1/messages", []string{"Anthropic-Version", "2023-06-01"}},
+		{"count tokens", "/v1/messages/count_tokens", []string{"Anthropic-Version", "2023-06-01"}},
+		{"responses", "/v1/responses", nil},
+		{"generate content", "/v1beta/models/MODEL:generateContent", nil},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			how := ""
+			if strings.HasSuffix(route.name, "streamed") {
+				how = " streamed"
+			}
+			status, unknown := ask(route.path, "listtest-nobody"+how, route.header...)
+			if status != http.StatusBadRequest || !strings.Contains(unknown, "unknown provider for model") {
+				t.Fatalf("a model nobody has = %d %s", status, unknown)
+			}
+			for _, foreign := range []string{"listtest-one", "listtest-client"} {
+				got, body := ask(route.path, foreign+how, route.header...)
+				if got != status || body != strings.ReplaceAll(unknown, "listtest-nobody", foreign) {
+					t.Errorf("%s = %d %s, want it like a model nobody has: %d %s", foreign, got, body, status, unknown)
+				}
+			}
+			busy, body := ask(route.path, "listtest-two"+how, route.header...)
+			if busy != http.StatusServiceUnavailable {
+				t.Errorf("a model of the pool that no account takes = %d %s, want 503", busy, body)
+			}
+			for _, name := range []string{"providers=", "openai-compatible", "ours", "two.json", "management"} {
+				if strings.Contains(body, name) {
+					t.Errorf("the answer names %q: %s", name, body)
+				}
+			}
+		})
+	}
+}

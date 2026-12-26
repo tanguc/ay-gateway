@@ -39,6 +39,9 @@ type consumerUndo struct {
 	Credentials []string  `json:"credentials,omitempty"`
 	Shared      []string  `json:"shared,omitempty"`
 	KeySums     []string  `json:"keys_sha256"`
+	// PoolAccounts are the accounts the pool had then, in its order. Going
+	// back means going back to these, not to what the pool has become
+	PoolAccounts []string `json:"pool_accounts,omitempty"`
 }
 
 type poolUndo struct {
@@ -127,6 +130,10 @@ func (h *Handler) recordUndo(change *consumers.Change, before *consumers.State) 
 		return
 	}
 	pool, _ := before.PoolOf(change.Name)
+	var poolAccounts []string
+	if was := before.Pools.Pool(pool); pool != "" && was != nil {
+		poolAccounts = was.IDs()
+	}
 	place := old // a new key alone is no move
 	if change.Pin != nil {
 		place.KeySums = change.Pin.KeySums
@@ -140,7 +147,7 @@ func (h *Handler) recordUndo(change *consumers.Change, before *consumers.State) 
 		h.editUndo(func(r *undoRecord) { delete(r.Consumers, change.Name) })
 	case pool != next || !consumers.SamePlace(place, *change.Pin):
 		h.editUndo(func(r *undoRecord) {
-			r.Consumers[change.Name] = consumerUndo{At: time.Now().UTC().Truncate(time.Second), Pool: pool, Scope: old.Scope,
+			r.Consumers[change.Name] = consumerUndo{At: time.Now().UTC().Truncate(time.Second), Pool: pool, PoolAccounts: poolAccounts, Scope: old.Scope,
 				Credentials: old.Credentials, Shared: old.Shared, KeySums: slices.Concat(old.KeySums, change.Pin.KeySums)}
 		})
 	case change.AddKey != "":
@@ -179,7 +186,7 @@ func (h *Handler) recordPoolUndo(pc *consumers.PoolChange, before *config.Pool) 
 
 var (
 	errNoUndo   = &updateError{http.StatusConflict, "nothing_to_undo", "there is no earlier change to take back"}
-	errOldUndo  = &updateError{http.StatusConflict, "undo_outdated", "an account or the pool of then is gone, so this can't be taken back"}
+	errOldUndo  = &updateError{http.StatusConflict, "undo_outdated", "an account or the pool of then is gone or the pool was changed, so this can't be taken back"}
 	errLateUndo = &updateError{http.StatusConflict, "undo_expired", "this change is more than 7 days old, so it can't be taken back"}
 )
 
@@ -245,7 +252,13 @@ func (h *Handler) UndoConsumerAccess(c *gin.Context) {
 			return nil, err
 		}
 		if u.Pool != "" {
-			if s.Pools.Pool(u.Pool) == nil {
+			// the pool as it was: with another list the key would get an
+			// account it never had, and with one gone a part of them
+			pool := s.Pools.Pool(u.Pool)
+			if pool == nil || len(u.PoolAccounts) == 0 || !slices.Equal(pool.IDs(), u.PoolAccounts) ||
+				slices.ContainsFunc(u.PoolAccounts, func(id string) bool {
+					return !slices.ContainsFunc(live, func(a consumerAccount) bool { return a.ID == id })
+				}) {
 				return nil, errOldUndo
 			}
 			return s.PlanPool(req.Name, u.Pool, time.Now())

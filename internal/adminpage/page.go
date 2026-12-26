@@ -96,6 +96,9 @@ type Options struct {
 	Ask *adminask.Assistant
 	// AskModels asks a service for the models of a key, see AskModels
 	AskModels func(context.Context, ModelQuestion) ModelAnswer
+	// SentHeaders are the values of the headers the config sends to providers.
+	// For some accounts they are the key, whatever the header is called
+	SentHeaders func() []string
 	// OwnPort is the port the gateway listens on, see ModelQuestion
 	OwnPort func() int
 }

@@ -432,6 +432,10 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []*cor
 				UpdatedAt:           now,
 				ProxyConnectionPool: authProxyConnectionPool(openAICompatConnectionPool(compat, entry)),
 			}
+			// after the id: the proxy of the group is no part of it
+			if a.ProxyURL == "" {
+				a.ProxyURL = strings.TrimSpace(compat.ProxyURL)
+			}
 			if len(a.Metadata) == 0 {
 				a.Metadata = nil
 			}

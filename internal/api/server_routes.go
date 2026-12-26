@@ -67,6 +67,7 @@ func (s *Server) setupRoutes() {
 	s.museCodeHandler = musecode.NewHandler(s.handlers.AuthManager, s.cfg)
 	s.museCodeHandler.SetModelListHooks(s.loadMuseCodeHomeModels, s.writeModelListResponse)
 	s.museCodeHandler.SetModelFilter(s.handlers.ModelFilter)
+	s.museCodeHandler.SetModelOwners(s.ownersForClient)
 
 	// OpenAI compatible API routes
 	v1 := s.engine.Group("/v1")

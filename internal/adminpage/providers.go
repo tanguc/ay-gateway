@@ -129,7 +129,7 @@ func strs(n *yaml.Node) []string {
 func describe(provider string, index int, group *yaml.Node) providerGroup {
 	out := providerGroup{
 		Provider: provider, Index: index, Name: hideSecrets(scalar(group, "name")), BaseURL: hideSecrets(boughtkeys.PlainAddress(scalar(group, "base-url"))),
-		Prefix: scalar(group, "prefix"), Proxy: hideUser(scalar(group, "proxy-url")), Priority: scalar(group, "priority"),
+		Prefix: scalar(group, "prefix"), Proxy: plainProxy(scalar(group, "proxy-url")), Priority: scalar(group, "priority"),
 		Headers: []string{}, Models: []modelAlias{}, Excluded: []string{}, Keys: []providerKey{},
 	}
 	if headers := at(group, "headers"); headers != nil && headers.Kind == yaml.MappingNode {
@@ -593,8 +593,30 @@ func (p *Page) addProviderKey(c *gin.Context, s session) {
 		refuse(c, http.StatusConflict, "reach_changed", "Who can use this key is not what the page showed.")
 		return
 	}
-	if p.takes(c, questionOf(f.root, req.Provider, one.group, one.key), req.SaveAnyway) {
+	if p.callsOut(c, s) && p.takes(c, questionOf(f.root, req.Provider, one.group, one.key), req.SaveAnyway) {
 		p.commit(c, s, f, one.about+", key added", nil, one.accounts(req.Provider))
+	}
+}
+
+// callsOut counts a request that makes the gateway call an address a person
+// chose, together with their checks of keys. It answers when there were too
+// many.
+func (p *Page) callsOut(c *gin.Context, s session) bool {
+	wait, ok := p.checks.take(checker(c, s))
+	if !ok {
+		c.Header("Retry-After", strconv.Itoa(seconds(wait)))
+		c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "too_many_checks", "retry_after": seconds(wait),
+			"message": "You checked many keys in a short time. Try again in a moment."})
+	}
+	return ok
+}
+
+// counted is a handler whose every request calls out.
+func (p *Page) counted(next func(*gin.Context, session)) func(*gin.Context, session) {
+	return func(c *gin.Context, s session) {
+		if p.callsOut(c, s) {
+			next(c, s)
+		}
 	}
 }
 
@@ -638,7 +660,7 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 		refuseEdit(c, errTangled)
 		return
 	}
-	if !p.keepsAsk(c, s, f.root, after) || !p.followIDs(c, s, f, []string{before}, []string{after}) || !p.takes(c, questionOf(f.root, req.Provider, group, key), req.SaveAnyway) {
+	if !p.keepsAsk(c, s, f.root, after) || !p.followIDs(c, s, f, []string{before}, []string{after}) || !p.callsOut(c, s) || !p.takes(c, questionOf(f.root, req.Provider, group, key), req.SaveAnyway) {
 		return
 	}
 	gone, made := []string{before}, []string{after}

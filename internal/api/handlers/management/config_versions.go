@@ -520,6 +520,69 @@ func widens(now, next *yaml.Node) ([]string, error) {
 	return out, nil
 }
 
+// routeSettings are the settings that say where a provider key and the
+// requests go: the address, the proxy, and headers that can be the credential.
+var routeSettings = []string{"base-url", "proxy-url", "headers"}
+
+// routes lists every such setting of a config with what it belongs to, the
+// name or the key of its entry, so that the same address for another key is
+// another route. The place in a list is left out: a new order changes nothing.
+func routes(path string, n *yaml.Node, out map[string]string) {
+	switch n = resolved(n); {
+	case n == nil:
+	case n.Kind == yaml.SequenceNode:
+		for _, item := range n.Content {
+			routes(path+"[]", item, out)
+		}
+	case n.Kind == yaml.MappingNode:
+		of := ""
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if name := n.Content[i].Value; name == "name" || name == "api-key" {
+				of += "\x00" + name + "=" + resolved(n.Content[i+1]).Value
+			}
+		}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			name, value := n.Content[i].Value, resolved(n.Content[i+1])
+			child := strings.TrimPrefix(path+"."+name, ".")
+			if !slices.Contains(routeSettings, name) {
+				routes(child, value, out)
+				continue
+			}
+			if value == nil || value.Kind == yaml.ScalarNode && strings.TrimSpace(value.Value) == "" || value.Kind != yaml.ScalarNode && len(value.Content) == 0 {
+				continue
+			}
+			if raw, err := yaml.Marshal(value); err == nil {
+				out[child+of+"\x00"+string(raw)] = child
+			}
+		}
+	}
+}
+
+// ownerOnly lists the settings of this kind that going back would change, by
+// name. A version can be older than the person who goes back to it, and with
+// it a key would go to an address or through a proxy nobody chose for it now.
+func ownerOnly(now, next *yaml.Node) []string {
+	have, will := map[string]string{}, map[string]string{}
+	routes("", now, have)
+	routes("", next, will)
+	paths := []string{}
+	for _, pair := range [][2]map[string]string{{have, will}, {will, have}} {
+		for route, path := range pair[0] {
+			if _, same := pair[1][route]; !same && !slices.Contains(paths, path) {
+				paths = append(paths, path)
+			}
+		}
+	}
+	slices.Sort(paths)
+	return paths
+}
+
+// errOwnerOnly refuses going back for a person who is no owner.
+func errOwnerOnly(paths []string) error {
+	return &detailedError{&updateError{http.StatusForbidden, "owner_only", "this version changes where provider keys and requests go (an address, a proxy or headers), so only an owner can go back to it"},
+		gin.H{"paths": paths}}
+}
+
 type versionChange struct {
 	Path string `json:"path"`
 	// Change is added, removed or changed, seen from now
@@ -687,7 +750,7 @@ func (h *Handler) GetConfigVersion(c *gin.Context) {
 		return
 	}
 	changes := differences("", now, next, []versionChange{})
-	out := gin.H{"id": c.Param("id"), "changes": changes, "widens": wider, "stays_as_now": stay, "refused": nil}
+	out := gin.H{"id": c.Param("id"), "changes": changes, "widens": wider, "stays_as_now": stay, "refused": nil, "owner_only": ownerOnly(now, next)}
 	if len(changes) > maxShownChanges {
 		out["changes"], out["not_shown"] = changes[:maxShownChanges], len(changes)-maxShownChanges
 	}
@@ -730,6 +793,13 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 		}
 		if wider, err = widens(now, next); err != nil {
 			return err
+		}
+		if p, signedIn := personFrom(c.Request.Context()); signedIn {
+			if p, _ = p.now(); !p.Owner {
+				if paths := ownerOnly(now, next); len(paths) > 0 {
+					return errOwnerOnly(paths)
+				}
+			}
 		}
 		*root = *next
 		return nil

@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
@@ -12,6 +13,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/ruleswatch"
+	"github.com/tanguc/ay-gateway/internal/usageaccess"
 )
 
 // watchRules starts to follow whether the access rules of the client keys run.
@@ -73,6 +75,39 @@ func (s *Server) modelsForClient(c *gin.Context) map[string]bool {
 	return registry.GetGlobalRegistry().ModelsOfClients(serves)
 }
 
+// modelOutOfReach says whether the client's key is limited to accounts of
+// which none has the model under one of the given names. It is false while
+// no rules are applied, and while the gateway refuses all requests: those
+// have answers of their own.
+func (s *Server) modelOutOfReach(c *gin.Context, models ...string) bool {
+	if s.rulesState(c.Request.Context()) != ruleswatch.Running {
+		return false
+	}
+	serves, all := s.accountsForClient(c)
+	if all {
+		return false
+	}
+	has := registry.GetGlobalRegistry().ModelsOfClients(serves)
+	for _, model := range models {
+		if has[strings.TrimSpace(model)] {
+			return false
+		}
+	}
+	return true
+}
+
+// limitsForClient returns of which accounts the client's key reads the limits
+// and the credit: of those that answer its requests, and of all when the key
+// sees the usage of everyone. Such a key is one of a program that watches the
+// gateway. It reads numbers there and still sends no request to an account
+// outside its reach.
+func (s *Server) limitsForClient(c *gin.Context) (reads func(id string) bool, all bool) {
+	if usageaccess.Default().All(consumers.Sum(c.GetString("userApiKey"))) {
+		return nil, true
+	}
+	return s.accountsForClient(c)
+}
+
 // accountsForClient returns which accounts answer the client's key, as for a
 // request. all is set when account-scope is off and every key reaches every
 // account. While the gateway refuses all requests, no account does.
@@ -105,5 +140,5 @@ func (s *Server) ownersForClient(c *gin.Context) map[string]string {
 	if state == nil || s.rulesState(c.Request.Context()) != ruleswatch.Running {
 		return nil
 	}
-	return registry.GetGlobalRegistry().OwnersOfClients(state.Reach(consumers.Sum(c.GetString("userApiKey"))))
+	return registry.GetGlobalRegistry().OwnersOfClients(state.Serves(consumers.Sum(c.GetString("userApiKey"))))
 }

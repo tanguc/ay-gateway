@@ -1498,3 +1498,28 @@ func TestConfigSynthesizer_EmptyConnectionPoolBlockOptsIn(t *testing.T) {
 		t.Fatalf("keyless OpenAI-compatible entry lost its group connection-pool block: %+v", keylessAuths)
 	}
 }
+
+// The proxy of a group is the one of each key without its own. A key keeps
+// the id it had before the group got a proxy, so pins and pools still name it.
+func TestConfigSynthesizer_OpenAICompat_GroupProxy(t *testing.T) {
+	accounts := func(groupProxy string) []*coreauth.Auth {
+		auths, err := NewConfigSynthesizer().Synthesize(&SynthesisContext{
+			Config: &config.Config{OpenAICompatibility: []config.OpenAICompatibility{{
+				Name: "acme", BaseURL: "https://api.acme.test/v1", ProxyURL: groupProxy,
+				APIKeyEntries: []config.OpenAICompatibilityAPIKey{{APIKey: "made-up-one"}, {APIKey: "made-up-two", ProxyURL: "direct"}},
+			}}},
+			Now: time.Now(), IDGenerator: NewStableIDGenerator(),
+		})
+		if err != nil || len(auths) != 2 {
+			t.Fatalf("accounts = %v, %v", auths, err)
+		}
+		return auths
+	}
+	before, after := accounts(""), accounts("http://10.0.0.8:3128")
+	if after[0].ProxyURL != "http://10.0.0.8:3128" || after[1].ProxyURL != "direct" {
+		t.Errorf("proxies = %q and %q", after[0].ProxyURL, after[1].ProxyURL)
+	}
+	if before[0].ID != after[0].ID || before[1].ID != after[1].ID {
+		t.Errorf("the ids changed: %s %s, then %s %s", before[0].ID, before[1].ID, after[0].ID, after[1].ID)
+	}
+}

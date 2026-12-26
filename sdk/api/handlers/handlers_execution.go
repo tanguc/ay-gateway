@@ -153,7 +153,7 @@ func (h *BaseAPIHandler) runWithAuthManagerFormats(ctx context.Context, entryPro
 	ctx = coreauth.WithFreshRequestContinuitySession(enrichContextWithSessionHierarchy(ctx, opts.Headers, req.Payload, opts.Metadata))
 	resp, err := h.AuthManager.Execute(ctx, providers, req, opts)
 	if err != nil {
-		err = enrichAuthSelectionError(err, providers, normalizedModel)
+		err = h.selectionError(ctx, err, providers, normalizedModel, originalRequestedModel)
 		errMsg := executionErrorMessage(err)
 		lifecycle.completeError(ctx, errMsg)
 		return nil, nil, errMsg
@@ -255,7 +255,7 @@ func (h *BaseAPIHandler) runCountWithAuthManager(ctx context.Context, handlerTyp
 	ctx = enrichContextWithSessionHierarchy(ctx, opts.Headers, req.Payload, opts.Metadata)
 	resp, err := h.AuthManager.ExecuteCount(ctx, providers, req, opts)
 	if err != nil {
-		err = enrichAuthSelectionError(err, providers, normalizedModel)
+		err = h.selectionError(ctx, err, providers, normalizedModel, originalRequestedModel)
 		errMsg := executionErrorMessage(err)
 		lifecycle.completeError(ctx, errMsg)
 		return nil, nil, errMsg
@@ -489,6 +489,7 @@ func stripOverlappingHeaders(addon, primary http.Header) http.Header {
 }
 
 func executionErrorMessage(err error) *interfaces.ErrorMessage {
+	err = withoutAddress(err)
 	var addon http.Header
 	var he interface{ Headers() http.Header }
 	if errors.As(err, &he) && he != nil {
