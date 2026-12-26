@@ -3,6 +3,7 @@ import { api, part } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
 import type { KeyList, KeyRules } from "@/api/keys";
+import { useModels } from "@/api/models";
 import { useCan } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFoot, Sheet } from "@/components/ui/dialog";
@@ -11,9 +12,12 @@ import { Note } from "@/components/ui/note";
 import { useConfirmed } from "@/confirm";
 import { plural } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { type Expiry, ExpiryField, expiryRule, LimitsField, limitRules, limitsText, limitsWrong, ModelsField, noSource, Problem, SourceField, sourceBody, sourceMissing, sourceText, TypeName } from "./fields";
+import { list as listed } from "@/lib/words";
+import { ChooseField, namesIn, NextField } from "./choose";
+import { type Expiry, ExpiryField, expiryRule, LimitsField, limitRules, limitsText, limitsWrong, ModelsField, Problem, TypeName } from "./fields";
 import { badName, type Choice, nameFrom, type Row, rulesDiff } from "./logic";
-import { useReach } from "./new";
+import { bodyOf, canFollow, changes, type Draft, draftLine, draftOf, followersOf, missing, nextOf, noDraft, refusals, sameDraft } from "./turns";
+import { useUndo } from "./undo";
 
 type FormProps = { title: string; sub?: string; foot?: ReactNode; bad?: boolean; problem: string; busy: boolean; onSave: () => void; onClose: () => void; children: ReactNode; button?: string };
 
@@ -59,69 +63,92 @@ export async function forEach(names: string[], one: (name: string) => Promise<un
       if ((await one(name)) === undefined) return { left: names.slice(i).concat(left), why: why || "Not all of them are changed." };
     } catch (e) {
       left.push(name);
-      why ||= `${name}: ${say(e)}`;
+      why ||= `${name}: ${say(e, refusals)}`;
     }
   }
   return { left, why };
 }
 
-type AccessProps = { rows: Row[]; list?: KeyList; choices: Choice[]; onClose: () => void; onSaved?: (left: string[]) => void };
+type AccessProps = { rows: Row[]; list?: KeyList; choices: Choice[]; /** opens with the choice of another key */ asSame?: boolean; onClose: () => void; onSaved?: (left: string[]) => void };
 
-/** Other accounts for one key, or for several at once */
-export function AccessSheet({ rows, list, choices, onClose, onSaved }: AccessProps) {
+/** Who answers for one key, or for several at once */
+export function AccessSheet({ rows, list, choices, asSame, onClose, onSaved }: AccessProps) {
   const readAgain = useReadAgain();
+  const undo = useUndo();
   const confirmed = useConfirmed();
   const one = rows.length === 1 ? rows[0]! : null;
   const [names, setNames] = useState(rows.map((r) => r.name));
-  const [source, setSource] = useState(one?.key ? { by: one.key.pool ? ("pool" as const) : ("accounts" as const), ids: one.key.accounts.map((a) => a.id), pool: one.key.pool ?? "" } : noSource);
+  // as it was when this opened: the list is read again behind it
+  const [was] = useState(() => draftOf(one?.key));
+  const [wasNext] = useState(() => nextOf(one?.key?.answers));
+  const [draft, setDraft] = useState<Draft>(asSame && was.same === null ? { ...was, same: "" } : was);
+  const [next, setNext] = useState(wasNext);
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const reach = useReach(source);
-  const missing = sourceMissing(source);
+  const models = useModels("", useCan()("accounts") && next.on);
+  const nameOf = namesIn(choices);
   const locked = !!one?.key?.protected;
-  // a pool whose accounts have no name here: what stops is not known
-  const cut = one && !reach.includes("") ? one.accounts.filter((a) => !reach.includes(a.id)).map((a) => a.name) : [];
-  const was = one?.key?.pool;
+  const followers = [...new Set(rows.flatMap(followersOf))].filter((name) => !rows.some((r) => r.name === name));
+  const gap = missing(draft) || (draft.same === null && next.on && !next.models.length ? "Pick the model to go on with" : "");
+  const what = one && !gap ? changes(was, draft, { was: wasNext, now: next }, nameOf, (id) => models.data?.find((m) => m.id === id)?.name || id) : [];
+  const cut = !!one && draft.same === null && was.ids.some((id) => !draft.ids.includes(id));
+  const still = !!one && !gap && !what.length;
 
   const save = async () => {
     setTried(true);
-    if (missing || (locked && typed !== one.name)) return;
+    if (gap || still || (locked && typed !== one!.name)) return;
     setBusy(true);
     setProblem("");
-    const body = { ...sourceBody(source), ...(locked && { confirm_name: typed }) };
-    const { left, why } = await forEach(names, (name) => confirmed.run(() => api.put(`/consumers/${part(name)}/${source.by === "pool" ? "pool" : "accounts"}`, body)));
+    const own = draft.same === null;
+    // what is left out stays, also when somebody else changed it meanwhile
+    const turns = !one || !own || was.same !== null || !sameDraft(was, draft) ? bodyOf(draft) : {};
+    const body = { ...turns, ...(one && own && JSON.stringify(next) !== JSON.stringify(wasNext) && { next_models: next }), ...(locked && { confirm_name: typed }) };
+    const { left, why } = await forEach(names, (name) => confirmed.run(() => api.put(`/consumers/${part(name)}/accounts`, body)));
     setBusy(false);
-    void readAgain("keys", "accounts", "pools", "models", "audit");
+    void readAgain("keys", "accounts", "models", "audit");
     onSaved?.(left);
     if (left.length) {
       setNames(left);
       return setProblem(names.length > 1 ? `${plural(left.length, "key")} not changed. ${why}` : why.replace(`${names[0]}: `, ""));
     }
-    toast(one ? "The accounts are changed. It works at once." : `${plural(rows.length, "key")} changed`);
+    if (one) toast({ text: "Saved. It works at once.", undo: () => undo.run(one.name, locked ? typed : undefined) });
+    else toast(`${plural(rows.length, "key")} changed`);
     onClose();
   };
 
   return (
-    <FormSheet title={one ? `Accounts of ${one.name}` : `Accounts of ${plural(rows.length, "key")}`} sub={one ? undefined : "The keys stay the same. Changes work at once."} foot={sourceText(source, choices)} bad={tried && !!missing} problem={problem} busy={busy} onSave={save} onClose={onClose}>
-      <SourceField value={source} onChange={setSource} choices={choices} main={list?.default_scope ?? "main"} />
-      {!missing &&
-        (cut.length > 0 ? (
-          <Note tone="look" title={`${cut.length > 3 ? plural(cut.length, "account") : cut.join(" and ")} ${cut.length === 1 ? "stops" : "stop"} at once for this key`}>
-            Its open sessions go on with {reach.length === 1 ? (choices.find((c) => c.id === reach[0])?.name ?? "the other account") : "one of the other accounts"} at their next request. Each conversation is then read again once, at full price.
-          </Note>
-        ) : (
-          <Note tone="soon" title="Requests follow this at once">
-            No restart{one ? ", and you can undo it" : ""}.
-          </Note>
-        ))}
-      {one && was && (source.by !== "pool" || source.pool !== was) && (
-        <p className="sm sec">
-          After saving, {one.name} no longer uses the pool {was}.
-        </p>
+    <FormSheet
+      title={one ? `Who answers for ${one.name}` : `Who answers for ${plural(rows.length, "key")}`}
+      sub={one ? undefined : "The keys stay the same. Changes work at once."}
+      foot={gap || (still ? "Nothing is changed yet" : draftLine(draft, nameOf))}
+      bad={tried && !!gap}
+      problem={problem}
+      busy={busy}
+      onSave={save}
+      onClose={onClose}
+    >
+      <ChooseField value={draft} onChange={setDraft} choices={choices} main={list?.default_scope ?? "main"} follow={canFollow(list, rows.map((r) => r.name))} />
+      {one && draft.same === null && draft.ids.length > 0 && <NextField value={next} onChange={setNext} reach={draft.ids} allowed={one.key?.rules?.models} />}
+      {!gap && !still && (
+        <Note tone="look" title="What changes">
+          {what.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+          {!one && <p>All {rows.length} keys get this. Each goes on by itself after that{draft.same ? `, as long as it follows ${draft.same}` : ""}.</p>}
+          {followers.length > 0 && (
+            <p>
+              {listed(followers, 5)} {followers.length === 1 ? "follows" : "follow"} {one ? "this key" : "one of these keys"} and {followers.length === 1 ? "changes" : "change"} too.
+            </p>
+          )}
+          <p>
+            Running sessions follow from their next request. A conversation stays on its account while that works.
+            {cut && " One that has to move is read again once, at full price."}
+          </p>
+        </Note>
       )}
-      {locked && <TypeName word={one.name} value={typed} onChange={setTyped} error={tried && typed !== one.name ? "This key was made outside of the back office. Type its name to change it." : undefined} />}
+      {locked && <TypeName word={one!.name} value={typed} onChange={setTyped} error={tried && typed !== one!.name ? "This key was made outside of the back office. Type its name to change it." : undefined} />}
     </FormSheet>
   );
 }
@@ -232,35 +259,36 @@ export function NameSheet({ row, list, choices, onClose, onNamed }: { row: Row; 
   const confirmed = useConfirmed();
   // what people call it already, in the form a name has
   const [name, setName] = useState(() => (row.nameless ? "" : nameFrom(row.name)));
-  const [source, setSource] = useState(noSource);
+  const [draft, setDraft] = useState(noDraft);
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const missing = sourceMissing(source);
+  const gap = missing(draft);
+  const reaches = draftLine(draft, namesIn(choices));
   const wrong = list?.consumers.some((k) => k.name === name) ? "This name is taken. Pick another one." : badName(name) ? "Use lower-case letters, digits, dashes and underscores. Start with a letter or a digit." : "";
   const save = async () => {
     setTried(true);
-    if (missing || wrong || (row.own && typed !== row.code)) return;
+    if (gap || wrong || (row.own && typed !== row.code)) return;
     setBusy(true);
     setProblem("");
     try {
-      const done = await confirmed.run(() => api.post(`/keys/${part(row.code)}/name`, { index: row.index, name, ...sourceBody(source), ...(row.own && { confirm_name: typed }) }));
+      const done = await confirmed.run(() => api.post(`/keys/${part(row.code)}/name`, { index: row.index, name, ...bodyOf(draft, row.own), ...(row.own && { confirm_name: typed }) }));
       if (!done) return;
       toast(`The key is called ${name} now`);
-      await readAgain("keys", "accounts", "pools", "models", "usage");
+      await readAgain("keys", "accounts", "models", "usage");
       onNamed(name);
     } catch (e) {
-      setProblem(say(e));
+      setProblem(say(e, refusals));
       void readAgain("keys");
     } finally {
       setBusy(false);
     }
   };
   return (
-    <FormSheet title="Choose its accounts" sub="The key stays the same, and its programs go on working. It also gets a name that does not change." foot={sourceText(source, choices)} bad={tried && !!missing} problem={problem} busy={busy} onSave={save} onClose={onClose}>
+    <FormSheet title="Choose its accounts" sub="The key stays the same, and its programs go on working. It also gets a name that does not change." foot={gap || reaches} bad={tried && !!gap} problem={problem} busy={busy} onSave={save} onClose={onClose}>
       <TextField label="Name" value={name} onChange={(text) => setName(text.toLowerCase().replace(/\s+/g, "-"))} placeholder="shop-bot" error={tried ? wrong || undefined : undefined} autoFocus spellCheck={false} autoCapitalize="none" maxLength={63} />
-      <SourceField value={source} onChange={setSource} choices={choices} main={list?.default_scope ?? "main"} noPool={row.own} />
+      <ChooseField value={draft} onChange={setDraft} choices={choices} main={list?.default_scope ?? "main"} follow={canFollow(list)} plain={row.own} />
       <Note tone="look" title="From then on it reaches only these accounts">
         Now it reaches everything in {row.group}, also accounts you add later.
       </Note>

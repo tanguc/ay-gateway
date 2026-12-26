@@ -1,86 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
-import { noRight } from "@/api/errors";
-import { useNamesAccounts } from "@/api/session";
+import { useMemo, useState } from "react";
 import type { KeyRules } from "@/api/keys";
 import { Icon } from "@/components/icon";
-import { RadioCards, Segmented } from "@/components/ui/choice";
+import { Segmented } from "@/components/ui/choice";
 import { Field, Input, NumberInput, SearchInput, Select, TextField } from "@/components/ui/field";
-import { Loaded } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { count, useTimes } from "@/lib/format";
 import { useModels } from "@/api/models";
-import { usePools } from "./data";
-import { type Choice, howFull, inDays, notWith, poolText, readAmount, writeAmount } from "./logic";
+import { type Choice, howFull, inDays, notWith, readAmount, writeAmount } from "./logic";
 
-export type Source = { by: "accounts" | "pool"; ids: string[]; pool: string };
-export const noSource: Source = { by: "accounts", ids: [], pool: "" };
-
-/** Why the source can't be saved, "" when it can */
-export const sourceMissing = (s: Source) => (s.by === "pool" ? (s.pool ? "" : "Pick a pool") : s.ids.length ? "" : "Pick at least one account");
-export const sourceBody = (s: Source) => (s.by === "pool" ? { pool: s.pool } : { accounts: s.ids });
-export function sourceText(s: Source, choices: Choice[]) {
-  if (s.by === "pool" && s.pool) return `Pool ${s.pool}`;
-  return sourceMissing(s) || s.ids.map((id) => choices.find((c) => c.id === id)?.name ?? id).join(", ");
-}
-
-type SourceProps = { value: Source; onChange: (s: Source) => void; choices: Choice[]; main: string; noPool?: boolean };
-
-/** What a key can use: accounts picked by hand, or a pool */
-export function SourceField({ value, onChange, choices, main, noPool }: SourceProps) {
-  const pools = usePools(!noPool);
-  // without the right to see accounts the gateway refuses a request that names one
-  const names = useNamesAccounts();
-  const closed = !names && value.by === "accounts";
-  useEffect(() => {
-    if (closed && !noPool) onChange({ ...value, by: "pool" });
-  }, [closed, noPool, onChange, value]);
-  if (!names && (noPool || closed)) {
-    return (
-      <div className="fld" role="group" aria-label="What it can use">
-        <span className="lb">What it can use</span>
-        <p className="note sec">Picking accounts takes the right to see them. {noRight}</p>
-      </div>
-    );
-  }
-  return (
-    <div className="fld" role="group" aria-label="What it can use">
-      <div className="flex items-center justify-between gap-3">
-        <span className="lb">What it can use</span>
-        {!noPool && names && (
-          <Segmented
-            label="Accounts or a pool"
-            className="bg-background"
-            value={value.by}
-            onChange={(by) => onChange({ ...value, by })}
-            items={[
-              { value: "accounts", label: "Accounts" },
-              { value: "pool", label: "A pool" },
-            ]}
-          />
-        )}
-      </div>
-      {!names && <p className="sm sec">Picking accounts one by one takes the right to see them. {noRight} Pick a pool.</p>}
-      {value.by === "accounts" ? (
-        <Accounts picked={value.ids} onPick={(ids) => onChange({ ...value, ids })} choices={choices} main={main} />
-      ) : (
-        <Loaded what="The pools" query={pools}>
-          {({ pools }) =>
-            pools.length ? (
-              <>
-                <RadioCards label="Pool" value={value.pool} onChange={(pool) => onChange({ ...value, pool })} items={pools.map((p) => ({ value: p.name, label: p.name, note: poolText(p, choices), disabled: !p.accounts.length }))} />
-                <p className="sm sec">Change the pool later, and this key follows.</p>
-              </>
-            ) : (
-              <p className="note sec">{names ? "There is no pool yet. Pick accounts, or make a pool on the page Pools." : `There is no pool yet, and picking accounts takes the right to see them. ${noRight}`}</p>
-            )
-          }
-        </Loaded>
-      )}
-    </div>
-  );
-}
-
-function Accounts({ picked, onPick, choices, main }: { picked: string[]; onPick: (ids: string[]) => void; choices: Choice[]; main: string }) {
+/** The accounts a key can be given, each with a box to tick */
+export function Accounts({ picked, onPick, choices, main }: { picked: string[]; onPick: (ids: string[]) => void; choices: Choice[]; main: string }) {
   const [text, setText] = useState("");
   const [kind, setKind] = useState("");
   const kinds = [...new Set(choices.map((c) => c.kind))].sort();
@@ -125,7 +54,7 @@ function Accounts({ picked, onPick, choices, main }: { picked: string[]; onPick:
 
 type PickProps = { on: boolean; name: string; kind?: string; why?: string; text?: string; tone?: string; onPick: () => void };
 
-function Pick({ on, name, kind, why, text, tone, onPick }: PickProps) {
+export function Pick({ on, name, kind, why, text, tone, onPick }: PickProps) {
   return (
     <button type="button" role="checkbox" className="pk shrink-0" aria-checked={on} aria-disabled={!!why} onClick={() => !why && onPick()}>
       <span className={cn("cb", on && "bon", why && "bno")} aria-hidden="true">

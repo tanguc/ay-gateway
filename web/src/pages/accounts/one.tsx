@@ -135,7 +135,7 @@ function One({ a, all, stale, signIn }: { a: Account; all: Account[]; stale: boo
     guard(async () => {
       if (!(await turning.run(() => switchAccount(a, true)))) return;
       toast(`${a.name} is on again`);
-      await readAgain("accounts", "pools");
+      await readAgain("accounts");
     });
 
   const test = (variant?: "primary") =>
@@ -252,7 +252,7 @@ function One({ a, all, stale, signIn }: { a: Account; all: Account[]; stale: boo
               close();
               toast(`${a.name} works again`);
               if (signIn) go(`/accounts/one?id=${part(a.id)}`, { replace: true });
-              void readAgain("accounts", "accounts-models", "accounts-settings", "forecast", "pools");
+              void readAgain("accounts", "accounts-models", "accounts-settings", "forecast");
             }}
           />
         </Dialog>

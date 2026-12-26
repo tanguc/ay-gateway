@@ -91,13 +91,21 @@ const why = (data: KeyList, row: number, id: string) =>
   whyOf(keyRows(data)[row]!, three.find((one) => one.id === id)!, three, new Map(data.accounts!.map((one) => [one.id, one.scope])), data.default_scope, "Never used");
 
 test("why a key reaches an account", () => {
-  const data = list([key({ accounts: uses("one.json", "out.json") }), key({ name: "pooled", pool: "work", accounts: uses("one.json") }), key({ name: "single", accounts: uses("one.json") })]);
+  const data = list([key({ accounts: uses("one.json", "out.json") }), key({ name: "phone", answers: { order: "gateway", accounts: uses("one.json"), same_as: "app" }, accounts: uses("one.json") }), key({ name: "single", accounts: uses("one.json") })]);
   expect(why(data, 0, "one.json")).toMatchObject({ title: "Yes, it reaches one", may: "take" });
   expect(why(data, 0, "out.json")).toMatchObject({ title: "It may, but out is signed out", bad: true });
-  expect(why(data, 1, "one.json")).toMatchObject({ pool: "work", may: undefined });
+  expect(why(data, 1, "one.json")).toMatchObject({ same: "app", may: undefined });
   // a key without an account would be refused everywhere
   expect(why(data, 2, "one.json").may).toBeUndefined();
   expect(why(data, 2, "k2")).toMatchObject({ title: "No, it can't reach acme, key 2", may: "give" });
+});
+
+test("shares are for a person to decide, and a follower changes along", () => {
+  const answers = { order: "by-share" as const, accounts: [{ id: "one.json", share: 50 }, { id: "out.json", share: 50 }] };
+  const data = list([key({ answers, accounts: uses("one.json", "out.json") }), key({ answers: { order: "gateway", accounts: uses("one.json", "out.json"), followed_by: ["phone"] }, accounts: uses("one.json", "out.json") })]);
+  expect(why(data, 0, "one.json").may).toBeUndefined();
+  expect(why(data, 0, "k2")).toMatchObject({ may: undefined, sum: "Its accounts have shares, so change them on the page of the key." });
+  expect(why(data, 1, "one.json")).toMatchObject({ may: "take", sum: "phone follows this key and changes too." });
 });
 
 test("two closed groups never share a key", () => {

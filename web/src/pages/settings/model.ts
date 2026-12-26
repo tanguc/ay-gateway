@@ -44,13 +44,13 @@ export type Preview = {
   follows?: Follows[];
   etag: string;
 };
-export type Follows = { account: string; consumers: string[]; pools: string[]; templates: string[] };
+export type Follows = { account: string; consumers: string[]; templates: string[] };
 
-/** "client keys team-app and bot, pool work" */
+/** "client keys team-app and bot, key template editors" */
 export const followText = (list: Follows[]) => {
   const all = (pick: (one: Follows) => string[]) => [...new Set(list.flatMap(pick))].sort();
   const named = (names: string[], one: string, many: string) => (names.length ? `${names.length === 1 ? one : many} ${names.join(", ")}` : "");
-  return [named(all((one) => one.consumers), "client key", "client keys"), named(all((one) => one.pools), "pool", "pools"), named(all((one) => one.templates), "key template", "key templates")]
+  return [named(all((one) => one.consumers), "client key", "client keys"), named(all((one) => one.templates), "key template", "key templates")]
     .filter(Boolean)
     .join("; ");
 };
@@ -140,11 +140,8 @@ export function sizes(now: number, some: number[], label: (n: number) => string)
   return all.map((n) => ({ value: String(n), label: label(n) }));
 }
 
-/** "bot uses the pool work", below the choice of a key */
-export function payerText(name: string, key: { pool?: string; accounts: string[] } | undefined) {
-  if (key?.pool) return `${name} uses the pool ${key.pool}`;
-  return key?.accounts.length ? `${name} uses ${list(key.accounts)}` : "";
-}
+/** "bot uses claude-work and codex-work", below the choice of a key */
+export const payerText = (name: string, accounts: string[] = []) => (accounts.length ? `${name} uses ${list(accounts)}` : "");
 
 /** Is the text of answered requests kept somewhere? */
 export function answeredText({ fixed, plugins, plugins_enabled }: Pick<Settings, "fixed" | "plugins" | "plugins_enabled">) {

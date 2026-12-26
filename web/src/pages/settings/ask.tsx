@@ -47,7 +47,7 @@ function Editor({ data }: { data: AskSettings }) {
   const models = useAskModels(on ? draft.consumer : "");
 
   const key = keys.data?.consumers.find((one) => one.name === draft.consumer);
-  const uses = payerText(draft.consumer, key && { pool: key.pool, accounts: key.accounts.map((one) => nameIn(accounts.all, one.id)) });
+  const uses = payerText(draft.consumer, key?.accounts.map((one) => nameIn(accounts.all, one.id)));
   const amount = Number(perDay);
   const rightAmount = Number.isInteger(amount) && amount >= 1 && amount <= 10_000;
   const dirty = on ? draft.consumer !== data.consumer || draft.model !== data.model || perDay !== String(data.per_day || 100) : isOn;
@@ -94,7 +94,7 @@ function Editor({ data }: { data: AskSettings }) {
         <div className="set">
           <div>
             <span className="b">Who pays for it</span>
-            <p className="sm sec">Ask AI needs a named key with chosen accounts or a pool, and there is none yet</p>
+            <p className="sm sec">Ask AI needs a named key with chosen accounts, and there is none yet</p>
           </div>
           {can("keys", "change") && (
             <ButtonLink small to="/keys?new">
@@ -108,7 +108,7 @@ function Editor({ data }: { data: AskSettings }) {
           <div className="set wr">
             <div>
               <span className="b">Who pays for it</span>
-              <p className="sm sec">A named key with chosen accounts or a pool{uses ? `. ${uses}` : ". Ask AI uses the accounts or the pool of that key"}</p>
+              <p className="sm sec">A named key with chosen accounts{uses ? `. ${uses}` : ". Ask AI uses the accounts of that key"}</p>
             </div>
             <Select
               label="Who pays for it"
@@ -156,7 +156,7 @@ function Editor({ data }: { data: AskSettings }) {
           <Note tone="out" title="Ask AI does not work now">
             {data.consumers.includes(data.consumer)
               ? `The key ${data.consumer} has no working secret. Pick another key, or renew this one.`
-              : `The key ${data.consumer} is gone, or it no longer has a pool or accounts chosen one by one. Pick another key.`}
+              : `The key ${data.consumer} is gone, or it no longer has accounts chosen one by one. Pick another key.`}
           </Note>
         </div>
       )}
@@ -188,7 +188,7 @@ function Editor({ data }: { data: AskSettings }) {
   );
 }
 
-const notExact = "Ask AI needs a named key with chosen accounts or a pool. This key reaches accounts by a pattern or by its group, so pick another one.";
+const notExact = "Ask AI needs a named key with chosen accounts. This key reaches accounts by a pattern or by its group, so pick another one.";
 
 /** The gateway takes the change a second or two later. Not longer than it is worth waiting for */
 async function follow(state: "ready" | "off") {

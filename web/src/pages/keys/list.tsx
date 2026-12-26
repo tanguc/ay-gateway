@@ -70,7 +70,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
     return rowsOf(list, accounts.data, programs.data?.apps, named).map((row): Line => ({ ...row, state: stateOf(row, new Date(minute * 60_000)), app: appOf(row, seesUsage), today: used.get(row.id) ?? 0 }));
   }, [list, accounts.data, programs.data, day.data, seesUsage, minute, named]);
   const of = { all: lines, look: lines.filter((l) => l.state.look), paused: lines.filter((l) => l.state.tone === "paused") };
-  const shown = of[which].filter((l) => !asked || [l.name, l.code, l.shown, l.app.name, l.app.below, l.key?.note, l.key?.pool, ...l.accounts.map((a) => a.name)].some((one) => one?.toLowerCase().includes(asked)));
+  const shown = of[which].filter((l) => !asked || [l.name, l.code, l.shown, l.app.name, l.app.below, l.key?.note, l.key?.answers?.same_as, ...l.accounts.map((a) => a.name)].some((one) => one?.toLowerCase().includes(asked)));
 
   const pickable = (l: Line) => l.kind === "named" && !l.own && !l.key?.template;
   const open = shown.filter(pickable);
@@ -174,7 +174,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
             {chosen.length} selected
           </span>
           <Button small onClick={() => onBulk("access", chosen)}>
-            Change access
+            Change who answers
           </Button>
           <Button small onClick={() => onBulk("limits", chosen)}>
             Set a limit
@@ -221,7 +221,8 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
 }
 
 function CanUse({ row }: { row: Row }) {
-  if (row.key?.pool) return <Tag icon="pool" className="max-w-full [overflow-wrap:anywhere]">{row.key.pool}</Tag>;
+  const same = row.key?.answers?.same_as;
+  if (same) return <Tag className="h-auto min-h-[22px] max-w-full whitespace-normal [overflow-wrap:anywhere]">Same as {same}</Tag>;
   const names = row.accounts.map((a) => a.name);
   if (!names.length && !row.blind) return <span className="dim">Nothing</span>;
   if (row.blind) return names.length || row.kind !== "named" ? <Tag className="max-w-full">{blindText(row)}</Tag> : <span className="dim">Nothing</span>;

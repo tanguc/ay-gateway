@@ -3,6 +3,7 @@ import { leftOf, namesOf } from "@/api/accounts";
 import type { KeyList } from "@/api/keys";
 import { count, percent, plural, type Times } from "@/lib/format";
 import { keyName } from "@/lib/words";
+import { orderLabel } from "../keys/turns";
 
 export type Setting = { path: string; kind: string; min: number; max: number; choices?: string[]; value: unknown };
 
@@ -18,7 +19,7 @@ export const paths = {
 export const strategies = [
   { value: "round-robin", label: "In turn", note: "Each request goes to the next account" },
   { value: "weighted-round-robin", label: "By share", note: "An account with share 2 gets twice as many as one with share 1" },
-  { value: "fill-first", label: "Fill the first", note: "One account until it is full, then the next" },
+  { value: "fill-first", label: "One after the other", note: "One account until it is at its limit, then the next" },
 ];
 
 /** Seconds of "1h", "90m" or "1h30m0s". 0 when it is something else */
@@ -79,12 +80,11 @@ export type Answer = {
   strategy?: string;
   notes?: unknown[] | null;
   goes_on_with?: string;
-  pool?: string;
 };
 
 export type Step = { id: string; kind: "key" | "yes" | "no" | "skip"; title: string; text: string };
 
-const closed = ["not_in_accounts", "not_in_pool", "other_group", "not_for_this_key"];
+const closed = ["not_in_accounts", "other_group", "not_for_this_key"];
 const most = 12;
 
 type Input = { answer: Answer; model: string; key: string; keys?: KeyList; accounts?: Account[]; shares?: Map<string, number>; times: Times; now: Date };
@@ -111,11 +111,14 @@ export const namer = (answer: Answer, accounts?: Account[]) => {
 export function steps({ answer, model, key, keys, accounts, shares: known, times, now }: Input): Step[] {
   const name = namer(answer, accounts);
   const of = (id: string) => accounts?.find((a) => a.account_ids.includes(id));
-  const out: Step[] = [{ id: "key", kind: "key", title: keyName(key), text: keyText(key, answer, keys) }];
+  const out: Step[] = [{ id: "key", kind: "key", title: keyName(key), text: keyText(key, keys) }];
   const who = answer.answers ?? [];
   if (unnamed(answer)) return [...out, ...unnamedSteps(answer, model, times, now)];
   // what a share is worth among those that answer. Nothing is said when one is not known, as for bought keys
-  const shares = who.map((id) => (known?.get(of(id)?.id ?? "") ?? Number.NaN));
+  const own = keys?.consumers.find((k) => k.name === key)?.answers;
+  const list = own && own.order !== "gateway" ? (own.accounts ?? []) : [];
+  const byShare = own?.order === "by-share" || (!list.length && answer.strategy === "weighted-round-robin");
+  const shares = who.map((id) => (list.length ? (list.find((a) => a.id === id)?.share ?? Number.NaN) : (known?.get(of(id)?.id ?? "") ?? Number.NaN)));
   const all = shares.reduce((a, n) => a + n, 0);
   const week = (id: string) => {
     const left = of(id) ? leftOf(of(id)!, "week") : null;
@@ -123,17 +126,20 @@ export function steps({ answer, model, key, keys, accounts, shares: known, times
   };
 
   who.slice(0, most).forEach((id, i) => {
-    const share = answer.strategy === "weighted-round-robin" && who.length > 1 && all > 0 ? `Gets ${shares[i]} of ${all} requests` : who.length > 1 ? "May answer" : "Answers";
+    const share = byShare && who.length > 1 && all > 0 ? `Gets ${shares[i]} of ${all} requests` : who.length > 1 ? "May answer" : "Answers";
     out.push({ id, kind: "yes", title: name(id), text: share + week(id) });
   });
   if (who.length > most) out.push({ id: "more who answer", kind: "yes", title: `${count(who.length - most)} more accounts`, text: "May answer" });
 
   const rest = answer.accounts.filter((a) => !who.includes(a.id));
   const reach = rest.filter((a) => a.reachable && !a.reasons?.some((r) => closed.includes(r.reason)));
-  const behind = reach.filter((a) => a.reasons?.length === 1 && a.reasons[0]!.reason === "lower_priority");
+  const place = (id: string) => list.findIndex((a) => a.id === id);
+  const behind = reach.filter((a) => a.reasons?.length === 1 && a.reasons[0]!.reason === "lower_priority").sort((a, b) => place(a.id) - place(b.id));
   const first = who.length === 1 ? of(who[0]!) : undefined;
   const words = (a: Answer["accounts"][number]): Step => {
     if (behind.includes(a)) {
+      // the order of a key goes by its list, not by the rank of an account
+      if (own?.order === "fill-first") return { id: a.id, kind: "skip", title: name(a.id), text: a === behind[0] ? `Next, when ${first ? first.name : "the first"} is at its limit` : "After that" };
       const next = answer.strategy === "fill-first" && first && of(a.id)?.priority === first.priority;
       return { id: a.id, kind: "skip", title: name(a.id), text: next ? `Next, when ${first.name} is full` : "Next, lower rank" };
     }
@@ -154,7 +160,7 @@ export function steps({ answer, model, key, keys, accounts, shares: known, times
   if (!who.length) {
     out.push(
       answer.goes_on_with
-        ? { id: "goes on", kind: "yes", title: answer.goes_on_with, text: "The pool goes on with this model" }
+        ? { id: "goes on", kind: "yes", title: answer.goes_on_with, text: "The key goes on with this model" }
         : { id: "refused", kind: "no", title: "Refused", text: refusedText(answer, model) },
     );
   }
@@ -179,7 +185,7 @@ function unnamedSteps(answer: Answer, model: string, times: Times, now: Date): S
   if (!yes) {
     out.push(
       answer.goes_on_with
-        ? { id: "goes on", kind: "yes", title: answer.goes_on_with, text: "The pool goes on with this model" }
+        ? { id: "goes on", kind: "yes", title: answer.goes_on_with, text: "The key goes on with this model" }
         : { id: "refused", kind: "no", title: "Refused", text: refusedText(answer, model) },
     );
   }
@@ -188,12 +194,12 @@ function unnamedSteps(answer: Answer, model: string, times: Times, now: Date): S
 
 const some = (names: string[]) => (names.length > 7 ? `${names.slice(0, 6).join(", ")} and ${count(names.length - 6)} more` : names.join(", "));
 
-function keyText(key: string, answer: Answer, keys?: KeyList) {
+function keyText(key: string, keys?: KeyList) {
   if (keys?.limits === "unlimited") return "Reaches every account, the access rules are off";
   const one = keys?.consumers.find((k) => k.name === key);
-  const pool = answer.pool || one?.pool;
-  if (pool) return `Uses the pool ${pool}`;
-  if (one) return "Accounts picked by hand";
+  const { same_as: same, order = "gateway" } = one?.answers ?? {};
+  if (same) return `Same accounts as ${same}`;
+  if (one) return order === "gateway" ? "Accounts picked by hand" : `Accounts of its own, ${orderLabel(order).toLowerCase()}`;
   return `Reaches all of ${keys?.unnamed_list.find((k) => k.usage_name === key)?.scope || "main"}`;
 }
 

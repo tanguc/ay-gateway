@@ -220,7 +220,7 @@ export function safeLink(raw: string) {
 
 /** Why an account can't go into another group */
 export const scopeWords: Record<string, string> = {
-  account_in_use: "Keys or pools name this account, and they can't use the other group. Take it away from them first.",
+  account_in_use: "Keys name this account, and they can't use the other group. Take it away from them first.",
   group_by_pattern: "The config file puts this account into its group with a pattern, so it can only be changed there.",
   last_in_group: "It is the last account of its group, so it has to stay.",
   unknown_group: "This group is gone.",

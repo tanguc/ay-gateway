@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Account } from "@/api/accounts";
-import { askPool, type Key, type KeyList } from "@/api/keys";
+import { askFollows, type Key, type KeyList } from "@/api/keys";
 import { timesIn } from "@/lib/format";
 import type { Program, Setup } from "./data";
 import { appOf, auditWords, badName, blindText, choicesOf, endsIn, letters, limitLeft, nameFrom, nameless, notWith, readAmount, rowsOf, rulesDiff, stateOf, warningOf, writeAmount } from "./logic";
@@ -9,7 +9,7 @@ import { appKind, byHand, setupPrompt } from "./setup";
 const now = new Date("2026-12-24T15:22:00Z");
 const times = timesIn("+01:00");
 const account = (id: string, more: Partial<Account> = {}) => ({ id, kind: "plan", provider: "claude", name: id.replace(".json", ""), enabled: true, state: "active", limits: [], account_ids: [id], ...more }) as Account;
-const key = (more: Partial<Key> = {}) => ({ name: "bot", scope: "main", accounts: [{ id: "a.json", provider: "claude", disabled: false }], key_list: [{ fingerprint: "0d5258c8", present: true }], state: "active", pool: "", rules: null, last_used_at: now.toISOString(), ...more }) as Key;
+const key = (more: Partial<Key> = {}) => ({ name: "bot", scope: "main", accounts: [{ id: "a.json", provider: "claude", disabled: false }], key_list: [{ fingerprint: "0d5258c8", present: true }], state: "active", rules: null, last_used_at: now.toISOString(), ...more }) as Key;
 const program = (more: Partial<Program>) => ({ consumer: "bot", app: "openai-node", app_kind: "sdk", requests: 5, ...more }) as Program;
 const list = (keys: Key[], more: Partial<KeyList> = {}) =>
   ({ consumers: keys, unnamed_list: [], default_scope: "main", accounts: ["a.json", "b.json"].map((id) => ({ id, provider: "claude", disabled: false, scope: "main" })), ...more }) as unknown as KeyList;
@@ -188,6 +188,7 @@ test("the key Ask AI answers with is marked, with or without a name", () => {
   expect(row().askAi).toBeFalsy();
   const open = rowsOf(list([], { unnamed_list: [{ index: 0, fingerprint: "86f4aa10", ask_ai: true }], scope_list: [{ fingerprint: "1f4e77d0", scope: "team", ask_ai: true }] } as Partial<KeyList>));
   expect(open.map((one) => one.askAi)).toEqual([true, true]);
-  expect(askPool(list([key({ name: "a", pool: "home" }), key({ name: "b", pool: "work", ask_ai: true })]))).toBe("work");
-  expect(askPool(list([key()]))).toBe("");
+  const follows = (same_as: string) => ({ order: "gateway" as const, accounts: [], same_as });
+  expect(askFollows(list([key({ name: "a", answers: follows("c") }), key({ name: "b", answers: follows("work"), ask_ai: true })]))).toBe("work");
+  expect(askFollows(list([key({ ask_ai: true })]))).toBe("");
 });

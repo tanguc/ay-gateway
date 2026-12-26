@@ -235,13 +235,13 @@ function WhyCard({ row, account, accounts, data }: { row: KeyRow; account: Reach
         text: give ? `${row.name} now reaches ${account.name}` : `${row.name} lost ${account.name}`,
         undo: async () => {
           if (await confirmed.run(() => api.post(`${route}/undo`))) toast(`${row.name} is as before`);
-          await readAgain("keys", "pools", "accounts", "history");
+          await readAgain("keys", "accounts", "history");
         },
       });
     } catch (e) {
       toast({ text: say(e), tone: "warn" });
     } finally {
-      void readAgain("keys", "pools", "accounts", "history");
+      void readAgain("keys", "accounts", "history");
     }
   };
 
@@ -271,11 +271,8 @@ function WhyCard({ row, account, accounts, data }: { row: KeyRow; account: Reach
           </Button>
         )}
         {elsewhere && can("keys", "change") && <ButtonLink to={`/keys/${part(row.name)}`}>Change it in Keys</ButtonLink>}
-        {why.pool && (
-          <ButtonLink to={`/pools/${part(why.pool)}`}>
-            Open the pool
-          </ButtonLink>
-        )}
+        {why.same && <ButtonLink to={`/keys/${part(why.same)}`}>Open {why.same}</ButtonLink>}
+        {row.key && !why.may && !why.same && row.key.answers?.order === "by-share" && <ButtonLink to={`/keys/${part(row.name)}`}>Open the key</ButtonLink>}
       </div>
     </aside>
   );

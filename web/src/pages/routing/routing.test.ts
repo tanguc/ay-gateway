@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Account } from "@/api/accounts";
+import type { KeyList } from "@/api/keys";
 import { timesIn } from "@/lib/format";
 import { type Answer, headline, lengthOptions, namer, rankName, rankOptions, seconds, steps, wrongNumber } from "./logic";
 
@@ -46,10 +47,19 @@ test("tells the next one, the ones in trouble and the ones without access apart"
     result: "one",
     answers: ["a"],
     strategy: "fill-first",
-    accounts: [line("a"), line("b", ["lower_priority"]), line("c", ["lower_priority"]), line("d", ["needs_sign_in"]), line("e", ["model_not_offered", "limit_reached"]), line("f", ["not_in_pool"], { reachable: false })],
+    accounts: [line("a"), line("b", ["lower_priority"]), line("c", ["lower_priority"]), line("d", ["needs_sign_in"]), line("e", ["model_not_offered", "limit_reached"]), line("f", ["not_in_accounts"], { reachable: false })],
   });
   const all = way(a, [account("a"), account("b"), account("c", { priority: -10 })]);
   expect(all.map((one) => one.text).slice(1)).toEqual(["Answers", "Next, when a is full", "Next, lower rank", "Needs a sign-in", "Does not offer Luna", "No access: f"]);
+});
+
+test("the order of a key goes before the rule for all", () => {
+  const keys = (answers: object) => ({ consumers: [{ name: "laptop", answers }], unnamed_list: [] }) as unknown as KeyList;
+  const texts = (a: Answer, answers: object) => steps({ answer: a, model: "Luna", key: "laptop", keys: keys(answers), accounts: ["a", "b", "c"].map((id) => account(id)), times: timesIn("UTC"), now: new Date("2026-12-24T12:00:00Z") }).map((one) => one.text);
+  const first = answer({ result: "one", answers: ["b"], accounts: [line("a", ["lower_priority"]), line("b"), line("c", ["lower_priority"])] });
+  expect(texts(first, { order: "fill-first", accounts: [{ id: "b" }, { id: "c" }, { id: "a" }] })).toEqual(["Accounts of its own, one after the other", "Answers", "Next, when b is at its limit", "After that"]);
+  const both = answer({ result: "one_of", answers: ["a", "b"], strategy: "round-robin", accounts: [line("a"), line("b")] });
+  expect(texts(both, { order: "by-share", accounts: [{ id: "a", share: 70 }, { id: "b", share: 30 }], same_as: "phone" })).toEqual(["Same accounts as phone", "Gets 70 of 100 requests", "Gets 30 of 100 requests"]);
 });
 
 test("without the right to see accounts it says how many answer and how many don't", () => {
