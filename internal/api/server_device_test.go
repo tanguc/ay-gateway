@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 )
 
@@ -357,6 +358,17 @@ func TestAComputerKeepsUpWithTheKeys(t *testing.T) {
 		t.Error("a pause is not shown")
 	}
 	mac.done(t)
+	// so do all of them while every key is paused
+	e.must(t, 200, "PATCH", v8c+"/bot/rules", `{"paused":false}`)
+	mac.done(t)
+	is(t, bob.waiting(t), "")
+	e.must(t, 200, "PUT", "/v8/management/access/pause", "")
+	is(t, bob.waiting(t), "bot changed")
+	if got = mac.ok(t, "GET", "/keys", nil); !got.Keys[0].Paused {
+		t.Error("the pause of all keys is not shown")
+	}
+	e.must(t, 200, "DELETE", "/v8/management/access/pause", "")
+	is(t, bob.waiting(t), "")
 	end := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	e.must(t, 200, "PATCH", v8c+"/bot/rules", `{"paused":false,"expires_at":"`+end.Format(time.RFC3339)+`"}`)
 	if got = mac.ok(t, "GET", "/keys", nil); got.Keys[0].Paused || got.Keys[0].Ends == nil || !got.Keys[0].Ends.Equal(end) {
@@ -398,23 +410,45 @@ func TestAComputerKeepsUpWithTheKeys(t *testing.T) {
 	}
 }
 
-// an answer without keys would take every command away, so what cannot be read
-// is an error, and never the end of a token
+// an answer without a key takes its command away, so the list never comes from
+// a file the gateway has not taken, wherever that was cut off
 func TestAComputerIsNotToldNothingByMistake(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)
 	ada := e.owner(t)
 	mac := e.connected(t, ada)
 	e.users(t, "acme", ada)
 	is(t, mac.keys(t), "acme")
+	first := mac.ok(t, "GET", "/keys", nil)
+	mac.done(t)
 	good := e.file(t)
-	if err := os.WriteFile(e.path, []byte("access: [\n"), 0o600); err != nil {
+	with := func(what, text string) {
+		t.Helper()
+		if err := os.WriteFile(e.path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := mac.ok(t, "GET", "/keys", nil); got.Revision != first.Revision || len(got.Keys) != 1 || got.Keys[0].Key != acmeKey {
+			t.Fatalf("%s: %+v", what, got.Keys)
+		}
+	}
+	for i := range good {
+		with(fmt.Sprintf("cut after %d bytes", i), good[:i])
+	}
+	for what, text := range map[string]string{
+		"nothing in it": "{}\n", "a comment": "# x\n", "not YAML": "access: [\n",
+		"a wrong setting and no pins": strings.Replace(good[:strings.Index(good, "      pins:")], "port: 8317", "port: nonsense", 1),
+		"the pins one level off":      strings.Replace(good, "      pins:\n", "    pins:\n", 1),
+		"another name, not taken yet": strings.Replace(good, "        acme:\n", "        other:\n", 1),
+	} {
+		with(what, text)
+	}
+	if err := os.Remove(e.path); err != nil {
 		t.Fatal(err)
 	}
-	mac.no(t, 500, "read_failed", "GET", "/keys", nil)
-	if err := os.WriteFile(e.path, []byte(good), 0o600); err != nil {
-		t.Fatal(err)
+	if got := mac.ok(t, "GET", "/keys", nil); got.Revision != first.Revision {
+		t.Errorf("without a file: %+v", got.Keys)
 	}
-	is(t, mac.keys(t), "acme")
+	is(t, ada.waiting(t), "")
+	with("the file from before", good)
 
 	people, err := os.ReadFile(e.people)
 	if err != nil {
@@ -714,5 +748,136 @@ func TestAnOldPageGivesNobodyAKeyBack(t *testing.T) {
 				t.Errorf("%s takes %s", path, r.Method)
 			}
 		}
+	}
+}
+
+// watched asks for the keys of a computer all the time while something changes.
+// Every answer has to have as many keys as the first one.
+func (d *computer) watched(t *testing.T, change func()) {
+	t.Helper()
+	want := d.keys(t)
+	stop, done := make(chan struct{}), make(chan struct{})
+	asked := 0
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(time.Millisecond):
+			}
+			rec, out := d.try(t, "GET", "/keys", nil)
+			names := []string{}
+			for _, one := range out.Keys {
+				names = append(names, one.Name)
+			}
+			if asked++; rec.Code != 200 || strings.Join(names, " ") != want {
+				t.Errorf("in between = %d %q %s, want %q", rec.Code, names, out.Error, want)
+				return
+			}
+		}
+	}()
+	change()
+	time.Sleep(20 * time.Millisecond)
+	close(stop)
+	<-done
+	if asked == 0 {
+		t.Error("nobody asked")
+	}
+	is(t, d.keys(t), want)
+}
+
+// what changes a key or its settings never takes it out of the list
+func TestNoChangeOfAKeyTakesItAway(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	mac := e.connected(t, ada)
+	e.must(t, 201, "POST", v8c, `{"name":"lead","accounts":["one.json"],"users":["me"]}`)
+	e.must(t, 201, "POST", v8c, `{"name":"bot","accounts":["one.json","two.json"],"users":["me"]}`)
+	e.must(t, 201, "POST", "/v8/management/key-templates", `{"name":"plain","accounts":["two.json"]}`)
+	is(t, mac.keys(t), "bot lead")
+	e.host.slow(5 * time.Millisecond)
+	mac.watched(t, func() {
+		for _, op := range [][3]string{
+			{"PUT", "/bot/note", `{"note":"hello"}`},
+			{"PUT", "/bot/accounts", `{"same_as":"lead"}`},
+			{"PUT", "/lead/accounts", `{"accounts":["two.json"]}`},
+			{"PUT", "/bot/accounts", `{"accounts":["client-1.json"]}`},
+			{"POST", "/bot/undo", ``},
+			{"POST", "/bot/key", `{"overlap_minutes":60}`},
+			{"PATCH", "/bot/rules", `{"paused":true}`},
+			{"DELETE", "/bot/overlap", ``},
+			{"PATCH", "/bot/rules", `{"paused":false}`},
+			{"POST", "/bot/key", ``},
+			{"PUT", "/bot/template", `{"template":"plain"}`},
+			{"POST", "/bot/key", ``},
+			{"DELETE", "/bot/template", ``},
+		} {
+			e.must(t, 200, op[0], v8c+op[1], op[2])
+		}
+		// a save of the whole config answers before the gateway runs on it
+		e.must(t, 200, "PUT", "/v8/management/config.yaml", strings.Replace(e.file(t), "# kept comment", "# another comment", 1))
+	})
+	// a new key that the plugin refuses goes back to the one before
+	e.host.set(func(f *fakeScopeHost) { f.refuse = true })
+	if status, _, raw := e.do(t, "POST", v8c+"/lead/key", ""); status != 502 {
+		t.Errorf("a refused key = %d %s", status, raw)
+	}
+	e.host.set(func(f *fakeScopeHost) { f.refuse = false })
+	is(t, mac.keys(t), "bot lead")
+	e.restart()
+	is(t, mac.keys(t), "bot lead")
+}
+
+// a config the gateway saved and does not run on is no list of keys
+func TestComputersWaitForTheRunningConfig(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	mac := e.connected(t, ada)
+	e.users(t, "acme", ada)
+	running := e.host.current()
+
+	// account-scope refused it
+	e.host.set(func(f *fakeScopeHost) { f.degraded = true })
+	mac.no(t, 500, "read_failed", "GET", "/keys", nil)
+	e.host.set(func(f *fakeScopeHost) { f.degraded = false })
+	is(t, mac.keys(t), "acme")
+
+	// another one is saved, and the plugins are empty while the gateway stops
+	e.host.apply(&config.Config{})
+	got := make(chan string, 1)
+	go func() {
+		rec, out := mac.try(t, "GET", "/keys", nil)
+		got <- fmt.Sprint(rec.Code, " ", len(out.Keys))
+	}()
+	select {
+	case answer := <-got:
+		t.Fatalf("answered from an empty config: %s", answer)
+	case <-time.After(60 * time.Millisecond):
+	}
+	e.host.apply(running)
+	is(t, <-got, "200 1")
+}
+
+// after a start the accounts load first. Without them every key looks changed
+func TestComputersWaitForTheAccounts(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	mac := e.connected(t, e.owner(t))
+	ready := make(chan struct{})
+	e.server.HoldModelRequests(ready)
+	(&computer{e: e, token: "aypc_x"}).no(t, 401, "signed_out", "GET", "/keys", nil)
+	got := make(chan int, 1)
+	go func() {
+		rec, _ := mac.try(t, "GET", "/keys", nil)
+		got <- rec.Code
+	}()
+	select {
+	case status := <-got:
+		t.Fatalf("not held: %d", status)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(ready)
+	if status := <-got; status != 200 {
+		t.Errorf("= %d", status)
 	}
 }

@@ -135,6 +135,10 @@ func (p *Page) asComputer(next func(*gin.Context, adminpeople.Computer)) gin.Han
 			refuseComputer(c, err)
 			return
 		}
+		// before the accounts are there, every key would look changed
+		if p.opts.Hold(c); c.IsAborted() {
+			return
+		}
 		next(c, one)
 	}
 }

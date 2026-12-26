@@ -30,7 +30,7 @@ func (s *Server) registerAdminPage() {
 		}
 	})
 	adminpage.New(adminpage.Options{
-		Gateway: s.mgmt, Router: s.engine, Available: s.managementAvailable, Version: buildinfo.Version,
+		Gateway: s.mgmt, Router: s.engine, Available: s.managementAvailable, Hold: s.holdAtStart, Version: buildinfo.Version,
 		Mode: func() string {
 			if cfg := s.getConfig(); cfg != nil {
 				return cfg.RemoteManagement.AdminPage

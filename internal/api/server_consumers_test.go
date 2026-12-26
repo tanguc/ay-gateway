@@ -98,9 +98,25 @@ type fakeScopeHost struct {
 	applied  int
 	// follow makes the plugin run whenever the config turns it on
 	follow, installed bool
+	// delay is how long the plugins take for a config
+	delay time.Duration
+}
+
+func (f *fakeScopeHost) set(change func(*fakeScopeHost)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change(f)
+}
+
+func (f *fakeScopeHost) slow(delay time.Duration) {
+	f.set(func(f *fakeScopeHost) { f.delay = delay })
 }
 
 func (f *fakeScopeHost) apply(cfg *config.Config) {
+	f.mu.Lock()
+	delay := f.delay
+	f.mu.Unlock()
+	time.Sleep(delay)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.running = cfg

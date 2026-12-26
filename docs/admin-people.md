@@ -431,11 +431,14 @@ request is in the request log.
 
 - `provider` is `claude`, `codex`, `copilot`, `gemini` or another one the gateway has, `mixed` when the accounts of the
   key have several, and `""` for a key without an account.
-- A paused key stays in the list with `paused`, and one that ends has `ends_at`, also when that is over: both can work
-  again. A revoked key is not in it. While a renewed key overlaps with the old one, the new one is there.
+- A paused key stays in the list with `paused`, also while all keys are paused, and one that ends has `ends_at`, also
+  when that is over: they can work again. A revoked key is not in it. While a renewed key overlaps with the old one, the new one is there.
 - What a person may have is looked up at each request. 401 `signed_out` means the token is over. When the gateway can't
   read its keys or its people, it says so with another code (`read_failed`, `people_damaged`) and never with an empty
   list.
+- The keys are the ones the gateway runs on. A config file that is half written or refused changes nothing here. After a
+  save the answer waits until the gateway runs on it, and is 500 `read_failed` when it doesn't within 5 seconds. After a
+  start it waits until the accounts are loaded.
 - A code works once, for 10 minutes and until a restart. After 10 wrong ones in 10 minutes a person and an address wait
   (429 `slow_down`), with a right one too.
 - A token ends when its computer is taken away, when the person is removed or switched off, when they choose a new

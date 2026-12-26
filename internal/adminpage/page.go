@@ -101,6 +101,8 @@ type Options struct {
 	// SentHeaders are the values of the headers the config sends to providers.
 	// For some accounts they are the key, whatever the header is called
 	SentHeaders func() []string
+	// Hold keeps a request while the accounts load after a start
+	Hold func(*gin.Context)
 	// OwnPort is the port the gateway listens on, see ModelQuestion
 	OwnPort func() int
 }
@@ -131,6 +133,9 @@ func New(opts Options) *Page {
 	}
 	if opts.OwnPort == nil {
 		opts.OwnPort = func() int { return 0 }
+	}
+	if opts.Hold == nil {
+		opts.Hold = func(*gin.Context) {}
 	}
 	if opts.Confirm == nil {
 		opts.Confirm = func() string { return ConfirmAlways }

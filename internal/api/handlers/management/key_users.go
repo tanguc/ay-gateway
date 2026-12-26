@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
+	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/usageaccess"
 )
@@ -294,16 +295,72 @@ func (h *Handler) keepUsers(c *gin.Context, person Person, before *consumers.Sta
 }
 
 // KeysOfPeople returns the client keys the computers of these people should
-// have now, with the key itself. It waits for a change that is under way: a new
-// key must not get out before the gateway limits it.
+// have now, with the key itself. A computer drops every key that is missing here,
+// so they come from the config the gateway runs on and never from the file: that
+// can be half written or refused. A save that is not taken yet is waited for, and
+// when the gateway does not take it there is an error.
 func (h *Handler) KeysOfPeople(ids ...string) (map[string][]adminpeople.PersonKey, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), runningWait)
+	defer cancel()
+	for {
+		if out, err := h.keysOfPeople(ctx, ids); !errors.Is(err, errNotTaken) {
+			return out, err
+		}
+		// without the lock, so that nobody waits for a config that never comes
+		select {
+		case <-ctx.Done():
+			return nil, errNotTaken
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// runningWait is more than the gateway takes for a config it has just saved.
+const runningWait = 5 * time.Second
+
+var errNotTaken = errors.New("the gateway does not run on its saved config yet")
+
+// runningKeys are the keys, the pins and the pause of all keys, from one config
+// that account-scope runs on. It is errNotTaken while a newer one is saved.
+func (h *Handler) runningKeys(ctx context.Context) (state *consumers.State, allPaused bool, err error) {
+	host := h.accountScopeHost()
+	h.mu.Lock()
+	if h.cfg == nil {
+		h.mu.Unlock()
+		return nil, false, errNotTaken
+	}
+	var running *config.Config
+	want := h.cfg.SourceHash
+	if host == nil {
+		running = h.cfg.CloneForRuntime()
+	}
+	h.mu.Unlock()
+	if host != nil {
+		err = host.WaitPluginConfig(ctx, consumers.PluginID, func(cfg *config.Config) bool {
+			running = cfg
+			return true
+		})
+	}
+	if running != nil && running.SourceHash != want {
+		return nil, false, errNotTaken
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if state = consumers.FromConfig(running); state == nil {
+		return nil, false, errors.New("the pins of the running config cannot be read")
+	}
+	return state, running.KeysPaused != nil, nil
+}
+
+func (h *Handler) keysOfPeople(ctx context.Context, ids []string) (map[string][]adminpeople.PersonKey, error) {
 	h.consumers.mu.Lock()
 	defer h.consumers.mu.Unlock()
 	out := map[string][]adminpeople.PersonKey{}
 	for _, id := range ids {
 		out[id] = []adminpeople.PersonKey{}
 	}
-	state, err := h.consumerState()
+	state, allPaused, err := h.runningKeys(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -321,6 +378,7 @@ func (h *Handler) KeysOfPeople(ids ...string) (map[string][]adminpeople.PersonKe
 				if !works {
 					break
 				}
+				key.Paused = key.Paused || allPaused
 				one = &key
 			}
 			out[user.ID] = append(out[user.ID], *one)
