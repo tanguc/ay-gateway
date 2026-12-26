@@ -210,7 +210,7 @@ retain the corresponding business operation's fields.
 | `/consumers/<name>/answers` | GET | Dry run: which account would answer, see [Who answers](#who-answers). |
 | `/consumers/<name>/usage-access` | PUT | Set whose usage a consumer sees, see [Usage for client keys](#usage-for-client-keys). |
 | `/unnamed-keys/<fingerprint>/usage-access` | PUT | The same for a key without a name. |
-| `/consumers/<name>/users` | PUT | Set the people whose computers get the key, see [Computers](#computers). |
+| `/consumers/<name>/users` | PATCH | Add or take away people whose computers get the key, see [Computers](#computers). |
 | `/devices` | POST | Connect a computer of a person, see [Computers](#computers). |
 | `/consumers/<name>/note` | PUT | Set the note of a consumer. |
 | `/unnamed-keys/<fingerprint>/note` | PUT | Set the note of a key without a name. |
@@ -462,10 +462,12 @@ Errors are `{"error": "<code>", "message": "..."}` and never repeat what was sen
 On a gateway with [people](admin-people.md) a consumer can have users. Their computers get its key by themselves, now and
 after each renewal, see [who uses a key](admin-people.md#who-uses-a-key).
 
-- `POST /consumers` takes `"users": ["<person id>"]`, and `PUT /consumers/<name>/users` takes `{"users": [...]}`, the
-  whole new list. `"me"` is the only owner of the gateway. With none or several it is 409 `choose_person`, and somebody
-  who isn't there or is switched off is 400 `unknown_person`. Nothing is made or changed then. Setting users needs
-  neither `force` nor `account-scope`.
+- `POST /consumers` takes `"users": ["<person id>"]`, and `PATCH /consumers/<name>/users` takes
+  `{"add": ["<person id>"], "remove": ["<person id>"]}`. Both can be left out, and whoever is in neither stays. Adding
+  somebody who has the key and removing somebody who doesn't is no error.
+- `"me"` is the only owner of the gateway. With none or several it is 409 `choose_person`, and adding somebody who isn't
+  there or is switched off is 400 `unknown_person`. Nothing is made or changed then. Changing users needs neither
+  `force` nor `account-scope`.
 - `GET /consumers` has `users` for each consumer, with `id` and `name`.
 - `POST /devices` with `{"name": "MacBook", "person": "<person id>"}` connects a computer without a code, for a machine
   that has the management key. Without `person` it is for the only owner. The answer has the token this once:

@@ -137,7 +137,7 @@ POST /settings/other-devices/open
 POST /roles/:id/remove
 PUT /roles/:id`
 	some := `PATCH /people/:id
-PUT /consumers/:name/users
+PATCH /consumers/:name/users
 POST /accounts/status`
 	set := `PATCH /consumers/:name/rules
 PATCH /key-templates/:name

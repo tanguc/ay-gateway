@@ -320,7 +320,7 @@ Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /ga
 | `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
 | `POST /consumers` | `keys` change, with `accounts` also `accounts` see | takes `same_as` or `template` in place of `accounts`, and `order` and `next_models` with them |
 | `PUT /consumers/<name>/accounts`, `POST /keys/<fingerprint>/name` | `keys` change, with `accounts` also `accounts` see | `accounts`, `order`, `next_models` or `same_as`, see [who answers a key](management-api-v8.md#accounts-order-and-shares) |
-| `PUT /consumers/<name>/users` | `keys` change, for others than oneself also `people` see | `{"users": ["<id>", "me"]}`, see [who uses a key](#who-uses-a-key). Asks each time when it adds somebody |
+| `PATCH /consumers/<name>/users` | `keys` change, for others than oneself also `people` see | `{"add": ["<id>", "me"], "remove": ["<id>"]}`, see [who uses a key](#who-uses-a-key). Asks each time when it adds somebody |
 | `PATCH /consumers/<name>/rules` | `keys` change | the [rules](management-api-v8.md#rules) of a key. For a key made elsewhere also `confirm_name` |
 | `GET /ask`, `POST /ask` and below | `ask` use, the settings owners only. Without it `GET /ask` says only `{"may_ask": false}` | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit`. `account` takes `accounts` names |
@@ -380,13 +380,16 @@ people, with the management key or with `ay` are not in it until a computer of t
 A client key can have users: people whose [computers](#computers) get it by themselves. They say nothing about what the
 key may do, and a key without users works like any other. Keys that were there before this have none.
 
-- `POST /consumers` takes `users`, a list of person ids, and `PUT /consumers/<name>/users` the whole new list. `[]` is
-  nobody. `"me"` is the person who asks, and for the management key the only owner: with none or several it is 409
-  `choose_person`. A key is made with its users or not at all.
+- `POST /consumers` takes `users`, a list of person ids. A key is made with its users or not at all.
+- `PATCH /consumers/<name>/users` takes `add` and `remove`, two such lists. Both can be left out. Whoever is in neither
+  stays as they are, so a page that was opened earlier gives nobody a key back. Adding somebody who has the key already
+  and removing somebody who doesn't is no error. The same person in both is 400 `invalid_body`.
+- `"me"` is the person who asks, and for the management key the only owner: with none or several it is 409
+  `choose_person`.
 - `GET /consumers` has `"users": [{"id": "5f0c...", "name": "Ada"}]` for each key, with `"off": true` for somebody who is
   switched off.
 - Without `people` see a person reads only themselves there, and in `other_users` how many others there are. They add
-  or take away only themselves: `["me"]` or `[]`, and the others stay. Anybody else in the list is 403 `no_right`.
+  or take away only themselves. Anybody else in a list is 403 `no_right`.
 - Somebody limited to accounts chooses users only for keys they see, and can be a user only of keys within their
   accounts: 409 `outside_accounts`. When a key gets other accounts later, their computers lose it until it is within
   them again.
@@ -580,6 +583,7 @@ change made in the back office, and has lines for sign-ins, links, new passwords
 of people and roles.
 Failed sign-ins are in it too, without the name that was typed: people type passwords there. It never has a password, a
 link, a key, a code, a token or a hash.
+A role with `history` see reads the names of a key's users in the lines about that key, also without `people` see.
 
 The file has a size limit, so nobody may fill it as fast as they like:
 

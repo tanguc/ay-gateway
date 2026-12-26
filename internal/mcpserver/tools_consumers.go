@@ -211,13 +211,13 @@ var consumerTools = []toolSpec{
 		},
 	},
 	{
-		name: "consumer_set_users", title: "Change who uses a consumer", effect: destructive, idempotent: true,
-		description: "Set the people who use a client key. The computers they connected get the key by themselves, now and after each renewal, and take it away when a person is no longer in the list. The key works on wherever else it is: consumer_replace_key ends it there. consumers_list shows the users of each key.",
-		routes:      []string{"PUT /v8/management/consumers/:name/users"},
-		props:       props("name", pStr("Name of the consumer."), "users", pStrs(usersText+" The whole new list, empty for nobody.")),
-		req:         []string{"name", "users"},
+		name: "consumer_change_users", title: "Change who uses a consumer", effect: destructive, idempotent: true,
+		description: "Add people who use a client key, or take them away. The computers they connected get the key by themselves, now and after each renewal, and lose it when the person is taken away. Whoever is not named stays. The key works on wherever else it is: consumer_replace_key ends it there. consumers_list shows the users of each key.",
+		routes:      []string{"PATCH /v8/management/consumers/:name/users"},
+		props:       props("name", pStr("Name of the consumer."), "add", pStrs(usersText), "remove", pStrs("People to take away, as person ids or \"me\".")),
+		req:         []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return call(ctx, c, http.MethodPut, consumerPath(a, "/users"), nil, a.pick("users"))
+			return call(ctx, c, http.MethodPatch, consumerPath(a, "/users"), nil, a.pick("add", "remove"))
 		},
 	},
 	{

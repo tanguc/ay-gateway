@@ -193,7 +193,7 @@ var limitedRoutes = []string{
 	"POST /v8/management/consumers/:name/key", "DELETE /v8/management/consumers/:name", "GET /v8/management/consumers/:name/answers",
 	"PUT /v8/management/consumers/:name/template", "DELETE /v8/management/consumers/:name/template",
 	"POST /v8/management/consumers/:name/undo", "GET /v8/management/consumers/:name/setup",
-	"PUT /v8/management/consumers/:name/note", "PUT /v8/management/consumers/:name/users", "DELETE /v8/management/consumers/:name/overlap",
+	"PUT /v8/management/consumers/:name/note", "PATCH /v8/management/consumers/:name/users", "DELETE /v8/management/consumers/:name/overlap",
 	"GET /v8/management/key-templates", "POST /v8/management/key-templates", "PATCH /v8/management/key-templates/:name", "DELETE /v8/management/key-templates/:name",
 }
 

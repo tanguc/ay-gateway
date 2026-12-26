@@ -146,7 +146,7 @@ var rules = map[string]rule{
 	"PUT /consumers/:name/usage-access": right(adminpeople.Keys, adminpeople.Change, askNever).owners(),
 	// the handler asks when it adds somebody, who gets the key itself then. For
 	// others than oneself it also takes the right to see people
-	"PUT /consumers/:name/users":            right(adminpeople.Keys, adminpeople.Change, askSome),
+	"PATCH /consumers/:name/users":          right(adminpeople.Keys, adminpeople.Change, askSome),
 	"PUT /consumers/:name/note":             right(adminpeople.Keys, adminpeople.Change, askNever),
 	"POST /consumers/:name/revoke":          right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"GET /consumers/:name/answers":          right(adminpeople.Keys, adminpeople.See, askNever),

@@ -90,10 +90,9 @@ func (u usersPlan) said() string {
 	return strings.Join(said, "; ")
 }
 
-// planUsers reads who should use a key, from now on. Someone who does not see
-// people speaks for themselves alone: the others stay as they are.
-func (p Person) planUsers(state *consumers.State, name string, pin consumers.Pin, had []adminpeople.Person, asked []string) (usersPlan, error) {
-	var out usersPlan
+// idsOf turns "me" into an id. Someone who does not see people speaks for
+// themselves alone.
+func (p Person) idsOf(asked []string) ([]string, error) {
 	asked = slices.Clone(asked)
 	for i, id := range asked {
 		if id != meUser {
@@ -102,35 +101,41 @@ func (p Person) planUsers(state *consumers.State, name string, pin consumers.Pin
 		if asked[i] = p.ID; p.ID == "" {
 			only, err := adminpeople.Default().OnlyOwner()
 			if err != nil {
-				return out, peopleError(err)
+				return nil, peopleError(err)
 			}
 			asked[i] = only.ID
 		}
 	}
-	if !p.seesPeople() {
-		if slices.ContainsFunc(asked, func(id string) bool { return id != p.ID }) {
-			return out, errPeople
-		}
-		for _, one := range had {
-			if one.ID != p.ID {
-				out.next = append(out.next, one.ID)
-			}
-		}
+	if !p.seesPeople() && slices.ContainsFunc(asked, func(id string) bool { return id != p.ID }) {
+		return nil, errPeople
 	}
-	for _, id := range asked {
-		if !slices.Contains(out.next, id) {
-			out.next = append(out.next, id)
-		}
+	return asked, nil
+}
+
+// planUsers adds people to the ones who use a key and takes others away. Who
+// is not named stays as they are.
+func (p Person) planUsers(state *consumers.State, name string, pin consumers.Pin, had []adminpeople.Person, add, remove []string) (out usersPlan, err error) {
+	if add, err = p.idsOf(add); err != nil {
+		return out, err
+	}
+	if remove, err = p.idsOf(remove); err != nil {
+		return out, err
+	}
+	if slices.ContainsFunc(add, func(id string) bool { return slices.Contains(remove, id) }) {
+		return out, &updateError{http.StatusBadRequest, "invalid_body", "add and remove name the same person"}
 	}
 	for _, one := range had {
-		if !slices.Contains(out.next, one.ID) {
+		if slices.Contains(remove, one.ID) {
 			out.removed = append(out.removed, one)
+		} else {
+			out.next = append(out.next, one.ID)
 		}
 	}
-	for _, id := range out.next {
-		if slices.ContainsFunc(had, func(one adminpeople.Person) bool { return one.ID == id }) {
+	for _, id := range add {
+		if slices.Contains(out.next, id) {
 			continue
 		}
+		out.next = append(out.next, id)
 		one, err := adminpeople.Default().Find(id)
 		if err != nil {
 			return out, peopleError(err)
@@ -189,17 +194,16 @@ func (p Person) addUsers(v *consumerView, pin consumers.Pin) {
 	}
 }
 
-// PutConsumerUsers sets the people whose computers get the key of a consumer. It
-// changes nothing for the key, so it needs neither the plugin nor force.
-func (h *Handler) PutConsumerUsers(c *gin.Context) {
+// PatchConsumerUsers adds people whose computers get the key of a consumer, and
+// takes others away. It never takes a whole list: a page that was opened earlier
+// would give the key back to somebody who lost it. It changes nothing for the key,
+// so it needs neither the plugin nor force.
+func (h *Handler) PatchConsumerUsers(c *gin.Context) {
 	var body struct {
-		Users *[]string `json:"users"`
+		Add    []string `json:"add"`
+		Remove []string `json:"remove"`
 	}
-	err := readConsumerBody(c, &body)
-	if err == nil && body.Users == nil {
-		err = &updateError{http.StatusBadRequest, "invalid_body", "give users, an empty list takes everybody away"}
-	}
-	if err != nil {
+	if err := readConsumerBody(c, &body); err != nil {
 		refuseConsumer(c, err)
 		return
 	}
@@ -228,7 +232,7 @@ func (h *Handler) PutConsumerUsers(c *gin.Context) {
 	}
 	var plan usersPlan
 	if err == nil {
-		plan, err = person.planUsers(state, name, pin, adminpeople.Default().UsersOf(name, pin.KeySums), *body.Users)
+		plan, err = person.planUsers(state, name, pin, adminpeople.Default().UsersOf(name, pin.KeySums), body.Add, body.Remove)
 	}
 	if unsure, _ := c.Request.Context().Value(notAddingKey{}).(bool); err == nil && unsure && len(plan.added) > 0 {
 		err = &updateError{http.StatusConflict, AddingNeedsConfirm, "this adds somebody, which has to be confirmed"}
@@ -276,7 +280,7 @@ func (h *Handler) keepUsers(c *gin.Context, person Person, before *consumers.Sta
 	if len(req.users) == 0 {
 		return nil
 	}
-	plan, err := person.planUsers(before, change.Name, *change.Pin, nil, req.users)
+	plan, err := person.planUsers(before, change.Name, *change.Pin, nil, req.users, nil)
 	if err != nil {
 		return err
 	}

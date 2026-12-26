@@ -78,7 +78,7 @@ func (s *Server) registerManagementV8Routes() {
 	v8.DELETE("/consumers/:name/counts", s.mgmt.ResetConsumerCounts)
 	v8.PUT("/consumers/:name/note", s.mgmt.PutConsumerNote)
 	v8.PUT("/consumers/:name/usage-access", s.mgmt.PutConsumerUsageAccess)
-	v8.PUT("/consumers/:name/users", s.mgmt.PutConsumerUsers)
+	v8.PATCH("/consumers/:name/users", s.mgmt.PatchConsumerUsers)
 	v8.POST("/devices", s.mgmt.PostDevice)
 	v8.PUT("/consumers/:name/template", s.mgmt.AttachKeyTemplate)
 	v8.DELETE("/consumers/:name/template", s.mgmt.DetachKeyTemplate)

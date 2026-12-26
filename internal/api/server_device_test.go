@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,14 +124,26 @@ func (u *user) waiting(t *testing.T) string {
 	return strings.Join(out, ", ")
 }
 
+// users makes these people the only ones who use a key.
 func (e *peopleEnv) users(t *testing.T, name string, who ...*user) {
 	t.Helper()
-	ids := []string{}
+	add, remove := []string{}, []string{}
 	for _, one := range who {
-		ids = append(ids, one.id)
+		add = append(add, one.id)
 	}
-	raw, _ := json.Marshal(m{"users": ids})
-	e.must(t, 200, "PUT", v8c+"/"+name+"/users", string(raw))
+	for _, one := range e.must(t, 200, "GET", v8c, "")["consumers"].([]any) {
+		one := one.(map[string]any)
+		if one["name"] != name {
+			continue
+		}
+		for _, had := range one["users"].([]any) {
+			if id := had.(map[string]any)["id"].(string); !slices.Contains(add, id) {
+				remove = append(remove, id)
+			}
+		}
+	}
+	raw, _ := json.Marshal(m{"add": add, "remove": remove})
+	e.must(t, 200, "PATCH", v8c+"/"+name+"/users", string(raw))
 }
 
 func is(t *testing.T, got, want string) {
@@ -525,7 +538,7 @@ func TestTheManagementKeyConnectsAComputer(t *testing.T) {
 	refused(409, "too_many", `{"name":"MacBook","person":"`+bob.id+`"}`)
 	e.member(t, ada, "Carol", "owner", nil)
 	refused(409, "choose_person", `{"name":"MacBook"}`)
-	if got, _, _ := e.do(t, "PUT", v8c+"/acme/users", `{"users":["me"]}`); got != 409 {
+	if got, _, _ := e.do(t, "PATCH", v8c+"/acme/users", `{"add":["me"]}`); got != 409 {
 		t.Errorf("me without one owner = %d", got)
 	}
 }
@@ -560,34 +573,39 @@ func TestWhoChoosesTheUsers(t *testing.T) {
 	// adding asks each time, taking away does not, and neither does the same list
 	ada.ok(t, "POST", "/consumers", m{"name": "bot", "accounts": []string{"two.json"}, "users": []string{"me"}})
 	is(t, usersOf(ada, "bot"), "Ada")
-	ada.ok(t, "PUT", "/consumers/bot/users", m{"users": []string{"me"}})
-	ada.sure(t, "PUT", "/consumers/bot/users", m{"users": []string{ada.id, bob.id, viewer.id, bob.id}})
+	line := e.lastLine(t)
+	ada.ok(t, "PATCH", "/consumers/bot/users", m{"add": []string{"me"}, "remove": []string{bob.id, "nobody"}})
+	ada.ok(t, "PATCH", "/consumers/bot/users", m{})
+	is(t, e.lastLine(t), line)
+	ada.sure(t, "PATCH", "/consumers/bot/users", m{"add": []string{ada.id, bob.id, viewer.id, bob.id}})
 	has(t, e.lastLine(t), `"person":"Ada"`, `"target":"bot"`, "users added: Bob, Carol")
-	ada.ok(t, "PUT", "/consumers/bot/users", m{"users": []string{bob.id}})
+	ada.ok(t, "PATCH", "/consumers/bot/users", m{"remove": []string{"me", viewer.id}})
 	has(t, e.lastLine(t), "users taken away: Ada, Carol")
-	ada.sure(t, "PUT", "/consumers/bot/users", m{"users": []string{"me", bob.id}})
-	ada.sureNo(t, 400, "unknown_person", "PUT", "/consumers/bot/users", m{"users": []string{"nobody"}})
-	ada.no(t, 400, "invalid_body", "PUT", "/consumers/bot/users", m{})
-	ada.sureNo(t, 404, "not_found", "PUT", "/consumers/nothing/users", m{"users": []string{"me"}})
+	ada.sure(t, "PATCH", "/consumers/bot/users", m{"add": []string{"me"}, "remove": []string{viewer.id}})
+	is(t, usersOf(ada, "bot"), "Bob Ada")
+	ada.sureNo(t, 400, "unknown_person", "PATCH", "/consumers/bot/users", m{"add": []string{"nobody"}})
+	ada.no(t, 400, "invalid_body", "PATCH", "/consumers/bot/users", m{"users": []string{}})
+	ada.no(t, 400, "invalid_body", "PATCH", "/consumers/bot/users", m{"add": []string{"me"}, "remove": []string{ada.id}})
+	ada.sureNo(t, 404, "not_found", "PATCH", "/consumers/nothing/users", m{"add": []string{"me"}})
 
 	// who sees no people sees and changes only themselves
 	is(t, usersOf(bob, "bot"), "Bob +1")
 	is(t, usersOf(dan, "bot"), "+2")
-	dan.no(t, 403, "no_right", "PUT", "/consumers/bot/users", m{"users": []string{bob.id}})
-	dan.no(t, 403, "no_right", "PUT", "/consumers/bot/users", m{"users": []string{"me", bob.id}})
-	dan.sure(t, "PUT", "/consumers/bot/users", m{"users": []string{"me"}})
-	is(t, usersOf(ada, "bot"), "Ada Bob Dan")
-	dan.ok(t, "PUT", "/consumers/bot/users", m{"users": []string{}})
-	is(t, usersOf(ada, "bot"), "Ada Bob")
+	dan.no(t, 403, "no_right", "PATCH", "/consumers/bot/users", m{"remove": []string{bob.id}})
+	dan.no(t, 403, "no_right", "PATCH", "/consumers/bot/users", m{"add": []string{"me", bob.id}})
+	dan.sure(t, "PATCH", "/consumers/bot/users", m{"add": []string{"me"}})
+	is(t, usersOf(ada, "bot"), "Bob Ada Dan")
+	dan.ok(t, "PATCH", "/consumers/bot/users", m{"remove": []string{"me"}})
+	is(t, usersOf(ada, "bot"), "Bob Ada")
 
 	// seeing keys is not enough, and a limit to accounts holds both ways
-	viewer.no(t, 403, "no_right", "PUT", "/consumers/bot/users", m{"users": []string{"me"}})
+	viewer.no(t, 403, "no_right", "PATCH", "/consumers/bot/users", m{"add": []string{"me"}})
 	before, _ := os.ReadFile(e.people)
-	bob.confirm(t, "PUT /consumers/acme/users")
-	if rec, _ := bob.try(t, "PUT", "/consumers/acme/users", m{"users": []string{"me"}}); rec.Code < 400 || rec.Code > 499 {
+	bob.confirm(t, "PATCH /consumers/acme/users")
+	if rec, _ := bob.try(t, "PATCH", "/consumers/acme/users", m{"add": []string{"me"}}); rec.Code < 400 || rec.Code > 499 {
 		t.Errorf("a key outside the accounts of Bob = %d", rec.Code)
 	}
-	ada.sureNo(t, 409, "outside_accounts", "PUT", "/consumers/acme/users", m{"users": []string{bob.id}})
+	ada.sureNo(t, 409, "outside_accounts", "PATCH", "/consumers/acme/users", m{"add": []string{bob.id}})
 	is(t, usersOf(ada, "acme"), "")
 	if !strings.Contains(string(before), `"key_users"`) {
 		t.Error("the users are not in the file of people")
@@ -603,8 +621,8 @@ func TestWhoChoosesTheUsers(t *testing.T) {
 
 	// only owners give away a key that sees everybody's usage
 	e.must(t, 200, "PUT", v8c+"/bot/usage-access", `{"access":"all"}`)
-	dan.sureNo(t, 409, "sees_all_usage", "PUT", "/consumers/bot/users", m{"users": []string{"me"}})
-	ada.sure(t, "PUT", "/consumers/bot/users", m{"users": []string{"me", bob.id, viewer.id}})
+	dan.sureNo(t, 409, "sees_all_usage", "PATCH", "/consumers/bot/users", m{"add": []string{"me"}})
+	ada.sure(t, "PATCH", "/consumers/bot/users", m{"add": []string{"me", bob.id, viewer.id}})
 }
 
 // a key is made with its users or not at all
@@ -651,9 +669,9 @@ func TestMCPSetsUsers(t *testing.T) {
 		isErr bool
 	}{
 		{"consumer_create", m{"name": "bot", "accounts": []string{"one.json"}, "users": []string{"me"}}, false},
-		{"consumer_set_users", m{"name": "acme", "users": []string{ada.id}}, false},
-		{"consumer_set_users", m{"name": "bot", "users": []string{}}, false},
-		{"consumer_set_users", m{"name": "acme", "users": []string{"nobody"}}, true},
+		{"consumer_change_users", m{"name": "acme", "add": []string{ada.id}}, false},
+		{"consumer_change_users", m{"name": "bot", "remove": []string{"me"}}, false},
+		{"consumer_change_users", m{"name": "acme", "add": []string{"nobody"}}, true},
 		{"management_request", m{"method": "POST", "path": "/v8/management/devices", "body": m{"name": "MacBook"}}, true},
 		{"management_request", m{"method": "POST", "path": "/v8/management/devices/", "body": m{"name": "MacBook"}}, true},
 	} {
@@ -664,5 +682,30 @@ func TestMCPSetsUsers(t *testing.T) {
 	is(t, e.connected(t, ada).keys(t), "acme")
 	if out, _ := callTool(t, session, "consumers_list", nil); !strings.Contains(out, `"Ada"`) {
 		t.Errorf("no users in %s", out)
+	}
+}
+
+// a page that was opened earlier gives nobody a key back and takes nobody else
+// away
+func TestAnOldPageGivesNobodyAKeyBack(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	bob := e.member(t, ada, "Bob", "viewer", nil)
+	carol := e.member(t, ada, "Carol", "viewer", nil)
+	dan := e.member(t, ada, "Dan", "owner", nil)
+	e.users(t, "acme", bob)
+	macs := map[*user]*computer{bob: e.connected(t, bob), carol: e.connected(t, carol)}
+	// Ada and Dan look at the same page, with Bob in the list
+	ada.ok(t, "PATCH", "/consumers/acme/users", m{"remove": []string{bob.id}})
+	dan.sure(t, "PATCH", "/consumers/acme/users", m{"add": []string{carol.id}})
+	is(t, macs[bob].keys(t), "")
+	ada.ok(t, "PATCH", "/consumers/acme/users", m{"remove": []string{bob.id}})
+	is(t, macs[carol].keys(t), "acme")
+	for _, path := range []string{"/admin/api/consumers/:name/users", v8c + "/:name/users"} {
+		for _, r := range e.server.engine.Routes() {
+			if r.Path == path && r.Method != "PATCH" {
+				t.Errorf("%s takes %s", path, r.Method)
+			}
+		}
 	}
 }

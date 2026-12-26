@@ -45,7 +45,7 @@ func (p *Page) registerComputers(api *gin.RouterGroup) {
 	api.POST("/me/devices", p.asPerson(p.approveComputer))
 	api.POST("/me/devices/:id/end", p.asPerson(p.endOwnComputer))
 	api.POST("/people/:id/devices/:device/end", p.signedIn(p.endComputer))
-	api.PUT("/consumers/:name/users", p.signedIn(p.changeUsers))
+	api.PATCH("/consumers/:name/users", p.signedIn(p.changeUsers))
 }
 
 func codeOver(c *gin.Context) {
@@ -340,26 +340,22 @@ func (p *Page) endComputer(c *gin.Context, s session) {
 	p.done(c, s, who.Name, "computer taken away: "+one.Name, nil)
 }
 
-// changeUsers sets who uses a client key. Whoever is added gets the key itself,
+// changeUsers changes who uses a client key. Whoever is added gets the key itself,
 // so that is confirmed each time. Taking somebody away is not.
 func (p *Page) changeUsers(c *gin.Context, s session) {
 	var req struct {
-		Users    *[]string `json:"users"`
-		AdminKey string    `json:"admin_key"`
+		Add      []string `json:"add"`
+		Remove   []string `json:"remove"`
+		AdminKey string   `json:"admin_key"`
 	}
 	if !readBody(c, &req) {
 		return
 	}
-	if req.Users == nil {
-		badBody(c)
-		return
-	}
-	users := *req.Users
-	if s.who != nil && !s.may(adminpeople.People, adminpeople.See) && slices.ContainsFunc(users, func(id string) bool { return id != "me" && id != s.who.Person.ID }) {
+	if s.who != nil && !s.may(adminpeople.People, adminpeople.See) && slices.ContainsFunc(slices.Concat(req.Add, req.Remove), func(id string) bool { return id != "me" && id != s.who.Person.ID }) {
 		noRight(c)
 		return
 	}
-	adds, ok := p.addsUser(c, s, users)
+	adds, ok := p.addsUser(c, s, req.Add)
 	if !ok {
 		return
 	}
@@ -371,10 +367,10 @@ func (p *Page) changeUsers(c *gin.Context, s session) {
 		return
 	}
 	if !adds {
-		// somebody else may take one of them away right now
+		// somebody else may take one of the added away right now
 		c.Request = c.Request.WithContext(management.NotAdding(c.Request.Context()))
 	}
-	status, raw, ok := p.call(c, s, http.MethodPut, v8+"/consumers/"+url.PathEscape(c.Param("name"))+"/users", nil, gin.H{"users": users})
+	status, raw, ok := p.call(c, s, http.MethodPatch, v8+"/consumers/"+url.PathEscape(c.Param("name"))+"/users", nil, gin.H{"add": req.Add, "remove": req.Remove})
 	if !ok {
 		return
 	}
@@ -389,8 +385,8 @@ func (p *Page) changeUsers(c *gin.Context, s session) {
 }
 
 // addsUser says whether a list has somebody who does not use the key yet.
-func (p *Page) addsUser(c *gin.Context, s session, users []string) (adds, ok bool) {
-	if len(users) == 0 {
+func (p *Page) addsUser(c *gin.Context, s session, add []string) (adds, ok bool) {
+	if len(add) == 0 {
 		return false, true
 	}
 	var list struct {
@@ -414,7 +410,7 @@ func (p *Page) addsUser(c *gin.Context, s session, users []string) (adds, ok boo
 		if one.Name != c.Param("name") {
 			continue
 		}
-		return slices.ContainsFunc(users, func(id string) bool {
+		return slices.ContainsFunc(add, func(id string) bool {
 			if id == "me" {
 				id = me
 			}
