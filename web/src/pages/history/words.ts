@@ -44,6 +44,7 @@ const deeds: Record<string, Said> = {
   "PATCH /consumers/:name/rules": ["keys", "changed the rules of $"],
   "PUT /consumers/:name/note": ["keys", "changed the note of $"],
   "PUT /consumers/:name/usage-access": ["keys", "changed what $ may see of the usage"],
+  "PUT /consumers/:name/users": ["keys", "changed who uses $"],
   "POST /consumers/:name/undo": ["keys", "took back the last change of $"],
   "POST /consumers/:name/key": ["keys", "renewed $"],
   "DELETE /consumers/:name/overlap": ["keys", "ended the old key of $ early"],
@@ -128,6 +129,10 @@ const deeds: Record<string, Said> = {
   "POST /me/password": ["people", "changed their own password"],
   "POST /me/sessions/end": ["people", "signed out their other devices"],
   "POST /me/sessions/:id/end": ["people", "signed out one of their devices"],
+  "POST /me/devices": ["people", "connected a computer"],
+  "POST /me/devices/:id/end": ["people", "took one of their computers away"],
+  "POST /people/:id/devices/:device/end": ["people", "took a computer of $ away"],
+  "POST /devices": ["people", "connected a computer"],
   "POST /roles": ["people", (what) => `made the ${what || "role"}`],
   "PUT /roles/:id": ["people", (what) => `changed the ${what || "role"}`],
   "POST /roles/:id/remove": ["people", (what) => `removed the ${what || "role"}`],
@@ -165,7 +170,7 @@ export function deed(e: Pick<Entry, "method" | "route" | "target" | "detail">): 
 function topicOf(route: string): Topic {
   if (/^\/(consumers|pools|key-templates|unnamed-keys|keys)\b/.test(route)) return "keys";
   if (/^\/(accounts|credentials|auth-files|oauth|providers|bought-keys)\b/.test(route)) return "accounts";
-  if (/^\/(people|roles|invites|me|sign-in|session|join)\b/.test(route)) return "people";
+  if (/^\/(people|roles|invites|devices|me|sign-in|session|join)\b/.test(route)) return "people";
   return "rules";
 }
 

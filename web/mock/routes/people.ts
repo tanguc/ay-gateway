@@ -1,5 +1,5 @@
 import { fingerprintOf, keys } from "../data";
-import { ago, ahead, asks, type Ctx, type Handler, refuse, type Routes } from "../lib";
+import { ago, ahead, asks, type Ctx, type Handler, perBrowser, refuse, type Routes } from "../lib";
 
 const day = 24 * 60;
 const see = ["see"];
@@ -75,18 +75,44 @@ const mine = (flags: Set<string>) => {
 const equal = "This person may do as much as you. Only an owner can change their role or make a link for a new password for them.";
 const secret = (kind: string, flags: Set<string>) => `${flags.has("local") ? "http://localhost:8317" : "https://gateway.acme.test"}/admin#join=EXAMPLE-${kind}-7k2m`;
 
+// the computers of a person. Flags: nocomputer for none, nodevices when they can't be read,
+// codeover when a code is used up between the look and the yes. The codes that work are in `asking`
+const computer = (id: string, name: string, minutes: number | null, waiting: { key: string; change: string }[] = []) => ({ id, name, created: ago(20 * day), last_seen: minutes === null ? null : ago(minutes), waiting });
+const computersOf = perBrowser("computers", (flags) => {
+  const all: Record<string, ReturnType<typeof computer>[]> = {
+    "5f0c": [
+      computer("d1", "Alex's MacBook", 1),
+      computer("d2", "Studio", 3 * day, [
+        { key: "laptop", change: "renewed" },
+        { key: "family-app", change: "new" },
+      ]),
+    ],
+    "7a1b": [computer("d3", "Sam's laptop", 40, [{ key: "photo-tagger", change: "gone" }])],
+  };
+  return flags.has("nocomputer") ? {} : all;
+});
+const myId = (flags: Set<string>) => (flags.has("viewer") ? "9c2d" : flags.has("manager") ? "7a1b" : flags.has("deputy") ? "4d3e" : "5f0c");
+const asking: Record<string, string> = { "ABCD-EFGH": "MacBook of Ada", "LONG-NAME": "a-very-long-name-of-a-computer-that-nobody-would-type-by-hand.office.acme.test" };
+const over = () => refuse(410, "code_over", "This code is over.");
+const drop = (ctx: Ctx, person: string, id: string) => {
+  const all = computersOf(ctx.flags, true);
+  if (!all[person]?.some((one) => one.id === id)) return refuse(404, "not_found", "This computer is gone.");
+  all[person] = all[person].filter((one) => one.id !== id);
+  return { status: "ok" };
+};
+
 export const routes: Routes = {
   "GET /people": ({ flags }) => {
     if (flags.has("damaged")) return { state: "damaged", people: [], invites: [], other_devices: { missing: [], places: [] } };
     if (flags.has("nobody")) return { state: "empty", people: [], invites: [], other_devices: { missing: [{ code: "no_owner", message: "An owner needs a password." }], places: [] } };
     return {
       state: "ready",
-      people: listed(flags),
+      people: listed(flags).map((one) => ({ ...one, devices: computersOf(flags)[one.id] ?? [] })),
       invites: flags.has("alone") ? [] : [invite],
       other_devices: { missing: flags.has("local") ? [{ code: "not_allowed", message: "Set management.admin-page to remote." }] : [], places: [{ origin: "http://localhost:8317" }, ...(flags.has("local") ? [] : [{ origin: "https://gateway.acme.test" }])] },
     };
   },
-  "GET /people/:id": needsPerson((_, one) => ({ ...one, client_keys: keysOf(one.id) })),
+  "GET /people/:id": needsPerson(({ flags }, one) => ({ ...one, devices: computersOf(flags)[one.id] ?? [], client_keys: keysOf(one.id) })),
   // a deputy may do more than Robin, who is an admin, and still is no owner
   "PATCH /people/:id": asks(
     needsPerson(({ flags, body }, one) => {
@@ -112,6 +138,19 @@ export const routes: Routes = {
   "POST /roles": asks(() => ({ status: "ok", id: own.id })),
   "PUT /roles/:id": asks(({ flags }) => (flags.has("deputy") ? refuse(403, "equal_role", "You have this role yourself, or someone who may do as much as you has it. Only an owner can change it.") : { status: "ok", id: own.id })),
   "POST /roles/:id/remove": asks(() => ({ status: "ok" })),
+  "POST /people/:id/devices/:device/end": asks((ctx) => drop(ctx, ctx.params.id!, ctx.params.device!)),
+  "GET /me/devices": ({ flags }) => (flags.has("adminkey") ? refuse(409, "no_person", "You are signed in with the admin key, not as a person.") : flags.has("nodevices") ? refuse(500, "read_failed") : { devices: computersOf(flags)[myId(flags)] ?? [] }),
+  "GET /me/devices/code/:code": ({ params }) => (asking[params.code!] ? { name: asking[params.code!] } : over()),
+  "POST /me/devices": asks((ctx) => {
+    const name = asking[ctx.body.code];
+    // approved elsewhere a moment before
+    if (!name || ctx.flags.has("codeover")) return over();
+    const all = computersOf(ctx.flags, true);
+    const me = myId(ctx.flags);
+    all[me] = [...(all[me] ?? []), computer("d9", name, null, [{ key: "laptop", change: "new" }])];
+    return { status: "ok" };
+  }),
+  "POST /me/devices/:id/end": (ctx) => drop(ctx, myId(ctx.flags), ctx.params.id!),
   "GET /me": ({ flags }) => mine(flags),
   "POST /me/password": ({ body }) => {
     if (body.current !== "example-password") return refuse(403, "wrong_password", "That is not your password.");

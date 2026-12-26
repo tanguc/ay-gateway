@@ -54,7 +54,12 @@ export function Search() {
         name: "Do",
         rows: [
           ...deeds.filter((d) => can(d.area, d.act)).map((d) => ({ ...d, icon: "right" as const })),
-          ...(person ? [{ text: "Change your password", to: "/access/me", icon: "right" as const }] : []),
+          ...(person
+            ? [
+                { text: "Change your password", to: "/access/me", icon: "right" as const },
+                { text: "Connect a computer", to: "/access/computer", icon: "right" as const },
+              ]
+            : []),
           ...(can("ask", "use") ? [{ text: "Ask AI", to: "ask", icon: "spark" as const, run: () => openAsk() }] : []),
         ],
       },

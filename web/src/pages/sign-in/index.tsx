@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { askedCode } from "@/api/computers";
 import { type Entry, finishLink, type JoinInfo, makeFirstOwner, readEntry, readLink, signIn, signInWithKey } from "@/api/entry";
 import { isCode, say } from "@/api/errors";
 import { begin, end, hold, knownName, session, type SignInAnswer } from "@/api/session";
@@ -144,12 +145,18 @@ function Secret({ label, value, onChange, auto = "off", hint, focus, bad }: Secr
 }
 
 function Form({ entry, ended, onForgot }: { entry: Entry; ended: boolean; onForgot: () => void }) {
+  const computer = !!askedCode.use();
   const [way, setWay] = useState<"password" | "key">(entry.damaged || !entry.people ? "key" : "password");
   const both = entry.people && entry.admin_key && !entry.damaged;
   return (
     <>
       <Head>Sign in</Head>
-      {ended && (
+      {computer && (
+        <Note tone="look" title="A computer wants to connect" role="status">
+          Sign in with your name and password, then you see which one it is.
+        </Note>
+      )}
+      {ended && !computer && (
         <Note tone="soon" role="status">
           Your session has ended. After signing in you come back to this page.
         </Note>
@@ -348,7 +355,7 @@ function Join({ link, onDone }: { link: string; onDone: () => void }) {
         <Head>New password for {info.name}</Head>
         {secret("New password")}
         <p className="sm sec">
-          This link works once and ends in {left}. Other devices of {info.name} are signed out.
+          This link works once and ends in {left}. Other devices of {info.name} are signed out, and computers have to connect again.
         </p>
       </form>
     );

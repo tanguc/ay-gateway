@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { api, part } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
-import { end, session, type SessionInfo, useCan, useMe } from "@/api/session";
+import { session, type SessionInfo, useCan, useMe } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogFoot, Sheet } from "@/components/ui/dialog";
 import { Note } from "@/components/ui/note";
@@ -11,10 +11,12 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/status";
 import { ConfirmField, useConfirmed } from "@/confirm";
 import { plural, useNow, useTimes } from "@/lib/format";
+import { signOut } from "@/lib/sign-out";
 import { toast } from "@/lib/toast";
 import { list } from "@/lib/words";
 import { useHistory } from "../history/data";
 import { linesOf } from "../history/words";
+import { ComputersOf, MyComputers } from "./computers";
 import { useOwnPerson, usePeople, usePerson, useReachables, useRoles } from "./data";
 import type { Sent } from "./link";
 import { a, canLimit, type Invite, lastSeen, type Link, manager, nameIn, onlyOwner, roleNote, type Role, type Someone, unnamedOf } from "./model";
@@ -96,7 +98,7 @@ function PersonSheet({ person, mine, everybody, link, onClose, onStep }: SheetPr
     toast({ text: say(e), tone: "warn" });
     void readAgain("people", "me");
   };
-  const signOut = async (request: () => Promise<unknown>, done: string) => {
+  const endOne = async (request: () => Promise<unknown>, done: string) => {
     if (confirmed.busy) return;
     try {
       if (!(await confirmed.run(request))) return;
@@ -105,15 +107,6 @@ function PersonSheet({ person, mine, everybody, link, onClose, onStep }: SheetPr
     } catch (e) {
       fail(e);
     }
-  };
-  const outHere = async () => {
-    try {
-      await api.delete("/session");
-    } catch (e) {
-      // the gateway still has the session, so this page keeps it too
-      if (isCode(e, "not_saved")) return toast({ text: "The gateway could not sign you out. You are still signed in.", tone: "warn" });
-    }
-    end(false);
   };
   const letIn = async () => {
     try {
@@ -240,8 +233,8 @@ function PersonSheet({ person, mine, everybody, link, onClose, onStep }: SheetPr
                     aria-label={`Sign out ${one.device}`}
                     onClick={() =>
                       one.this_one
-                        ? outHere()
-                        : signOut(() => api.post(mine ? `/me/sessions/${part(one.id)}/end` : `/people/${part(person.id)}/sessions/${part(one.id)}/end`), `${one.device || "The device"} is signed out`)
+                        ? signOut()
+                        : endOne(() => api.post(mine ? `/me/sessions/${part(one.id)}/end` : `/people/${part(person.id)}/sessions/${part(one.id)}/end`), `${one.device || "The device"} is signed out`)
                     }
                   >
                     Sign out
@@ -255,7 +248,7 @@ function PersonSheet({ person, mine, everybody, link, onClose, onStep }: SheetPr
               <Button
                 small
                 busy={confirmed.busy}
-                onClick={() => signOut(() => api.post(mine ? "/me/sessions/end" : `/people/${part(person.id)}/sessions/end`), mine ? "Your other devices are signed out" : `${person.name} is signed out everywhere`)}
+                onClick={() => endOne(() => api.post(mine ? "/me/sessions/end" : `/people/${part(person.id)}/sessions/end`), mine ? "Your other devices are signed out" : `${person.name} is signed out everywhere`)}
               >
                 {mine ? "Sign out everywhere else" : "Sign out everywhere"}
               </Button>
@@ -263,6 +256,7 @@ function PersonSheet({ person, mine, everybody, link, onClose, onStep }: SheetPr
           )}
           <Idle />
         </div>
+        {mine ? <MyComputers /> : person.devices && <ComputersOf person={person} computers={person.devices} mayTake={change} />}
         {can("history") && <LastChanges id={person.id} />}
         {last && <Note className="sec">{mine ? "You are the only owner. Make someone else an owner before you change your own role." : `${person.name} is the only owner. Make someone else an owner first.`}</Note>}
       </DialogBody>
@@ -403,6 +397,7 @@ function ResetDialog({ person, onClose, onSent }: { person: Someone; onClose: ()
         <DialogBody>
           <p>
             You get a link to send. Whoever opens it can sign in as {person.name}, so send it only to {person.name}.
+            {!!person.devices?.length && ` The computers of ${person.name} have to connect again after that.`}
           </p>
           <ConfirmField c={confirmed} note="Asked every time you change people." autoFocus />
           <Problem>{problem}</Problem>
