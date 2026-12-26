@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { codeFrom, codeIn, waitingText } from "./computers";
-import { usersText } from "./keys";
+import { type KeyList, usersText, withUsers } from "./keys";
 
 test("a code is read however it is typed", () => {
   for (const typed of ["ABCD-EFGH", "abcd-efgh", " abcdefgh ", "ABCD EFGH"]) expect(codeFrom(typed)).toBe("ABCD-EFGH");
@@ -31,4 +31,12 @@ test("who uses a key", () => {
   // somebody who does not see people reads how many there are
   expect(usersText({ users: [ada], other_users: 2 }, "1")).toBe("You and 2 others");
   expect(usersText({ users: [], other_users: 1 }, "1")).toBe("1 person");
+});
+
+test("the people of a key are the ones of the answer, and the rest of the list stays", () => {
+  const ada = { id: "a", name: "Ada" };
+  const bob = { id: "b", name: "Bob" };
+  const list = { consumers: [{ name: "bot", note: "Shop", users: [ada, bob] }, { name: "laptop", users: [bob] }], gateway_key: "1" } as unknown as KeyList;
+  expect(withUsers(list, { name: "bot", users: [ada] })).toEqual({ ...list, consumers: [{ ...list.consumers[0]!, users: [ada] }, list.consumers[1]!] });
+  expect(withUsers(undefined, { name: "bot", users: [ada] })).toBeUndefined();
 });

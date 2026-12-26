@@ -45,6 +45,7 @@ const deeds: Record<string, Said> = {
   "PUT /consumers/:name/note": ["keys", "changed the note of $"],
   "PUT /consumers/:name/usage-access": ["keys", "changed what $ may see of the usage"],
   "PUT /consumers/:name/users": ["keys", "changed who uses $"],
+  "PATCH /consumers/:name/users": ["keys", "changed who uses $"],
   "POST /consumers/:name/undo": ["keys", "took back the last change of $"],
   "POST /consumers/:name/key": ["keys", "renewed $"],
   "DELETE /consumers/:name/overlap": ["keys", "ended the old key of $ early"],

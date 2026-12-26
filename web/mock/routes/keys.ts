@@ -98,7 +98,7 @@ function usersIn(asked: string[], flags: Set<string>) {
   if (asked.includes("me") && flags.has("adminkey") && flags.has("owners")) return refuse(409, "choose_person", "There are several owners. Say who gets it.");
   const ids = [...new Set(asked.map((id) => (id === "me" ? meOf(flags) : id)))];
   if (!seesPeople(flags) && ids.some((id) => id !== meOf(flags))) return refuse(403, "no_right", "Your role does not allow this.");
-  if (ids.some((id) => !names[id])) return refuse(404, "not_found", "This person is gone.");
+  if (ids.some((id) => !names[id])) return refuse(400, "unknown_person", "This person is gone.");
   return ids;
 }
 
@@ -120,7 +120,7 @@ const change = (run: (key: Body, ctx: Ctx, list: Body) => unknown, withRole = fa
   if (!key) return gone();
   if (key.ask_ai && noOwner(ctx.flags) && !withRole) return refuse(409, "ask_key_owner_only", "Ask AI answers with this key, so only an owner or the admin key changes it.");
   if (key.protected && ctx.body.confirm_name !== key.name) return refuse(409, "protected", "Type the name of this key.");
-  return run(key, ctx, list) ?? { status: "ok", consumer: shown(key, list), consumers_changed: followers(list, key.name).map((k) => k.name) };
+  return run(key, ctx, list) ?? { status: "ok", name: key.name, consumer: { ...shown(key, list), ...usersFor(key, ctx.flags) }, consumers_changed: followers(list, key.name).map((k) => k.name) };
 };
 
 const followers = (list: Body, name: string): Body[] => list.consumers.filter((k: Body) => k.answers?.same_as === name);
@@ -207,17 +207,18 @@ export const routes: Routes = {
     if ("paused" in rules) key.state = rules.paused ? "paused" : "active";
   }),
   "PUT /consumers/:name/accounts": asksIfSet(change((key, { body, flags }, list) => (noOwner(flags) && followers(list, key.name).some((k) => k.ask_ai) ? refuse(409, "ask_key_owner_only", "The key Ask AI answers with follows this one, so only an owner or the admin key changes it.") : access(key, body, list)))),
-  "PUT /consumers/:name/users": asks(
+  "PATCH /consumers/:name/users": asks(
     change((key, { body, flags }) => {
-      const users = usersIn(body.users, flags);
-      if (!Array.isArray(users)) return users;
-      // the ones this reader is not told about stay
-      const hidden = seesPeople(flags) ? [] : key.users.filter((id: string) => id !== meOf(flags));
-      key.users = [...hidden, ...users];
+      if (Object.keys(body).some((f) => !["add", "remove", "admin_key"].includes(f))) return refuse(400, "invalid_body", "The gateway could not read this request.");
+      const add = usersIn(body.add ?? [], flags);
+      const remove = usersIn(body.remove ?? [], flags);
+      if (!Array.isArray(add)) return add;
+      if (!Array.isArray(remove)) return remove;
+      key.users = [...new Set([...(key.users ?? []), ...add])].filter((id) => !remove.includes(id));
     }),
     ({ params, body, flags }) => {
       const had: string[] = mineOf(flags).consumers.find((k: Body) => k.name === params.name)?.users ?? [];
-      return flags.has("always") || body.users.some((id: string) => !had.includes(id));
+      return flags.has("always") || (body.add ?? []).some((id: string) => !had.includes(id === "me" ? meOf(flags) : id));
     },
   ),
   // twice is back again

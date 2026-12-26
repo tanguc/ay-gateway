@@ -256,6 +256,7 @@ export function auditWords(e: AuditEntry, times: Times): string {
     "PUT /consumers/:name/accounts": "changed who answers",
     "PUT /consumers/:name/pool": "changed who answers",
     "PUT /consumers/:name/users": "changed who uses it",
+    "PATCH /consumers/:name/users": "changed who uses it",
     "POST /consumers/:name/undo": "undid the change of who answers",
     "POST /consumers/:name/key": "renewed the key",
     "DELETE /consumers/:name/overlap": "ended the old key",

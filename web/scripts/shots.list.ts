@@ -474,6 +474,32 @@ export const shots: Shot[] = [
       await hasKey(page, "bot", "Alex", "Robin");
     },
   },
+  {
+    // Sam is removed elsewhere while this page is open: adding Robin must not bring Sam back.
+    // the list is never read again, so what shows is from the answer
+    name: "keys-users-old-page",
+    path: "/keys/family-app",
+    sizes: ["wide"],
+    act: async (page) => {
+      const people = page.getByRole("region", { name: "Who uses it" });
+      await people.getByRole("button", { name: "Remove Sam" }).waitFor();
+      await page.route("**/admin/api/consumers", (route) => (route.request().method() === "GET" ? undefined : route.continue()));
+      await page.evaluate(async () => {
+        const headers = { "Content-Type": "application/json", "X-Ay-Admin-Token": "mock" };
+        const done = await fetch("/admin/api/consumers/family-app/users", { method: "PATCH", headers, body: JSON.stringify({ remove: ["7a1b"] }) });
+        if (!done.ok) throw new Error(`Sam is not removed: ${done.status}`);
+      });
+      await people.getByRole("button", { name: "Remove Sam" }).waitFor();
+      await people.getByRole("button", { name: "Add" }).click();
+      await page.getByRole("checkbox", { name: "Robin" }).click();
+      await page.getByLabel("Your password").fill("example-password");
+      await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+      await people.getByRole("button", { name: "Remove Robin" }).waitFor();
+      await people.getByRole("button", { name: "Remove Sam" }).waitFor({ state: "detached" });
+      await page.unroute("**/admin/api/consumers");
+      await hasKey(page, "family-app", "Alex", "Kim", "Robin");
+    },
+  },
   { name: "keys-users-remove", path: "/keys/family-app", act: button("Remove Sam") },
   {
     name: "keys-users-removed",

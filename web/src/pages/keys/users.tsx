@@ -1,8 +1,7 @@
 import { type FormEvent, useState } from "react";
-import { api, part } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
-import { commandOf } from "@/api/keys";
+import { commandOf, useChangeUsers } from "@/api/keys";
 import { useCan, useMe } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -137,29 +136,27 @@ export function WhoUses({ row, mayAdd, mayTake, onRenew }: CardProps) {
   );
 }
 
-const usersNow = (row: Row) => (row.key?.users ?? []).map((one) => one.id);
-const save = (name: string, users: string[]) => api.put(`/consumers/${part(name)}/users`, { users });
-
 function AddUsers({ row, onClose }: { row: Row; onClose: () => void }) {
   const readAgain = useReadAgain();
   const users = useUsers();
-  const now = usersNow(row);
+  const now = (row.key?.users ?? []).map((one) => one.id);
+  const change = useChangeUsers(row.name);
   const [picked, setPicked] = useState<string[]>([]);
   const [problem, setProblem] = useState("");
-  const confirmed = useConfirmed({ action: `PUT /consumers/${row.name}/users` });
+  const confirmed = useConfirmed({ action: `PATCH /consumers/${row.name}/users` });
   const add = async (e: FormEvent) => {
     e.preventDefault();
     if (confirmed.busy) return;
     if (!picked.length) return setProblem("Pick at least one person.");
     setProblem("");
     try {
-      if (!(await confirmed.run(() => save(row.name, [...now, ...picked])))) return;
+      if (!(await confirmed.run(() => change({ add: picked })))) return;
       void readAgain("keys", "audit", "computers", "people");
       const names = users.all.filter((one) => picked.includes(one.id)).map((one) => (one.id === users.me ? "You" : one.name));
       toast(`${listed(names)} ${names.length === 1 && names[0] !== "You" ? "gets" : "get"} ${commandOf(row.name)}`);
       onClose();
     } catch (e) {
-      setProblem(say(e));
+      setProblem(say(e, { outside_accounts: "One of these people may only use some accounts, and this key uses others." }));
       void readAgain("keys");
     }
   };
@@ -200,6 +197,7 @@ function AddUsers({ row, onClose }: { row: Row; onClose: () => void }) {
 function RemoveUser({ row, user, onRenew, onClose }: { row: Row; user: User; onRenew?: () => void; onClose: () => void }) {
   const readAgain = useReadAgain();
   const mine = useMe()?.person?.id === user.id;
+  const change = useChangeUsers(row.name);
   const confirmed = useConfirmed({ title: "Remove from this key", button: "Remove" });
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState(false);
@@ -208,7 +206,7 @@ function RemoveUser({ row, user, onRenew, onClose }: { row: Row; user: User; onR
     if (confirmed.busy) return;
     setProblem("");
     try {
-      if (!(await confirmed.run(() => save(row.name, usersNow(row).filter((id) => id !== user.id))))) return;
+      if (!(await confirmed.run(() => change({ remove: [user.id] })))) return;
       void readAgain("keys", "audit", "computers", "people");
       setDone(true);
     } catch (e) {

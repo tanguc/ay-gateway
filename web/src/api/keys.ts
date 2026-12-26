@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { plural, setZone } from "@/lib/format";
 import { list, rememberKeys } from "@/lib/words";
-import { api } from "./client";
+import { api, part } from "./client";
 
 // GET /consumers. The design calls a consumer a key
 
@@ -103,6 +103,24 @@ export type KeyList = {
   /** +01:00 */
   time_zone?: string;
 };
+
+/** The list with the people of one key as the gateway just answered them */
+export function withUsers(list: KeyList | undefined, answer: Pick<Key, "name" | "users" | "other_users">) {
+  const { name, users, other_users } = answer;
+  return list && { ...list, consumers: list.consumers.map((one) => (one.name === name ? { ...one, users, other_users } : one)) };
+}
+
+/** Adds and takes away people of a key. Only who changes is sent: the list on the page may be old */
+export function useChangeUsers(name: string) {
+  const client = useQueryClient();
+  return async (change: { add: string[] } | { remove: string[] }) => {
+    const { consumer } = await api.patch<{ consumer: Key }>(`/consumers/${part(name)}/users`, change);
+    // a list that is on its way may be from before
+    await client.cancelQueries({ queryKey: ["keys"] });
+    client.setQueryData<KeyList>(["keys"], (list) => withUsers(list, consumer));
+    return consumer;
+  };
+}
 
 export function useKeys(enabled = true) {
   return useQuery({

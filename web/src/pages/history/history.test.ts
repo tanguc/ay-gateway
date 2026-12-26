@@ -28,7 +28,7 @@ test("old entries of accounts that keys shared by a name say it without that wor
 
 test("people of keys and their computers", () => {
   const said = (method: string, route: string, target = "") => deed(entry({ method, route, target }));
-  expect(said("PUT", "/v8/management/consumers/:name/users", "laptop")).toEqual({ topic: "keys", text: "changed who uses laptop" });
+  expect(said("PATCH", "/v8/management/consumers/:name/users", "laptop")).toEqual({ topic: "keys", text: "changed who uses laptop" });
   expect(said("POST", "/admin/api/me/devices")).toEqual({ topic: "people", text: "connected a computer" });
   expect(said("POST", "/admin/api/me/devices/:id/end").text).toBe("took one of their computers away");
   expect(said("POST", "/admin/api/people/:id/devices/:device/end", "Ada").text).toBe("took a computer of Ada away");
