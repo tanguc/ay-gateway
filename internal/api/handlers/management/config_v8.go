@@ -2,6 +2,7 @@ package management
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -18,6 +19,15 @@ import (
 // ConfigV8ContextKey marks operations registered by the v8 API that save configuration.
 const ConfigV8ContextKey = "management.config-v8"
 
+type movingKey struct{}
+
+// MovingAccounts marks a save that gives accounts another id, old id to new. The
+// people limited to them follow with the save. A computer that asks in between
+// would be told that its keys are gone.
+func MovingAccounts(ctx context.Context, ids map[string]string) context.Context {
+	return context.WithValue(ctx, movingKey{}, ids)
+}
+
 // ConfigV8 serves the persisted configuration using v8 names. GET is a view;
 // only a successful configuration mutation migrates the stored document.
 //
@@ -27,6 +37,11 @@ const ConfigV8ContextKey = "management.config-v8"
 // overwriting the change. A concurrent file replacement during an unconditional
 // write is rejected with 409 instead of overwriting the newer snapshot.
 func (h *Handler) ConfigV8(c *gin.Context) {
+	moves, _ := c.Request.Context().Value(movingKey{}).(map[string]string)
+	if c.Request.Method != http.MethodGet && len(moves) > 0 {
+		h.consumers.mu.Lock()
+		defer h.consumers.mu.Unlock()
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if c.Request.Method != http.MethodGet && refusedPerson(c) {
@@ -291,6 +306,9 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 	next.SetSource(saved)
 	h.cfg = next
 	h.keepRunningLocked(saved)
+	if h.accountsMoved != nil && len(moves) > 0 {
+		h.accountsMoved(moves)
+	}
 	if prevSecretHash != next.RemoteManagement.SecretKey {
 		h.authCache.invalidate()
 	}

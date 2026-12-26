@@ -787,6 +787,39 @@ func (d *computer) watched(t *testing.T, change func()) {
 	is(t, d.keys(t), want)
 }
 
+// a person limited to accounts keeps the keys of them while they get another id
+func TestAChangeOfAnAccountTakesNoKeyAway(t *testing.T) {
+	r := rankedEnv(t)
+	e := peopleOn(t, r.consumersEnv)
+	ada := e.owner(t)
+	id := func(key string) string { return configAccounts(t, e.host.current())[key].ID }
+	first := id("up-acme-router")
+	e.must(t, http.StatusCreated, "POST", v8c, fmt.Sprintf(`{"name":"direct","accounts":[%q]}`, first))
+	bob := e.member(t, ada, "Bob", "key-manager", []string{first})
+	e.users(t, "direct", bob)
+	mac := e.connected(t, bob)
+	is(t, mac.keys(t), "direct")
+	// a plugin that takes a while, as the real ones do
+	e.host.slow(30 * time.Millisecond)
+	for _, one := range []struct {
+		what, path, key string
+		body            m
+	}{
+		{"name", "/providers/change", "up-acme-router", m{"name": "router", "new_name": "acme two"}},
+		{"address", "/providers/change", "up-acme-router", m{"name": "acme two", "base_url": "https://two.acme.test/v1", "current_key": "up-acme-router"}},
+		{"key", "/providers/replace", "up-acme-next-0123456789", m{"key": 0, "fingerprint": consumers.Short(consumers.Sum("up-acme-router")), "new_key": "up-acme-next-0123456789", "save_anyway": true}},
+	} {
+		one.body["provider"], one.body["group"] = "openai-compatibility", 0
+		ada.confirm(t, "POST "+one.path)
+		mac.watched(t, func() { ada.ok(t, "POST", one.path, one.body) })
+		now := id(one.key)
+		if now == first {
+			t.Errorf("a new %s changes no id", one.what)
+		}
+		first = now
+	}
+}
+
 // what changes a key or its settings never takes it out of the list
 func TestNoChangeOfAKeyTakesItAway(t *testing.T) {
 	e := newPeopleEnv(t, peopleSetting)

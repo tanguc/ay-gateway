@@ -21,11 +21,11 @@ import (
 // registerAdminPage serves the back office at /admin. Its calls dispatch back
 // into this engine with the management key, or as the person who signed in.
 func (s *Server) registerAdminPage() {
-	// people limited to an account keep it when it gets its earlier id back
+	// people limited to an account keep it when it gets another id
 	s.mgmt.SetAccountsMoved(func(ids map[string]string) {
 		for from, to := range ids {
 			if err := adminpeople.Default().ReplaceAccount(from, to); err != nil {
-				log.WithError(err).Error("admin page: people limited to an account that got its earlier id back do not have that one yet")
+				log.WithError(err).Error("admin page: people limited to an account that got another id do not have that one yet")
 			}
 		}
 	})

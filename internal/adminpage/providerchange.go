@@ -16,6 +16,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/boughtkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
@@ -157,10 +158,10 @@ func (p *Page) changeWay(c *gin.Context, s session, req boughtChange) {
 	applied := true
 	if next, _ := f.bytes(); string(next) != string(text0) {
 		var saved bool
+		c.Request = c.Request.WithContext(management.MovingAccounts(c.Request.Context(), pairs))
 		if applied, saved = p.store(c, s, f, req.Provider+" / "+req.Name+", "+strings.Join(said, ", "), gone, made); !saved {
 			return
 		}
-		p.moved(pairs)
 		p.opts.Gateway.MovedBoughtKey(req.Provider, req.Name, name, pairs)
 	} else if len(req.Note) == 0 {
 		refuse(c, http.StatusBadRequest, "nothing_changed", "Nothing was changed.")
@@ -383,15 +384,6 @@ func (p *Page) followIDs(c *gin.Context, s session, f *configFile, from, to []st
 		}
 	}
 	return true
-}
-
-// moved gives people who are limited to accounts the new ids of them.
-func (p *Page) moved(ids map[string]string) {
-	for from, to := range ids {
-		if err := p.opts.People.ReplaceAccount(from, to); err != nil {
-			log.WithError(err).Error("admin page: people limited to an account that got a new id do not have that one yet")
-		}
-	}
 }
 
 // wholeAccount finds the group of a request that names no key. A request with

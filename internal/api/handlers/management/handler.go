@@ -72,12 +72,12 @@ type Handler struct {
 	versions                configVersions
 	running                 runningConfig
 	people                  personLimits
-	// accountsMoved hears of accounts that got another id by going back to an
-	// earlier config, old id to new
+	// accountsMoved hears of accounts that got another id by a save, old id to
+	// new
 	accountsMoved func(ids map[string]string)
 }
 
-// SetAccountsMoved sets who is told when going back gives accounts another id.
+// SetAccountsMoved sets who is told when a save gives accounts another id.
 // Set it before the handler serves.
 func (h *Handler) SetAccountsMoved(moved func(ids map[string]string)) { h.accountsMoved = moved }
 

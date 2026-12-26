@@ -15,6 +15,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/boughtkeys"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"gopkg.in/yaml.v3"
@@ -667,9 +668,8 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 	if req.Provider == compatible && isOff(req.Provider, group, key) {
 		gone, made = nil, nil // a provider that is off makes no account
 	}
-	if p.commit(c, s, f, req.Provider+" / "+scalar(group, "name")+", key replaced", gone, made) {
-		p.moved(map[string]string{before: after})
-	}
+	c.Request = c.Request.WithContext(management.MovingAccounts(c.Request.Context(), map[string]string{before: after}))
+	p.commit(c, s, f, req.Provider+" / "+scalar(group, "name")+", key replaced", gone, made)
 }
 
 // idsInUse has "config" for the account of every key in the config, also of the
