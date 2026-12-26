@@ -72,9 +72,12 @@ func place(address string) (Place, bool) {
 type Browser struct {
 	Device  string
 	Address string
+	// Cookie is the session cookie a sign-in came with, "" for none
+	Cookie string
 }
 
-// SignedIn is a new session. The two secrets are not kept.
+// SignedIn is a new session, or a new token of the session the browser had.
+// The two secrets are not kept.
 type SignedIn struct {
 	Session Session
 	Person  Person
@@ -82,8 +85,51 @@ type SignedIn struct {
 	Token   string
 }
 
-// begin adds a session to d and drops the oldest ones over the limit.
+// has says whether token is one of the session. All are compared, so the time
+// says nothing about which one fits.
+func (one *Session) has(token string) bool {
+	sum, found := []byte(hashed(token)), subtle.ConstantTimeCompare([]byte(one.Token), []byte(hashed(token)))
+	for _, more := range one.More {
+		found |= subtle.ConstantTimeCompare([]byte(more), sum)
+	}
+	return token != "" && found == 1
+}
+
+// anotherTab gives the live session of the browser one more token, when it is
+// a session of this person with the password they have now. That is a second
+// tab: the page keeps a token in the tab that signed in, so a new tab signs in
+// again, and the first one has to go on working. The token gets nothing of its
+// own. It is the same session with the same cookie, begin, last use and
+// person, and whatever ends the session ends it. Past maxTabs the oldest token
+// goes.
+func (s *Store) anotherTab(d *document, p *Person, from Browser) (SignedIn, bool) {
+	if from.Cookie == "" {
+		return SignedIn{}, false
+	}
+	sum := hashed(from.Cookie)
+	at := slices.IndexFunc(d.Sessions, func(o *Session) bool { return subtle.ConstantTimeCompare([]byte(o.Cookie), []byte(sum)) == 1 })
+	if at < 0 {
+		return SignedIn{}, false
+	}
+	one := d.Sessions[at]
+	if one.Person != p.ID || !p.has(one.Password) || s.over(one) {
+		return SignedIn{}, false
+	}
+	out := SignedIn{Cookie: from.Cookie, Token: secret(32)}
+	if one.More = append(one.More, hashed(out.Token)); len(one.More) >= maxTabs {
+		one.Token, one.More = one.More[0], one.More[1:]
+	}
+	one.LastSeen, one.Address = s.now().UTC(), from.Address
+	out.Session, out.Person = *one, *p
+	return out, true
+}
+
+// begin adds a session to d and drops the oldest ones over the limit. A
+// browser that has a session of this person keeps it, see anotherTab.
 func (s *Store) begin(d *document, p *Person, from Browser) SignedIn {
+	if same, ok := s.anotherTab(d, p, from); ok {
+		return same
+	}
 	now := s.now().UTC()
 	out := SignedIn{Cookie: secret(32), Token: secret(32)}
 	one := Session{ID: shortID(), Cookie: hashed(out.Cookie), Token: hashed(out.Token), Person: p.ID, Password: p.Password.ID,
@@ -193,7 +239,7 @@ func (s *Store) Use(cookie, token, address string) (out Current, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	one := s.sessionOf(cookie)
-	if one == nil || token == "" || s.over(one) || subtle.ConstantTimeCompare([]byte(one.Token), []byte(hashed(token))) != 1 {
+	if one == nil || s.over(one) || !one.has(token) {
 		return out, false
 	}
 	p := s.doc.person(one.Person)

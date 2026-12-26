@@ -83,16 +83,23 @@ included. Everyone else goes on, so nobody can lock an owner out from somewhere 
 - `POST /session` (management key), `/sign-in`, `/join/finish` and `/people/first` answer with a `token` and a
   cookie. Every request needs both: the cookie, and the token in `X-Ay-Admin-Token`. That header is what another
   website can't send for you. Such a request is refused with `other_site` before that.
-- The token stays the same during a session, and every sign-in gives a new one. 401 `signed_out` means the session
-  is over. The page keeps the token in the tab it signed in with and hands it to no other tab: a new tab signs in
-  again, with the user name filled in. A browser has one session at a time: that sign-in ends the session of the
-  first tab, which asks for the password at its next step. A sign-out is told to the other tabs of the browser.
+- A tab keeps its token for as long as its session lasts, and every sign-in gives a new one. 401 `signed_out` means
+  the session is over. The page keeps the token in the tab it signed in with and hands it to no other tab: a new
+  tab signs in again, with the user name filled in.
+- A browser has one session at a time, and its tabs share it. A sign-in that comes with the cookie of a live
+  session of the same person, or with the management key for a session of that key, adds a token to that session:
+  the answer has the same cookie and a token for the new tab, and the first tab goes on. Such a token has nothing
+  of its own. It ends when the session does, by time, sign-out, a new password elsewhere or the person going, and
+  it has the rights the person has at each request. A session has at most 8 tokens, and the oldest goes first. A
+  sign-in of somebody else, or with a cookie whose session is over, begins a new session and ends the one the
+  browser had, in all its tabs. A sign-out ends the session for every tab, and the page tells the other tabs.
 - A person's session ends after 7 days without use and after 30 days in any case. It outlives a restart of
   the gateway. One with the management key ends after 30 minutes, 12 hours, or at a restart.
-- The file has only the SHA-256 of cookie and token. It keeps at most 20 sessions a person; the one unused for
-  longest goes first.
+- The file has only the SHA-256 of cookie and tokens. It keeps at most 20 sessions a person; the one unused for
+  longest goes first. The tokens of later tabs are in `more_tokens_sha256` of a session. A file without it is read
+  as it is, and a version that does not know it keeps the first tab of each session signed in.
 - Switching a person off or removing them ends their sessions at once. So does a new password: with `/me/password`
-  all but the one it was changed in, through a link all of them.
+  all but the one it was changed in, with every tab of that one, through a link all of them.
 - Requests that are already open are included. The gateway reads the whole request before it looks at rights, and
   looks the person up again right before it writes. Someone who lost a right by then gets 403 `no_right`, someone
   who was signed out 401 `signed_out`, and nothing changes.
@@ -336,7 +343,7 @@ Codes of both: `config_changed` 409, `write_failed`, `read_failed`, `invalid_con
 
 `POST /settings/admin-key/replace` `{}` → `{"status": "ok", "admin_key": "ayadm_..."}`. Owners and the admin key only, confirmed each time.
 - The key is in this one answer and never again. Keep it out of storage, URLs and logs, and drop it when the box closes. If the answer gets lost, an owner with a password makes another one. Without such an owner, write a new key into `management.secret-key` of the config file.
-- The old key stops at once. Every session of the admin key ends. The one that did it goes on, with the same token, and confirms with the new key from then on. People stay signed in.
+- The old key stops at once. Every session of the admin key ends. The one that did it goes on in all its tabs, with the same tokens, and confirms with the new key from then on. People stay signed in.
 - 409 `key_from_environment`: it comes from `MANAGEMENT_PASSWORD`. 409 `key_not_writable`: the gateway can't write its config file. `config_changed` 409, `invalid_config`, `read_failed` 500. In all of them the old key still works.
 
 These need the new key by hand:

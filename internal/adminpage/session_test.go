@@ -4,6 +4,7 @@
 package adminpage
 
 import (
+	"crypto/sha256"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -98,6 +99,67 @@ func TestCookieNameHoldsThePort(t *testing.T) {
 		r.Host = host
 		if got := cookieName(r); got != want {
 			t.Errorf("%s: %s", host, got)
+		}
+	}
+}
+
+// A second tab signs in again with the key and gets a token of the session
+// its browser has. It has no time of its own.
+func TestASecondTabJoinsTheSessionOfTheKey(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	s := newSessions()
+	s.now = func() time.Time { return now }
+	cookie, first, _ := s.add("key", "mark")
+	now = now.Add(MaxTime - IdleTime/2)
+	s.list[sha256.Sum256([]byte(cookie))].used = now
+	second, ok := s.another(cookie, "mark")
+	if !ok || second == first || len(s.list) != 1 {
+		t.Fatal("no second token in the same session")
+	}
+	for _, token := range []string{first, second} {
+		if _, ok := s.use(cookie, token, "mark"); !ok {
+			t.Error("a tab is out")
+		}
+		if _, ok := s.look(cookie, token, "mark"); !ok {
+			t.Error("a tab cannot listen")
+		}
+	}
+	// not with another key, without a cookie or for a cookie nobody has
+	for _, bad := range [][2]string{{cookie, "new mark"}, {"", "mark"}, {"made-up", "mark"}, {first, "mark"}} {
+		if _, ok := s.another(bad[0], bad[1]); ok {
+			t.Errorf("%v joined", bad)
+		}
+	}
+	// the longest time is that of the session
+	now = now.Add(IdleTime / 2)
+	if _, ok := s.use(cookie, second, "mark"); ok {
+		t.Error("the second tab outlived the session")
+	}
+	if _, ok := s.another(cookie, "mark"); ok {
+		t.Error("a session that was over was joined")
+	}
+
+	// the oldest token goes past the limit, and a sign-out is for all
+	cookie, first, _ = s.add("key", "mark")
+	tabs := []string{first}
+	for range maxTabs + 1 {
+		token, _ := s.another(cookie, "mark")
+		tabs = append(tabs, token)
+	}
+	for i, token := range tabs {
+		if _, ok := s.use(cookie, token, "mark"); ok != (i >= 2) {
+			t.Errorf("tab %d alive = %v", i, ok)
+		}
+	}
+	// a new key ends the other sessions, and this one goes on in every tab
+	s.rekey(cookie, "new key", "new mark")
+	if v, ok := s.use(cookie, tabs[2], "new mark"); !ok || v.key != "new key" {
+		t.Error("a tab is out after the key changed in its session")
+	}
+	s.drop(cookie)
+	for _, token := range tabs {
+		if _, ok := s.use(cookie, token, "new mark"); ok {
+			t.Error("a tab outlived the sign-out")
 		}
 	}
 }

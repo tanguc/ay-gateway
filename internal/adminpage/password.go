@@ -169,7 +169,10 @@ func (p *Page) signInPerson(c *gin.Context) {
 	}
 	var in adminpeople.SignedIn
 	if !p.guessed(c, "This name and password do not fit.", func() (who adminpeople.Person, err error) {
-		in, err = p.opts.People.SignIn(c.Request.Context(), req.Name, req.Password, p.browser(c))
+		from := p.browser(c)
+		// with the cookie of a live session of this person it is a second tab
+		from.Cookie = cookieOf(c)
+		in, err = p.opts.People.SignIn(c.Request.Context(), req.Name, req.Password, from)
 		return in.Person, err
 	}) {
 		return

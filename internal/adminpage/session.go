@@ -28,7 +28,9 @@ const (
 	MaxTime = 12 * time.Hour
 
 	maxSessions = 32
-	maxBody     = 64 << 10
+	// maxTabs is how many tokens one session of the admin key has, see another
+	maxTabs = 8
+	maxBody = 64 << 10
 
 	// tokenHeader proves that a request comes from the page. The cookie alone
 	// is not enough: browsers send it to every port of the host, so another
@@ -53,9 +55,10 @@ type session struct {
 	// changed is not signed out for that
 	was      string
 	wasUntil time.Time
-	token    string
-	begun    time.Time
-	used     time.Time
+	// tokens has one for each tab that signed in with the key, oldest first
+	tokens []string
+	begun  time.Time
+	used   time.Time
 	// checks are the confirmations with the key. Those of people are in their store
 	checks adminpeople.Checks
 }
@@ -106,8 +109,42 @@ func (s *sessions) add(key, mark string) (cookie, token string, err error) {
 		delete(s.list, oldest)
 	}
 	now := s.now()
-	s.list[sha256.Sum256([]byte(cookie))] = &session{key: key, mark: mark, token: token, begun: now, used: now, checks: adminpeople.Checks{}}
+	s.list[sha256.Sum256([]byte(cookie))] = &session{key: key, mark: mark, tokens: []string{token}, begun: now, used: now, checks: adminpeople.Checks{}}
 	return cookie, token, nil
+}
+
+// another gives the live session of a cookie one more token, for a second tab
+// that signed in with the key the session began with. The token has nothing
+// of its own: the session ends for all of them at once. Past maxTabs the
+// oldest goes. ok is false when the cookie has no such session.
+func (s *sessions) another(cookie, mark string) (token string, ok bool) {
+	if cookie == "" {
+		return "", false
+	}
+	if token, err := randomToken(); err == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		v := s.list[sha256.Sum256([]byte(cookie))]
+		if v == nil || s.expired(v) || v.mark != mark {
+			return "", false
+		}
+		if v.tokens = append(v.tokens, token); len(v.tokens) > maxTabs {
+			v.tokens = v.tokens[1:]
+		}
+		v.used = s.now()
+		return token, true
+	}
+	return "", false
+}
+
+// holds says whether token is one of the session. All are compared, so the
+// time says nothing about which one fits.
+func (v *session) holds(token string) bool {
+	found := 0
+	for _, one := range v.tokens {
+		found |= subtle.ConstantTimeCompare([]byte(one), []byte(token))
+	}
+	return found == 1
 }
 
 // use returns the live session of a request and restarts its idle time.
@@ -126,7 +163,7 @@ func (s *sessions) use(cookie, token, mark string) (session, bool) {
 		delete(s.list, id)
 		return session{}, false
 	}
-	if subtle.ConstantTimeCompare([]byte(v.token), []byte(token)) != 1 {
+	if !v.holds(token) {
 		return session{}, false
 	}
 	v.used = s.now()
@@ -296,12 +333,17 @@ func (p *Page) signIn(c *gin.Context) {
 	if !p.checkKey(c, key) {
 		return
 	}
-	cookie, token, err := p.sessions.add(key, mark)
-	if err != nil {
-		refuse(c, http.StatusInternalServerError, "internal_error", "The gateway could not start a session.")
-		return
+	// a second tab of the browser that has a session of this key joins it
+	cookie := cookieOf(c)
+	token, same := p.sessions.another(cookie, mark)
+	if !same {
+		var err error
+		if cookie, token, err = p.sessions.add(key, mark); err != nil {
+			refuse(c, http.StatusInternalServerError, "internal_error", "The gateway could not start a session.")
+			return
+		}
+		p.end(cookieOf(c))
 	}
-	p.end(cookieOf(c))
 	setCookie(c, cookie, int(IdleTime/time.Second))
 	c.JSON(http.StatusOK, gin.H{"token": token, "version": p.opts.Version, "idle_minutes": int(IdleTime / time.Minute)})
 }

@@ -229,16 +229,40 @@ func TestAdminPageSessionRules(t *testing.T) {
 		t.Errorf("a request does not renew the session: %v", got)
 	}
 
-	// signing in again ends the session before it
+	// a second tab of the browser signs in again and joins its session
 	again := &adminBrowser{e: e, remote: b.remote, cookie: b.cookie}
 	again.signIn(t)
-	wantCode(t, b.do(t, "GET", "/api/session", ""), http.StatusUnauthorized, "signed_out")
+	if again.cookie.Value != b.cookie.Value || again.token == b.token {
+		t.Fatal("the second tab did not get a token of its own in the same session")
+	}
+	for _, tab := range []*adminBrowser{b, again} {
+		if rec = tab.do(t, "GET", "/api/session", ""); rec.Code != http.StatusOK {
+			t.Errorf("a tab is out: %d %s", rec.Code, rec.Body)
+		}
+	}
+	// a browser without that cookie gets a session of its own
+	other := newAdminBrowser(e)
+	other.signIn(t)
+	if other.cookie.Value == b.cookie.Value {
+		t.Fatal("another browser joined")
+	}
 
+	// one sign-out is for both tabs, and for them only
 	rec = again.do(t, "DELETE", "/api/session", "")
 	if got := rec.Result().Cookies(); rec.Code != http.StatusOK || len(got) != 1 || got[0].MaxAge >= 0 || got[0].Value != "" {
 		t.Errorf("sign-out = %d %v", rec.Code, got)
 	}
 	wantCode(t, again.do(t, "GET", "/api/session", ""), http.StatusUnauthorized, "signed_out")
+	wantCode(t, b.do(t, "GET", "/api/session", ""), http.StatusUnauthorized, "signed_out")
+	if rec = other.do(t, "GET", "/api/session", ""); rec.Code != http.StatusOK {
+		t.Errorf("the other browser is out: %d", rec.Code)
+	}
+	// a cookie whose session is over joins nothing
+	late := &adminBrowser{e: e, remote: b.remote, cookie: b.cookie}
+	late.signIn(t)
+	if late.cookie.Value == b.cookie.Value {
+		t.Error("a session that was over was joined")
+	}
 
 	proxied := newAdminBrowser(newConsumersEnv(t, strings.Replace(consumersDoc, `secret-key: "SECRET"`, "secret-key: \"SECRET\"\n  admin-page: remote\n  allow-remote: true", 1)))
 	for proto, secure := range map[string]bool{"https": true, "https, http": true, "https,https": true, "http, https": false, "http": false} {

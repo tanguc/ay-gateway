@@ -37,6 +37,7 @@ const (
 	maxRoles    = 50
 	maxInvites  = 100
 	maxSessions = 20 // per person, the one unused for longest goes first
+	maxTabs     = 8  // tokens of one session, the oldest goes first
 
 	// IdleTime ends a session nobody uses, each request starts it again
 	IdleTime = 7 * 24 * time.Hour
@@ -69,12 +70,17 @@ type Person struct {
 	Passkeys json.RawMessage `json:"passkeys,omitempty"`
 }
 
-// Session is one signed-in browser. The file has hashes of its two secrets.
+// Session is one signed-in browser. The file has hashes of its secrets.
 type Session struct {
 	ID     string `json:"id"`
 	Cookie string `json:"cookie_sha256"`
 	Token  string `json:"token_sha256"`
-	Person string `json:"person"`
+	// More are the tokens of the tabs that signed in after the first one, oldest
+	// first. They are part of this session and have nothing of their own: it
+	// ends for all of them at once. Up to 0.10 and in the first builds of 0.11
+	// a session has one token, and such a file is read as it is
+	More   []string `json:"more_tokens_sha256,omitempty"`
+	Person string   `json:"person"`
 	// Password is the ID of the password it began with
 	Password string    `json:"password"`
 	Device   string    `json:"device"`
@@ -262,6 +268,9 @@ func (d *document) check() error {
 	for _, one := range d.Sessions {
 		if one == nil || len(one.Cookie) != 2*sha256.Size || len(one.Token) != 2*sha256.Size || one.Password == "" || !ids[one.Person] {
 			return errors.New("a session of nobody")
+		}
+		if len(one.More) >= maxTabs || slices.ContainsFunc(one.More, func(sum string) bool { return len(sum) != 2*sha256.Size }) {
+			return errors.New("a session with tokens that are not complete")
 		}
 	}
 	for _, one := range d.Invites {

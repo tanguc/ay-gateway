@@ -115,9 +115,12 @@ of the event stream.
 
 The token of a session is in `sessionStorage` and goes to the gateway in `X-Ay-Admin-Token`. It is never handed to
 another tab, so a new tab signs in again. The form starts with the user name, which a signed-in tab tells over
-`BroadcastChannel("ay-admin")`, and with the cursor in the password field. A sign-out is told the same way. A session the
-gateway ended (401 `signed_out`) is not told: a sign-in in a second tab ends the session of the first, and telling
-that would sign the second tab out again.
+`BroadcastChannel("ay-admin")`, and with the cursor in the password field. That sign-in goes out with the cookie of
+the browser, and for the same person the gateway adds a token to the session it has: the new tab gets its own
+token, the first one keeps working, and a sign-out ends both. The page does nothing for that, see
+[docs/admin-people.md](../docs/admin-people.md#sessions). A sign-out is told over the channel. A session the gateway
+ended (401 `signed_out`) is not told: when somebody else signs in at this browser the session of the first tab ends,
+and telling that would sign the new tab out again.
 
 Why no handover: the page used to give the token to any tab that asked on that channel. A channel is open to every
 script of this address, also one in a document that is not this page. We looked at a ticket from the gateway

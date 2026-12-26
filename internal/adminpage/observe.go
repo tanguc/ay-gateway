@@ -5,7 +5,6 @@ package adminpage
 
 import (
 	"crypto/sha256"
-	"crypto/subtle"
 	"net/http"
 	"net/url"
 
@@ -55,7 +54,7 @@ func (s *sessions) look(cookie, token, mark string) (session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := s.list[sha256.Sum256([]byte(cookie))]
-	if v == nil || s.expired(v) || v.mark != mark || subtle.ConstantTimeCompare([]byte(v.token), []byte(token)) != 1 {
+	if v == nil || s.expired(v) || v.mark != mark || !v.holds(token) {
 		return session{}, false
 	}
 	return *v, true

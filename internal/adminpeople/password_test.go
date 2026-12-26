@@ -426,3 +426,297 @@ func TestUpdateFromPasskeysNamesRolesInTheLog(t *testing.T) {
 		t.Errorf("a role that lost nothing is named:\n%s", text.String())
 	}
 }
+
+// tab is one more sign-in of the browser that has the session of in.
+func (e *env) tab(in SignedIn, name string) SignedIn {
+	e.t.Helper()
+	from := laptop
+	from.Cookie = in.Cookie
+	more, err := e.SignIn(e.t.Context(), name, word(name), from)
+	e.must(err)
+	return more
+}
+
+// The page keeps the token in the tab that signed in. A second tab signs in
+// again and joins the session of the browser, so both go on.
+func TestASecondTabJoinsTheSession(t *testing.T) {
+	e := newEnv(t)
+	first := e.first()
+	second := e.tab(first, "Ada")
+	if second.Cookie != first.Cookie || second.Session.ID != first.Session.ID || second.Token == first.Token {
+		t.Fatal("the second tab did not get a token of its own in the same session")
+	}
+	_, sessions, _ := e.People()
+	if len(sessions) != 1 || !e.alive(first) || !e.alive(second) {
+		t.Fatalf("%d sessions, alive %v %v", len(sessions), e.alive(first), e.alive(second))
+	}
+	if _, ok := e.Peek(second.Cookie, second.Token); !ok {
+		t.Error("the second tab cannot listen")
+	}
+	// neither works with the other half of somebody else, or without one
+	bob := e.join(e.actor(first), "Bob", Grant{Role: Viewer})
+	for _, bad := range [][2]string{{bob.Cookie, second.Token}, {second.Cookie, bob.Token}, {second.Cookie, ""}, {"", second.Token}} {
+		if _, ok := e.Use(bad[0], bad[1], ""); ok {
+			t.Errorf("%v works", bad)
+		}
+	}
+	raw, err := os.ReadFile(e.path)
+	e.must(err)
+	for _, plain := range []string{first.Token, second.Token, first.Cookie} {
+		if strings.Contains(string(raw), plain) {
+			t.Error("the file has a secret")
+		}
+	}
+	e.restart()
+	if !e.alive(first) || !e.alive(second) {
+		t.Error("a tab is out after a restart")
+	}
+	// one sign-out is for the browser
+	e.must(e.SignOut(second.Cookie))
+	if e.alive(first) || e.alive(second) {
+		t.Error("a tab outlived the sign-out")
+	}
+}
+
+// Only a live session of the same person is joined. Everything else is a
+// session of its own, as before.
+func TestOnlyTheSamePersonJoins(t *testing.T) {
+	e := newEnv(t)
+	ada := e.first()
+	bob := e.join(e.actor(ada), "Bob", Grant{Role: Viewer})
+	count := func() int {
+		_, sessions, _ := e.People()
+		return len(sessions)
+	}
+	// Bob at the browser Ada is signed in at
+	other := e.tab(ada, "Bob")
+	if other.Cookie == ada.Cookie || other.Session.Person != bob.Person.ID || count() != 3 {
+		t.Fatal("Bob joined the session of Ada")
+	}
+	if who, _ := e.Use(ada.Cookie, other.Token, ""); who.Person.ID != "" {
+		t.Error("the token of Bob works with the cookie of Ada")
+	}
+	// a cookie nobody has, and none
+	for _, cookie := range []string{"", "made-up", ada.Token} {
+		from := laptop
+		from.Cookie = cookie
+		in, err := e.SignIn(t.Context(), "Ada", word("Ada"), from)
+		e.must(err)
+		if in.Cookie == cookie || in.Session.ID == ada.Session.ID {
+			t.Errorf("a sign-in with the cookie %q joined", cookie)
+		}
+	}
+	// a wrong password adds nothing
+	from := laptop
+	from.Cookie = ada.Cookie
+	before := count()
+	_, err := e.SignIn(t.Context(), "Ada", word("Bob"), from)
+	want(t, err, ErrPassword)
+	raw, _ := os.ReadFile(e.path)
+	if count() != before || strings.Contains(string(raw), "more_tokens_sha256") {
+		t.Error("a refused sign-in left something")
+	}
+	// a session that is over
+	e.at = e.at.Add(IdleTime)
+	late := e.tab(ada, "Ada")
+	if late.Cookie == ada.Cookie || e.alive(ada) {
+		t.Error("a session that was over was joined")
+	}
+}
+
+// A second tab has no time of its own.
+func TestASecondTabEndsWithTheSession(t *testing.T) {
+	e := newEnv(t)
+	first := e.first()
+	begun := e.at
+	for e.at.Sub(begun) < MaxTime-IdleTime {
+		e.at = e.at.Add(IdleTime - time.Hour)
+		if !e.alive(first) {
+			t.Fatal("the session ended early")
+		}
+	}
+	second := e.tab(first, "Ada")
+	if !second.Session.Begun.Equal(first.Session.Begun) {
+		t.Fatalf("the second tab began at %v", second.Session.Begun)
+	}
+	e.at = begun.Add(MaxTime - time.Second)
+	if !e.alive(second) || !e.alive(first) {
+		t.Fatal("out before the longest time")
+	}
+	e.at = begun.Add(MaxTime)
+	if e.alive(second) || e.alive(first) {
+		t.Error("the second tab outlived the session")
+	}
+
+	// unused, both end together: one tab in use keeps the other
+	first, err := e.signIn("Ada", word("Ada"))
+	e.must(err)
+	second = e.tab(first, "Ada")
+	e.at = e.at.Add(IdleTime - time.Second)
+	if !e.alive(first) {
+		t.Fatal("out before the idle time")
+	}
+	e.at = e.at.Add(IdleTime - time.Second)
+	if !e.alive(second) {
+		t.Error("the tab that was not used is out while the session is in use")
+	}
+	e.at = e.at.Add(IdleTime)
+	if e.alive(first) || e.alive(second) {
+		t.Error("a tab outlived the idle time")
+	}
+}
+
+// Whatever ends or changes a session does so for every tab of it.
+func TestASecondTabHasNothingOfItsOwn(t *testing.T) {
+	for name, end := range map[string]func(e *env, ada SignedIn, bob Actor){
+		"removed": func(e *env, ada SignedIn, bob Actor) { _, err := e.Remove(e.actor(ada), bob.ID); e.must(err) },
+		"switched off": func(e *env, ada SignedIn, bob Actor) {
+			off := true
+			_, err := e.Edit(e.actor(ada), bob.ID, Edit{Off: &off})
+			e.must(err)
+		},
+		"signed out by an owner": func(e *env, ada SignedIn, bob Actor) {
+			_, _, err := e.EndSessions(e.actor(ada), bob.ID, bob.Session, "")
+			e.must(err)
+		},
+		"signed out from another device": func(e *env, ada SignedIn, bob Actor) {
+			phone, err := e.signIn("Bob", word("Bob"))
+			e.must(err)
+			_, _, err = e.EndSessions(e.actor(phone), bob.ID, "", phone.Session.ID)
+			e.must(err)
+		},
+		"a new password at another device": func(e *env, ada SignedIn, bob Actor) {
+			phone, err := e.signIn("Bob", word("Bob"))
+			e.must(err)
+			_, err = e.ChangePassword(e.t.Context(), e.actor(phone), word("Bob"), word("Bob again"))
+			e.must(err)
+		},
+		"a new password through a link": func(e *env, ada SignedIn, bob Actor) {
+			_, token, err := e.PasswordLink(e.actor(ada), bob.ID, time.Hour)
+			e.must(err)
+			_, err = e.open(token, word("Bob again"))
+			e.must(err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			ada := e.first()
+			first := e.join(e.actor(ada), "Bob", Grant{Role: Viewer})
+			second := e.tab(first, "Bob")
+			end(e, ada, e.actor(second))
+			if e.alive(first) || e.alive(second) {
+				t.Errorf("alive: first %v, second %v", e.alive(first), e.alive(second))
+			}
+		})
+	}
+
+	// the rights are those of the person, for both
+	e := newEnv(t)
+	ada := e.first()
+	first := e.join(e.actor(ada), "Bob", Grant{Role: Viewer})
+	second := e.tab(first, "Bob")
+	role := e.role("Accounts", Rights{Accounts: {See, Change}})
+	_, err := e.Edit(e.actor(ada), first.Person.ID, Edit{Grant: &Grant{Role: role}})
+	e.must(err)
+	for _, tab := range []SignedIn{first, second} {
+		if got := e.actor(tab).Access; !got.May(Accounts, Change) || got.May(Usage, See) {
+			t.Errorf("a tab has the rights %+v", got.Rights)
+		}
+	}
+	// a new password in one tab keeps the browser it was changed in
+	_, err = e.ChangePassword(t.Context(), e.actor(second), word("Bob"), word("Bob again"))
+	e.must(err)
+	if !e.alive(first) || !e.alive(second) {
+		t.Error("the browser the password was changed in is out")
+	}
+	// and a tab that comes after it joins with the new one only
+	from := laptop
+	from.Cookie = first.Cookie
+	_, err = e.SignIn(t.Context(), "Bob", word("Bob"), from)
+	want(t, err, ErrPassword)
+	third, err := e.SignIn(t.Context(), "Bob", word("Bob again"), from)
+	e.must(err)
+	if third.Session.ID != first.Session.ID || !e.alive(third) {
+		t.Error("a tab after the new password did not join")
+	}
+}
+
+func TestTabsAreBounded(t *testing.T) {
+	e := newEnv(t)
+	tabs := []SignedIn{e.first()}
+	for range maxTabs + 1 {
+		tabs = append(tabs, e.tab(tabs[0], "Ada"))
+	}
+	for i, tab := range tabs {
+		if got, want := e.alive(tab), i >= 2; got != want {
+			t.Errorf("tab %d alive = %v", i, got)
+		}
+	}
+	_, sessions, _ := e.People()
+	if len(sessions) != 1 || 1+len(sessions[0].More) != maxTabs {
+		t.Errorf("%d sessions with %d tokens", len(sessions), 1+len(sessions[0].More))
+	}
+	// a file with more than that was not written here
+	raw, err := os.ReadFile(e.path)
+	e.must(err)
+	sum := `"` + hashed("x") + `"`
+	e.must(os.WriteFile(e.path, []byte(strings.Replace(string(raw), `"more_tokens_sha256":[`, `"more_tokens_sha256":[`+sum+`,`, 1)), 0o600))
+	e.restart()
+	if _, _, err = e.State(); !errors.Is(err, ErrDamaged) {
+		t.Errorf("state = %v", err)
+	}
+}
+
+// A file of 0.10 and one of the build before tabs have one token a session.
+func TestStoresFromBeforeTabsAreRead(t *testing.T) {
+	t.Run("0.10", func(t *testing.T) {
+		e := newEnv(t)
+		e.must(os.MkdirAll(filepath.Dir(e.path), 0o700))
+		e.must(os.WriteFile(e.path, []byte(oldFile()), 0o600))
+		e.restart()
+		_, token, err := e.PasswordLink(Key(), "a1", time.Hour)
+		e.must(err)
+		first, err := e.open(token, word("Ada"))
+		e.must(err)
+		second := e.tab(first, "Ada")
+		e.restart()
+		if second.Session.ID != first.Session.ID || !e.alive(first) || !e.alive(second) {
+			t.Error("no two tabs on a file of 0.10")
+		}
+	})
+	t.Run("c9aa4e721", func(t *testing.T) {
+		raw, err := os.ReadFile(filepath.Join("testdata", "store-c9aa4e721.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := newEnv(t)
+		e.must(os.MkdirAll(filepath.Dir(e.path), 0o700))
+		doc := strings.NewReplacer("ADACOOKIE", hashed("ada cookie"), "ADATOKEN", hashed("ada token"), "BOBCOOKIE", hashed("bob cookie"), "BOBTOKEN", hashed("bob token")).Replace(string(raw))
+		e.must(os.WriteFile(e.path, []byte(doc), 0o600))
+		e.restart()
+		if _, _, err = e.State(); err != nil {
+			t.Fatal(err)
+		}
+		ada := SignedIn{Cookie: "ada cookie", Token: "ada token"}
+		bob := SignedIn{Cookie: "bob cookie", Token: "bob token"}
+		if !e.alive(ada) || !e.alive(bob) {
+			t.Fatal("the sessions of the file do not work")
+		}
+		kept, err := os.ReadFile(e.path)
+		e.must(err)
+		if string(kept) != doc {
+			t.Error("reading the file changed it")
+		}
+		second := e.tab(ada, "Ada")
+		e.restart()
+		if second.Cookie != ada.Cookie || !e.alive(ada) || !e.alive(second) || !e.alive(bob) {
+			t.Error("no two tabs on a file of c9aa4e721")
+		}
+		// what that build reads is where it was
+		kept, err = os.ReadFile(e.path)
+		e.must(err)
+		if !strings.Contains(string(kept), `"token_sha256":"`+hashed("ada token")+`"`) || strings.Count(string(kept), "more_tokens_sha256") != 1 {
+			t.Errorf("the file is not what an older build reads: %s", kept)
+		}
+	})
+}

@@ -45,7 +45,7 @@ test("a new tab knows the name and nothing else", async () => {
   other.close();
 });
 
-// a sign-in in a second tab ends the session of the first. What the first then learns must not reach the second
+// a sign-in of somebody else in a second tab ends the session of the first. What the first then learns must not reach the second
 test("a session the gateway ended is told to no other tab, a sign-out is", async () => {
   const other = new BroadcastChannel("ay-admin");
   const got: unknown[] = [];

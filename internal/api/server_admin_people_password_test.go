@@ -4,6 +4,7 @@
 package api
 
 import (
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"net/http"
 	"os"
 	"strings"
@@ -242,4 +243,69 @@ func TestNobodyMakesTheirOwnPasswordLink(t *testing.T) {
 	eddy.no(t, 403, "confirm_needed", "POST", "/people/"+eddy.id+"/remove", m{"confirm_name": "Eddy"})
 	eddy.sure(t, "POST", "/people/"+eddy.id+"/remove", m{"confirm_name": "Eddy"})
 	eddy.no(t, 401, "signed_out", "GET", "/me", nil)
+}
+
+// tab is another tab of the same browser: the cookie is the browser's, the
+// token is the tab's own.
+func (u *user) tab(t *testing.T, name, password string) *user {
+	t.Helper()
+	more := &user{adminBrowser: u.adminBrowser, name: name, password: password}
+	more.token = ""
+	more.signInAgain(t)
+	return more
+}
+
+// The page keeps its token in the tab that signed in, so a second tab signs
+// in again. It joins the session of the browser, and the first one goes on.
+func TestTwoTabsOfOneBrowserStaySignedIn(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	ada := e.owner(t)
+	bob := e.member(t, ada, "Bob", "viewer", nil)
+	open := func() int {
+		_, sessions, _ := adminpeople.Default().People()
+		return len(sessions)
+	}
+	before := open()
+	second := ada.tab(t, ada.name, ada.password)
+	has(t, e.lastLine(t), `"person":"Ada"`, "signed in")
+	if second.cookie.Value != ada.cookie.Value || second.token == ada.token || second.token == "" || open() != before {
+		t.Fatal("the second tab did not get a token of its own in the same session")
+	}
+	ada.ok(t, "GET", "/me", nil)
+	second.ok(t, "GET", "/me", nil)
+	// a confirmation is for the session, not for the tab
+	ada.confirm(t, "POST /invites")
+	second.ok(t, "POST", "/invites", m{"name": "Cleo", "role": "viewer", "accounts": nil, "origin": localAddress})
+
+	// a wrong password in a new tab changes nothing for the others
+	wrong := &user{adminBrowser: ada.adminBrowser}
+	wrong.token = ""
+	wrong.no(t, 403, "wrong_password", "POST", "/sign-in", m{"name": "Ada", "password": bob.password})
+	ada.ok(t, "GET", "/me", nil)
+
+	// another person at this browser: as before, the session it had ends
+	other := ada.tab(t, bob.name, bob.password)
+	if other.cookie.Value == ada.cookie.Value {
+		t.Fatal("Bob joined the session of Ada")
+	}
+	ada.no(t, 401, "signed_out", "GET", "/me", nil)
+	second.no(t, 401, "signed_out", "GET", "/me", nil)
+	bob.ok(t, "GET", "/me", nil) // Bob's own browser is another session
+
+	// one sign-out is for every tab of the browser
+	ada = other.tab(t, ada.name, ada.password)
+	second = ada.tab(t, ada.name, ada.password)
+	other.no(t, 401, "signed_out", "GET", "/me", nil)
+	second.ok(t, "DELETE", "/session", nil)
+	ada.no(t, 401, "signed_out", "GET", "/me", nil)
+	second.no(t, 401, "signed_out", "GET", "/me", nil)
+
+	// the admin key at a browser of a person, and a person at one of the key
+	ada = second.tab(t, ada.name, ada.password)
+	key := &user{adminBrowser: ada.adminBrowser}
+	key.signInKey(t)
+	ada.no(t, 401, "signed_out", "GET", "/me", nil)
+	again := key.tab(t, ada.name, ada.password)
+	key.no(t, 401, "signed_out", "GET", "/session", nil)
+	again.ok(t, "GET", "/me", nil)
 }

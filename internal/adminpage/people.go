@@ -163,9 +163,13 @@ func (p *Page) slowDown(c *gin.Context) {
 	refuse(c, http.StatusTooManyRequests, "slow_down", "Too many tries from this address. Wait 10 minutes.")
 }
 
-// welcome hands a new session to the browser and ends the one it had.
+// welcome hands a session to the browser and ends the one it had. A sign-in
+// of the person whose session the browser has is one more tab of that session:
+// it comes back with the same cookie, and nothing ends.
 func (p *Page) welcome(c *gin.Context, in adminpeople.SignedIn) {
-	p.end(cookieOf(c))
+	if had := cookieOf(c); had != in.Cookie {
+		p.end(had)
+	}
 	c.Writer.Header().Del("Set-Cookie")
 	setCookie(c, in.Cookie, int(adminpeople.IdleTime/time.Second))
 	out := gin.H{"token": in.Token, "version": p.opts.Version, "idle_minutes": int(adminpeople.IdleTime / time.Minute)}

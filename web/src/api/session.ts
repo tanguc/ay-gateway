@@ -33,7 +33,8 @@ export const session = store<Session>({ state: "starting" });
 export const wrongHost = store("");
 
 // The token is worth nothing without the cookie, which scripts can't read. It
-// stays in this tab and never leaves it: a new tab signs in again. A channel
+// stays in this tab and never leaves it: a new tab signs in again, and the
+// gateway gives it a token of the same session. A channel
 // between tabs is open to every script of this address, and nothing tells a
 // tab of this page from another one that asks, see the README.
 const slot = "ay-admin-tab";
@@ -90,8 +91,9 @@ export function end(ended: boolean, tell = true) {
   if (!ended && tell) known = "";
   sessionStorage.removeItem(slot);
   if (session.get().state !== "out") session.set({ state: "out", ended });
-  // only a sign-out is told. A session the gateway ended is this tab's own: a
-  // sign-in in another tab ends it, and telling would sign that tab out again
+  // only a sign-out is told. A session the gateway ended is this tab's own:
+  // somebody else signing in in another tab ends it, and telling would sign
+  // that tab out again
   if (tell && !ended) channel?.postMessage({ type: "out" });
 }
 
