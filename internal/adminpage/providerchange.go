@@ -87,6 +87,10 @@ func (p *Page) changeWay(c *gin.Context, s session, req boughtChange) {
 	if s.who != nil && (req.BaseURL != nil || req.Proxy != nil) && !holdsKey(c, s, group, req.CurrentKey) {
 		return
 	}
+	// an address with a host is looked up before it is saved, which is a call out
+	if (hasHost(req.BaseURL) || hasHost(req.Proxy)) && !p.callsOut(c, s) {
+		return
+	}
 	before, name := idsNow(), req.Name
 	text0, _ := f.bytes()
 	said, ok := p.changeGroup(c, f, group, req)
@@ -324,6 +328,16 @@ func (p *Page) changeGroup(c *gin.Context, f *configFile, group *yaml.Node, req 
 		said = append(said, "models")
 	}
 	return said, true
+}
+
+// hasHost says whether a field of a change names a host, which leadsAstray
+// looks up.
+func hasHost(address *string) bool {
+	if address == nil {
+		return false
+	}
+	u, err := url.Parse(strings.TrimSpace(*address))
+	return err == nil && u.Host != ""
 }
 
 // validBase says whether a service can be at this address.

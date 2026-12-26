@@ -254,10 +254,15 @@ func TestOneBudgetOfCallsOutPerPerson(t *testing.T) {
 		if code := signIn(who); code != http.StatusTooManyRequests {
 			t.Fatalf("sign-in after the limit = %d", code)
 		}
+		// a new address is looked up before it is saved
+		who.sureNo(t, 429, "too_many_checks", "POST", "/providers/change", m{"provider": "claude", "group": 1, "name": "spare", "base_url": "https://api.example.com", "current_key": upSpare})
+		who.sureNo(t, 429, "too_many_checks", "POST", "/providers/change", m{"provider": "claude", "group": 1, "name": "spare", "proxy": "http://127.0.0.1:3128", "current_key": upSpare})
 	}
 	if calls != 18 {
 		t.Fatalf("%d calls after the limit", calls)
 	}
+	// what has no host to look up is no call out
+	eddy.sure(t, "POST", "/providers/change", m{"provider": "claude", "group": 1, "name": "spare", "proxy": "direct", "current_key": upSpare})
 	// it is Eddy's budget, not the gateway's
 	if rec, _ := ada.try(t, "POST", "/providers/check", check); rec.Code != 200 {
 		t.Fatalf("Ada = %d %s", rec.Code, rec.Body)
