@@ -18,6 +18,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
@@ -81,7 +82,8 @@ func (s *Server) claudeUsage(c *gin.Context) {
 	}
 	result := s.claudeUsageFor(c.Request.Context(), auth)
 	if result.errMsg != "" {
-		c.JSON(result.status, gin.H{"error": result.errMsg})
+		// a client key is not told where the gateway asked
+		c.JSON(result.status, gin.H{"error": handlers.PlainErrorText(result.errMsg)})
 		return
 	}
 	if result.retryAfter != "" {

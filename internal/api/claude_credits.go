@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
+	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 )
 
 // GET /v1/claude/credits — the prepaid credit balance of the Claude Console
@@ -141,11 +143,23 @@ func (s *Server) claudeCredits(c *gin.Context) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = s.claudeCreditsFor(c.Request.Context(), cfg, account)
+			results[i] = s.claudeCreditsFor(c.Request.Context(), cfg, account).saying(handlers.PlainErrorText)
 		}()
 	}
 	wg.Wait()
 	c.JSON(http.StatusOK, gin.H{"object": "list", "data": results})
+}
+
+// saying returns the account with its errors as say words them: they can hold
+// the address the gateway asked. The account may be the one in the cache, so
+// its list is copied.
+func (a claudeCreditsAccount) saying(say func(string) string) claudeCreditsAccount {
+	a.Error = say(a.Error)
+	a.Organizations = slices.Clone(a.Organizations)
+	for i := range a.Organizations {
+		a.Organizations[i].Error = say(a.Organizations[i].Error)
+	}
+	return a
 }
 
 // claudeCreditsFor answers for one account, from the cache while it is fresh.

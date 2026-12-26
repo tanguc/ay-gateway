@@ -89,6 +89,9 @@ func reasonFor(c *gin.Context, text string) string {
 	return text
 }
 
+// ReasonFor is reasonFor for routes of the management API that live elsewhere.
+func ReasonFor(c *gin.Context, text string) string { return reasonFor(c, text) }
+
 // AskKeyOwnerOnly is the error of a change to the client key Ask AI answers with
 // by someone who is no owner.
 const AskKeyOwnerOnly = "ask_key_owner_only"

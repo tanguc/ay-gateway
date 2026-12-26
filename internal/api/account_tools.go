@@ -14,6 +14,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/auth/codex"
 	"github.com/tanguc/ay-gateway/internal/auth/copilot"
 	"github.com/tanguc/ay-gateway/internal/config"
@@ -135,7 +136,7 @@ func (s *Server) accountUsage(c *gin.Context) {
 			entry.RetryAfter = result.retryAfter
 			switch {
 			case result.errMsg != "":
-				entry.Error = result.errMsg
+				entry.Error = management.ReasonFor(c, result.errMsg)
 				if result.status != http.StatusBadGateway {
 					entry.HTTPStatus = result.status
 				}
@@ -183,7 +184,8 @@ func (s *Server) accountInfo(c *gin.Context) {
 					logins[idx].Error = "login is disabled"
 					return
 				}
-				logins[idx].Plan, logins[idx].Error = ask(c.Request.Context(), auth)
+				plan, failed := ask(c.Request.Context(), auth)
+				logins[idx].Plan, logins[idx].Error = plan, management.ReasonFor(c, failed)
 			})
 		}
 	}
@@ -207,7 +209,9 @@ func (s *Server) accountInfo(c *gin.Context) {
 		}
 		console = make([]claudeCreditsAccount, len(selected))
 		for i, account := range selected {
-			jobs = append(jobs, func() { console[i] = s.claudeCreditsFor(c.Request.Context(), cfg, account) })
+			jobs = append(jobs, func() {
+				console[i] = s.claudeCreditsFor(c.Request.Context(), cfg, account).saying(func(text string) string { return management.ReasonFor(c, text) })
+			})
 		}
 	}
 
