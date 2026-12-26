@@ -155,9 +155,8 @@ also send `"admin_key"` with the request itself. The key doesn't stand in for th
 | what a role may do | |
 | signing in to an account, its `proxy`, its group, removing it | its other settings, switching it off |
 | adding, replacing and removing a provider key, a new address or proxy for one | switching one off or on, its ranks, models, note, name, priority and weight |
-| renewing and revoking a client key, naming the gateway's own | making a client key, its name, accounts, pool, rules and template, taking a change of them back, ending an overlap |
+| renewing and revoking a client key, naming the gateway's own | making a client key, its name, accounts, order, rules and template, taking a change of them back, ending an overlap |
 | pausing all client keys | letting them work again, starting the access rules |
-| removing a pool | making and changing one, taking a change back |
 | removing a key template | making and changing one |
 | plugins, going back to an earlier config, putting a broken one right | settings |
 | opening the gateway to other devices, a new admin key, the settings of Ask AI | closing it |
@@ -188,10 +187,10 @@ routing together. Replacing a key and adding one to an account send only the new
 
 ### The key of Ask AI
 
-The client key [Ask AI](ask-ai.md) answers with, and the pool or template it follows, change for owners and the admin key
+The client key [Ask AI](ask-ai.md) answers with, and the key or template it follows, change for owners and the admin key
 only: 409 `ask_key_owner_only` for everybody else, whatever their role may do with keys. Its note is no exception.
 
-The same holds for every account that key reaches, the ones of its pool or the ones its lists name: whatever answers
+The same holds for every account that key reaches, the ones of the key it follows or the ones its lists name: whatever answers
 there reads everybody's questions. For everybody but owners and the admin key these answer 409 `ask_key_owner_only` on
 such an account: `POST /providers` into it, `/providers/replace`, `/providers/change` with any field, `/providers/status`,
 `/providers/remove`, `/accounts/scope`, `/accounts/status`, `/accounts/remove` and `/accounts/settings`. An account the
@@ -199,8 +198,8 @@ key names that is not there counts too, so nobody makes it anew. `GET /accounts`
 Signing in again to such an account (`POST /accounts/sign-in` with its `name`) answers the same, because a new login
 decides who answers there. The sign-in of a new account (`provider`) that turns out to be for such an account saves
 nothing: its status ends with `"status": "error"` and a text that says only an owner can sign in to it again. Going back to an [earlier config](management-api-v8.md) that changes such an account answers
-403 `owner_only` with `paths`, and taking back a change of the key or of its pool (`POST /consumers/<name>/undo`,
-`POST /pools/<name>/undo`) answers 409 `ask_key_owner_only`.
+403 `owner_only` with `paths`, and taking back a change of the key or of the one it follows (`POST /consumers/<name>/undo`)
+answers 409 `ask_key_owner_only`.
 Asking an account for its models, testing it, ending its cooldown and the sign-in of an account the gateway does not
 have change nothing of it and stay with the role. A new account starts switched off, and switching one on that the key names is for owners.
 
@@ -248,7 +247,7 @@ them ask is in [Confirming](#confirming):
 
 A request that names accounts takes the right to see them: whenever the body of one of these routes has `accounts`,
 a role without `accounts` see gets 403 `no_right` and nothing changes, whether the accounts exist or not. Such a
-person gives a key its accounts through a pool or a template somebody else made. People who are limited to some
+person gives a key its accounts through a template somebody else made, or lets it follow another key. People who are limited to some
 accounts are the exception: they name accounts within their own as before, see [below](#roles). The same holds for
 `POST /invites` and `PATCH /people/<id>` above, where `accounts` is the list a person is limited to: without
 `accounts` see, somebody with the rights for `people` invites and changes people only without such a list
@@ -262,10 +261,9 @@ then shows `2 accounts` where it has names for others.
 
 | Answer | Without `accounts` see and `names` |
 |---|---|
-| `GET /consumers` | each key has `"accounts": [{"id": "", "disabled": false}]`, `""` for each entry of `credential_globs`, `shared_globs` and `undo.accounts`. `accounts`, the ones a key can be given, is `[]` and `key_names` is `{}` |
-| `consumer` in the answer of `POST /consumers` and of every change of a key: its accounts, pool, template, rules, note, a new key, the end of an overlap, an undo, a name for a key without one | the same as in the list |
+| `GET /consumers` | each key has `"accounts": [{"id": "", "disabled": false}]`, `""` for each entry of `credential_globs`, `shared_globs` and `undo.accounts`, and `"answers": {"accounts": [{"id": "", "share": 80}]}`: how many and their shares. `same_as` and `followed_by` name keys and stay. `accounts`, the ones a key can be given, is `[]` and `key_names` is `{}` |
+| `consumer` in the answer of `POST /consumers` and of every change of a key: its accounts, order, template, rules, note, a new key, the end of an overlap, an undo, a name for a key without one | the same as in the list |
 | `GET /key-templates`, `template` in the answer of a change | `"accounts": [{"id": "", "present": true}]` |
-| `GET /pools`, `pool` in the answer of a change and of an undo | `"accounts": [{"id": "", "share": null, "present": true}]`, no `provider` or `kind` |
 | `GET /consumers/<name>/answers`, `GET /routing/answers` | `""` for each id in `answers` and `next_answers`. `accounts` has the accounts of the key with `"id": ""`, `disabled`, `answers`, `reachable` and `reasons`. Accounts the key does not reach (`"reachable": false`) are left out, so the list does not say how many accounts the gateway has. With `account=` the answer is 403 `no_right` |
 | `GET /people`, `GET /people/<id>` | `accounts` of someone limited to accounts, and of an invite, has `""` for each. `GET /me` and the session keep one's own list |
 | `GET /usage/stats` | a line of `groups` by account has `""` for `account`, `account_ref` and `account_name` and no `upstream_host`. `provider` and the numbers stay. With `account=` the answer is 403 `no_right` |
@@ -275,7 +273,7 @@ then shows `2 accounts` where it has names for others.
 | `GET /tries`, `GET /logs/requests` | `""` for `account` of each of `tries`, so a request says how many accounts it tried and what each answered. With `account=` 403 `no_right` |
 | `GET /logs` | no `account` in `failed`. In `entries`, and in `route` and `error` of `failed`, `(an account)` stands where the text has the id, name, email or label of an account of the gateway |
 | `GET /logs/messages`, `GET /logs/failed`, `GET /logs/requests/text` | `(an account)` in the texts, the same way. `q` searches what is left, so the name of an account finds nothing |
-| `GET /audit` | `"target": ""` for a line of a route that acts on an account: all but those below `access`, `config`, `config-file`, `config-versions`, `consumers`, `gateway`, `key-templates`, `observability`, `plugins`, `pools`, `server` and `unnamed-keys`, and the lines of the page about people. `(an account)` in `target` and `detail` of the others |
+| `GET /audit` | `"target": ""` for a line of a route that acts on an account: all but those below `access`, `config`, `config-file`, `config-versions`, `consumers`, `gateway`, `key-templates`, `observability`, `plugins`, `server` and `unnamed-keys`, and the lines of the page about people. `(an account)` in `target` and `detail` of the others |
 
 A name is taken out of a text as a whole word of 4 characters or more, so an account called `work` leaves `network`
 as it is. What a provider wrote about an account in other words stays: the text of a request is for `texts` see.
@@ -288,7 +286,7 @@ see. `see` has `names` in it.
 
 | Answer | With `accounts` `names`, without see |
 |---|---|
-| `GET /consumers`, `GET /key-templates`, `GET /pools`, `GET /consumers/<name>/answers`, `GET /routing/answers`, `GET /people`, and the answers of their changes | as without the right: how many accounts, not which. `account=` of who would answer stays 403 `no_right` |
+| `GET /consumers`, `GET /key-templates`, `GET /consumers/<name>/answers`, `GET /routing/answers`, `GET /people`, and the answers of their changes | as without the right: how many accounts, not which. `account=` of who would answer stays 403 `no_right` |
 | `GET /usage/stats`, `GET /usage/limits`, `GET /usage/forecast`, `GET /usage/live` | `account`, `account_ref` and `account_name` as for who sees accounts. The name is the label of the account, which can be an email. No `upstream_host`. `account=` and `set=` work: they narrow what the person reads anyway |
 | `GET /limits/claude`, `GET /limits/copilot` | `name` and `auth_index` of each login, and the name of a Console account. `""` for `email`, and for the `name` and `uuid` of the organizations of a Console account |
 | `GET /tries`, `GET /logs/requests` | `account` of each of `tries`. `account=` works |
@@ -302,13 +300,7 @@ Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /ga
 | Route | Right | |
 |---|---|---|
 | `GET /consumers/<name>/answers?model=&account=` | `keys` see | [who would answer](management-api-v8.md#who-answers) a request of this key. `account=` takes `accounts` see |
-| `GET /pools` | `keys` see | the [pools](management-api-v8.md#pools). People limited to accounts read the names, their pools hold only accounts of their own |
-| `POST /pools` | `keys` change and `accounts` see | `{"name", "note", "order", "accounts", "next_models"}`. A pool names accounts, so a key manager who is limited to some accounts makes none |
-| `PATCH /pools/<name>` | `keys` change, with `accounts` also `accounts` see | the same fields |
-| `POST /pools/<name>/undo` | `keys` change | take the last change of a pool back, for 7 days |
-| `POST /pools/<name>/remove` | `keys` remove | refused while keys use it. Asks each time |
-| `PUT /consumers/<name>/pool` | `keys` change | `{"pool"}`. For a key made elsewhere also `confirm_name` |
-| `POST /consumers/<name>/undo` | `keys` change | back to the accounts or the pool before the last change, for 7 days |
+| `POST /consumers/<name>/undo` | `keys` change | [takes back](management-api-v8.md#taking-a-change-of-accounts-back) the last change of who answers, for the keys that follow it too, for 7 days |
 | `GET /consumers/<name>/setup?app=` | `keys` see | [what an app needs](management-api-v8.md#setup-of-an-app) |
 | `GET /accounts` | `accounts` see | `accounts` has [plans and bought keys](management-api-v8.md#accounts), `used_by` only with `keys` see. `list` is the same for older clients. While the config file can't be read, only the plans are there, and `list` is `null` with the code in `list_error`. `?logins=1` answers with the plans in the older form |
 | `POST /accounts/models/refresh` | `accounts` change | asks one account for its models again |
@@ -319,8 +311,8 @@ Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /ga
 | `POST /key-templates/<name>/remove` | `keys` remove | `{"detach"}`. Asks each time |
 | `PUT /consumers/<name>/template` | `keys` change | `{"template"}`. For a key made elsewhere also `confirm_name` |
 | `POST /consumers/<name>/template/remove` | `keys` change | the key keeps its values |
-| `POST /consumers` | `keys` change, with `accounts` also `accounts` see | takes `pool` or `template` in place of `accounts` |
-| `PUT /consumers/<name>/accounts`, `POST /keys/<fingerprint>/name` | `keys` change, with `accounts` also `accounts` see | the second takes `pool` in place of `accounts` |
+| `POST /consumers` | `keys` change, with `accounts` also `accounts` see | takes `same_as` or `template` in place of `accounts`, and `order` and `next_models` with them |
+| `PUT /consumers/<name>/accounts`, `POST /keys/<fingerprint>/name` | `keys` change, with `accounts` also `accounts` see | `accounts`, `order`, `next_models` or `same_as`, see [who answers a key](management-api-v8.md#accounts-order-and-shares) |
 | `PATCH /consumers/<name>/rules` | `keys` change | the [rules](management-api-v8.md#rules) of a key. For a key made elsewhere also `confirm_name` |
 | `GET /ask`, `POST /ask` and below | `ask` use, the settings owners only. Without it `GET /ask` says only `{"may_ask": false}` | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
 | `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit`. `account` takes `accounts` names |
@@ -441,7 +433,7 @@ role with `see` has it, and is saved without it. With `change` or `remove` and n
 | Area | | Owner | Admin | Key manager | Viewer |
 |---|---|---|---|---|---|
 | `usage` | overview, tokens, limits. By account only with `accounts` names | see | see | | see |
-| `keys` | client keys, pools, templates, who would answer | all | all | all, own accounts | |
+| `keys` | client keys, templates, who would answer | all | all | all, own accounts | |
 | `accounts` | signed-in accounts and provider keys. `names`: only which account the usage, the logs and the history are about | all | all | | names |
 | `routing` | routing, retries, cooldowns | see, change | see, change | | |
 | `logs` | warnings, errors, failed requests, how many accounts were tried. Which ones only with `accounts` names | see | see | | see |
@@ -479,8 +471,8 @@ These four are fixed. Others are made with `POST /roles`:
   `claude-*` could reach more later, so it isn't theirs.
 - Refusals tell such a person nothing about the rest: any account that isn't theirs is `outside_accounts`, whether it
   exists or not, and a taken name is `name_in_use` without what has it.
-- The same goes for pools: such a person sees and uses those whose accounts are all among theirs, and changes one
-  only while all keys that use it are theirs (`pool_shared`).
+- The same goes for following: such a person has a key follow only one they see, and any other is `not_found`. They
+  change who answers a key only while all keys that follow it are theirs (`outside_accounts`).
 - Such a person sees and uses key templates whose accounts are all among theirs. A template changes every key that uses
   it, so they can change or remove one only while all those keys are theirs. Otherwise it is `template_shared`, and
   has `"shared": true` in the list, without the names of the other keys. They can't see logs or tries.

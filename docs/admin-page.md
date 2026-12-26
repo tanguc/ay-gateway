@@ -190,7 +190,7 @@ changed in between. Comments and order stay; blank lines between entries can go.
   for the person: a second browser gives no more, and a request that is refused because it is for owners is not counted. The answer of a check has the reason and the names of the models, never a
   text of the service.
 - **Change** can also set the name, address, proxy, priority and weight. The first three give the account's keys
-  new ids; pins, pools, templates, the note and the usage follow.
+  new ids; pins, the lists of the keys, templates, the note and the usage follow.
 - **Switch off** excludes every model (`"*"` in the key's `excluded-models`); an `openai-compatibility`
   entry has one switch, `disabled`, for all its keys.
 - **Remove** takes the entry too when it was its last key. Switch and remove without `key` and
@@ -271,7 +271,7 @@ gateway can't do.
 
 ## The group of an account
 
-An account can move to another group of `account-scope` while no client key, pool or template names it: a
+An account can move to another group of `account-scope` while no client key or template names it: a
 key can use its own group and the default one, so it would lose an account that moves away. The check
 lists the keys that would gain or lose it. Not from here: groups that a pattern in the config fills, and
 the last account of a group.

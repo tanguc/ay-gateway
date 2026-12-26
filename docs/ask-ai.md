@@ -16,16 +16,16 @@ The setting applies without a restart. Questions are ordinary requests of that c
 count, and the usage shows them under its name with the program `ay-back-office`. Give it a key of its own to see and
 limit what it costs. The model needs tool calls. The gateway translates them for every provider.
 
-**Which key can answer.** A client key with a name that uses a [pool](management-api-v8.md#pools), or whose accounts were chosen one by
-one. A key that reaches accounts by a pattern (`claude-*`), a whole group (`scope:<name>`) and a key without a name
-can't: an account that is added later would get everybody's questions without anybody having chosen it.
+**Which key can answer.** A client key with a name whose accounts were chosen one by one, or that
+[follows](management-api-v8.md#accounts-order-and-shares) such a key. A key that reaches accounts by a pattern
+(`claude-*`), a whole group (`scope:<name>`) and a key without a name can't: an account that is added later would get everybody's questions without anybody having chosen it.
 `PUT /ask/settings` answers 409 `ask_key_not_exact` for such a key, `GET /ask/settings` lists only the ones that can,
 and a config that names another one leaves Ask AI in the state `no_key`.
 
 **That key is for owners.** Whatever answers behind it reads the questions of everybody and what the tools return. So
-only an owner and the admin key can change the key itself (its accounts, pool, template, rules and pause, its note, a
-new key, the end of an overlap, taking a change back, revoking it, making one of that name again) and the pool or key
-template its accounts come from. Everybody else with the right for keys gets 409 `ask_key_owner_only`. The accounts the
+only an owner and the admin key can change the key itself (its accounts, order, template, rules and pause, its note, a
+new key, the end of an overlap, taking a change back, revoking it, making one of that name again) and the key it
+follows or the template its accounts come from. Everybody else with the right for keys gets 409 `ask_key_owner_only`. The accounts the
 key reaches are for owners in the same way: their provider keys, address, proxy, ranks, models, group, whether they
 are on, a new sign-in to one of them, and going back to an earlier config that changes one. [People and roles](admin-people.md#the-key-of-ask-ai) has the routes. `GET /accounts` marks them with
 `"ask_ai": true`.
@@ -42,7 +42,7 @@ the right. The [roles](admin-people.md#roles) say what roles from before this ri
 
 - **It has the rights of the person who asks.** Each tool calls a route of the back office with that person's session, so the
   role, the limit to some accounts and the limits on changes are checked there. Tools the role does not allow are not
-  offered. For a person who does not see accounts the tools return what the page gets: how many accounts a key, a pool
+  offered. For a person who does not see accounts the tools return what the page gets: how many accounts a key
   or a request has, and [no id or name of any](admin-people.md#routes). With the names of accounts alone the usage, the
   logs and the history name them, as on the page.
 - **It reads at once and changes nothing.** A change is a card with the exact request, written by the gateway. It runs when
@@ -53,7 +53,7 @@ the right. The [roles](admin-people.md#roles) say what roles from before this ri
   request to that one operation.
 - **The history shows it.** Such a change has `with_ai` next to the name of the person.
 
-Besides keys, accounts, settings and people it can prepare: a key's pool and note, a new key with a time in which the old
+Besides keys, accounts, settings and people it can prepare: a key's order, shares and note, a key that follows another, a new key with a time in which the old
 one still works, the pause of all keys and its end, the start of the access rules, and the order of the keys of a bought
 account.
 
@@ -148,7 +148,7 @@ minutes without use and with the gateway. A session has 10 at most, the oldest g
 Leave `conversation` out for a new one. `text` has 8000 characters at most, `page` and `object` 200 each; `context`
 is optional and only a hint. The gateway does not trust it: the model gets it with the other data, never as an
 instruction, and a `page` that is not a word in small letters is left out. The page sends `object` only when it is the
-name of a key, an account or a pool it has loaded, because the rest of an address can be written by whoever made the
+name of a key or an account it has loaded, because the rest of an address can be written by whoever made the
 link. To stop an answer, abort the request.
 
 Refused before the stream starts, as plain JSON:

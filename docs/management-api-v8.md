@@ -264,7 +264,7 @@ is replaced before that is not kept.
   do now, for example because provider accounts come back. `refused` says why it can't be restored now.
   `owner_only` lists the settings that make it a version for owners, like `api-keys.claude[].base-url`, and is empty
   for every other version. `follows` names what goes along with an account that gets its earlier id back, see below:
-  `[{"account": "api-keys.claude[]", "consumers": ["team-app"], "pools": ["work"], "templates": []}]`, with the list
+  `[{"account": "api-keys.claude[]", "consumers": ["team-app"], "templates": []}]`, with the list
   the account is in and never its name.
 - `POST /config-versions/<id>/restore` goes back in one write. `If-Match` works as for `/config`. When a
   plugin does not take the result, the config is put back and the answer is `not_applied`. A version that changes
@@ -303,7 +303,7 @@ listed in `stays_as_now`:
 
 One thing in them does change. The id of a bought account is made from its key, address, proxy, prefix and
 headers, and from its name for the OpenAI format. A version in which the same key of the same provider has
-another one of these gives the account its earlier id. The lists of client keys, the groups, the pools, the key
+another one of these gives the account its earlier id. The lists of client keys, the groups, the key
 templates, the lists of limited people, the note and the usage that name the id of now get the earlier one in the
 same write, as they do when the address is changed in the back office, so no key is left with an account that is
 gone. `follows` in the preview and in the answer says which. A group keeps the id of now next to the earlier one,
@@ -311,7 +311,7 @@ with the comment `# replaced, goes with the next one`. Where a provider has the 
 account decides which is which, and what is still open after that does not follow. A key that was replaced since
 is another key: what names its account does not follow.
 
-When the key of [Ask AI](ask-ai.md) names such an account, in its lists or its pool, the version changes an
+When the key of [Ask AI](ask-ai.md) names such an account, in its lists or in those of the key it follows, the version changes an
 account that key reaches and is for owners, like every other one of that kind. A list that already names the
 earlier id, by hand or from then, counts again when the account has that id: `widens` says so, and for the key of
 Ask AI it makes the version one for owners too.
@@ -391,7 +391,8 @@ SHA-256.
 
 - One consumer can reach accounts of one scope, plus accounts of the default scope. Other mixes are
   refused with `mixed_scopes`.
-- `PUT /consumers/<name>/accounts` takes `{"accounts": [...]}`, the whole new list.
+- `PUT /consumers/<name>/accounts` changes who answers: the accounts, their [order and shares](#accounts-order-and-shares),
+  the next models, or the consumer it follows. What is left out stays.
 - `POST /consumers/<name>/key` returns a new `key`. The old one stops working at once, also for a
   request that is under way and tries another account. With `{"overlap_minutes": 1440}` both work for
   that long, up to 90 days, and then the old one ends by itself. `key_list` shows its `ends_at`, and
@@ -408,8 +409,8 @@ SHA-256.
   are no owners can't change it, see there. The management key can.
 - `POST /consumers` also takes the fields of [rules](#rules), in the same write: the key is never there without them, and
   with a wrong one (`invalid_rule`) no key is made. With a `template` only `paused` and `expires_at` are taken.
-  A key of a [pool](#pools) takes all of them, as one with accounts does. `accounts`, `pool` and `template` exclude each
-  other.
+  A key that [follows another](#accounts-order-and-shares) takes all of them, as one with accounts does. `accounts`,
+  `same_as` and `template` exclude each other.
 - `last4` next to a `fingerprint` is the end of the key, for people. It is missing for a key of fewer than 20 characters and one
   the gateway no longer has.
 - `note` in `POST /consumers`, or `PUT /consumers/<name>/note` with `{"note": "..."}`, keeps one line of up to 200
@@ -424,7 +425,7 @@ SHA-256.
 nothing limits and that reach every account of the default scope. `first` marks the gateway's own key
 there. Consumers and unnamed keys have a `last_used_at` once usage was recorded for them, see
 [Usage per consumer](#usage-per-consumer). `state` of a consumer is `active`, `paused`, `expired` or
-`no_key`, or `no_pool` when its [pool](#pools) is gone or empty.
+`no_key`, or `no_accounts` when its list is empty or the consumer it [follows](#accounts-order-and-shares) is gone.
 
 `active` says whether `account-scope` runs on the gateway's current config. `refused` is true when the
 plugin is loaded but does not take that config: every request is then turned away until the config is
@@ -436,7 +437,7 @@ key at that index has another fingerprint, the list changed since it was read: t
 
 - `POST /unnamed-keys/<fingerprint>/consumer` takes
   `{"index": 2, "name": "bot", "accounts": ["claude-acme.json"]}`. The key stays the same, is not in the
-  answer, and reaches only those accounts from then on. A request that is under way fails if only an
+  answer, and reaches only those accounts from then on. `order`, `next_models` and `same_as` go here, too. A request that is under way fails if only an
   account it lost could serve it. The gateway's first key needs `force`.
 - `PUT /unnamed-keys/<fingerprint>/note` takes `{"index": 2, "note": "Shop bot"}`, by the rules of a consumer's
   note, and `""` takes it away. It also works for a key of `scope_list`, and both lists have it in `note`. The back office
@@ -550,55 +551,86 @@ Versions up to 0.6 don't know `managed-keys` and refuse these keys. They also ac
 are keys with rules. When such an older version saves the config, it turns the block into a comment at
 the end of the file. The keys then stay refused in newer versions too, until the block is put back
 under `access`. `name` ties an entry to its pin; an entry without a pin is refused and listed in
-`rules_without_pin`. 0.7 to 0.10 don't know [pools](#going-back-to-010). 0.7 knows these keys but not [templates](#key-templates), and doesn't start while a key uses one.
+`rules_without_pin`. 0.7 to 0.12 don't know [the order of a key](#going-back-to-012-or-older). 0.7 knows these keys but not [templates](#key-templates), and doesn't start while a key uses one.
 
-### Pools
+### Accounts, order and shares
 
-A pool is a named set of accounts that consumers use together. It can mix plans and bought keys of any provider:
+Each consumer has its own list of accounts, plans and bought keys of any provider mixed, and says how they take turns.
+`answers` in `GET /consumers` and in the answer of every change is what applies:
 
 ```json
-{"name": "coding", "note": "for the editors", "order": "fill-first",
- "accounts": ["claude-acme.json", "codex-acme.json"],
- "next_models": {"on": false, "models": ["gpt-6-luna"]}}
+{"order": "by-share",
+ "accounts": [{"id": "claude-acme.json", "share": 80}, {"id": "claude-acme2.json", "share": 20}],
+ "next_models": {"on": false, "models": []},
+ "same_as": "", "followed_by": ["phone"], "differs": false}
 ```
 
-| Route | |
+`PUT /consumers/<name>/accounts` changes any of it. What is left out stays:
+
+| Field | |
 | --- | --- |
-| `GET /pools` | the pools, with `used_by`, `differ`, `undo` and, for each account, `present`, `provider` and `kind`. `keys_without_pool` lists consumers whose pool is gone |
-| `POST /pools` | make one: `name` and `accounts`, the rest is optional. 201 |
-| `PATCH /pools/<name>` | change the fields it names. `name` renames it, and its consumers follow |
-| `DELETE /pools/<name>` | refused with `pool_in_use` and `consumers` while any consumer uses it |
-| `POST /pools/<name>/undo` | take the last change back. A second time brings it back. For 7 days (`undo_expired`), and while every account the pool had then is still there (`undo_outdated`) |
-| `PUT /consumers/<name>/pool` | `{"pool": "coding"}`: this consumer uses it from now on |
+| `accounts` | the whole new list, in the order they answer. Each is an id or `{"id": "claude-acme.json", "share": 80}` |
+| `order` | `gateway`: as `routing.strategy` and the priority and weight of the accounts say, the same for every key. `fill-first`: the first account until it is refused or at its limit, then the next. `in-turn`. `by-share`: whole percents that add up to 100 (`invalid_shares`), and 0 leaves an account out |
+| `next_models` | `{"on": true, "models": ["gpt-6-luna"]}`, see [below](#going-on-with-another-model). They need an order other than `gateway` (`invalid_order`) |
+| `same_as` | the name of a consumer to follow. It goes with none of the others |
 
-- A new consumer takes `{"name": "bot", "pool": "coding"}` instead of accounts, and so does naming an unnamed key.
-  A consumer has a pool or accounts of its own. `PUT /consumers/<name>/accounts` ends the tie to the pool. Rules and
-  limits belong to the consumer and stay.
-- A change of a pool reaches all its consumers in one write, without a restart. Requests that are under way end
-  where they are. `consumers_changed` names the consumers.
-- `order` is `fill-first` (the first account of the list until it is refused or at its limit, then the next),
-  `in-turn` or `by-share`. For shares, accounts are objects: `{"id": "claude-acme.json", "share": 70}`, in whole percents
-  that add up to 100. A share of 0 leaves an account out.
-- The order belongs to the pool. `routing.strategy` and the priority and weight of an account don't count in it.
-  The [ranks](#accounts) of the keys of one address do: a key with a lower rank waits, and the keys that work have the
-  shares of that address together.
-- With session affinity a conversation stays on its account. New shares don't move it. When its account leaves the
-  pool it goes on with another one at once, also with `rebind-on: never`.
-- Accounts of a pool have to fit together as for a consumer: one scope, plus the default scope (`mixed_scopes`).
-- The first client key of the gateway can't use a pool (`first_key`), and changes need `account-scope` to run.
+- `POST /consumers` and `POST /unnamed-keys/<fingerprint>/consumer` take the same fields.
+- A consumer that follows another one has its accounts, order, shares and next models, now and after each change of
+  them, and shows them in `answers`. The two share the turns. Keys, rules and limits stay its own.
+- Sending `accounts` or `order` to a follower ends the tie, and it keeps a copy of the rest. `next_models` alone is
+  refused with `follows_another`.
+- A change reaches the consumer and all that follow it in one write, without a restart. `consumers_changed` names the
+  followers. Requests that are under way end where they are.
+- `same_as` is refused with `not_found`, `follows_itself`, `follows_another` (that one follows somebody itself),
+  `followed` (others follow this one) and `cannot_be_followed`: the one with the gateway's first client key, one with a
+  [key template](#key-templates) and one without accounts.
+- `DELETE /consumers/<name>` while others follow it is refused with `followed`, and `consumers` lists them. A new key
+  for it changes nothing for them.
+- The first client key of the gateway can have accounts, but no order and nobody to follow (`first_key`). A consumer
+  with a template takes nothing here (`uses_template`).
+- All accounts of a consumer have to fit together: one scope, plus the default scope (`mixed_scopes`). Changes need
+  `account-scope` to run.
+- With an order of its own, the priority and weight of an account don't count for the consumer. The [ranks](#accounts)
+  of the keys of one address do: a key with a lower rank waits, and the keys that work have the shares of that address
+  together.
+- With session affinity a conversation stays on its account. New shares or another order don't move it. When its account
+  is taken away it goes on with another one at once, also with `rebind-on: never`. A restart forgets where the
+  conversations were.
 
-A consumer never gets an account outside its pool, whatever model, prefix, retry or fallback a request asks for.
-This is checked twice: by the pin of the consumer, which holds the accounts of the pool, and by the gateway when it picks
-an account. When the pool is gone, is empty or has only accounts that don't exist any more, requests are refused. The
-`state` of the consumer is `no_pool` in the first two cases.
+A consumer never gets an account outside its list, whatever model, prefix, retry or fallback a request asks for. This is
+checked twice: by its pin in `account-scope`, which holds the same accounts, and by the gateway when it picks one.
+Without accounts every request is refused.
 
-Pools are stored in `access.pools` and their consumers in `access.pool-keys`. After an edit by hand the pins are
-from before it, so a consumer reaches only what is in both. `differ` lists such consumers, and saving the pool
-puts them right.
+The order is in `access.key-accounts`, next to the entry of the consumer in `access.managed-keys`:
+
+```yaml
+access:
+  managed-keys:
+    - id: 9f86d081884c7d65
+      name: laptop
+      keys: [{key: "..."}]
+  key-accounts:
+    - name: laptop
+      order: by-share
+      accounts:
+        - {id: claude-acme.json, share: 80}
+        - {id: claude-acme2.json, share: 20}
+      next-models: {on: true, models: [gpt-6-luna]}
+    - name: phone
+      same-as: laptop
+```
+
+A consumer without an entry has the accounts of its pin and the gateway's order. An entry without its key in
+`managed-keys` has no effect, and `warnings` in `GET /consumers` names it. After an edit by hand the pin is from before
+it, so the consumer reaches only what is in both. `differs` is true then, and saving its accounts puts it right.
+
+On the command line, `ay-gateway consumers accounts laptop` shows this and changes it with options, for example
+`--accounts claude-acme.json=80,claude-acme2.json=20 --order by-share`, `--next-models gpt-6-luna` or `--same-as desk`.
+`ay-gateway consumers undo laptop` takes the last change back.
 
 #### Going on with another model
 
-With `next_models.on`, a request goes on with the next model of the list when no account of the pool can serve the one it
+With `next_models.on`, a request goes on with the next model of the list when no account of the consumer can serve the one it
 asked for: all are refused, resting or at their limit, or none has it. It is off unless set.
 
 - The models come in the order of the list, each at most once, up to 10. Requests are translated between the formats
@@ -616,15 +648,17 @@ asked for: all are refused, resting or at their limit, or none has it. It is off
 
 #### Taking a change of accounts back
 
-`POST /consumers/<name>/undo` puts a consumer back on the accounts or the pool it had before the last change of them,
-and a second time brings that change back. `undo` in `GET /consumers` says where it would go, `null` for nowhere.
+`POST /consumers/<name>/undo` takes the last change of who answers back: the accounts, the order, the shares, the next
+models or the tie to another consumer. The ones that follow it go back with it. A second time brings the change back.
+`undo` in `GET /consumers` says where it would go, `null` for nowhere:
+`{"at": "2026-01-02T03:04:05Z", "accounts": ["claude-acme.json"], "order": "in-turn", "same_as": ""}`.
 
 A change can be taken back for 7 days. After that `undo` is `null` and the answer is 409 `undo_expired`. It also needs
-all of what was there: the answer is 409 `undo_outdated` when the pool or one of the accounts of then is gone, because
-going back to a part of them would be another change than the one taken back. Going back to a pool means the pool as
-it was: when its accounts or their order were changed since, or one of them is gone, the answer is `undo_outdated` as
-well, until `POST /pools/<name>/undo` has put the pool back. [Config versions](#config-versions) don't
-help here: they leave client keys and their accounts as they are.
+all of what was there: the answer is 409 `undo_outdated` when one of the accounts of then is gone, because going back to
+a part of them would be another change than the one taken back. Going back to following a consumer means the accounts it
+had then: when it has others now, or is gone, the answer is `undo_outdated` as well. So it is for a change of 0.11 or
+0.12 that had to do with a pool. [Config versions](#config-versions) don't help here: they leave client keys and their
+accounts as they are.
 
 The keys of the consumer stay as they are, as with a change of its accounts. That includes a hash in a pin written
 by hand whose key is not in `access.api-keys`: it stays in the pin, in its place.
@@ -639,20 +673,20 @@ form for every format:
   {"id": "claude-acme.json", "kind": "plan", "provider": "claude", "format": "claude", "name": "dev@example.com",
    "note": "", "enabled": true, "state": "active", "until": null, "billing": "plan",
    "limits": [{"window": "5h", "used_percent": 41.5, "resets_at": "2026-01-02T08:00:00Z"}],
-   "priority": 0, "account_ids": ["claude-acme.json"], "used_by": {"consumers": ["bot"], "pools": ["coding"]}},
+   "priority": 0, "account_ids": ["claude-acme.json"], "used_by": {"consumers": ["bot"]}},
   {"id": "openai-compatibility/0", "kind": "bought_key", "provider": "openai-compatibility", "format": "openai",
    "name": "acme", "address": "https://api.example.com/v1", "group": 0, "note": "", "enabled": true, "state": "active",
    "until": null, "billing": "pay_by_use", "limits": [], "priority": 0,
    "account_ids": ["openai-compatibility:acme:0123456789ab"],
    "keys": [{"key": 0, "fingerprint": "1a2b3c4d", "id": "openai-compatibility:acme:0123456789ab", "rank": 1,
-             "enabled": true, "state": "active", "until": null, "used_by": {"consumers": [], "pools": []}}],
+             "enabled": true, "state": "active", "until": null, "used_by": {"consumers": []}}],
    "models": [{"name": "gpt-6-luna", "alias": "luna", "on": true}],
-   "used_by": {"consumers": [], "pools": []}}
+   "used_by": {"consumers": []}}
 ]}
 ```
 
 - `state` is `active`, `off`, `needs_sign_in`, `limit_reached`, `resting` or `error`. `account_ids` are the ids that
-  pools and consumers take. Keys are never shown.
+  consumers take. Keys are never shown.
 - `used_by.consumers` are the consumers that can reach the account. Keys nothing limits aren't in it.
 - Not in the example: `email` (who is signed in), `plan` (`Max 20x`, missing until it is known), `scope` (the group of
   account-scope), `since` (the first sign-in, for logins from this version on), `proxy` of a bought key and `weight`.
@@ -688,7 +722,7 @@ without sources while `server.remote-lookups` is `false`, the default.
 `GET /consumers/<name>/setup?app=Billing%20tool` has what a text needs that tells a coding agent how to connect an app:
 
 ```json
-{"consumer": "bot", "app": "Billing tool", "state": "active", "pool": "coding",
+{"consumer": "bot", "app": "Billing tool", "state": "active",
  "addresses": {"base": "https://gateway.example.com", "claude": "https://gateway.example.com",
                "openai": "https://gateway.example.com/v1", "gemini": "https://gateway.example.com"},
  "address_from": "config", "only_this_machine": false,
@@ -701,26 +735,51 @@ The client key is never in it. `address_from` says where the address is from: `m
 address this request came to (`request`), or the port of the gateway (`listen`). Behind a reverse proxy the forwarded host
 and protocol count only when the proxy is in `server.trusted-proxies`.
 
-### Going back to 0.10
+### Updating from 0.11 or 0.12
 
-0.10 and older versions don't know `access.pools`, `access.pool-keys`, `access.key-notes` and `access.keys-paused`:
+These versions had pools: named sets of accounts in `access.pools`, and their keys in `access.pool-keys`. They are read as
+the accounts of each key now, and no key reaches another account through it:
 
-- Every consumer that uses a pool is refused with 401. Give it accounts of its own first
-  (`PUT /consumers/<name>/accounts`) if it has to go on.
-- All others work as before. Their notes are not shown.
+- A key that used a pool gets the accounts, the order, the shares and the next models of it. When several keys used one,
+  the first in the file has them and the others follow it.
+- A key whose pool was gone has no accounts. It stays refused, with the state `no_accounts`.
+- A pool no key uses is left out, with a line in the log. So are the notes of pools.
+- When the pin of a key had more than its pool, after an edit by hand, the pin gets what both have. With nothing in both
+  it gets `not-an-account`, a name no account has: an older version would let the key go on with the rest.
+
+The file changes with the first save. **Keep a copy of it before the update**: the older settings in `config.yaml.history`
+don't hold client keys and pools.
+
+`PUT /consumers/<name>/pool`, `/pools`, `ay-gateway pools` and the MCP tools `pools_list`, `pool_*` and
+`consumer_use_pool` are gone. A script that uses them has to change.
+
+### Going back to 0.12 or older
+
+0.7 to 0.12 start with the file as this version saves it. They don't know `access.key-accounts`:
+
+- Every key works on with the accounts of its pin, and with the gateway's own order. It never reaches more. Orders, shares
+  and next models have no effect, and a key that followed another one keeps the accounts it has.
+- After an edit of `key-accounts` by hand the pin can have more than the entry (`differs`). Save the accounts of the key
+  again before you go back.
+- When the older version saves the config, the block becomes a comment at the end of the file, `# access.key-accounts:`.
+  When the file ends with a comment block already, as after an earlier save that turned something into a comment, 0.10
+  and older drop it without one. Keep a copy of the config before going back.
+- After the next update the keys have the accounts of their pins and the gateway's order, until the block is back under
+  `access`.
+- With the copy from before the update, 0.11 and 0.12 have their pools again. Keys made since are not in it.
+
+0.10 and older don't know `access.key-notes` and `access.keys-paused` either:
+
+- Notes of keys are not shown.
 - A pause of all keys does not hold there: every key works again.
-- When the older version saves the config, these blocks become comments at the end of the file, under their full
-  names like `access.pools`. When the file ends with a comment block already, as after an earlier save that
-  turned something into a comment, 0.10 drops them without one. Keep a copy of the config before going back. The file
-  from before each save is also in the folder `config.yaml.history` next to the config.
-- The consumers stay refused in newer versions too, until the blocks are put back under `access`.
 - Ranks in the OpenAI format have no effect there: the keys of an address share the work. **A model of such an account
   that is off can be used again.** The other formats keep both.
 
 ### Key templates
 
-[Pools](#pools) have taken the place of templates. Templates go on working, and new setups should use pools: the limits
-of a consumer are its own there, and a pool has an order.
+New setups should have a consumer [follow another](#accounts-order-and-shares) instead: its limits stay its own, and it has
+the order and the shares of the other one. Templates go on working. A consumer with a template has the gateway's order,
+no other consumer can follow it, and one that others follow takes no template (`followed`).
 
 A key template is a named set of accounts, models and limits that consumers can use:
 
@@ -773,7 +832,7 @@ the answer says which accounts the key reaches.
   is known), `model_left_out`, `model_not_offered`, `provider_not_running`, `weight_zero`, `lower_priority`.
 - `conversations_stay` is true with session affinity: a conversation goes on with the account it has, so
   the answer is for a new one.
-- `pool` is the pool of the consumer. `goes_on_with` is the model its pool goes on with when nobody can serve the asked
+- `goes_on_with` is the model the consumer goes on with when nobody can serve the asked
   one, and `next_answers` the accounts that would answer then.
 - `error_code` says why nobody can be picked. When it stops every request, such as a required plugin that
   doesn't run, it is the reason of each account, too.
@@ -805,7 +864,7 @@ gateway's messages have it. `total` counts all that match. When there are more, 
 ```
 
 - `result` is `failed`, `worked`, `canceled` (the client left after a failed try) or `refused`.
-- `went_on_with` is the model that answered when a [pool went on](#going-on-with-another-model) with another one. `model` is
+- `went_on_with` is the model that answered when the consumer [went on](#going-on-with-another-model) with another one. `model` is
   the one the client asked for, and each try has its own.
 - `kind` of an error is `limit_reached`, `rate_limited`, `sign_in`, `payment`, `forbidden`, `timeout`,
   `overloaded`, `server_error`, `network`, `invalid_request` or `other`. The text of an error isn't kept,

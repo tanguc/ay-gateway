@@ -94,7 +94,7 @@ no source of its own while the setting is off. See
 For a group of `api-keys.openai-compatibility` with a `proxy-url` of its own: **the proxy of the group now counts**,
 for each of its keys that has none, as it does for the other providers. Up to 0.10 it was read by nobody: the requests
 went out without it, and every change through the API or the page answered 422 `invalid_config`. Take the line out if
-these keys should go on without a proxy. The ids of the accounts stay as they are, so pins and pools still fit.
+these keys should go on without a proxy. The ids of the accounts stay as they are, so what names them still fits.
 
 For clients that read error texts: **an error no longer says where the request went**. When a provider can't be
 reached, the client gets the reason (`dial tcp: connect: connection refused`, `dial tcp: lookup: no such host`) without
@@ -121,20 +121,21 @@ With `account-scope`: **a key reaches its own accounts wherever the client puts 
 
 ## What is new
 
-- [Pools](management-api-v8.md#pools): named sets of accounts that several client keys use, with an order of their
-  own and, if you turn it on, other models to go on with. `ay-gateway pools` does the same from a terminal.
+- Pools: named sets of accounts that several client keys use, with an order of their own and, if you turn it on, other
+  models to go on with. Only 0.11 and 0.12 have them. In later versions each key has
+  [its own accounts and order](management-api-v8.md#accounts-order-and-shares), see
+  [updating from 0.11 or 0.12](management-api-v8.md#updating-from-011-or-012).
 - Several keys for one address in the OpenAI format can have a [rank](management-api-v8.md#accounts) each.
   `ay-gateway accounts` lists plans and bought keys and sets ranks.
 - The accounts or the pool of a key can be [taken back](management-api-v8.md#taking-a-change-of-accounts-back).
-- Key templates go on working. For new setups use pools.
+- Key templates go on working.
 
 `account-scope` doesn't need an update.
 
 ## Going back
 
 0.10 starts on the config and the store as 0.11 leaves them. In short: client keys that use a pool are refused by older
-versions, all others work. See [going back to 0.10](management-api-v8.md#going-back-to-010) for the keys and
-[updating from passkeys](admin-people.md#updating-from-passkeys) for the people.
+versions, all others work. See [updating from passkeys](admin-people.md#updating-from-passkeys) for the people.
 
 - Keep a copy of the config file and of `admin-people.db` before you go back. 0.10 leaves out what it does not know the
   first time it saves either of them.
@@ -149,8 +150,7 @@ versions, all others work. See [going back to 0.10](management-api-v8.md#going-b
 - When 0.10 saves the config, with a new key or an `ay login`, the settings it does not know leave their place: they
   become comments at the end of the file, each under its full name like `access.pools`. **When the file ends with a
   comment block already, 0.10 drops them without a comment.** That is the case after any earlier version turned
-  something into a comment there. They are still in the copy you kept, and in the file from before that save in the
-  folder `config.yaml.history` next to the config.
+  something into a comment there. They are still in the copy you kept.
 - After the next update nothing comes back by itself: consumers of a pool stay refused, and the names in
   `management.hosts` answer 421 again, until the blocks are back under `access`, `management` and `server`. The gateway
   takes them without a restart.
