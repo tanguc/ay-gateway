@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNamesAccounts } from "@/api/session";
+import { useReadsNames } from "@/api/session";
 import { type LiveUsage, useLive } from "@/api/live";
 import { tokensOf, type UsageTotals } from "@/api/usage";
 import { Button } from "@/components/ui/button";
@@ -126,7 +126,7 @@ function Numbers({ title, row, none }: { title: string; row: UsageTotals; none: 
 const most = 50;
 
 function Split({ usage }: { usage: LiveUsage }) {
-  const named = useNamesAccounts();
+  const named = useReadsNames();
   const [picked, setBy] = useState<"account" | "model">("account");
   const by = named ? picked : "model";
   const [all, setAll] = useState(false);

@@ -124,3 +124,20 @@ test("an area without a look has one right that stands alone", () => {
   // a role with keys and Ask AI can still be limited to accounts
   expect(canLimit(role("r-1", { keys: ["see"], ask: ["use"] }))).toBe(true);
 });
+
+test("the names of accounts stand without the look, and the look has them in it", () => {
+  expect(flipRight({ usage: ["see"] }, "accounts", "names")).toEqual({ usage: ["see"], accounts: ["names"] });
+  expect(flipRight({ accounts: ["names"] }, "accounts", "names")).toEqual({});
+  // the look takes their place, and so does a change, which needs the look
+  expect(flipRight({ accounts: ["names"] }, "accounts", "see")).toEqual({ accounts: ["see"] });
+  expect(flipRight({ accounts: ["names"] }, "accounts", "change")).toEqual({ accounts: ["see", "change"] });
+  // with the look there is nothing to turn off
+  expect(flipRight({ accounts: ["see"] }, "accounts", "names")).toEqual({ accounts: ["see"] });
+  expect(flipRight({ accounts: ["see", "change"] }, "accounts", "see")).toEqual({});
+  expect(sameRights({ accounts: ["names"] }, {})).toBe(false);
+  expect(sameRights({ accounts: ["names"] }, { accounts: ["see"] })).toBe(false);
+  expect(rightsText({ usage: ["see"], logs: ["see"], accounts: ["names"] })).toBe("See usage and logs, see account names");
+  expect(rightsText({ keys: ["see", "change"], accounts: ["see"] })).toBe("Change keys, see accounts");
+  // such a role reads more than keys, so it can't be limited to accounts
+  expect(canLimit(role("r-1", { keys: ["see"], accounts: ["names"] }))).toBe(false);
+});

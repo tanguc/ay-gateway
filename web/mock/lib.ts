@@ -85,4 +85,7 @@ export function rng(seed: number) {
 }
 
 /** A role that does not see accounts: the gateway sends it no names of them, see unnamed.ts */
-export const seesNoAccounts = (flags: Set<string>) => !flags.has("adminkey") && (flags.has("recruiter") || flags.has("auditor"));
+export const seesNoAccounts = (flags: Set<string>) => !flags.has("adminkey") && (flags.has("recruiter") || flags.has("auditor") || flags.has("reader"));
+
+/** One of them that has the names of accounts alone: the usage, the logs and the history say which account */
+export const readsNames = (flags: Set<string>) => flags.has("reader");

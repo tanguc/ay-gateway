@@ -2,7 +2,8 @@ import { store } from "@/lib/store";
 
 export type Area = "usage" | "keys" | "accounts" | "routing" | "logs" | "texts" | "history" | "people" | "settings" | "ask";
 /** use is the one act of ask, which has no see */
-export type Act = "see" | "change" | "remove" | "use";
+/** "names" is for accounts alone: which account a line of the usage, the logs or the history is about. "see" has it in it */
+export type Act = "see" | "change" | "remove" | "use" | "names";
 export type Rights = Partial<Record<Area, Act[]>>;
 
 export type Person = {
@@ -101,7 +102,8 @@ export function end(ended: boolean, tell = true) {
 export function allows(now: Session, area: Area, act: Act = "see") {
   if (now.state !== "in") return false;
   if (!now.person || now.person.owner) return true;
-  return now.person.rights[area]?.includes(act) ?? false;
+  const acts = now.person.rights[area] ?? [];
+  return acts.includes(act) || (area === "accounts" && act === "names" && acts.includes("see"));
 }
 
 export function useCan() {
@@ -114,6 +116,12 @@ export function useNamesAccounts() {
   const can = useCan();
   const limited = !!useMe()?.person?.accounts;
   return can("accounts") || limited;
+}
+
+/** Whether the usage, the logs and the history say which account a line is about: also for a role with the names of accounts alone, which opens nothing else */
+export function useReadsNames() {
+  const can = useCan();
+  return useNamesAccounts() || can("accounts", "names");
 }
 
 /** Somebody who is no owner. A session of the admin key counts as one */

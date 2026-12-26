@@ -40,6 +40,11 @@ async function noNames(page: Page) {
   const found = /(claude|codex|copilot)-(work|personal|client)|acme-ai\b/.exec(text);
   if (found) throw new Error(`a role without accounts see reads the account ${found[0]}`);
 }
+// the other way round, for a role with the names of accounts
+async function someName(page: Page) {
+  // read as noNames does: the first match in the page can be an option of a closed list
+  await page.waitForFunction(() => /(claude|codex|copilot)-(work|personal|client)|acme-ai\b/.test(document.body.innerText));
+}
 
 const button = (name: string) => (page: Page) => page.getByRole("button", { name }).click();
 // opens Ask AI, asks and waits for a text of the answer
@@ -771,7 +776,7 @@ export const shots: Shot[] = [
         await page.waitForLoadState("networkidle").catch(() => {});
         await noNames(page);
         // nothing to pick an account with
-        if (await page.getByRole("radio", { name: "Account", exact: true }).count()) throw new Error("a role without accounts see can split by account");
+        if (await page.getByRole("group", { name: /^(Split|Count) by$/ }).getByRole("button", { name: "Account", exact: true }).count()) throw new Error("a role without accounts see can split by account");
         if (await page.getByLabel("Account", { exact: true }).count()) throw new Error("a role without accounts see can filter by account");
       },
     }),
@@ -785,6 +790,43 @@ export const shots: Shot[] = [
       await row("16:18:57")(page);
       await page.getByText("An account").first().waitFor();
       await noNames(page);
+    },
+  },
+  // the names of accounts alone: the usage, the logs and the history say which account
+  ...["/usage?by=account", "/usage?tab=limits", "/usage?tab=live", "/logs", "/history"].map(
+    (path): Shot => ({
+      name: `${path.slice(1).replace(/\?tab=|\?by=|\//, "-")}-names`,
+      path,
+      mock: "reader",
+      sizes: ["wide", "phone"],
+      act: async (page) => {
+        await page.waitForLoadState("networkidle").catch(() => {});
+        await someName(page);
+        if (path.startsWith("/usage?by") && !(await page.getByRole("group", { name: "Split by" }).getByRole("button", { name: "Account", exact: true }).count())) throw new Error("a role with the names of accounts can't split by account");
+      },
+    }),
+  ),
+  {
+    // and the keys say how many accounts, as without the right
+    name: "keys-names",
+    path: "/keys",
+    mock: "reader",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByText("acme-ci").first().waitFor();
+      await noNames(page);
+    },
+  },
+  {
+    // the viewer that comes with the gateway has them, and no page for accounts
+    name: "usage-account-viewer",
+    path: "/usage?by=account",
+    mock: "viewer",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await someName(page);
+      if (await page.getByRole("link", { name: "Accounts", exact: true }).count()) throw new Error("the viewer has a link to the accounts");
     },
   },
   { name: "pool", path: "/pools/client", mock: "next" },
@@ -940,6 +982,31 @@ export const shots: Shot[] = [
       await page.getByRole("button", { name: "Accountant" }).click();
       await page.getByRole("checkbox", { name: "See Keys" }).click();
       await page.getByRole("button", { name: "Save" }).click();
+    },
+  },
+  {
+    name: "access-roles-names",
+    path: "/access?tab=roles",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Viewer" }).click();
+      const names = page.getByRole("checkbox", { name: "See account names" });
+      if (!(await names.isChecked()) || (await page.getByRole("checkbox", { name: "See Accounts" }).isChecked())) throw new Error("the viewer has the names of accounts and not the look");
+    },
+  },
+  {
+    // without the look the names can stand alone
+    name: "access-roles-names-own",
+    path: "/access?tab=roles",
+    mock: "custom",
+    sizes: ["wide"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Accountant" }).click();
+      const names = page.getByRole("checkbox", { name: "See account names" });
+      if (!(await names.isChecked()) || !(await names.isDisabled())) throw new Error("the look at the accounts does not show their names as given");
+      await page.getByRole("checkbox", { name: "See Accounts" }).click();
+      await names.click();
+      await page.getByRole("button", { name: "Save" }).waitFor();
     },
   },
   { name: "access-roles-new", path: "/access?tab=roles", sizes: ["wide", "phone"], act: button("New role") },

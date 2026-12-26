@@ -23,7 +23,7 @@ export const periods = [1, 7, 30, 90];
 const all = Object.keys(dims) as By[];
 const pick = <T extends string>(value: string | null, from: readonly T[], other: T) => (from.includes(value as T) ? (value as T) : other);
 
-/** What the usage is split and filtered by. An account is one only for who the gateway names accounts to */
+/** What the usage is split and filtered by. An account is one only for who reads the names of accounts */
 export const splits = (named: boolean) => all.filter((by) => named || by !== "account");
 
 /** The address can hold anything, someone may have typed it */
@@ -115,7 +115,7 @@ export function liveRows(usage: LiveUsage, by: "account" | "model"): LiveRow[] {
     by === "model"
       ? usage.totals.models.map((m) => ({ ...m, id: m.model, name: nameOf({ model: m.model }, "model") }))
       : usage.accounts.map((a) => ({ ...a, id: a.account_ref, name: a.account_name || "Account not known" }));
-  // a role that does not see accounts gets them without a name, so there is nothing to tell them apart by
+  // a role without the names of accounts gets them without one, so there is nothing to tell them apart by
   if (by === "account" && rows.length > 0 && rows.every((r) => !r.id)) return [];
   const twice = new Set(rows.map((r) => r.name).filter((name, i, list) => list.indexOf(name) !== i));
   return rows

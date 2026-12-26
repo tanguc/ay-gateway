@@ -98,7 +98,8 @@ func (p *Page) liveUsage(c *gin.Context, s session) {
 		}
 		return ""
 	}
-	named := s.namesAccounts()
+	// the names of accounts, and with the right to see them the host of a bought key
+	named, sees := s.readsNames(), s.namesAccounts()
 	if s.who != nil {
 		viewer = "person " + s.who.Person.ID
 		check = func() string {
@@ -107,7 +108,7 @@ func (p *Page) liveUsage(c *gin.Context, s session) {
 			case !signedIn:
 				return "signed_out"
 			// with other rights the stream starts again, with or without the names
-			case !may || who.Access.Limited || (session{who: &who}).namesAccounts() != named:
+			case !may || who.Access.Limited || (session{who: &who}).readsNames() != named || (session{who: &who}).namesAccounts() != sees:
 				return "no_right"
 			}
 			return ""
@@ -123,5 +124,5 @@ func (p *Page) liveUsage(c *gin.Context, s session) {
 		noRight(c)
 		return
 	}
-	management.ServeUsageLive(c, management.UsageView{Unnamed: !named}, viewer, check)
+	management.ServeUsageLive(c, management.UsageView{Unnamed: !named, NoHost: !sees}, viewer, check)
 }

@@ -9,7 +9,7 @@ type Role = { id: string; name: string; built_in: boolean; rights: Record<string
 const areas = [
   { area: "usage", acts: see },
   { area: "keys", acts: all },
-  { area: "accounts", acts: all },
+  { area: "accounts", acts: ["names", ...all] },
   { area: "routing", acts: ["see", "change"] },
   { area: "logs", acts: see },
   { area: "texts", acts: see },
@@ -19,10 +19,10 @@ const areas = [
   { area: "ask", acts: ["use"] },
 ];
 const roles: Role[] = [
-  { id: "owner", name: "Owner", built_in: true, rights: Object.fromEntries(areas.map((one) => [one.area, one.acts])) },
+  { id: "owner", name: "Owner", built_in: true, rights: Object.fromEntries(areas.map((one) => [one.area, one.acts.filter((act) => act !== "names")])) },
   { id: "admin", name: "Admin", built_in: true, rights: { usage: see, keys: all, accounts: all, routing: ["see", "change"], logs: see, texts: see, history: see, ask: ["use"] } },
   { id: "key-manager", name: "Key manager", built_in: true, rights: { keys: all, ask: ["use"] } },
-  { id: "viewer", name: "Viewer", built_in: true, rights: { usage: see, logs: see } },
+  { id: "viewer", name: "Viewer", built_in: true, rights: { usage: see, logs: see, accounts: ["names"] } },
 ];
 const own: Role = { id: "r-1a2b", name: "Accountant", built_in: false, rights: { usage: see, accounts: see } };
 

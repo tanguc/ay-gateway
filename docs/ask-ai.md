@@ -43,7 +43,8 @@ the right. The [roles](admin-people.md#roles) say what roles from before this ri
 - **It has the rights of the person who asks.** Each tool calls a route of the back office with that person's session, so the
   role, the limit to some accounts and the limits on changes are checked there. Tools the role does not allow are not
   offered. For a person who does not see accounts the tools return what the page gets: how many accounts a key, a pool
-  or a request has, and [no id or name of any](admin-people.md#routes).
+  or a request has, and [no id or name of any](admin-people.md#routes). With the names of accounts alone the usage, the
+  logs and the history name them, as on the page.
 - **It reads at once and changes nothing.** A change is a card with the exact request, written by the gateway. It runs when
   the person accepts it with a request of their own, within 5 minutes and once. The gateway works the card out again at that
   moment and refuses it when anything it shows is different by then. The model doesn't know the id of a card and has no tool

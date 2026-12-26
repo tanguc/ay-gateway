@@ -1,6 +1,7 @@
 // What the gateway leaves out for someone who does not see accounts, see
 // internal/adminpage/noaccounts.go: every account comes without its id, so a
-// list says how many there are, and a text says "(an account)".
+// list says how many there are, and a text says "(an account)". With the names
+// of accounts alone the usage, the logs and the history say which account.
 import { accountList } from "./data";
 
 type Json = Record<string, any>;
@@ -23,8 +24,11 @@ function unnamedKey(key: Json) {
   return { ...key, accounts: unnamed(key.accounts, "disabled"), credential_globs: blanks(key.credential_globs), shared_globs: blanks(key.shared_globs), undo: key.undo && { ...key.undo, accounts: blanks(key.undo.accounts) } };
 }
 
-/** The answer of a route as such a person gets it */
-export function withoutAccounts(route: string, body: Json): Json {
+// with the names alone the host of a bought key still stays out
+const noHost = ({ upstream_host: _, ...rest }: Json): Json => rest;
+
+/** The answer of a route as such a person gets it. names is for the right to the names of accounts alone */
+export function withoutAccounts(route: string, body: Json, names = false): Json {
   const out = { ...body };
   if (Array.isArray(out.consumers)) Object.assign(out, { consumers: out.consumers.map(unnamedKey), accounts: [], key_names: {} });
   if (out.consumer?.accounts) out.consumer = unnamedKey(out.consumer);
@@ -34,6 +38,10 @@ export function withoutAccounts(route: string, body: Json): Json {
   }
   if (route === "GET /people") Object.assign(out, { people: out.people.map((p: Json) => ({ ...p, accounts: p.accounts && blanks(p.accounts) })), invites: out.invites.map((i: Json) => ({ ...i, accounts: i.accounts && blanks(i.accounts) })) });
   if (route === "GET /people/:id" && out.accounts) out.accounts = blanks(out.accounts);
+  if (names) {
+    if (route === "GET /usage/stats") out.groups = out.groups.map(noHost);
+    return out;
+  }
   if (route === "GET /usage/stats") out.groups = out.groups.map(line);
   if (route === "GET /usage/limits") out.limits = out.limits.map(line);
   if (route === "GET /usage/forecast") out.forecasts = out.forecasts.map(line);
@@ -46,3 +54,4 @@ export function withoutAccounts(route: string, body: Json): Json {
 
 /** The live usage is a stream, so its route calls this itself */
 export const unnamedLine = line;
+export const lineWithoutHost = noHost;

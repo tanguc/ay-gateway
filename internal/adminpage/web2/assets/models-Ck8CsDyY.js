@@ -1,1 +1,0 @@
-import{H as e}from"./shell-CkbVr8zY.js";import{M as t}from"./index-BLs_Cxut.js";var n=(e=``)=>({queryKey:[`models`,e],queryFn:({signal:n})=>t.get(`/models`,{query:{consumer:e},signal:n}).then(e=>e.models)});function r(t=``,r=!0){return e({...n(t),enabled:r})}var i=(e,n)=>t.get(`/accounts/settings`,{query:{name:e},signal:n});export{i as n,r,n as t};

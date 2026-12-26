@@ -1,5 +1,5 @@
 import { Redirect, useLocation, useSearchParams } from "wouter";
-import { useNamesAccounts } from "@/api/session";
+import { useReadsNames } from "@/api/session";
 import { Tabs } from "@/components/ui/choice";
 import { Page } from "@/shell/page";
 import { Limits } from "./limits";
@@ -32,7 +32,7 @@ export default function UsagePage() {
   const asked = query.get("tab");
   const live = asked === "live";
   const tab: Tab = asked === "work" || asked === "limits" ? asked : "tokens";
-  const view = readView(query, useNamesAccounts());
+  const view = readView(query, useReadsNames());
   return (
     <Page title="Usage">
       <Tabs label="Usage" value={tab} items={[...tabs]} onChange={(to) => change({ tab: to === "tokens" ? "" : to, day: "" })} />

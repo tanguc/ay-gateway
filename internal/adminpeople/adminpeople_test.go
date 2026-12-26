@@ -229,7 +229,8 @@ func TestLinksEnd(t *testing.T) {
 	e := newEnv(t)
 	in := e.first()
 	ada := e.actor(in)
-	boss := e.role("Boss", Rights{People: {See, Change, Remove}, Usage: {See}, Logs: {See}})
+	// a viewer reads the names of accounts, so who invites one has to as well
+	boss := e.role("Boss", Rights{People: {See, Change, Remove}, Usage: {See}, Logs: {See}, Accounts: {Names}})
 	carol := e.join(ada, "Carol", Grant{Role: boss})
 	link := func(by Actor) string {
 		t.Helper()
@@ -974,4 +975,136 @@ func TestALinkEndsWhenTheRightsOfItsPersonChange(t *testing.T) {
 	if !e.alive(fay) {
 		t.Error("Fay was signed out")
 	}
+}
+
+func (e *env) access(in SignedIn) Access {
+	e.t.Helper()
+	who, ok := e.Use(in.Cookie, in.Token, "192.0.2.7")
+	if !ok {
+		e.t.Fatal("no session")
+	}
+	return who.Access
+}
+
+// The names of accounts are a right of their own, below the look.
+func TestTheNamesOfAccountsAreARightOfTheirOwn(t *testing.T) {
+	e := newEnv(t)
+	ada := e.actor(e.first())
+	for _, bad := range []Rights{
+		{Accounts: {Names, Change}},
+		{Accounts: {Names, Remove}},
+		{Usage: {Names}},
+		{Keys: {See, Names}},
+	} {
+		_, err := e.SaveRole(ada, "", "Bad", bad)
+		want(t, err, ErrRights)
+	}
+	// the look has the names in it, so they are not written down twice
+	both, err := e.SaveRole(ada, "", "Both", Rights{Usage: {See}, Accounts: {See, Names, Change}})
+	e.must(err)
+	if got := both.Rights[Accounts]; !slices.Equal(got, []Act{See, Change}) {
+		t.Errorf("rights = %v", got)
+	}
+	_, err = e.SaveRole(ada, both.ID, "Both", Rights{Usage: {See}, Accounts: {Names, See, Change}})
+	want(t, err, ErrSame)
+
+	names := Access{Rights: Rights{Usage: {See}, Accounts: {Names}}}
+	sees := Access{Rights: Rights{Usage: {See}, Accounts: {See}}}
+	none := Access{Rights: Rights{Usage: {See}}}
+	if !names.May(Accounts, Names) || names.May(Accounts, See) || !sees.May(Accounts, Names) || none.May(Accounts, Names) || sees.May(Usage, Names) {
+		t.Error("the names come with the look of accounts, and not the other way")
+	}
+	if !sees.Covers(names) || names.Covers(sees) || !names.Covers(none) || none.Covers(names) || !names.Covers(names) {
+		t.Error("the names alone are below the look and above nothing")
+	}
+	// someone limited to accounts has rights for keys only
+	if (Access{Rights: Rights{Keys: {See}, Accounts: {Names}}, Limited: true}).May(Accounts, Names) {
+		t.Error("a limited person has a right for accounts")
+	}
+	// a role with them is not one of keys alone
+	only := e.role("Keys and names", Rights{Keys: {See}, Accounts: {Names}})
+	_, _, err = e.Invite(ada, "Lim", Grant{Role: only, Limited: true, Accounts: []string{"one.json"}}, time.Hour)
+	want(t, err, ErrLimit)
+
+	// nobody gives the names who does not read them, and an equal is one with the same
+	reader := e.role("Reader", Rights{Usage: {See}, Logs: {See}, People: {See, Change}})
+	named := e.role("Named", Rights{Usage: {See}, Logs: {See}, People: {See, Change}, Accounts: {Names}})
+	seeing := e.role("Seeing", Rights{Usage: {See}, Logs: {See}, People: {See, Change}, Accounts: {See}})
+	bob := e.join(ada, "Bob", Grant{Role: reader})
+	cara := e.join(ada, "Cara", Grant{Role: named})
+	dan := e.join(ada, "Dan", Grant{Role: seeing})
+	_, _, err = e.Invite(e.actor(bob), "Eve", Grant{Role: Viewer}, time.Hour)
+	want(t, err, ErrBeyond)
+	_, err = e.SaveRole(e.actor(bob), "", "More", Rights{Usage: {See}, Accounts: {Names}})
+	want(t, err, ErrBeyond)
+	_, _, err = e.Invite(e.actor(cara), "Eve", Grant{Role: Viewer}, time.Hour)
+	e.must(err)
+	_, err = e.Edit(e.actor(cara), dan.Person.ID, Edit{Grant: &Grant{Role: reader}})
+	want(t, err, ErrBeyond)
+	// Dan sees accounts, so Cara with the names alone is below him and no equal
+	_, err = e.Edit(e.actor(dan), cara.Person.ID, Edit{Grant: &Grant{Role: reader}})
+	e.must(err)
+	_, err = e.Edit(e.actor(dan), cara.Person.ID, Edit{Grant: &Grant{Role: named}})
+	e.must(err)
+	fay := e.join(ada, "Fay", Grant{Role: named})
+	_, err = e.Edit(e.actor(cara), fay.Person.ID, Edit{Grant: &Grant{Role: reader}})
+	want(t, err, ErrEqual)
+}
+
+// The viewer reads the names of accounts on a new file and on the files of
+// earlier versions alike: its rights are in the code, not in the file.
+func TestTheViewerReadsNamesOnEveryFile(t *testing.T) {
+	check := func(t *testing.T, e *env, viewer SignedIn) {
+		t.Helper()
+		a := e.access(viewer)
+		if !a.May(Accounts, Names) || a.May(Accounts, See) || a.May(Accounts, Change) || !a.May(Usage, See) || !a.May(Logs, See) || a.May(Keys, See) || a.May(History, See) {
+			t.Errorf("the viewer may %v", a.Rights)
+		}
+		for _, r := range e.Roles() {
+			if r.ID == Viewer && !slices.Equal(r.Rights[Accounts], []Act{Names}) {
+				t.Errorf("the role says %v", r.Rights)
+			}
+		}
+	}
+	t.Run("new", func(t *testing.T) {
+		e := newEnv(t)
+		check(t, e, e.join(e.actor(e.first()), "Bob", Grant{Role: Viewer}))
+	})
+	t.Run("0.10", func(t *testing.T) {
+		e := newEnv(t)
+		e.must(os.MkdirAll(filepath.Dir(e.path), 0o700))
+		e.must(os.WriteFile(e.path, []byte(oldFile()), 0o600))
+		e.restart()
+		// Carol was invited as a viewer by 0.10
+		carol, err := e.open("link1", word("Carol"))
+		e.must(err)
+		check(t, e, carol)
+	})
+	t.Run("74a2c5c57", func(t *testing.T) {
+		raw, err := os.ReadFile(filepath.Join("testdata", "store-74a2c5c57.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := newEnv(t)
+		e.must(os.MkdirAll(filepath.Dir(e.path), 0o700))
+		e.must(os.WriteFile(e.path, raw, 0o600))
+		e.restart()
+		bob, err := e.signIn("Bob", word("Bob"))
+		e.must(err)
+		check(t, e, bob)
+		// roles people made are as they were: one like the viewer of before
+		// reads no names, one that sees accounts reads them
+		cara, err := e.signIn("Cara", word("Cara"))
+		e.must(err)
+		dan, err := e.signIn("Dan", word("Dan"))
+		e.must(err)
+		if e.access(cara).May(Accounts, Names) || !e.access(dan).May(Accounts, Names) || !e.access(dan).May(Accounts, See) {
+			t.Error("a role of the file changed")
+		}
+		kept, err := os.ReadFile(e.path)
+		e.must(err)
+		if strings.Contains(string(kept), `"names"`) {
+			t.Errorf("the file has the right of the viewer in it: %s", kept)
+		}
+	})
 }

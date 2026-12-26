@@ -254,13 +254,13 @@ accounts are the exception: they name accounts within their own as before, see [
 `accounts` see, somebody with the rights for `people` invites and changes people only without such a list
 (`"accounts": null`), and the page shows the reason in place of the accounts to pick.
 
-An answer names accounts only to who sees them. Without `accounts` see, an account in an answer of the routes below
+An answer names accounts only to who sees them. Without `accounts` see and `names`, an account in an answer of the routes below
 has `"id": ""` and no name, label or provider, so a list says how many accounts there are and not which. That holds
 for the answer of a change and of an undo too, and for what [Ask AI](ask-ai.md) reads for such a person, since its
 tools use these routes. People limited to accounts read the names of their own, and get nothing else anyway. The page
 then shows `2 accounts` where it has names for others.
 
-| Answer | Without `accounts` see |
+| Answer | Without `accounts` see and `names` |
 |---|---|
 | `GET /consumers` | each key has `"accounts": [{"id": "", "disabled": false}]`, `""` for each entry of `credential_globs`, `shared_globs` and `undo.accounts`. `accounts`, the ones a key can be given, is `[]` and `key_names` is `{}` |
 | `consumer` in the answer of `POST /consumers` and of every change of a key: its accounts, pool, template, rules, note, a new key, the end of an overlap, an undo, a name for a key without one | the same as in the list |
@@ -270,7 +270,7 @@ then shows `2 accounts` where it has names for others.
 | `GET /people`, `GET /people/<id>` | `accounts` of someone limited to accounts, and of an invite, has `""` for each. `GET /me` and the session keep one's own list |
 | `GET /usage/stats` | a line of `groups` by account has `""` for `account`, `account_ref` and `account_name` and no `upstream_host`. `provider` and the numbers stay. With `account=` the answer is 403 `no_right` |
 | `GET /usage/limits`, `GET /usage/forecast` | `""` for `account` and `account_name` of each line. With `account=` 403 `no_right` |
-| `GET /usage/live` | the same for each of `accounts`. With `set=` 403 `no_right`. The stream ends with `no_right` when the person gets or loses `accounts` see, and the page opens it again |
+| `GET /usage/live` | the same for each of `accounts`. With `set=` 403 `no_right`. The stream ends with `no_right` when the person gets or loses `accounts` see or `names`, and the page opens it again |
 | `GET /limits/claude`, `GET /limits/copilot` | `""` for `name`, `email` and `auth_index` of each login, and for the name of a Console account and the `name` and `uuid` of its organizations |
 | `GET /tries`, `GET /logs/requests` | `""` for `account` of each of `tries`, so a request says how many accounts it tried and what each answered. With `account=` 403 `no_right` |
 | `GET /logs` | no `account` in `failed`. In `entries`, and in `route` and `error` of `failed`, `(an account)` stands where the text has the id, name, email or label of an account of the gateway |
@@ -279,6 +279,21 @@ then shows `2 accounts` where it has names for others.
 
 A name is taken out of a text as a whole word of 4 characters or more, so an account called `work` leaves `network`
 as it is. What a provider wrote about an account in other words stays: the text of a request is for `texts` see.
+
+`accounts` `names` is a right for the names alone, and the viewer has it. It gives back which account a line of the
+usage, the limits, the tries, the logs and the history is about, for a role that has the right to read that line.
+It opens no route: `GET /accounts`, `/accounts/models`, `/accounts/settings`, `/providers` and `/models` stay 403
+`no_right`, `GET /gateway` has no `accounts`, and a request that names accounts in its body still takes `accounts`
+see. `see` has `names` in it.
+
+| Answer | With `accounts` `names`, without see |
+|---|---|
+| `GET /consumers`, `GET /key-templates`, `GET /pools`, `GET /consumers/<name>/answers`, `GET /routing/answers`, `GET /people`, and the answers of their changes | as without the right: how many accounts, not which. `account=` of who would answer stays 403 `no_right` |
+| `GET /usage/stats`, `GET /usage/limits`, `GET /usage/forecast`, `GET /usage/live` | `account`, `account_ref` and `account_name` as for who sees accounts. The name is the label of the account, which can be an email. No `upstream_host`. `account=` and `set=` work: they narrow what the person reads anyway |
+| `GET /limits/claude`, `GET /limits/copilot` | `name` and `auth_index` of each login, and the name of a Console account. `""` for `email`, and for the `name` and `uuid` of the organizations of a Console account |
+| `GET /tries`, `GET /logs/requests` | `account` of each of `tries`. `account=` works |
+| `GET /logs`, `GET /logs/messages`, `GET /logs/failed`, `GET /logs/requests/text` | the texts as they are, with `account` in `failed`, and `q` finds a name. An email stays in a text: it is the id or the label of most logins |
+| `GET /audit` | `target` and `detail` as they are |
 
 Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /gateway`, `GET /roles`, `GET /settings`,
 `GET /session`, `GET /usage`, `GET /usage/apps`, `GET /usage/prices`, `GET /config-versions` and `GET /config-file`
@@ -308,7 +323,7 @@ Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /ga
 | `PUT /consumers/<name>/accounts`, `POST /keys/<fingerprint>/name` | `keys` change, with `accounts` also `accounts` see | the second takes `pool` in place of `accounts` |
 | `PATCH /consumers/<name>/rules` | `keys` change | the [rules](management-api-v8.md#rules) of a key. For a key made elsewhere also `confirm_name` |
 | `GET /ask`, `POST /ask` and below | `ask` use, the settings owners only. Without it `GET /ask` says only `{"may_ask": false}` | [Ask AI](ask-ai.md). Each of its tools is checked by the route it calls |
-| `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit`. `account` takes `accounts` see |
+| `GET /tries` | `logs` see | the [accounts tried](management-api-v8.md#tries) for failed requests, and refusals. `consumer`, `account`, `result`, `request_id`, `limit`. `account` takes `accounts` names |
 | `POST /consumers`, `PUT /consumers/<name>/note` | `keys` change | `note`, or `{"note"}`. The second never asks. The first also takes the [rules](management-api-v8.md#rules), and makes no key when one is wrong |
 | `POST /consumers/<name>/key` | `keys` change | takes `overlap_minutes`. For the gateway's own key: owners only (`owner_only`), with `confirm_name` and an overlap (`overlap_needed`). Asks each time |
 | `POST /consumers/<name>/overlap/end` | `keys` change | the old key stops now |
@@ -418,17 +433,19 @@ When the gateway offers it:
 ## Roles
 
 A role has rights per area: `see`, `change` and `remove`. Changing and removing need seeing. [Ask AI](ask-ai.md) has one
-right of its own, `use`, and is no role alone.
+right of its own, `use`, and is no role alone. `accounts` has `names` besides, the one right that stands without
+`see`: [which account](#routes) a line of the usage, the logs and the history is about, and no list of accounts. A
+role with `see` has it, and is saved without it. With `change` or `remove` and no `see` it is `invalid_rights`.
 
 | Area | | Owner | Admin | Key manager | Viewer |
 |---|---|---|---|---|---|
-| `usage` | overview, tokens, limits. By account only with `accounts` see | see | see | | see |
+| `usage` | overview, tokens, limits. By account only with `accounts` names | see | see | | see |
 | `keys` | client keys, pools, templates, who would answer | all | all | all, own accounts | |
-| `accounts` | signed-in accounts and provider keys | all | all | | |
+| `accounts` | signed-in accounts and provider keys. `names`: only which account the usage, the logs and the history are about | all | all | | names |
 | `routing` | routing, retries, cooldowns | see, change | see, change | | |
-| `logs` | warnings, errors, failed requests, how many accounts were tried. Which ones only with `accounts` see | see | see | | see |
+| `logs` | warnings, errors, failed requests, how many accounts were tried. Which ones only with `accounts` names | see | see | | see |
 | `texts` | the prompts and answers in them | see | see | | |
-| `history` | the audit trail. Which account a line is about only with `accounts` see | see | see | | |
+| `history` | the audit trail. Which account a line is about only with `accounts` names | see | see | | |
 | `people` | people and roles | all | | | |
 | `settings` | everything else, plugins, earlier configs | see, change | | | |
 | `ask` | asking Ask AI | use | use | use | |
@@ -442,7 +459,9 @@ These four are fixed. Others are made with `POST /roles`:
 - Every route has a rule in `internal/adminpage/access.go`. One without a rule is refused for everyone but
   owners, and a test fails until it has one.
 - Nobody can give a role, change a role, make a link for or otherwise act on a person, when that takes a right they
-  don't have (`beyond_rights`). An owner can only be changed by an owner or the management key.
+  don't have (`beyond_rights`). An owner can only be changed by an owner or the management key. `names` counts
+  like any right: a role with it is above the same role without it and below one with `accounts` see, and whoever
+  gives someone the viewer role reads the names themselves.
 - Whoever opens a link for a new password becomes that person. So someone with `people` change makes one only for
   people who may do less than they do, and for themselves. For an equal, one with the same rights or the same role, only
   an owner and the management key make it (`equal_rights`). Signing an equal out, switching them off and removing them

@@ -60,7 +60,7 @@ func (p *Page) listRequests(c *gin.Context, s session) {
 		}
 	}
 	// a filter by account names one
-	if !s.namesAccounts() && len(query["account"]) > 0 {
+	if !s.readsNames() && len(query["account"]) > 0 {
 		noRight(c)
 		return
 	}
@@ -68,8 +68,8 @@ func (p *Page) listRequests(c *gin.Context, s session) {
 	if !p.read(c, s, v8+"/observability/requests/tries", query, &out) {
 		return
 	}
-	if !s.namesAccounts() {
-		out["requests"] = inEach(out["requests"], withoutAccountName)
+	if without := s.without(); without != nil {
+		out["requests"] = inEach(out["requests"], without)
 	}
 	var list []map[string]any
 	if err := json.Unmarshal(out["requests"], &list); err != nil {

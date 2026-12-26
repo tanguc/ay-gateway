@@ -38,6 +38,10 @@ const (
 	Change Act = "change"
 	Remove Act = "remove"
 	Use    Act = "use"
+	// Names is for Accounts only: reading which account a line of the usage, the
+	// limits, the logs and the history is about. It opens no route. See has it
+	// in it, so a role has it written down only without See
+	Names Act = "names"
 )
 
 // AreaRights are the acts there are in one area.
@@ -50,7 +54,7 @@ type AreaRights struct {
 var AreaActs = []AreaRights{
 	{Usage, []Act{See}},
 	{Keys, []Act{See, Change, Remove}},
-	{Accounts, []Act{See, Change, Remove}},
+	{Accounts, []Act{Names, See, Change, Remove}},
 	{Routing, []Act{See, Change}},
 	{Logs, []Act{See}},
 	{Texts, []Act{See}},
@@ -142,7 +146,8 @@ func (d *document) giveAsk() (got []string) {
 }
 
 // checked returns the rights in a fixed order, or an error for one that does
-// not exist or that lets someone change what they cannot see.
+// not exist or that lets someone change what they cannot see. The names of
+// accounts are the one right that stands without the look.
 func (r Rights) checked() (Rights, error) {
 	out, known := Rights{}, 0
 	for _, one := range AreaActs {
@@ -161,7 +166,11 @@ func (r Rights) checked() (Rights, error) {
 				out[one.Area] = append(out[one.Area], act)
 			}
 		}
-		if len(out[one.Area]) > 0 && slices.Contains(one.Acts, See) && !out.has(one.Area, See) {
+		switch {
+		case out.has(one.Area, See):
+			// the look has the names in it
+			out[one.Area] = slices.DeleteFunc(out[one.Area], func(act Act) bool { return act == Names })
+		case len(out[one.Area]) > 0 && slices.Contains(one.Acts, See) && !slices.Equal(out[one.Area], []Act{Names}):
 			return nil, ErrRights
 		}
 	}
@@ -190,16 +199,18 @@ const (
 func builtIn() []Role {
 	all, admin := Rights{}, Rights{}
 	for _, one := range AreaActs {
-		all[one.Area] = slices.Clone(one.Acts)
+		// as checked writes them: the look has the names in it
+		acts := slices.DeleteFunc(slices.Clone(one.Acts), func(act Act) bool { return act == Names })
+		all[one.Area] = acts
 		if one.Area != People && one.Area != Settings {
-			admin[one.Area] = slices.Clone(one.Acts)
+			admin[one.Area] = slices.Clone(acts)
 		}
 	}
 	return []Role{
 		{Owner, "Owner", all},
 		{Admin, "Admin", admin},
 		{KeyManager, "Key manager", Rights{Keys: {See, Change, Remove}, Ask: {Use}}},
-		{Viewer, "Viewer", Rights{Usage: {See}, Logs: {See}}},
+		{Viewer, "Viewer", Rights{Usage: {See}, Logs: {See}, Accounts: {Names}}},
 	}
 }
 
@@ -219,7 +230,9 @@ func Everything() Access { return Access{Owner: true} }
 
 // May says whether this access has a right.
 func (a Access) May(area Area, act Act) bool {
-	return a.Owner || a.Rights.has(area, act) && (!a.Limited || area == Keys || area == Ask)
+	// who sees accounts reads their names
+	has := a.Rights.has(area, act) || area == Accounts && act == Names && a.Rights.has(area, See)
+	return a.Owner || has && (!a.Limited || area == Keys || area == Ask)
 }
 
 // Covers says whether o has nothing that a does not have. Nobody can give,

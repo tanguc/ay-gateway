@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useSearchParams } from "wouter";
 import { useAccounts } from "@/api/accounts";
 import { useKeys } from "@/api/keys";
-import { useCan, useNamesAccounts } from "@/api/session";
+import { useCan, useReadsNames } from "@/api/session";
 import { useStats } from "@/api/usage";
 import { Button, TextButton, TextLink } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/choice";
@@ -31,8 +31,8 @@ export function Requests() {
   const name = useMemo(() => namesOf(accounts.data), [accounts.data]);
 
   const what = (["failed", "refused"].includes(query.get("what") ?? "") ? query.get("what") : "all") as What;
-  // a filter by account takes the right to see accounts
-  const named = useNamesAccounts();
+  // a filter by account takes the names of accounts
+  const named = useReadsNames();
   const [key, account, open] = [query.get("key") ?? "", named ? (query.get("account") ?? "") : "", query.get("request")];
   // the sheet goes into the history of the browser, a filter does not
   const set = (next: Record<string, string>, replace = true) => {

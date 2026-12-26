@@ -27,6 +27,10 @@ test("rights", () => {
   expect(allows(manager, "logs")).toBe(false);
   expect(allows(as(), "settings", "change")).toBe(true);
   expect(allows({ state: "out", ended: false }, "keys")).toBe(false);
+  // the names of accounts come with the look at them, and open nothing alone
+  const viewer = as({ owner: false, rights: { usage: ["see"], accounts: ["names"] } });
+  expect([allows(viewer, "accounts", "names"), allows(viewer, "accounts"), allows(viewer, "usage", "names")]).toEqual([true, false, false]);
+  expect(allows(as({ owner: false, rights: { accounts: ["see"] } }), "accounts", "names")).toBe(true);
 });
 
 test("too many checks say how long to wait", () => {

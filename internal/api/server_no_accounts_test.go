@@ -297,11 +297,11 @@ func TestTheLiveUsageNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 	usageOfOne(t)
 	srv := httptest.NewServer(e.server.engine)
 	t.Cleanup(srv.Close)
-	open := func(u *user) func() string {
+	ask := func(u *user, query string) *http.Response {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		t.Cleanup(cancel)
-		req, err := http.NewRequestWithContext(ctx, "GET", srv.URL+"/admin/api/usage/live", nil)
+		req, err := http.NewRequestWithContext(ctx, "GET", srv.URL+"/admin/api/usage/live"+query, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -314,6 +314,11 @@ func TestTheLiveUsageNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = res.Body.Close() })
+		return res
+	}
+	open := func(u *user) func() string {
+		t.Helper()
+		res := ask(u, "")
 		if res.StatusCode != http.StatusOK {
 			t.Fatalf("stream = %d", res.StatusCode)
 		}
@@ -333,6 +338,16 @@ func TestTheLiveUsageNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 		}
 	}
 	has(t, open(cara)(), `"account":"one.json"`, `"account_name":"label of one.json"`)
+	// the viewer reads the names, and a set of accounts narrows what it reads anyway
+	vera := e.member(t, ada, "Vera", "viewer", nil)
+	live := open(vera)()
+	has(t, live, `"account":"one.json"`, `"account_name":"label of one.json"`)
+	if strings.Contains(live, "upstream_host") {
+		t.Errorf("the live usage of the viewer has a host: %s", live)
+	}
+	if res := ask(vera, "?set=a:"+strings.Repeat("0", 64)); res.StatusCode == http.StatusForbidden {
+		t.Errorf("a set for the viewer: %d", res.StatusCode)
+	}
 	next := open(bob)
 	first := next()
 	unnamedIn(t, "the live usage", first, "upstream_host")
@@ -396,7 +411,8 @@ func TestLimitsOfProvidersNameAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 	claudeUsageBaseURL, copilotUserURL = closed, func(string) string { return closed + "/copilot_internal/user" }
 	t.Cleanup(func() { claudeUsageBaseURL, copilotUserURL = usage, user })
 
-	e, _, bob, cara, _ := noAccountsEnv(t)
+	e, ada, bob, cara, _ := noAccountsEnv(t)
+	vera := e.member(t, ada, "Vera", "viewer", nil)
 	e.login(t, coreauth.Auth{ID: "limit.json", Metadata: map[string]any{"access_token": "t", "email": "ada@example.com"}})
 	copilot := &coreauth.Auth{ID: "copilot.json", FileName: "copilot.json", Provider: "copilot", Metadata: map[string]any{"refresh_token": "gh"}}
 	if _, err = e.server.handlers.AuthManager.Register(coreauth.WithSkipPersist(context.Background()), copilot); err != nil {
@@ -408,6 +424,12 @@ func TestLimitsOfProvidersNameAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 		unnamedIn(t, path, body, "limit.json", "copilot.json", "ada@example.com")
 		// a login stays a line, with its provider and what came back
 		has(t, body, `"name":""`, `"auth_index":""`, `"provider":"`)
+		// with the names alone a login has its name, and not who signed in
+		body = get(t, vera, path)
+		has(t, body, `"name":"`+name+`"`)
+		if strings.Contains(body, "ada@example.com") || strings.Contains(body, `"auth_index":""`) {
+			t.Errorf("%s for the viewer: %s", path, body)
+		}
 	}
 }
 
@@ -477,7 +499,7 @@ func TestTheHistoryNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 func TestNamesOfAccountsAreWordsOfTheirOwn(t *testing.T) {
 	e, _ := newAskEnv(t, askSetting+"\nobservability:\n  logs:\n    logging-to-file: true")
 	ada := e.owner(t)
-	bob := e.member(t, ada, "Bob", "viewer", nil)
+	bob := e.member(t, ada, "Bob", ada.sure(t, "POST", "/roles", m{"name": "Logs", "rights": m{"logs": []string{"see"}}}).ID, nil)
 	e.login(t, coreauth.Auth{ID: "work", Label: "ab"})
 	dir := filepath.Join(filepath.Dir(e.path), "logs")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -490,4 +512,121 @@ func TestNamesOfAccountsAreWordsOfTheirOwn(t *testing.T) {
 	}
 	// "work" is no part of "network", and a name of two letters is no name to look for
 	has(t, get(t, bob, "/logs/messages"), "the network of (an account) is down, ab stays")
+}
+
+// The viewer reads which account a line is about, as it did before accounts
+// were named only to who sees them. The right for that opens nothing else.
+func TestTheViewerReadsTheNamesOfAccountsAndNothingMore(t *testing.T) {
+	e, ada, _, _, _ := noAccountsEnv(t)
+	vera := e.member(t, ada, "Vera", "viewer", nil)
+	has(t, get(t, vera, "/session"), `"accounts":["names"]`)
+	usageOfOne(t)
+	tries.Default().Forget()
+	t.Cleanup(tries.Default().Forget)
+	_, run := tries.Default().Start(context.Background(), "aaaa1111", "k", "stats-m", false)
+	run.Begin()
+	run.Fail("one.json", "claude", "stats-m", tries.Error{Kind: "upstream", Status: 529})
+	run.End(&tries.Error{Kind: "upstream", Status: 529}, false)
+	if err := tries.Default().Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	const by = "/usage/stats?group_by=account&model=stats-m"
+	body := get(t, vera, by)
+	has(t, body, `"account":"one.json"`, `"account_name":"label of one.json"`, `"provider":"claude"`, `"requests":2`)
+	if strings.Contains(body, "upstream_host") {
+		t.Errorf("the usage of the viewer has a host: %s", body)
+	}
+	has(t, get(t, vera, "/usage/limits"), `"account":"one.json"`, `"account_name":"label of one.json"`)
+	has(t, get(t, vera, "/tries"), `"account":"one.json"`)
+	has(t, get(t, vera, "/logs/requests"), `"account":"one.json"`)
+	// a filter by account narrows what the viewer reads anyway
+	for _, path := range []string{by + "&account=one.json", "/usage/limits?account=one.json", "/tries?account=one.json", "/logs/requests?account=one.json"} {
+		if rec, _ := vera.try(t, "GET", path, nil); rec.Code != http.StatusOK {
+			t.Errorf("GET %s = %d %s", path, rec.Code, rec.Body)
+		}
+	}
+
+	// no route about accounts opens
+	for _, path := range []string{"/accounts", "/accounts?logins=1", "/accounts/models", "/accounts/settings", "/accounts/sign-in", "/providers", "/models",
+		"/consumers", "/pools", "/key-templates", "/people", "/audit", "/routing/answers"} {
+		vera.no(t, http.StatusForbidden, "no_right", "GET", path, nil)
+	}
+	vera.no(t, http.StatusForbidden, "no_right", "POST", "/accounts/status", m{"name": "one.json", "disabled": true})
+	if state := vera.json(t, "/gateway"); state["accounts"] != nil || state["keys"] != nil {
+		t.Errorf("the state of the gateway for the viewer: %v", state)
+	}
+}
+
+// A role people make can have the names alone. With rights for keys, people
+// and the history it reads the names in the history, and how many accounts a
+// key, a pool or a person has.
+func TestTheNamesOfAccountsAloneOpenNoListOfThem(t *testing.T) {
+	e, _ := newAskEnv(t, askSetting+"\nobservability:\n  logs:\n    logging-to-file: true\n    error-request-logs: true")
+	ada := e.owner(t)
+	for _, c := range []struct {
+		path string
+		body m
+	}{
+		{"/pools", m{"name": "pooled", "accounts": []string{"one.json", "two.json"}}},
+		{"/key-templates", m{"name": "tpl", "accounts": []string{"one.json"}, "models": []string{"claude-*"}}},
+		{"/consumers", m{"name": "direct", "accounts": []string{"one.json", "two.json"}}},
+	} {
+		if rec, _ := ada.try(t, "POST", c.path, c.body); rec.Code >= 300 {
+			t.Fatalf("POST %s = %d %s", c.path, rec.Code, rec.Body)
+		}
+	}
+	rights := m{"keys": []string{"see", "change", "remove"}, "usage": []string{"see"}, "routing": []string{"see"}, "logs": []string{"see"}, "texts": []string{"see"},
+		"history": []string{"see"}, "people": []string{"see", "change"}, "accounts": []string{"names"}}
+	role := ada.sure(t, "POST", "/roles", m{"name": "Named", "rights": rights}).ID
+	has(t, get(t, ada, "/roles"), `{"area":"accounts","acts":["names","see","change","remove"]}`, `"accounts":["names"]`)
+	nora := e.member(t, ada, "Nora", role, nil)
+	e.member(t, ada, "Dan", "key-manager", []string{"one.json", "two.json"})
+	manager := e.server.handlers.AuthManager
+	manager.SetPluginScheduler(&scopeScheduler{func() *consumers.State { return consumers.FromConfig(e.host.current()) }})
+	e.server.mgmt.SetAnswerPreviewer(handlers.NewBaseAPIHandlers(&e.host.current().SDKConfig, manager))
+
+	// rights that do not exist
+	for _, bad := range []m{{"usage": []string{"see"}, "accounts": []string{"names", "change"}}, {"usage": []string{"names"}}} {
+		ada.sureNo(t, http.StatusBadRequest, "invalid_rights", "POST", "/roles", m{"name": "Bad", "rights": bad})
+	}
+
+	// keys, pools, templates and people say how many, as without the right
+	for _, path := range []string{"/consumers", "/pools", "/key-templates", "/people", "/consumers/direct/answers?model=claude-x", "/routing/answers?consumer=direct&model=claude-x"} {
+		named(t, path, get(t, nora, path))
+	}
+	has(t, get(t, nora, "/consumers"), `"accounts":[{"disabled":false,"id":""},{"disabled":false,"id":""}]`)
+	nora.no(t, http.StatusForbidden, "no_right", "GET", "/consumers/direct/answers?model=claude-x&account=one.json", nil)
+	// and naming one in a change takes the right to see accounts
+	nora.no(t, http.StatusForbidden, "no_right", "POST", "/consumers", m{"name": "more", "accounts": []string{"one.json"}})
+	nora.no(t, http.StatusForbidden, "no_right", "POST", "/pools", m{"name": "more", "accounts": []string{"one.json"}})
+	nora.no(t, http.StatusForbidden, "no_right", "POST", "/invites", m{"name": "Eve", "role": "key-manager", "accounts": []string{"one.json"}, "origin": localAddress})
+	for _, path := range []string{"/accounts", "/providers", "/models"} {
+		nora.no(t, http.StatusForbidden, "no_right", "GET", path, nil)
+	}
+
+	// the history says which account
+	ada.ok(t, "POST", "/accounts/status", m{"name": "one.json", "disabled": true})
+	ada.ok(t, "POST", "/accounts/status", m{"name": "one.json", "disabled": false})
+	has(t, get(t, nora, "/audit"), `"route":"/v8/management/credentials/status","target":"one.json","detail":"disabled"`)
+
+	// and so do the texts of the logs
+	dir := filepath.Join(filepath.Dir(e.path), "logs")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.server.mgmt.SetLogDirectory(dir)
+	for name, text := range map[string]string{
+		"error-v1-messages-aaaa1111.log": "=== REQUEST INFO ===\nURL: /v1/messages\nMethod: POST\n=== REQUEST BODY ===\n{\"model\":\"m\"}\n" +
+			"=== API REQUEST 1 ===\nAuth: provider=claude, auth_id=one.json, label=label of one.json, type=oauth\n" +
+			"=== RESPONSE ===\nStatus: 529\nError: one.json is overloaded\n",
+		"main.log": "[2026-12-25 10:00:00] [aaaa1111] [warn ] [b.go:2] one.json rests until noon\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has(t, get(t, nora, "/logs"), `one.json rests until noon`, `"error":"one.json is overloaded"`, `"account":"one.json"`)
+	has(t, get(t, nora, "/logs/messages?q=one.json"), "one.json rests until noon")
+	has(t, get(t, nora, "/logs/failed?name=error-v1-messages-aaaa1111.log"), `auth_id=one.json, label=label of one.json`)
 }

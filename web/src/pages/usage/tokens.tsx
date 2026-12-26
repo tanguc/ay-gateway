@@ -4,7 +4,7 @@ import { useAccounts } from "@/api/accounts";
 import { api } from "@/api/client";
 import { isCode } from "@/api/errors";
 import { useKeys } from "@/api/keys";
-import { useCan, useNamesAccounts } from "@/api/session";
+import { useCan, useReadsNames } from "@/api/session";
 import { tokensOf, type UsageGroup, type UsageStats, type UsageTotals, useStats } from "@/api/usage";
 import { Button, TextButton } from "@/components/ui/button";
 import { Card, Metric, Metrics } from "@/components/ui/card";
@@ -56,7 +56,7 @@ export function Tokens({ view, change }: { view: View; change: Change }) {
   const chart = useStats(asked.chart, options);
   const table = useStats(asked.table, options);
   const filtered = Object.keys(view.filters).length > 0;
-  const named = useNamesAccounts();
+  const named = useReadsNames();
   const clear = () => change({ key: "", account: "", model: "", app: "", provider: "" });
   const gone = isCode(chart.error, "hours_gone");
   const nothing = chart.data && !isUsed(chart.data.totals) && table.data && !table.data.groups.some(isUsed);
@@ -121,7 +121,7 @@ type FilterProps = { view: View; change: Change; from: string; to: string; ready
 /** What was used in the period, and what is there now when this person may see it */
 function Filters({ view, change, from, to, ready }: FilterProps) {
   const can = useCan();
-  const named = useNamesAccounts();
+  const named = useReadsNames();
   const keys = useKeys(can("keys"));
   const accounts = useAccounts(can("accounts"));
   // after the page has its own numbers, and seldom

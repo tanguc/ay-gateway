@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, Fragment, useState } from "react";
 import { api, part } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
@@ -14,7 +14,7 @@ import { ConfirmField, useConfirmed } from "@/confirm";
 import { toast } from "@/lib/toast";
 import { list } from "@/lib/words";
 import { usePeople, useReachables, useRoles } from "./data";
-import { areaOf, flipRight, manager, nameIn, type People, type Role, type Roles, roleText, sameRights } from "./model";
+import { areaOf, flipRight, manager, nameIn, namesRight, type People, type Role, type Roles, roleText, sameRights } from "./model";
 import { Problem } from "./parts";
 
 const acts: { act: Act; name: string }[] = [
@@ -107,44 +107,71 @@ function Editor({ data, people }: { data: Roles; people?: People }) {
           </thead>
           <tbody>
             {data.areas.map(({ area, acts: possible }) => (
-              <tr key={area}>
-                <th scope="row">
-                  <span className="b">{areaOf(area).name}</span>
-                  {areaOf(area).about && <span className="sm dim block">{areaOf(area).about}</span>}
-                </th>
-                {acts.map(({ act: column, name: columnName }) => {
-                  // an area without a look has one act of its own, drawn in the first column
-                  const alone = !possible.includes("see") && column === "see" ? possible[0] : undefined;
-                  const act = alone ?? column;
-                  const name = alone ? `${alone[0]!.toUpperCase()}${alone.slice(1)}` : columnName;
-                  return (
-                    <td key={column}>
-                      {possible.includes(act) ? (
-                        <span className="flex items-center gap-2">
-                          <Checkbox
-                            checked={owner || !!rights[area]?.includes(act)}
-                            disabled={locked}
-                            label={`${name} ${areaOf(area).name}`}
-                            onChange={() => setEdit(flipRight(rights, area, act))}
-                          />
-                          {alone && (
-                            <span className="sm sec" aria-hidden="true">
-                              {name}
-                            </span>
-                          )}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="dim" aria-hidden="true">
-                            –
+              <Fragment key={area}>
+                <tr>
+                  <th scope="row">
+                    <span className="b">{areaOf(area).name}</span>
+                    {areaOf(area).about && <span className="sm dim block">{areaOf(area).about}</span>}
+                  </th>
+                  {acts.map(({ act: column, name: columnName }) => {
+                    // an area without a look has one act of its own, drawn in the first column
+                    const alone = !possible.includes("see") && column === "see" ? possible[0] : undefined;
+                    const act = alone ?? column;
+                    const name = alone ? `${alone[0]!.toUpperCase()}${alone.slice(1)}` : columnName;
+                    return (
+                      <td key={column}>
+                        {possible.includes(act) ? (
+                          <span className="flex items-center gap-2">
+                            <Checkbox
+                              checked={owner || !!rights[area]?.includes(act)}
+                              disabled={locked}
+                              label={`${name} ${areaOf(area).name}`}
+                              onChange={() => setEdit(flipRight(rights, area, act))}
+                            />
+                            {alone && (
+                              <span className="sm sec" aria-hidden="true">
+                                {name}
+                              </span>
+                            )}
                           </span>
-                          <span className="vh">Not possible</span>
-                        </>
-                      )}
+                        ) : (
+                          <>
+                            <span className="dim" aria-hidden="true">
+                              –
+                            </span>
+                            <span className="vh">Not possible</span>
+                          </>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+                {possible.includes("names") && (
+                  <tr>
+                    <th scope="row">
+                      <span className="b">{namesRight.name}</span>
+                      <span className="sm dim block">{namesRight.about}</span>
+                    </th>
+                    <td>
+                      {/* the look at the accounts has their names in it */}
+                      <Checkbox
+                        checked={owner || !!rights[area]?.some((act) => act === "names" || act === "see")}
+                        disabled={locked || !!rights[area]?.includes("see")}
+                        label={`See ${namesRight.name.toLowerCase()}`}
+                        onChange={() => setEdit(flipRight(rights, area, "names"))}
+                      />
                     </td>
-                  );
-                })}
-              </tr>
+                    {acts.slice(1).map((one) => (
+                      <td key={one.act}>
+                        <span className="dim" aria-hidden="true">
+                          –
+                        </span>
+                        <span className="vh">Not possible</span>
+                      </td>
+                    ))}
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>

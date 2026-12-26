@@ -166,6 +166,9 @@ type UsageView struct {
 	// Unnamed is the view of a person who does not see accounts: each account
 	// is a line without id, ref, name and host
 	Unnamed bool
+	// NoHost leaves out the host of a bought key, for a person who reads the
+	// names of accounts and does not see them
+	NoHost bool
 }
 
 // RefuseUsage answers a key that asks for more than its own usage. It is the
@@ -187,6 +190,9 @@ func (v UsageView) account(id, ref, name, host *string, provider string) {
 	if v.Unnamed {
 		*id, *ref, *name, *host = "", "", "", ""
 		return
+	}
+	if v.NoHost {
+		*host = ""
 	}
 	if !v.Public {
 		return

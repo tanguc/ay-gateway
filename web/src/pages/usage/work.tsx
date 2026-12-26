@@ -1,5 +1,5 @@
 import { useSearchParams } from "wouter";
-import { useNamesAccounts } from "@/api/session";
+import { useReadsNames } from "@/api/session";
 import { type UsageGroup, type UsageStats, useStats } from "@/api/usage";
 import { TextButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,7 +15,7 @@ import { PeriodPick } from "./period";
 export function WorkingTime({ view, change }: { view: View; change: Change }) {
   const times = useTimes();
   const today = times.dayKey(useNow());
-  const named = useNamesAccounts();
+  const named = useReadsNames();
   const by = named && view.by === "account" ? "account" : "key";
   // groups times days has a limit in the gateway
   const top = Math.min(200, Math.floor(9000 / view.days) - 2);

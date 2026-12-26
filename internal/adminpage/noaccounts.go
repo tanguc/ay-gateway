@@ -23,6 +23,14 @@ func (s session) namesAccounts() bool {
 	return s.who == nil || s.who.Access.Limited || s.who.Access.May(adminpeople.Accounts, adminpeople.See)
 }
 
+// readsNames says whether this session reads which account a line is about, in
+// the usage, the limits, the tries, the logs and the history: with the right
+// for the names alone too. That right opens no route, and the answers about
+// keys, pools and people stay with namesAccounts.
+func (s session) readsNames() bool {
+	return s.namesAccounts() || s.who.Access.May(adminpeople.Accounts, adminpeople.Names)
+}
+
 // passKeys is pass for the answers about client keys and key templates, which
 // name the accounts of each.
 func (p *Page) passKeys(c *gin.Context, s session, method, path string, query url.Values, body any) {
@@ -173,9 +181,9 @@ func withoutAnswerAccounts(raw []byte) []byte {
 
 // passUnnamed is pass for an answer that names accounts in the lines of list:
 // usage by account, limits, tries. A filter by account names one, so that
-// takes the right to see accounts.
+// takes the right to read their names.
 func (p *Page) passUnnamed(c *gin.Context, s session, path string, query url.Values, list string) {
-	named := s.namesAccounts()
+	named := s.readsNames()
 	if !named && query.Get("account") != "" {
 		noRight(c)
 		return
@@ -184,26 +192,58 @@ func (p *Page) passUnnamed(c *gin.Context, s session, path string, query url.Val
 	if !ok {
 		return
 	}
-	if !named {
+	// with the names alone the rest of an account stays out
+	if without := s.without(); without != nil {
 		raw = inObject(raw, func(out map[string]json.RawMessage) {
-			set(out, list, func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountName) })
+			set(out, list, func(v json.RawMessage) json.RawMessage { return inEach(v, without) })
 			// the Console accounts next to the logins of a provider
-			set(out, "claude_console", func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountName) })
+			set(out, "claude_console", func(v json.RawMessage) json.RawMessage { return inEach(v, without) })
 		})
 	}
 	c.Data(status, "application/json; charset=utf-8", raw)
 }
 
+// without is what this session does not read of a line about an account, nil
+// for who sees accounts.
+func (s session) without() func(map[string]json.RawMessage) {
+	switch {
+	case s.namesAccounts():
+		return nil
+	case s.readsNames():
+		return withoutAccountRest
+	}
+	return withoutAccountName
+}
+
+// nameFields name an account in a line about one, restFields say more of it
+// than which one it is: who signed in, and the organization at the provider.
+var (
+	nameFields = []string{"account", "account_ref", "account_name", "auth_index", "name"}
+	restFields = []string{"email", "uuid"}
+)
+
 // withoutAccountName blanks what names an account in a line about one: of the
 // usage, of the limits, of a request with the accounts it tried. The provider
 // stays, the page counts by it. The host of a bought key is as good as its name.
 func withoutAccountName(one map[string]json.RawMessage) {
-	for _, field := range []string{"account", "account_ref", "account_name", "auth_index", "name", "email", "uuid"} {
+	for _, field := range slices.Concat(nameFields, restFields) {
 		set(one, field, func(json.RawMessage) json.RawMessage { return json.RawMessage(`""`) })
 	}
 	delete(one, "upstream_host")
 	set(one, "tries", func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountName) })
 	// the organizations of a Console account
+	set(one, "organizations", func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountName) })
+}
+
+// withoutAccountRest is for the right to the names alone: the id, the ref and
+// the name stay. The email of a login, the organizations of a Console account
+// and the host of a bought key are for who sees accounts.
+func withoutAccountRest(one map[string]json.RawMessage) {
+	for _, field := range restFields {
+		set(one, field, func(json.RawMessage) json.RawMessage { return json.RawMessage(`""`) })
+	}
+	delete(one, "upstream_host")
+	set(one, "tries", func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountRest) })
 	set(one, "organizations", func(v json.RawMessage) json.RawMessage { return inEach(v, withoutAccountName) })
 }
 
@@ -271,9 +311,10 @@ func (n *accountNames) hide(text string) string {
 }
 
 // hidden returns the names to take out of texts for this session, nil for who
-// reads them. ok is false when it answered.
+// reads them. ok is false when it answered. Whoever reads the names reads an
+// email too where it is the id or the label of an account, as most are.
 func (p *Page) hidden(c *gin.Context, s session) (*accountNames, bool) {
-	if s.namesAccounts() {
+	if s.readsNames() {
 		return nil, true
 	}
 	return p.accountWords(c, s)
