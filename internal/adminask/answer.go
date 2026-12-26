@@ -15,6 +15,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/chatstream"
 )
 
 // Question is what the person sends.
@@ -234,23 +235,23 @@ func (n *answer) write(ctx context.Context, q Question) (reason string) {
 		res, err := a.model(ctx, n.set, append(append([]message{system}, history...), turn...), offered, maxReply-n.written, func(more string) { say(addresses.add(more)) })
 		say(addresses.rest())
 		if res != nil {
-			n.written += res.size
+			n.written += res.Size
 		}
 		if err != nil {
-			if res != nil && res.text.Len() > 0 {
-				turn = append(turn, message{Role: "assistant", Content: res.text.String()})
+			if res != nil && res.Text.Len() > 0 {
+				turn = append(turn, message{Role: "assistant", Content: res.Text.String()})
 			}
 			return n.broken(err)
 		}
-		said := message{Role: "assistant", Content: res.text.String(), Reasoning: res.reason.String(), ToolCalls: res.calls}
-		if len(res.calls) == 0 {
+		said := message{Role: "assistant", Content: res.Text.String(), Reasoning: res.Reason.String(), ToolCalls: res.Calls}
+		if len(res.Calls) == 0 {
 			if said.Content == "" {
 				n.fail("model_failed", "The model gave an empty answer.")
 				return "error"
 			}
 			said.Reasoning = ""
 			turn = append(turn, said)
-			if res.finish == "length" {
+			if res.Finish == "length" {
 				return "length"
 			}
 			return "end"
@@ -291,7 +292,7 @@ func (n *answer) broken(err error) string {
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "error"
-	case errors.Is(err, errTooLong):
+	case errors.Is(err, chatstream.ErrTooLong):
 		n.fail("model_failed", "The model wrote too much.")
 		return "length"
 	case errors.As(err, &said):
