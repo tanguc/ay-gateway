@@ -178,9 +178,11 @@ func (s *Store) Edit(by Actor, id string, e Edit) (Person, error) {
 	})
 }
 
-// leave ends the sessions of a person and the links from and for them.
+// leave ends the sessions and computers of a person and the links from and for
+// them.
 func (d *document) leave(id string) {
 	d.signOut(func(one *Session) bool { return one.Person == id })
+	d.endComputers(id)
 	d.Invites = slices.DeleteFunc(d.Invites, func(i *Invite) bool { return i.By == id || i.Known && i.Person == id })
 }
 
@@ -188,6 +190,7 @@ func (d *document) leave(id string) {
 func (s *Store) Remove(by Actor, id string) (Person, error) {
 	return s.act(by, id, func(d *document, _ Actor, p *Person) error {
 		d.leave(p.ID)
+		d.forgetUser(p.ID)
 		d.People = slices.DeleteFunc(d.People, func(o *Person) bool { return o == p })
 		return nil
 	})

@@ -462,6 +462,8 @@ func (s *Store) Join(ctx context.Context, token, password string, from Browser) 
 		}
 		d.Invites = slices.DeleteFunc(d.Invites, func(o *Invite) bool { return o == i })
 		d.renew(p, made, "")
+		// whoever forgot a password may have lost a computer too
+		d.endComputers(p.ID)
 		out = s.begin(d, p, from)
 		return nil
 	})

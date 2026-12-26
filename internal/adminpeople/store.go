@@ -65,6 +65,9 @@ type Person struct {
 	Created  time.Time `json:"created"`
 	// Password is nil for someone who has only had a passkey, see migrate
 	Password *Password `json:"password,omitempty"`
+	// Got are the hashes of the client keys the computers of this person got, see
+	// HandOver
+	Got []string `json:"got_keys_sha256,omitempty"`
 	// Passkeys are those of 0.8 to 0.10. Nothing here uses them. They are kept so
 	// that these versions still open the file and let the same people in
 	Passkeys json.RawMessage `json:"passkeys,omitempty"`
@@ -124,6 +127,10 @@ type document struct {
 	AskRight bool `json:"ask_right"`
 	// Asked has the questions to Ask AI of a day, by person
 	Asked map[string]*Asked `json:"asked,omitempty"`
+	// KeyUsers and Computers are not known to 0.13 and older. These versions read
+	// the file without them, and leave them out when they write it
+	KeyUsers  []*KeyUsers `json:"key_users,omitempty"`
+	Computers []*Computer `json:"computers,omitempty"`
 }
 
 // Store is the people of one gateway.
@@ -134,8 +141,9 @@ type Store struct {
 	path   string
 	doc    *document
 	err    error
-	saved  map[string]time.Time // last use of a session as the file has it
+	saved  map[string]time.Time // last use of a session or computer as the file has it
 	checks map[string]Checks
+	asking []*asking
 }
 
 // New returns the people kept in path, "" for none.
@@ -152,7 +160,7 @@ var defaultStore = New("")
 func Default() *Store { return defaultStore }
 
 func (s *Store) forget() {
-	s.saved, s.checks = map[string]time.Time{}, map[string]Checks{}
+	s.saved, s.checks, s.asking = map[string]time.Time{}, map[string]Checks{}, nil
 }
 
 // SetPath sets or moves the file. The same path again changes nothing.
@@ -184,6 +192,9 @@ func (s *Store) loadLocked() {
 	}
 	s.doc = doc
 	for _, one := range doc.Sessions {
+		s.saved[one.ID] = one.LastSeen
+	}
+	for _, one := range doc.Computers {
 		s.saved[one.ID] = one.LastSeen
 	}
 	got, first := doc.giveAsk(), !doc.Passwords
@@ -282,6 +293,16 @@ func (d *document) check() error {
 			return errors.New("an invite that is not complete")
 		}
 	}
+	for _, one := range d.Computers {
+		if one == nil || one.ID == "" || len(one.Token) != 2*sha256.Size || !ids[one.Person] {
+			return errors.New("a computer of nobody")
+		}
+	}
+	for _, one := range d.KeyUsers {
+		if one == nil || one.Name == "" || slices.ContainsFunc(one.Users, func(id string) bool { return !ids[id] }) {
+			return errors.New("a key with a user who is not there")
+		}
+	}
 	return nil
 }
 
@@ -332,6 +353,15 @@ func (s *Store) saveLocked(next *document) error {
 		live[one.ID] = true
 		s.saved[one.ID] = one.LastSeen
 	}
+	for _, one := range next.Computers {
+		live[one.ID] = true
+		s.saved[one.ID] = one.LastSeen
+	}
+	// a yes ends with the person who said it, or with their password
+	s.asking = slices.DeleteFunc(s.asking, func(a *asking) bool {
+		p := next.person(a.person)
+		return a.person != "" && (p == nil || p.Off || !p.has(a.password))
+	})
 	for id := range s.saved {
 		if !live[id] {
 			delete(s.saved, id)
@@ -345,6 +375,7 @@ func (s *Store) expire(d *document) {
 	now := s.now()
 	d.Sessions = slices.DeleteFunc(d.Sessions, func(one *Session) bool { return s.over(one) })
 	d.Invites = slices.DeleteFunc(d.Invites, func(one *Invite) bool { return !now.Before(one.Expires) })
+	d.Computers = slices.DeleteFunc(d.Computers, s.computerOver)
 }
 
 func (s *Store) over(one *Session) bool {
