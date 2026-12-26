@@ -645,13 +645,17 @@ and protocol count only when the proxy is in `server.trusted-proxies`.
 
 ### Going back to 0.10
 
-0.10 and older versions don't know `access.pools` and `access.pool-keys`:
+0.10 and older versions don't know `access.pools`, `access.pool-keys`, `access.key-notes` and `access.keys-paused`:
 
 - Every consumer that uses a pool is refused with 401. Give it accounts of its own first
   (`PUT /consumers/<name>/accounts`) if it has to go on.
-- All others work as before.
-- When the older version saves the config, both blocks become comments at the end of the file. The consumers stay
-  refused in newer versions too, until the blocks are put back under `access`.
+- All others work as before. Their notes are not shown.
+- A pause of all keys does not hold there: every key works again.
+- When the older version saves the config, these blocks become comments at the end of the file, under their full
+  names like `access.pools`. When the file ends with a comment block already, as after an earlier save that
+  turned something into a comment, 0.10 drops them without one. Keep a copy of the config before going back. The file
+  from before each save is also in the folder `config.yaml.history` next to the config.
+- The consumers stay refused in newer versions too, until the blocks are put back under `access`.
 - Ranks in the OpenAI format have no effect there: the keys of an address share the work. **A model of such an account
   that is off can be used again.** The other formats keep both.
 
