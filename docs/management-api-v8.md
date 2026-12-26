@@ -268,8 +268,9 @@ is replaced before that is not kept.
 - `POST /config-versions/<id>/restore` goes back in one write. `If-Match` works as for `/config`. When a
   plugin does not take the result, the config is put back and the answer is `not_applied`. A version that changes
   where provider keys and requests go is for owners and the management key: an address (`base-url`), a proxy
-  (`proxy-url`, the one for all in `requests` or one of a group or a key) or `headers`, also when only the key or the
-  name they belong to is another one. A [person](admin-people.md) who is no owner gets 403 `owner_only` with `paths`,
+  (`proxy-url`, the one for all in `requests` or one of a group or a key), `headers` or the relay servers of Codex
+  Live (`ice-servers`, their addresses and credentials), also when only the key or the name they belong to is
+  another one. A [person](admin-people.md) who is no owner gets 403 `owner_only` with `paths`,
   the same list as `owner_only` above, and nothing is written. A new order of the same entries is no such change.
   The same holds for a version that changes a bought account the key of [Ask AI](ask-ai.md) reaches, in any setting
   of it: another key, name, rank or model list, or an account that comes back or goes. `paths` then has the list the

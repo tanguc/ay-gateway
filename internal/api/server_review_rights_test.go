@@ -116,7 +116,7 @@ func TestReviewGoingBackToAnotherKeyAtAnAddressIsForOwners(t *testing.T) {
 }
 
 // The relay of Codex Live sends the sound of a call through these servers.
-func TestReviewGoingBackToOtherRelayServersIsForOwners(t *testing.T) {
+func TestGoingBackToOtherRelayServersIsForOwners(t *testing.T) {
 	const relay = "oauth:\n  providers:\n    codex:\n      live-media-relay:\n        enabled: true\n        ice-servers:\n          - urls: [\"turn:relay.acme.test:3478\"]\n            username: \"made-up\"\n            credential: \"made-up\"\n"
 	r := newManageEnvOf(t, manageDoc+relay)
 	e := peopleOn(t, r.consumersEnv)

@@ -638,7 +638,9 @@ func widens(now, next *yaml.Node, moves []boughtkeys.Move) ([]string, error) {
 
 // routeSettings are the settings that say where a provider key and the
 // requests go: the address, the proxy, and headers that can be the credential.
-var routeSettings = []string{"base-url", "proxy-url", "headers"}
+// The relay servers of Codex Live carry the sound of a call, and have
+// credentials of their own.
+var routeSettings = []string{"base-url", "proxy-url", "headers", "ice-servers"}
 
 // routes lists every such setting of a config with what it belongs to, the
 // name or the key of its entry, so that the same address for another key is
@@ -786,7 +788,7 @@ func forOwners(now, next *yaml.Node, live []*coreauth.Auth) []string {
 
 // errOwnerOnly refuses going back for a person who is no owner.
 func errOwnerOnly(paths []string) error {
-	return &detailedError{&updateError{http.StatusForbidden, "owner_only", "this version changes where provider keys and requests go (an address, a proxy or headers), or an account Ask AI answers through, so only an owner can go back to it"},
+	return &detailedError{&updateError{http.StatusForbidden, "owner_only", "this version changes where provider keys and requests go (an address, a proxy, headers or relay servers), or an account Ask AI answers through, so only an owner can go back to it"},
 		gin.H{"paths": paths}}
 }
 
