@@ -351,23 +351,7 @@ func (p *Page) followIDs(c *gin.Context, s session, f *configFile, from, to []st
 	if !ok {
 		return false
 	}
-	for i := range from {
-		follow(at(f.root, "plugins", "configs", consumers.PluginID), consumers.Glob(from[i]), consumers.Glob(to[i]), inUse)
-		for _, template := range items(at(f.root, "access", "key-templates")) {
-			for _, id := range items(at(template, "accounts")) {
-				if id.Value == from[i] {
-					id.Value = to[i]
-				}
-			}
-		}
-		for _, pool := range items(at(f.root, "access", "pools")) {
-			for _, one := range items(at(pool, "accounts")) {
-				if id := at(one, "id"); id != nil && id.Value == from[i] {
-					id.Value = to[i]
-				}
-			}
-		}
-	}
+	consumers.Follow(f.root, from, to, inUse)
 	if consumers.BlockTooLarge(f.root) {
 		refuse(c, http.StatusConflict, "limits_too_large", "The account-scope settings would be larger than the plugin accepts. Nothing was saved.")
 		return false

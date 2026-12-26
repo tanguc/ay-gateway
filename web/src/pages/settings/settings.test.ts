@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { answeredText, changeText, pathName, payerText, pluginText, sizes } from "./model";
+import { answeredText, changeText, followText, pathName, payerText, pluginText, sizes } from "./model";
 import { openText } from "./control";
 import { watchStep } from "./watch";
 
@@ -73,4 +73,10 @@ test("a switch, a number or a choice says what it is now and what comes back", (
   expect(changeText({ path: "routing.session-affinity", change: "removed", before: "false" })).toBe("Goes away. It is off now.");
   // anything else could hold a secret, so the gateway sends no value
   expect(changeText({ path: "requests.proxy-url", change: "changed" })).toBe("Goes back to what it was");
+});
+
+test("what follows an account to its earlier id is named once", () => {
+  const one = { account: "api-keys.claude[]", consumers: ["team-app"], pools: ["work"], templates: [] };
+  expect(followText([one])).toBe("client key team-app; pool work");
+  expect(followText([one, { account: "api-keys.gemini[]", consumers: ["bot", "team-app"], pools: [], templates: ["editors"] }])).toBe("client keys bot, team-app; pool work; key template editors");
 });

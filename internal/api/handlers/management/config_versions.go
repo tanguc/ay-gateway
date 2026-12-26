@@ -22,6 +22,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/confighistory"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"gopkg.in/yaml.v3"
 )
 
@@ -468,9 +469,110 @@ func checkGoingBack(now, old, next *yaml.Node, stay []string) error {
 	return nil
 }
 
+// followView names what has an account that gets its earlier id back, and
+// goes along with it. The account is named by its list only, like in owner_only.
+type followView struct {
+	Account   string   `json:"account"`
+	Consumers []string `json:"consumers"`
+	Pools     []string `json:"pools"`
+	Templates []string `json:"templates"`
+}
+
+// wayBack is going back to a version, worked out for the config as it is now.
+type wayBack struct {
+	// base is the config of now with the ids of moved accounts followed. What
+	// stays as it is now is compared with it
+	base, next *yaml.Node
+	old        *yaml.Node
+	stay       []string
+	moves      []boughtkeys.Move
+	follows    []followView
+}
+
+// planBack works out the config that going back to old gives. An account
+// whose key is the same but whose name, address or way out differs has another
+// id there. What names it follows, as it does when one of the three is changed
+// on the page: otherwise the keys and pools of now would name an account that
+// is gone, and reach nothing.
+func planBack(host AccountScopeHost, now, old *yaml.Node, live []*coreauth.Auth) (*wayBack, error) {
+	stay := staying(host, now, old)
+	plan := &wayBack{base: now, next: goingBack(now, old, stay), old: old, stay: stay, follows: []followView{}}
+	if plan.moves = boughtkeys.Moved(now, plan.next); len(plan.moves) == 0 {
+		return plan, nil
+	}
+	will, err := configAccounts(plan.next)
+	if err != nil {
+		return nil, err
+	}
+	have, err := configAccounts(now)
+	if err != nil {
+		return nil, err
+	}
+	inUse := map[string]string{}
+	for _, a := range live {
+		inUse[consumers.Glob(a.ID)] = "live"
+	}
+	for id := range have {
+		inUse[consumers.Glob(id)] = "live"
+	}
+	for id := range will {
+		inUse[consumers.Glob(id)] = "config"
+	}
+	state, err := consumers.FromRoot(now)
+	if err != nil {
+		return nil, err
+	}
+	var from, to []string
+	for _, m := range plan.moves {
+		from, to = append(from, m.From), append(to, m.To)
+		path := "api-keys." + m.Provider + "[]"
+		at := slices.IndexFunc(plan.follows, func(f followView) bool { return f.Account == path })
+		if at < 0 {
+			at, plan.follows = len(plan.follows), append(plan.follows, followView{Account: path, Consumers: []string{}, Pools: []string{}, Templates: []string{}})
+		}
+		view := &plan.follows[at]
+		glob := func(g string) bool { return strings.TrimSpace(g) == consumers.Glob(m.From) }
+		for name, pin := range state.Pins {
+			if slices.ContainsFunc(pin.Credentials, glob) || slices.ContainsFunc(pin.Shared, glob) {
+				view.Consumers = append(view.Consumers, name)
+			}
+		}
+		for i := range state.Pools {
+			if slices.Contains(state.Pools[i].IDs(), m.From) {
+				view.Pools = append(view.Pools, state.Pools[i].Name)
+			}
+		}
+		for i := range state.Templates {
+			if slices.Contains(state.Templates[i].Accounts, m.From) {
+				view.Templates = append(view.Templates, state.Templates[i].Name)
+			}
+		}
+	}
+	plan.follows = slices.DeleteFunc(plan.follows, func(f followView) bool { return len(f.Consumers)+len(f.Pools)+len(f.Templates) == 0 })
+	for i := range plan.follows {
+		for _, list := range []*[]string{&plan.follows[i].Consumers, &plan.follows[i].Pools, &plan.follows[i].Templates} {
+			slices.Sort(*list)
+			*list = slices.Compact(*list)
+		}
+	}
+	slices.SortFunc(plan.follows, func(a, b followView) int { return strings.Compare(a.Account, b.Account) })
+	plan.base = cloneConfigV8Node(now)
+	consumers.Follow(plan.base, from, to, inUse)
+	plan.next = goingBack(plan.base, old, stay)
+	return plan, nil
+}
+
+// check refuses a result that would let a client key do more than now.
+func (p *wayBack) check(result *yaml.Node) error {
+	if len(p.moves) > 0 && consumers.BlockTooLarge(result) {
+		return &updateError{http.StatusConflict, "limits_too_large", "the account-scope settings would be larger than the plugin accepts"}
+	}
+	return checkGoingBack(p.base, p.old, result, p.stay)
+}
+
 // widens says in words what the client keys could do after going back that they
 // can't do now. Who gets in is not among it, see staysAsNow.
-func widens(now, next *yaml.Node) ([]string, error) {
+func widens(now, next *yaml.Node, moves []boughtkeys.Move) ([]string, error) {
 	out := []string{}
 	have, err := configAccounts(now)
 	if err != nil {
@@ -487,6 +589,10 @@ func widens(now, next *yaml.Node) ([]string, error) {
 	back, open, names, excluded := 0, 0, false, false
 	for id, models := range will {
 		was, had := have[id]
+		if at := slices.IndexFunc(moves, func(m boughtkeys.Move) bool { return m.To == id }); !had && at >= 0 {
+			// the same key under its earlier id is no account that comes back
+			was, had = have[moves[at].From]
+		}
 		if !had {
 			back++
 			if scope, ok := state.ScopeOf(id); !state.Enabled || !state.PluginsEnabled || ok && scope == state.DefaultScope {
@@ -495,6 +601,15 @@ func widens(now, next *yaml.Node) ([]string, error) {
 			continue
 		}
 		names, excluded = names || was[0] != models[0], excluded || was[1] != models[1]
+	}
+	// a list or a group can name the earlier id from before, by hand or from
+	// then. What follows keeps its account, but these count again
+	before, err := consumers.FromRoot(now)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(moves, func(m boughtkeys.Move) bool { return !consumers.SameReach(before, state, m.From, m.To) }) {
+		out = append(out, "an account gets its earlier id back, and the lists and groups that name that id count again, so other client keys than now may reach it")
 	}
 	if back > 0 {
 		out = append(out, fmt.Sprintf("%d provider accounts come back. Every client key without accounts of its own can use %d of them", back, open))
@@ -582,12 +697,18 @@ func ownerOnly(now, next *yaml.Node) []string {
 // would change: another key, name, model or rank, or one that comes or goes.
 // What answers there reads everybody's questions, so such a version is for
 // owners like every other change of these accounts. The key itself, its lists
-// and its pool are settings of account-scope, which a version never changes.
+// and its pool are settings a version never changes, except that an id in them
+// follows its account: such an account is one the key reaches, so that is for
+// owners too.
 func askOnly(now, next *yaml.Node) []string {
-	reach := AskReach(now)
-	if reach == nil {
+	// the lists of next differ from those of now only where they followed an
+	// account to its earlier id. Both count, so that no id reaches the key of
+	// Ask AI by following either
+	before, after := AskReach(now), AskReach(next)
+	if before == nil && after == nil {
 		return nil
 	}
+	reach := func(id string) bool { return before != nil && before(id) || after != nil && after(id) }
 	// by provider and name, and two accounts can have the same
 	reached := func(root *yaml.Node) map[string][]*yaml.Node {
 		out := map[string][]*yaml.Node{}
@@ -794,19 +915,23 @@ func (h *Handler) GetConfigVersion(c *gin.Context) {
 		return
 	}
 	now := doc.Content[0]
-	stay := staying(h.accountScopeHost(), now, old)
-	next := goingBack(now, old, stay)
-	wider, err := widens(now, next)
+	plan, err := planBack(h.accountScopeHost(), now, old, h.accountAuths())
 	if err != nil {
 		refuseConsumer(c, err)
 		return
 	}
-	changes := differences("", now, next, []versionChange{})
-	out := gin.H{"id": c.Param("id"), "changes": changes, "widens": wider, "stays_as_now": stay, "refused": nil, "owner_only": forOwners(now, next)}
+	next := plan.next
+	wider, err := widens(now, next, plan.moves)
+	if err != nil {
+		refuseConsumer(c, err)
+		return
+	}
+	changes := differences("", plan.base, next, []versionChange{})
+	out := gin.H{"id": c.Param("id"), "changes": changes, "widens": wider, "stays_as_now": plan.stay, "refused": nil, "owner_only": forOwners(now, next), "follows": plan.follows}
 	if len(changes) > maxShownChanges {
 		out["changes"], out["not_shown"] = changes[:maxShownChanges], len(changes)-maxShownChanges
 	}
-	if errCheck := checkGoingBack(now, old, next, stay); errCheck != nil {
+	if errCheck := plan.check(next); errCheck != nil {
 		refused := asUpdateError(errCheck)
 		out["refused"] = gin.H{"code": refused.code, "message": refused.message}
 	}
@@ -827,8 +952,10 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 	h.consumers.mu.Lock()
 	defer h.consumers.mu.Unlock()
 	host := h.accountScopeHost()
+	live := h.accountAuths() // before the write, which holds the lock it takes
 	var now *yaml.Node
-	var stay, wider []string
+	var plan *wayBack
+	var wider []string
 	changed := 0
 	up, err := h.updateConfigV8(func(root *yaml.Node) error {
 		if err := personStill(c.Request.Context()); err != nil {
@@ -838,12 +965,14 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 			return &updateError{http.StatusPreconditionFailed, "precondition_failed", "the config changed since it was read"}
 		}
 		now = cloneConfigV8Node(root)
-		stay = staying(host, now, old)
-		next := goingBack(now, old, stay)
-		if changed = len(differences("", now, next, nil)); changed == 0 {
+		if plan, err = planBack(host, now, old, live); err != nil {
+			return err
+		}
+		next := plan.next
+		if changed = len(differences("", plan.base, next, nil)); changed == 0 {
 			return &updateError{http.StatusConflict, "nothing_to_change", "the config already has the settings of this version"}
 		}
-		if wider, err = widens(now, next); err != nil {
+		if wider, err = widens(now, next, plan.moves); err != nil {
 			return err
 		}
 		if p, signedIn := personFrom(c.Request.Context()); signedIn {
@@ -855,7 +984,7 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 		}
 		*root = *next
 		return nil
-	}, func(root *yaml.Node) error { return checkGoingBack(now, old, root, stay) })
+	}, func(root *yaml.Node) error { return plan.check(root) })
 	if err != nil {
 		refuseConsumer(c, err)
 		return
@@ -877,7 +1006,16 @@ func (h *Handler) RestoreConfigVersion(c *gin.Context) {
 		refuseConsumer(c, &updateError{http.StatusBadGateway, "not_applied", msg})
 		return
 	}
-	c.Set(auditDetailKey, fmt.Sprintf("changes=%d", changed))
+	// the note, the usage and the lists of limited people go along too
+	ids := map[string]string{}
+	for _, m := range plan.moves {
+		ids[m.From] = m.To
+		h.MovedBoughtKey(m.Provider, m.WasName, m.Name, map[string]string{m.From: m.To})
+	}
+	if moved := h.accountsMoved; moved != nil && len(ids) > 0 {
+		moved(ids)
+	}
+	c.Set(auditDetailKey, strings.TrimSpace(fmt.Sprintf("changes=%d follows=%d", changed, len(plan.moves))))
 	useConfigServerID(c, up.serverID)
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "id": id, "changes": changed, "widens": wider})
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "id": id, "changes": changed, "widens": wider, "follows": plan.follows})
 }

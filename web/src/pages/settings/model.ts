@@ -40,7 +40,19 @@ export type Preview = {
   refused: { code: string; message: string } | null;
   /** settings that say where provider keys and requests go, and accounts Ask AI answers through. With one of them the version is for owners */
   owner_only?: string[];
+  /** what names an account that gets its earlier id back, and goes along with it */
+  follows?: Follows[];
   etag: string;
+};
+export type Follows = { account: string; consumers: string[]; pools: string[]; templates: string[] };
+
+/** "client keys team-app and bot, pool work" */
+export const followText = (list: Follows[]) => {
+  const all = (pick: (one: Follows) => string[]) => [...new Set(list.flatMap(pick))].sort();
+  const named = (names: string[], one: string, many: string) => (names.length ? `${names.length === 1 ? one : many} ${names.join(", ")}` : "");
+  return [named(all((one) => one.consumers), "client key", "client keys"), named(all((one) => one.pools), "pool", "pools"), named(all((one) => one.templates), "key template", "key templates")]
+    .filter(Boolean)
+    .join("; ");
 };
 
 export type AskSettings = { consumer: string; model: string; per_day: number; state: "ready" | "off" | "no_key"; consumers: string[] };

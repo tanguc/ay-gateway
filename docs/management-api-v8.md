@@ -262,7 +262,9 @@ is replaced before that is not kept.
   in the answer. Past 500 changes `not_shown` counts the rest. `widens` says in words what client keys could do afterwards that they can't
   do now, for example because provider accounts come back. `refused` says why it can't be restored now.
   `owner_only` lists the settings that make it a version for owners, like `api-keys.claude[].base-url`, and is empty
-  for every other version.
+  for every other version. `follows` names what goes along with an account that gets its earlier id back, see below:
+  `[{"account": "api-keys.claude[]", "consumers": ["team-app"], "pools": ["work"], "templates": []}]`, with the list
+  the account is in and never its name.
 - `POST /config-versions/<id>/restore` goes back in one write. `If-Match` works as for `/config`. When a
   plugin does not take the result, the config is put back and the answer is `not_applied`. A version that changes
   where provider keys and requests go is for owners and the management key: an address (`base-url`), a proxy
@@ -284,6 +286,21 @@ listed in `stays_as_now`:
   counts as one of them
 - the websocket sign-in, `observability.pprof`, `oauth.auth-dir`, `server.kv-store`, the server id and the
   revisions Home owns
+
+One thing in them does change. The id of a bought account is made from its key, address, proxy, prefix and
+headers, and from its name for the OpenAI format. A version in which the same key of the same provider has
+another one of these gives the account its earlier id. The lists of client keys, the groups, the pools, the key
+templates, the lists of limited people, the note and the usage that name the id of now get the earlier one in the
+same write, as they do when the address is changed in the back office, so no key is left with an account that is
+gone. `follows` in the preview and in the answer says which. A group keeps the id of now next to the earlier one,
+with the comment `# replaced, goes with the next one`. Where a provider has the same key twice, the name of the
+account decides which is which, and what is still open after that does not follow. A key that was replaced since
+is another key: what names its account does not follow.
+
+When the key of [Ask AI](ask-ai.md) names such an account, in its lists or its pool, the version changes an
+account that key reaches and is for owners, like every other one of that kind. A list that already names the
+earlier id, by hand or from then, counts again when the account has that id: `widens` says so, and for the key of
+Ask AI it makes the version one for owners too.
 
 Provider accounts and all other settings do go back, and that can widen what a client key reaches: see
 `widens`. An account that comes back and has lost its group since is refused with `account_lost_its_group`,

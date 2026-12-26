@@ -672,10 +672,6 @@ func (p *Page) replaceProviderKey(c *gin.Context, s session) {
 	}
 }
 
-// replacedMark stands behind an id in a group whose key was replaced here. Ids
-// without it are never taken out: someone may have listed one ahead of its key.
-const replacedMark = "# replaced, goes with the next one"
-
 // idsInUse has "config" for the account of every key in the config, also of the
 // ones that are off, and "live" for the others the running gateway still has.
 // ok is false when it answered.
@@ -702,56 +698,6 @@ func (p *Page) idsInUse(c *gin.Context, s session, f *configFile) (map[string]st
 		}
 	}
 	return out, true
-}
-
-// follow gives a new account id the place of an old one in the lists of the
-// account-scope plugin. A pin swaps the two. A group keeps the old id next to
-// the new one: the running gateway takes the new lists before it drops the old
-// account, and an account no group names is open to every key without a limit.
-// The old id gets a mark, and the next replacement in that group takes it out
-// once no account and no key has it. An id whose key came back loses the mark.
-func follow(block *yaml.Node, from, to string, inUse map[string]string) {
-	for _, part := range []string{"scopes", "pins"} {
-		all := at(block, part)
-		if all == nil || all.Kind != yaml.MappingNode {
-			continue
-		}
-		for i := 1; i < len(all.Content); i += 2 {
-			for _, name := range []string{"credentials", "shared"} {
-				list := at(all.Content[i], name)
-				names := func(id string) int {
-					return slices.IndexFunc(items(list), func(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && strings.TrimSpace(n.Value) == id })
-				}
-				old := names(from)
-				switch {
-				case old < 0:
-				case part == "pins":
-					for ; old >= 0; old = names(from) {
-						list.Content[old].Value = to
-					}
-				default:
-					list.Content = slices.DeleteFunc(list.Content, func(n *yaml.Node) bool {
-						id := strings.TrimSpace(n.Value)
-						if n.LineComment != replacedMark || id == from {
-							return false
-						}
-						if inUse[id] == "config" {
-							n.LineComment = ""
-						}
-						return inUse[id] == "" && n.HeadComment == "" && n.FootComment == ""
-					})
-					old = names(from)
-					// a comment in a list on one line would break it up
-					if one := list.Content[old]; one.LineComment == "" && list.Style&yaml.FlowStyle == 0 {
-						one.LineComment = replacedMark
-					}
-					if names(to) < 0 {
-						list.Content = slices.Insert(list.Content, old+1, text(to))
-					}
-				}
-			}
-		}
-	}
 }
 
 func (p *Page) switchProviderKey(c *gin.Context, s session) {

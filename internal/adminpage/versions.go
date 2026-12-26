@@ -34,6 +34,9 @@ func (p *Page) showGoingBack(c *gin.Context, s session, path string) {
 	var out map[string]json.RawMessage
 	if etag, err := json.Marshal(rec.Header().Get("ETag")); rec.Code == http.StatusOK && err == nil && json.Unmarshal(rec.Body.Bytes(), &out) == nil {
 		out["etag"] = etag
+		if follows, there := out["follows"]; there && !s.may(adminpeople.Accounts, adminpeople.See) {
+			out["follows"] = withoutNames(follows)
+		}
 		c.JSON(http.StatusOK, out)
 		return
 	}
@@ -101,4 +104,20 @@ func (p *Page) listVersions(c *gin.Context, s session) {
 		return
 	}
 	c.Data(status, "application/json; charset=utf-8", raw)
+}
+
+// withoutNames says that keys and pools follow an account, not which: the
+// accounts page shows who uses an account, and this person may not see it.
+func withoutNames(follows json.RawMessage) json.RawMessage {
+	var list []struct {
+		Account string `json:"account"`
+	}
+	out := []gin.H{}
+	if json.Unmarshal(follows, &list) == nil {
+		for _, one := range list {
+			out = append(out, gin.H{"account": one.Account, "consumers": []string{}, "pools": []string{}, "templates": []string{}})
+		}
+	}
+	raw, _ := json.Marshal(out)
+	return raw
 }

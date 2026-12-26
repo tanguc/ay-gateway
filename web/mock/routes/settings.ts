@@ -123,6 +123,7 @@ export const routes: Routes = {
       stays_as_now: ["access", "management"],
       refused: flags.has("refused") ? { code: "account_lost_its_group", message: "An account would lose its group." } : null,
       owner_only: params.id === "v1" ? [] : moves,
+      follows: params.id === "v2" ? [{ account: "api-keys.openai-compatibility[]", consumers: ["team-app"], pools: ["work"], templates: [] }] : [],
       etag: etagOf(flags),
     };
   },

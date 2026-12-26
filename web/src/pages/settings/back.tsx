@@ -13,7 +13,7 @@ import { plural, type Times, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { deed, whoOf } from "../history/words";
 import { useMayGoBack, usePreview, useVersions } from "./data";
-import { type Change, changeText, pathName, type Version } from "./model";
+import { type Change, changeText, followText, pathName, type Version } from "./model";
 
 /** 12 December, 20:12 */
 export const versionName = (at: string, times: Times, now: Date) => {
@@ -116,6 +116,11 @@ export function BackDialog({ version, onClose, onDamaged }: Props) {
                       {data.widens.map((one) => (
                         <p key={one}>{`${one[0]?.toUpperCase() ?? ""}${one.slice(1)}${/[.!?]$/.test(one) ? "" : "."}`}</p>
                       ))}
+                    </Note>
+                  )}
+                  {!!data.follows?.length && !data.refused && (
+                    <Note title="Keys and pools keep their accounts">
+                      An account gets the id it had then, and what names it goes along{followText(data.follows) && `: ${followText(data.follows)}`}.
                     </Note>
                   )}
                   {moves.length > 0 && !data.refused && (

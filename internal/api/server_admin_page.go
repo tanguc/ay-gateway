@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/adminpage"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/buildinfo"
@@ -20,6 +21,14 @@ import (
 // registerAdminPage serves the back office at /admin. Its calls dispatch back
 // into this engine with the management key, or as the person who signed in.
 func (s *Server) registerAdminPage() {
+	// people limited to an account keep it when it gets its earlier id back
+	s.mgmt.SetAccountsMoved(func(ids map[string]string) {
+		for from, to := range ids {
+			if err := adminpeople.Default().ReplaceAccount(from, to); err != nil {
+				log.WithError(err).Error("admin page: people limited to an account that got its earlier id back do not have that one yet")
+			}
+		}
+	})
 	adminpage.New(adminpage.Options{
 		Gateway: s.mgmt, Router: s.engine, Available: s.managementAvailable, Version: buildinfo.Version,
 		Mode: func() string {
