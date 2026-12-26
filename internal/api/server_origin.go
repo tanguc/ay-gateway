@@ -13,9 +13,10 @@ import (
 	"github.com/tanguc/ay-gateway/internal/mcpserver"
 )
 
-// adminRoots are the routes that take the management key. They answer no other
+// adminRoots are the routes that take the management key, and those of the
+// computers, which get client keys. They answer no other
 // website, while the model routes stay open to all.
-var adminRoots = []string{"/v0/management", "/v8/management", mcpserver.Path, adminpage.Path, "/keep-alive"}
+var adminRoots = []string{"/v0/management", "/v8/management", mcpserver.Path, adminpage.Path, adminpage.DevicePath, "/keep-alive"}
 
 // loginCallbacks are where the site of a provider sends the browser back to.
 // They take the state of a login instead of a key.

@@ -23,15 +23,16 @@ type HeldKey struct {
 	Fingerprint string `json:"fingerprint"`
 }
 
-// KeysOf lists the client keys a person made or replaced and that still work.
+// KeysOf lists the client keys a person made or replaced, and those with one of
+// the hashes in got, that still work. got are the ones their computers got.
 // It waits for a change that is under way: asked after a person is removed, it
 // has every key they got.
-func (h *Handler) KeysOf(person string) ([]HeldKey, error) {
+func (h *Handler) KeysOf(person string, got ...string) ([]HeldKey, error) {
 	h.consumers.mu.Lock()
 	defer h.consumers.mu.Unlock()
 	out := []HeldKey{}
 	held, err := h.keyHolders()
-	if err != nil || person == "" || !slices.Contains(slices.Collect(maps.Values(held)), person) {
+	if err != nil || person == "" || len(got) == 0 && !slices.Contains(slices.Collect(maps.Values(held)), person) {
 		return out, err
 	}
 	h.mu.Lock()
@@ -50,7 +51,7 @@ func (h *Handler) KeysOf(person string) ([]HeldKey, error) {
 	}
 	for _, name := range slices.Sorted(maps.Keys(state.Pins)) {
 		for _, sum := range state.Pins[name].KeySums {
-			if works[sum] && held[sum] == person {
+			if works[sum] && (held[sum] == person || slices.Contains(got, sum)) {
 				out = append(out, HeldKey{name, consumers.Short(sum)})
 			}
 		}

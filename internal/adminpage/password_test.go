@@ -122,6 +122,8 @@ POST /people/:id/link
 POST /people/:id/remove
 POST /people/:id/sessions/:session/end
 POST /people/:id/sessions/end
+POST /people/:id/devices/:device/end
+POST /me/devices
 POST /people/first
 POST /people/start-over
 POST /plugins
@@ -135,6 +137,7 @@ POST /settings/other-devices/open
 POST /roles/:id/remove
 PUT /roles/:id`
 	some := `PATCH /people/:id
+PUT /consumers/:name/users
 POST /accounts/status`
 	set := `PATCH /consumers/:name/rules
 PATCH /key-templates/:name

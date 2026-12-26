@@ -361,10 +361,16 @@ func (p *Page) listPeople(c *gin.Context, s session) {
 	people, sessions, invites := p.opts.People.People()
 	roles := p.opts.People.Roles()
 	list, open := []gin.H{}, []gin.H{}
-	names := map[string]string{}
+	names, ids := map[string]string{}, []string{}
+	for _, one := range people {
+		ids = append(ids, one.ID)
+	}
+	computers := p.computersOf(s.may(adminpeople.Keys, adminpeople.See), ids...)
 	for _, one := range people {
 		names[one.ID] = one.Name
-		list = append(list, unnamedOf(s, personView(one, sessions, roles, current)))
+		view := unnamedOf(s, personView(one, sessions, roles, current))
+		view["devices"] = computers[one.ID]
+		list = append(list, view)
 	}
 	for _, i := range invites {
 		role := i.Role
@@ -393,13 +399,14 @@ func ended(n adminpeople.Ended) string {
 	return out
 }
 
-// heldKeys adds the client keys a person was shown and that still work. They
+// heldKeys adds the client keys a person was shown, or their computers got, and
+// that still work. They
 // stay when the person goes, so whoever removes them can revoke these too.
-func (p *Page) heldKeys(c *gin.Context, s session, id string, into gin.H) {
+func (p *Page) heldKeys(c *gin.Context, s session, who adminpeople.Person, into gin.H) {
 	if !s.may(adminpeople.Keys, adminpeople.See) {
 		return
 	}
-	keys, err := p.opts.Gateway.KeysOf(id)
+	keys, err := p.opts.Gateway.KeysOf(who.ID, who.Got...)
 	if err != nil {
 		log.WithError(err).Error("admin page: the client keys of a person cannot be listed")
 		into["client_keys"] = nil
@@ -420,7 +427,8 @@ func (p *Page) showPerson(c *gin.Context, s session) {
 		current = s.who.Session.ID
 	}
 	out := unnamedOf(s, personView(people[at], sessions, p.opts.People.Roles(), current))
-	p.heldKeys(c, s, people[at].ID, out)
+	p.heldKeys(c, s, people[at], out)
+	out["devices"] = p.computersOf(s.may(adminpeople.Keys, adminpeople.See), people[at].ID)[people[at].ID]
 	c.JSON(http.StatusOK, out)
 }
 
@@ -675,7 +683,7 @@ func (p *Page) removePerson(c *gin.Context, s session) {
 	}
 	// after the removal, so that a key they were getting at this moment is in it
 	more := gin.H{}
-	p.heldKeys(c, s, one.ID, more)
+	p.heldKeys(c, s, one, more)
 	p.done(c, s, one.Name, "removed", more)
 }
 

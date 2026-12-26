@@ -40,7 +40,11 @@ func (*fakeGateway) ReplaceAdminKey(func(string) bool, func(string, string)) (st
 func (*fakeGateway) MayChange(string, bool) bool { return true }
 func (*fakeGateway) NoChange(string, bool)       {}
 
-func (*fakeGateway) KeysOf(string) ([]management.HeldKey, error) { return nil, nil }
+func (*fakeGateway) KeysOf(string, ...string) ([]management.HeldKey, error) { return nil, nil }
+
+func (*fakeGateway) KeysOfPeople(...string) (map[string][]adminpeople.PersonKey, error) {
+	return nil, nil
+}
 
 func (*fakeGateway) MovedBoughtKey(string, string, string, map[string]string) {}
 

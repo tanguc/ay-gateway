@@ -63,8 +63,10 @@ type Gateway interface {
 	// NoChange takes one back that did not happen. Urgent ones have their own limit
 	MayChange(person string, urgent bool) bool
 	NoChange(person string, urgent bool)
-	// KeysOf lists the working client keys a person was shown
-	KeysOf(person string) ([]management.HeldKey, error)
+	// KeysOf lists the working client keys a person was shown, and those of got
+	KeysOf(person string, got ...string) ([]management.HeldKey, error)
+	// KeysOfPeople has the client keys the computers of these people should have
+	KeysOfPeople(people ...string) (map[string][]adminpeople.PersonKey, error)
 	// MovedBoughtKey takes the note and the usage of a bought account along when
 	// it has another name or its accounts have new ids
 	MovedBoughtKey(provider, from, to string, ids map[string]string)
@@ -108,6 +110,9 @@ type Page struct {
 	opts     Options
 	sessions *sessions
 	tries    *tries
+	// connects counts computers that ask to connect, codes the wrong codes
+	connects *tries
+	codes    *tries
 	guesses  *guesses
 	checks   *checks
 	lines    *adminaudit.Lines
@@ -134,7 +139,7 @@ func New(opts Options) *Page {
 	if opts.TrustedProxy == nil {
 		opts.TrustedProxy = func(string) bool { return false }
 	}
-	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), guesses: newGuesses(), checks: newChecks(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
+	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), connects: newTries(), codes: newTries(), guesses: newGuesses(), checks: newChecks(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
 }
 
 // Register adds the page's routes. The gateway refuses other websites on its
@@ -150,9 +155,11 @@ func (p *Page) Register(engine *gin.Engine) {
 	api.DELETE("/session", p.signedIn(p.signOut))
 	p.registerAPI(api)
 	p.registerPeople(api)
+	p.registerComputers(api)
 	p.registerOpen(api)
 	p.registerRestart(api)
 	p.registerAsk(api)
+	p.registerDevices(engine)
 }
 
 // gate sets the headers of every answer and refuses clients the page is not

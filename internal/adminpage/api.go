@@ -66,11 +66,13 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 			Template string `json:"template"`
 			Note     string `json:"note"`
 			AdminKey string `json:"admin_key"`
+			// Users are the people whose computers get the key
+			Users []string `json:"users"`
 			keyAnswers
 			keyRules
 		}
 		if readBody(c, &req) && p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
-			p.passKeys(c, s, http.MethodPost, v8+"/consumers", nil, req.keyAnswers.into(req.keyRules.into(gin.H{"name": req.Name, "template": req.Template, "note": req.Note})))
+			p.passKeys(c, s, http.MethodPost, v8+"/consumers", nil, req.keyAnswers.into(req.keyRules.into(gin.H{"name": req.Name, "template": req.Template, "note": req.Note, "users": req.Users})))
 		}
 	}))
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
@@ -125,7 +127,7 @@ func (p *Page) call(c *gin.Context, s session, method, path string, query url.Va
 func (p *Page) person(s session) management.Person {
 	of := func(who adminpeople.Current) management.Person {
 		return management.Person{ID: who.Person.ID, Name: who.Person.Name, Limited: who.Access.Limited && !s.wide, Accounts: who.Access.Accounts,
-			AllUsage: who.Access.May(adminpeople.Usage, adminpeople.See), Owner: who.Access.Owner}
+			AllUsage: who.Access.May(adminpeople.Usage, adminpeople.See), SeesPeople: who.Access.May(adminpeople.People, adminpeople.See), Owner: who.Access.Owner}
 	}
 	out := of(*s.who)
 	out.Still = func() (management.Person, bool) {

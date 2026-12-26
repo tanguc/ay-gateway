@@ -21,6 +21,7 @@ import (
 	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
@@ -169,6 +170,10 @@ type consumerView struct {
 	Note string `json:"note,omitempty"`
 	// AskAI marks the key Ask AI answers with: only owners change it
 	AskAI bool `json:"ask_ai,omitempty"`
+	// Users are the people whose computers get the key. OtherUsers is how many
+	// more there are, for someone who does not see people
+	Users      []keyUser `json:"users"`
+	OtherUsers *int      `json:"other_users,omitempty"`
 }
 
 type otherKeyView struct {
@@ -223,6 +228,7 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 		v.LastUsedAt = lastUse(used, name, pin.KeySums)
 		v.Undo = undos.of(state, name, pin, person)
 		v.AskAI = ask != "" && name == ask
+		person.addUsers(&v, pin)
 		list = append(list, v)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
@@ -419,6 +425,8 @@ type consumerRequest struct {
 	// rules is set for a change that leaves the pin alone. It needs no plugin
 	// either: the gateway enforces rules itself
 	rules bool
+	// users are the people a new consumer is for
+	users []string
 	// note is set for the one change everybody with the right may make to the
 	// key of Ask AI
 	note bool
@@ -461,11 +469,13 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 	var body struct {
 		consumerRequest
 		ruleFields
-		Note string `json:"note"`
+		Note  string   `json:"note"`
+		Users []string `json:"users"`
 	}
 	err := readConsumerBody(c, &body)
 	setAuditTarget(c, body.Name)
 	req, now := body.consumerRequest, time.Now()
+	req.users = body.Users
 	var edits []func(*config.ManagedKey)
 	var said string
 	if err == nil {
@@ -695,6 +705,9 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 				return err
 			}
 		}
+		if err = h.keepUsers(c, person, before, req, change); err != nil {
+			return err
+		}
 		if want = nil; len(change.With) == 0 {
 			return change.Apply(root)
 		}
@@ -728,6 +741,12 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	h.recordUndo(change, before)
 	followUsageAccess(change)
 	h.recordHolder(change, before, person.ID)
+	if change.Pin == nil && change.Name != "" {
+		if err = adminpeople.Default().RevokeKey(change.Name); err != nil {
+			// nobody gets anything through it: no key has its hashes any more
+			log.WithError(err).WithField("consumer", change.Name).Warn("consumers: the users of a revoked key are still in the list of people")
+		}
+	}
 	if applied != nil {
 		// the file is right, and undoing would bring a revoked key back
 		log.WithError(applied).WithField("consumer", change.Name).Error("consumers: the revoke is saved but not confirmed by the running gateway")
@@ -764,6 +783,7 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		view := consumerViewOf(after, change.Name, *change.Pin, h.consumerAccounts(), h.consumerOrigins(), present)
 		view.Answers = person.answersFor(after, view.Answers)
 		view.Undo = h.undoRecord().of(after, change.Name, *change.Pin, person)
+		person.addUsers(&view, *change.Pin)
 		out["consumer"] = view
 		if followers := view.Answers.FollowedBy; change.Leads() && len(followers) > 0 {
 			out["consumers_changed"] = followers

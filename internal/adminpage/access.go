@@ -103,13 +103,17 @@ var rules = map[string]rule{
 	"GET /models":           right(adminpeople.Accounts, adminpeople.See, askNever),
 	"GET /routing/answers":  {any: []need{{adminpeople.Routing, adminpeople.See}}, all: []need{{adminpeople.Keys, adminpeople.See}}},
 
-	"GET /session":              {own: true},
-	"DELETE /session":           {own: true},
-	"POST /confirm":             {own: true},
-	"GET /me":                   {own: true},
-	"POST /me/sessions/end":     {own: true},
-	"POST /me/sessions/:id/end": {own: true},
-	"POST /me/password":         {own: true, counts: true, urgent: true}, // has the password in it
+	"GET /session":               {own: true},
+	"DELETE /session":            {own: true},
+	"POST /confirm":              {own: true},
+	"GET /me":                    {own: true},
+	"POST /me/sessions/end":      {own: true},
+	"POST /me/sessions/:id/end":  {own: true},
+	"POST /me/password":          {own: true, counts: true, urgent: true}, // has the password in it
+	"GET /me/devices":            {own: true},
+	"GET /me/devices/code/:code": {own: true},
+	"POST /me/devices":           {own: true, ask: askEach, counts: true}, // a computer gets the keys of this person
+	"POST /me/devices/:id/end":   {own: true},
 
 	// each tool of the assistant is checked by the route it calls
 	// the handlers of the ones that are everybody's own ask for the right
@@ -134,12 +138,15 @@ var rules = map[string]rule{
 	"GET /limits/copilot": right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /audit":          right(adminpeople.History, adminpeople.See, askNever),
 
-	"GET /consumers":                        right(adminpeople.Keys, adminpeople.See, askNever),
-	"POST /consumers":                       right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
-	"PUT /consumers/:name/accounts":         right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
-	"POST /consumers/:name/key":             right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
-	"POST /consumers/:name/overlap/end":     right(adminpeople.Keys, adminpeople.Change, askSet),
-	"PUT /consumers/:name/usage-access":     right(adminpeople.Keys, adminpeople.Change, askNever).owners(),
+	"GET /consumers":                    right(adminpeople.Keys, adminpeople.See, askNever),
+	"POST /consumers":                   right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
+	"PUT /consumers/:name/accounts":     right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
+	"POST /consumers/:name/key":         right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
+	"POST /consumers/:name/overlap/end": right(adminpeople.Keys, adminpeople.Change, askSet),
+	"PUT /consumers/:name/usage-access": right(adminpeople.Keys, adminpeople.Change, askNever).owners(),
+	// the handler asks when it adds somebody, who gets the key itself then. For
+	// others than oneself it also takes the right to see people
+	"PUT /consumers/:name/users":            right(adminpeople.Keys, adminpeople.Change, askSome),
 	"PUT /consumers/:name/note":             right(adminpeople.Keys, adminpeople.Change, askNever),
 	"POST /consumers/:name/revoke":          right(adminpeople.Keys, adminpeople.Remove, askEach),
 	"GET /consumers/:name/answers":          right(adminpeople.Keys, adminpeople.See, askNever),
@@ -217,6 +224,7 @@ var rules = map[string]rule{
 	"POST /people/:id/link":                  right(adminpeople.People, adminpeople.Change, askEach),
 	"POST /people/:id/sessions/end":          right(adminpeople.People, adminpeople.Change, askEach).now(),
 	"POST /people/:id/sessions/:session/end": right(adminpeople.People, adminpeople.Change, askEach).now(),
+	"POST /people/:id/devices/:device/end":   right(adminpeople.People, adminpeople.Change, askEach).now(),
 	"POST /invites":                          right(adminpeople.People, adminpeople.Change, askEach).naming(),
 	"POST /invites/:id/cancel":               right(adminpeople.People, adminpeople.Remove, askEach).now(),
 	"GET /roles":                             right(adminpeople.People, adminpeople.See, askNever),

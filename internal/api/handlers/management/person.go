@@ -26,6 +26,8 @@ type Person struct {
 	Accounts []string
 	// AllUsage is set for someone whose role sees the usage of everyone
 	AllUsage bool
+	// SeesPeople is set for someone who may see the other people
+	SeesPeople bool
 	// Owner is set for an owner. Some changes are for owners whatever a role may do
 	Owner bool
 	// Still looks the person up again. It is false when they are signed out or
@@ -191,7 +193,7 @@ var limitedRoutes = []string{
 	"POST /v8/management/consumers/:name/key", "DELETE /v8/management/consumers/:name", "GET /v8/management/consumers/:name/answers",
 	"PUT /v8/management/consumers/:name/template", "DELETE /v8/management/consumers/:name/template",
 	"POST /v8/management/consumers/:name/undo", "GET /v8/management/consumers/:name/setup",
-	"PUT /v8/management/consumers/:name/note", "DELETE /v8/management/consumers/:name/overlap",
+	"PUT /v8/management/consumers/:name/note", "PUT /v8/management/consumers/:name/users", "DELETE /v8/management/consumers/:name/overlap",
 	"GET /v8/management/key-templates", "POST /v8/management/key-templates", "PATCH /v8/management/key-templates/:name", "DELETE /v8/management/key-templates/:name",
 }
 

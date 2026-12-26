@@ -329,7 +329,7 @@ func (p *Page) hidden(c *gin.Context, s session) (*accountNames, bool) {
 // setting or a plugin. The history can still have lines of /pools, a route of
 // versions up to 0.12. Every other one can act on an account, also by
 // a query, so its target is not for who does not see accounts.
-var keysRoutes = []string{"access", "config", "config-file", "config-versions", "config.yaml", "consumers", "gateway", "key-templates", "observability", "plugins", "pools", "server", "unnamed-keys"}
+var keysRoutes = []string{"access", "config", "config-file", "config-versions", "config.yaml", "consumers", "devices", "gateway", "key-templates", "observability", "plugins", "pools", "server", "unnamed-keys"}
 
 // listAudit is the history. Without the right to see accounts a line says that
 // an account was changed, and not which.
