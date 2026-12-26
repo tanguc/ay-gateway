@@ -34,12 +34,15 @@ func hideUnknownConsumers(path, query string) (string, string) {
 		if i := strings.LastIndexByte(rest, '/'); i >= 0 {
 			name, action = rest[:i], rest[i:]
 			switch action {
-			case "/accounts", "/undo", "/setup", "/answers", "/template", "/key", "/overlap", "/rules", "/counts", "/revoke":
+			case "/accounts", "/undo", "/setup", "/answers", "/template", "/key", "/overlap", "/rules", "/counts", "/revoke", "/users":
 			default: // a key can have a slash
 				name, action = rest, ""
 			}
 		}
 		path = before + "/consumers/" + consumerName(name) + action
+	}
+	if before, _, ok := strings.Cut(path, "/me/devices/code/"); ok {
+		path = before + "/me/devices/code/" + hiddenName
 	}
 	if before, name, ok := strings.Cut(path, "/key-templates/"); ok {
 		path = before + "/key-templates/" + consumerName(name)

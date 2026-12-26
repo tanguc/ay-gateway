@@ -592,6 +592,10 @@ func shouldLogRequest(path string) bool {
 	if path == "/admin" || strings.HasPrefix(path, "/admin/") {
 		return false
 	}
+	// computers get client keys here
+	if path == "/v8/device" || strings.HasPrefix(path, "/v8/device/") {
+		return false
+	}
 
 	return true
 }
