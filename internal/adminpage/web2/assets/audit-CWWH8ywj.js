@@ -1,0 +1,1 @@
+import{H as e}from"./shell-BvbhplN_.js";import{M as t}from"./index-w1V6b8dk.js";function n(n,r){return e({queryKey:[`audit`],queryFn:({signal:e})=>t.get(`/audit`,{query:{limit:1e3},signal:e}).then(e=>e.entries??[]),enabled:n,staleTime:6e4,select:r})}export{n as t};
