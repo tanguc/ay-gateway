@@ -10,7 +10,20 @@ test("says what was done", () => {
   expect(deed(entry({ route: "/admin/api/invites", target: "Lee", detail: "invited, role viewer" })).text).toBe("invited Lee as Viewer");
   expect(deed(entry({ method: "PATCH", route: "/admin/api/people/:id", target: "Sam", detail: "role key-manager for 2 accounts" })).text).toBe("changed the role of Sam, now Key manager");
   expect(deed(entry({ method: "PATCH", route: "/admin/api/people/:id", target: "Sam", detail: "role r-12ab" })).text).toBe("changed Sam");
-  expect(deed(entry({ method: "PUT", route: "/v8/management/consumers/:name/pool", detail: "pool=work" })).text).toBe("gave laptop the pool work");
+  expect(deed(entry({ method: "PUT", route: "/v8/management/consumers/:name/pool", detail: "pool=work" })).text).toBe("changed the accounts of laptop");
+});
+
+test("old entries of accounts that keys shared by a name say it without that word", () => {
+  const all = [["POST", "/pools"], ["PATCH", "/pools/:name"], ["DELETE", "/pools/:name"], ["POST", "/pools/:name/undo"], ["POST", "/pools/:name/later"]].map(([method, route]) => deed(entry({ method, route: `/v8/management${route}`, target: "work" })));
+  expect(all.map((one) => one.text)).toEqual([
+    "made the shared accounts work",
+    "changed the shared accounts work",
+    "removed the shared accounts work",
+    "took back the last change of the shared accounts work",
+    "changed the shared accounts work",
+  ]);
+  expect(all.every((one) => one.topic === "keys")).toBe(true);
+  expect(detailOf("pool=work")).toBe("");
 });
 
 test("a setting has a name", () => {
@@ -34,7 +47,6 @@ test("apps and accounts by name", () => {
 
 test("a route the page doesn't know keeps its own name", () => {
   expect(deed(entry({ route: "/v8/management/something/new", target: "" }))).toEqual({ topic: "rules", text: "used POST /something/new" });
-  expect(deed(entry({ route: "/v8/management/pools/:name/later", target: "x" })).topic).toBe("keys");
 });
 
 test("a name is never read as a pattern", () => {
@@ -52,7 +64,7 @@ test("who and how it ended", () => {
 });
 
 test("what was not done reads so", () => {
-  expect(triedTo("gave laptop the pool work")).toBe("tried to give laptop the pool work");
+  expect(triedTo("gave laptop the template team")).toBe("tried to give laptop the template team");
   expect(triedTo("tried a wrong password")).toBe("tried a wrong password");
 });
 
