@@ -11,6 +11,8 @@ cache. The first run after a clone also downloads modules and compiles everythin
 | `go test -race ./...` | 2.5 to 4 min | same packages, slower on a busy or cold machine |
 
 The tests need no credentials, Docker or internet access; they pass with outbound traffic blocked.
+The packages whose code looks a name up before it saves an address (`internal/api`, `internal/adminpage`) call
+`nolookup.Install()` in `TestMain`, so a name in a test gets no answer and no name server of the machine is asked.
 
 The example modules under `examples/` are separate Go modules, so `./...` at the root does not
 cover them. Run their tests from inside each one:
