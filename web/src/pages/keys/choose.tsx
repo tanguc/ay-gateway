@@ -199,10 +199,10 @@ function ShareList({ value, onChange, nameOf }: ListProps) {
 
 const places = ["First", "Then", "After that"];
 
-type NextProps = { value: NextModels; onChange: (next: NextModels) => void; reach: string[]; /** what the key may use, null for all */ allowed?: string[] | null };
+type NextProps = { value: NextModels; onChange: (next: NextModels) => void; reach: string[]; /** the accounts have the order of the gateway, which has no other models */ closed?: boolean; /** what the key may use, null for all */ allowed?: string[] | null };
 
 /** The models that answer when no account can serve the one a request asks for */
-export function NextField({ value, onChange, reach, allowed }: NextProps) {
+export function NextField({ value, onChange, reach, closed, allowed }: NextProps) {
   const can = useCan();
   const models = useModels("", can("accounts"));
   const may = (id: string) => !allowed?.length || allowed.some((one) => (one.includes("*") ? new RegExp(`^${one.split("*").map((s) => s.replace(/[^\w]/g, "\\$&")).join(".*")}$`).test(id) : one === id));
@@ -220,8 +220,9 @@ export function NextField({ value, onChange, reach, allowed }: NextProps) {
         <div className="min-w-0 flex-1">
           <span className="lb">Go on with another model</span>
           <p className="sm sec">When none of these accounts can serve the model a request asks for. The answer says which model it was.</p>
+          {closed && <p className="sm">Pick how they take turns first: the order of the gateway has no other models.</p>}
         </div>
-        <Switch on={value.on} onChange={(on) => onChange({ ...value, on })} label="Go on with another model" />
+        <Switch on={value.on} disabled={closed} onChange={(on) => onChange({ ...value, on })} label="Go on with another model" />
       </div>
       {slots.map((id, i) => (
         <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-2.5" key={`${i} ${id}`}>

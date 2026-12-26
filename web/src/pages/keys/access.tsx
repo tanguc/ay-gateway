@@ -16,7 +16,7 @@ import { list as listed } from "@/lib/words";
 import { ChooseField, namesIn, NextField } from "./choose";
 import { type Expiry, ExpiryField, expiryRule, LimitsField, limitRules, limitsText, limitsWrong, ModelsField, Problem, TypeName } from "./fields";
 import { badName, type Choice, nameFrom, type Row, rulesDiff } from "./logic";
-import { bodyOf, canFollow, changes, type Draft, draftLine, draftOf, followersOf, missing, nextOf, noDraft, refusals, sameDraft } from "./turns";
+import { answersLine, bodyOf, canFollow, changes, type Draft, draftLine, draftOf, followersOf, followsNow, missing, nextFor, nextOf, noDraft, noNext, refusals, repairs, sameDraft, saveBody, seenOf } from "./turns";
 import { useUndo } from "./undo";
 
 type FormProps = { title: string; sub?: string; foot?: ReactNode; bad?: boolean; problem: string; busy: boolean; onSave: () => void; onClose: () => void; children: ReactNode; button?: string };
@@ -54,7 +54,7 @@ function FormSheet({ title, sub = "The key stays the same. Changes work at once.
 }
 
 /** Runs the same change for several keys, one after the other. Says which are left */
-export async function forEach(names: string[], one: (name: string) => Promise<unknown>) {
+export async function forEach(names: string[], one: (name: string) => Promise<unknown>, words = refusals) {
   const left: string[] = [];
   let why = "";
   for (const [i, name] of names.entries()) {
@@ -63,7 +63,7 @@ export async function forEach(names: string[], one: (name: string) => Promise<un
       if ((await one(name)) === undefined) return { left: names.slice(i).concat(left), why: why || "Not all of them are changed." };
     } catch (e) {
       left.push(name);
-      why ||= `${name}: ${say(e, refusals)}`;
+      why ||= `${name}: ${say(e, words)}`;
     }
   }
   return { left, why };
@@ -79,33 +79,54 @@ export function AccessSheet({ rows, list, choices, asSame, onClose, onSaved }: A
   const one = rows.length === 1 ? rows[0]! : null;
   const [names, setNames] = useState(rows.map((r) => r.name));
   // as it was when this opened: the list is read again behind it
-  const [was] = useState(() => draftOf(one?.key));
-  const [wasNext] = useState(() => nextOf(one?.key?.answers));
+  const [seen, setSeen] = useState(() => new Map(rows.map((r) => [r.name, r.key])));
+  const before = one ? seen.get(one.name) : undefined;
+  const was = draftOf(before);
+  const wasNext = nextOf(before?.answers);
   const [draft, setDraft] = useState<Draft>(asSame && was.same === null ? { ...was, same: "" } : was);
   const [next, setNext] = useState(wasNext);
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const models = useModels("", useCan()("accounts") && next.on);
+  const then = nextFor(draft, next);
+  const models = useModels("", useCan()("accounts") && then.on);
   const nameOf = namesIn(choices);
   const locked = !!one?.key?.protected;
   const followers = [...new Set(rows.flatMap(followersOf))].filter((name) => !rows.some((r) => r.name === name));
-  const gap = missing(draft) || (draft.same === null && next.on && !next.models.length ? "Pick the model to go on with" : "");
+  const gap = missing(draft) || (draft.same === null && then.on && !then.models.length ? "Pick the model to go on with" : "");
   const what = one && !gap ? changes(was, draft, { was: wasNext, now: next }, nameOf, (id) => models.data?.find((m) => m.id === id)?.name || id) : [];
   const cut = !!one && draft.same === null && was.ids.some((id) => !draft.ids.includes(id));
+  if (one && !gap && !what.length && repairs(before, list)) what.push("The accounts in the config file are put right: what you see here counts again.");
   const still = !!one && !gap && !what.length;
+  const without = one || !noNext(draft) ? [] : rows.filter((r) => nextOf(r.key?.answers).on).map((r) => r.name);
 
   const save = async () => {
     setTried(true);
     if (gap || still || (locked && typed !== one!.name)) return;
     setBusy(true);
     setProblem("");
-    const own = draft.same === null;
-    // what is left out stays, also when somebody else changed it meanwhile
-    const turns = !one || !own || was.same !== null || !sameDraft(was, draft) ? bodyOf(draft) : {};
-    const body = { ...turns, ...(one && own && JSON.stringify(next) !== JSON.stringify(wasNext) && { next_models: next }), ...(locked && { confirm_name: typed }) };
-    const { left, why } = await forEach(names, (name) => confirmed.run(() => api.put(`/consumers/${part(name)}/accounts`, body)));
+    // somebody else may have saved while this was open
+    try {
+      const now = new Map((await api.get<KeyList>("/consumers")).consumers.map((k) => [k.name, k]));
+      const moved = names.filter((name) => seenOf(now.get(name)) !== seenOf(seen.get(name)));
+      if (moved.length) {
+        setSeen(now);
+        setBusy(false);
+        void readAgain("keys");
+        const line = one && now.has(one.name) ? ` Now it is: ${answersLine(now.get(one.name)!.answers, nameOf)}.` : "";
+        return setProblem(`Somebody changed who answers for ${listed(moved, 5)} in the meantime. Nothing was saved, and what you picked is still here.${line} Look again, then save to replace it.`);
+      }
+    } catch (e) {
+      setBusy(false);
+      return setProblem(say(e));
+    }
+    const whole = !one || was.same !== null || !sameDraft(was, draft) || repairs(before, list);
+    const bodyFor = (name: string) => {
+      const had = nextOf(seen.get(name)?.answers);
+      return { ...saveBody(draft, { was: had, now: one ? next : had }, whole), ...(locked && { confirm_name: typed }) };
+    };
+    const { left, why } = await forEach(names, (name) => confirmed.run(() => api.put(`/consumers/${part(name)}/accounts`, bodyFor(name))), draft.same === null ? { ...refusals, ...followsNow } : refusals);
     setBusy(false);
     void readAgain("keys", "accounts", "models", "audit");
     onSaved?.(left);
@@ -130,13 +151,14 @@ export function AccessSheet({ rows, list, choices, asSame, onClose, onSaved }: A
       onClose={onClose}
     >
       <ChooseField value={draft} onChange={setDraft} choices={choices} main={list?.default_scope ?? "main"} follow={canFollow(list, rows.map((r) => r.name))} />
-      {one && draft.same === null && draft.ids.length > 0 && <NextField value={next} onChange={setNext} reach={draft.ids} allowed={one.key?.rules?.models} />}
+      {one && draft.same === null && draft.ids.length > 0 && <NextField value={then} onChange={setNext} closed={noNext(draft)} reach={draft.ids} allowed={one.key?.rules?.models} />}
       {!gap && !still && (
         <Note tone="look" title="What changes">
           {what.map((text) => (
             <p key={text}>{text}</p>
           ))}
           {!one && <p>All {rows.length} keys get this. Each goes on by itself after that{draft.same ? `, as long as it follows ${draft.same}` : ""}.</p>}
+          {without.length > 0 && <p>{listed(without, 5)} no longer {without.length === 1 ? "goes" : "go"} on with another model: the order of the gateway has none.</p>}
           {followers.length > 0 && (
             <p>
               {listed(followers, 5)} {followers.length === 1 ? "follows" : "follow"} {one ? "this key" : "one of these keys"} and {followers.length === 1 ? "changes" : "change"} too.

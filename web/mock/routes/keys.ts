@@ -110,15 +110,21 @@ function access(key: Body, body: Body, list: Body) {
     if (body.same_as === key.name) return refuse(409, "follows_itself");
     if (!other) return refuse(404, "not_found");
     if (other.answers.same_as) return refuse(409, "follows_another");
+    if (other.template || other.state === "no_accounts" || other.key_list[0].fingerprint === list.gateway_key) return refuse(409, "cannot_be_followed", "No key can follow this one.");
     if (followers(list, key.name).length) return refuse(409, "followed", "Other keys follow this one.", { consumers: followers(list, key.name).map((k) => k.name) });
     next = { ...other.answers, same_as: other.name };
   } else {
     const order = body.order ?? was.order;
     const accounts: Body[] = (body.accounts ?? was.accounts).map((a: Body | string) => (typeof a === "string" ? { id: a } : a));
+    if (was.same_as && !body.accounts && !body.order) return refuse(409, "follows_another", "The next models come from the key it follows.");
     if (!accounts.length) return refuse(400, "no_accounts", "A key needs an account.");
+    if (order !== "by-share" && body.accounts && accounts.some((a) => a.share != null)) return refuse(400, "invalid_shares", "shares need the order by-share");
+    const models = { ...was.next_models, ...body.next_models };
+    // the order of the gateway has no next models: they are turned off with it, or it stays
+    if (order === "gateway" && (body.next_models?.on || body.next_models?.models?.length || (was.next_models.on && body.next_models?.on !== false))) return refuse(400, "invalid_order", "Next models need an order of the key's own.");
     if (order === "by-share" && accounts.reduce((n, a) => n + (a.share ?? Number.NaN), 0) !== 100) return refuse(400, "invalid_shares");
     if (new Set(accounts.map((a) => scopeOf(a.id)).filter((scope) => scope !== main)).size > 1) return refuse(400, "mixed_scopes", "These accounts can't be together.");
-    next = { order, accounts: accounts.map(({ id, share }) => (order === "by-share" ? { id, share } : { id })), next_models: body.next_models ?? was.next_models, same_as: body.accounts || body.order ? "" : was.same_as, differs: false };
+    next = { order, accounts: accounts.map(({ id, share }) => (order === "by-share" ? { id, share } : { id })), next_models: order === "gateway" ? nobody : models, same_as: "", differs: false };
   }
   put(key, next);
   for (const one of followers(list, key.name)) put(one, { ...next, same_as: key.name });

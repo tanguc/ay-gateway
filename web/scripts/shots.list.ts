@@ -529,6 +529,91 @@ export const shots: Shot[] = [
   { name: "key-followed", path: "/keys/laptop" },
   { name: "key-next", path: report, mock: "next,undo", sizes: ["wide", "phone"] },
   { name: "key-differs", path: report, mock: "differs", sizes: ["wide", "phone"] },
+  {
+    // the same accounts once more put it right
+    name: "key-differs-save",
+    path: report,
+    mock: "differs",
+    sizes: ["wide"],
+    act: inKey("Change who answers", async (page) => {
+      await page.getByText("The accounts in the config file are put right").waitFor();
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByText("Changed just now").waitFor();
+      await page.getByText("Somebody changed its accounts").waitFor({ state: "detached" });
+    }),
+  },
+  {
+    name: "key-next-one",
+    path: "/keys/client-demo",
+    sizes: ["wide", "phone"],
+    act: inKey("Change who answers", async (page) => {
+      await page.getByRole("switch", { name: "Go on with another model" }).click();
+      await page.getByRole("combobox", { name: "First, go on with" }).selectOption({ index: 1 });
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByText("When none of them can serve a model").waitFor();
+      await page.getByText("Changed just now").waitFor();
+    }),
+  },
+  {
+    // the order of the gateway has none, so the switch waits for another one
+    name: "key-next-turns",
+    path: "/keys/phone",
+    sizes: ["wide", "phone"],
+    act: inKey("Change who answers", async (page) => {
+      const next = page.getByRole("switch", { name: "Go on with another model" });
+      if ((await next.getAttribute("aria-disabled")) !== "true") throw new Error("the switch works with the order of the gateway");
+      await page.getByRole("radio", { name: /^In turn/ }).click();
+      await next.click();
+      await page.getByRole("combobox", { name: "First, go on with" }).waitFor();
+      await page.getByRole("radio", { name: /^As the gateway does/ }).click();
+      await page.getByText("Pick how they take turns first").scrollIntoViewIfNeeded();
+    }),
+  },
+  {
+    name: "key-next-gone",
+    path: report,
+    mock: "next",
+    sizes: ["wide", "phone"],
+    act: inKey("Change who answers", async (page) => {
+      await page.getByRole("radio", { name: /^As the gateway does/ }).click();
+      await page.getByText("the order of the gateway has no other models to go on with").scrollIntoViewIfNeeded();
+    }),
+  },
+  {
+    name: "keys-bulk-access",
+    path: "/keys",
+    mock: "next",
+    sizes: ["wide", "middle"],
+    act: async (page) => {
+      await page.getByRole("checkbox", { name: "Select nightly-report" }).click();
+      await page.getByRole("checkbox", { name: "Select phone" }).click();
+      await page.getByRole("group", { name: "Selected keys" }).getByRole("button").first().click();
+      await page.getByRole("checkbox", { name: /^claude-work/ }).click();
+      await page.getByRole("checkbox", { name: /^codex-work/ }).click();
+      await page.getByText("nightly-report no longer goes on with another model").scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    // two tabs: the second save does not write over the first
+    name: "key-changed-meanwhile",
+    path: "/keys/laptop",
+    sizes: ["wide", "phone"],
+    act: inKey("Change who answers", async (page) => {
+      await page.getByRole("radio", { name: /^In turn/ }).click();
+      const other = await page.context().newPage();
+      // a tab signs in by itself
+      await other.addInitScript(() => sessionStorage.setItem("ay-admin-tab", "mock"));
+      await other.goto(page.url());
+      await inKey("Change who answers")(other);
+      await other.getByRole("button", { name: "Move codex-work up" }).click();
+      await other.getByRole("button", { name: "Save" }).click();
+      await other.getByText("Changed just now").waitFor();
+      await other.close();
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByText("Now it is: codex-work, then claude-work.").waitFor();
+      if (!(await page.getByRole("radio", { name: /^In turn/ }).isChecked())) throw new Error("the choice is lost");
+    }),
+  },
   { name: "key-none", path: "/keys/photo-tagger", mock: "none", sizes: ["wide", "phone"] },
   { name: "key-accounts", path: "/keys/laptop", act: inKey("Change who answers") },
   {

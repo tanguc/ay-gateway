@@ -106,7 +106,7 @@ export function WhoAnswers({ row, may, owners, mayFollow, onChange }: Props) {
       {key?.answers?.differs && (
         <div className="px-card pb-4">
           <Note tone="look" title="Somebody changed its accounts in the config file">
-            It reaches only what both places name. {same ? `The next change of ${same} puts it right.` : "The next change here puts it right."}
+            It reaches only what both places name. {same ? `Change ${same} and save, also without another change, to put it right.` : "Change and save them, also as they are, to put it right."}
           </Note>
         </div>
       )}

@@ -180,6 +180,38 @@ export const sameDraft = (a: Draft, b: Draft) => (a.same !== null || b.same !== 
 export const nextOf = (answers?: Answers): NextModels => ({ on: !!answers?.next_models?.on, models: answers?.next_models?.models ?? [] });
 const sameNext = (a: NextModels, b: NextModels) => a.on === b.on && (!a.on || a.models.join("\n") === b.models.join("\n"));
 
+/** Several accounts as the gateway picks them. Its order has no other models to go on with */
+export const noNext = (d: Draft) => d.same === null && d.order === "gateway" && d.ids.length > 1;
+/** The next models a key has after a save */
+export const nextFor = (d: Draft, next: NextModels): NextModels => (noNext(d) ? { ...next, on: false } : next);
+
+/** What a save sends. `whole`: the accounts and their order too, and not only the next models */
+export function saveBody(d: Draft, next: { was: NextModels; now: NextModels }, whole = true) {
+  if (d.same !== null) return { same_as: d.same };
+  const then = nextFor(d, next.now);
+  if (d.order === "gateway" && !then.on) return { ...(whole && bodyOf(d)), ...(next.was.on && { next_models: { on: false } }) };
+  // next models need an order of the key's own. With one account it changes nothing else
+  const order: Order = d.order === "gateway" ? "fill-first" : d.order;
+  return { ...(whole ? bodyOf({ ...d, order }) : order !== d.order && { order }), ...(JSON.stringify(then) !== JSON.stringify(next.was) && { next_models: then }) };
+}
+
+/** Who answers for a key as one text, to see whether somebody changed it */
+export function seenOf(key: Pick<Key, "answers"> | undefined) {
+  const { answers } = key ?? {};
+  return answers ? JSON.stringify([answers.order, answers.accounts?.map((a) => [a.id, a.share ?? null]), nextOf(answers), answers.same_as || ""]) : "";
+}
+
+/**
+ * Whether saving the same again helps: somebody changed the accounts of the key,
+ * or of one that follows it, by hand in the config file. What the key it follows
+ * lost is put right there.
+ */
+export function repairs(key: Pick<Key, "answers"> | undefined, keys: Pick<KeyList, "consumers"> | undefined): boolean {
+  const differs = (name: string) => !!keys?.consumers.find((k) => k.name === name)?.answers?.differs;
+  const { differs: own, same_as, followed_by } = key?.answers ?? {};
+  return same_as ? !!own && !differs(same_as) : !!own || !!followed_by?.some(differs);
+}
+
 type Names = (id: string) => string;
 
 /** The accounts as one line: "a, then b", "a 80%, b 20%" */
@@ -206,7 +238,8 @@ export function changes(was: Draft, now: Draft, next: { was: NextModels; now: Ne
   if (less.length) out.push(`${list(less.map(name), 5)} ${less.length === 1 ? "stops" : "stop"} at once for this key.`);
   const turns = (d: Draft) => (d.order === "fill-first" ? d.ids : d.order === "by-share" ? sharesNow(d) : []).join("\n");
   if (now.ids.length > 1 && (was.order !== now.order || turns(was) !== turns(now))) out.push(`${orderLabel(now.order)}: ${draftLine(now, name)}.`);
-  if (!sameNext(next.was, next.now)) out.push(next.now.on ? `When none of them can serve a model, ${list(next.now.models.map(model), 5)} ${next.now.models.length === 1 ? "answers" : "answer"} in its place.` : "Nothing answers in the place of a model that can't be served.");
+  const then = nextFor(now, next.now);
+  if (!sameNext(next.was, then)) out.push(then.on ? `When none of them can serve a model, ${list(then.models.map(model), 5)} ${then.models.length === 1 ? "answers" : "answer"} in its place.` : `Nothing answers in the place of a model that can't be served${noNext(now) ? ": the order of the gateway has no other models to go on with" : ""}.`);
   return out;
 }
 
@@ -224,12 +257,15 @@ export const reachOfDraft = (d: Draft, keys: Pick<KeyList, "consumers"> | undefi
 export const followersOf = (row: Pick<Row, "key">) => row.key?.answers?.followed_by ?? [];
 
 const free = "Give them accounts of their own first.";
+/** For a save without a key to follow: somebody made this one follow another in the meantime */
+export const followsNow = { follows_another: "This key uses the same accounts as another key now, so the model to go on with changes there. Close this and look again." };
 /** What the gateway says when a change of accounts can't be */
 export const refusals: Record<string, string> = {
   followed: `Other keys use the same accounts as this key, so it can't follow another one. ${free}`,
   follows_another: "The key you picked follows another one itself. Pick that one, or a key with accounts of its own.",
   follows_itself: "A key can't follow itself. Pick another key.",
-  invalid_order: "The gateway does not know this way to take turns. Pick another one.",
+  cannot_be_followed: "No key can follow the one you picked: it is the gateway's own, has a template, or has no accounts. Pick another key.",
+  invalid_order: "Going on with another model does not work with the order of the gateway. Pick how the accounts take turns, or turn it off.",
   invalid_shares: "The shares must be whole numbers that add up to 100. Look at them again.",
   mixed_scopes: "These accounts belong to groups that stay apart, so one key can't have them all. Take some out.",
   ambiguous_scope: "One of these accounts is in several groups, so no key can use it. Take it out.",

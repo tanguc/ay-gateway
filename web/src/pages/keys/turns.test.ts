@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Account } from "@/api/accounts";
 import { type Answers, type Key, type KeyList, type Order, reachOf } from "@/api/keys";
 import { rowsOf } from "./logic";
-import { answersLine, balance, bodyOf, canFollow, changes, type Draft, draftOf, evenShares, followersOf, missing, move, pick, reachOfDraft, sameDraft, sentence, setOrder, sharesNow, step, turnsOf } from "./turns";
+import { answersLine, balance, bodyOf, canFollow, changes, type Draft, draftOf, evenShares, followersOf, missing, move, nextFor, pick, reachOfDraft, refusals, repairs, sameDraft, saveBody, seenOf, sentence, setOrder, sharesNow, step, turnsOf } from "./turns";
 
 const account = (name: string, more: Partial<Account> = {}) => ({ id: `${name}.json`, kind: "plan", provider: "claude", name, enabled: true, state: "active", limits: [], account_ids: [`${name}.json`], ...more }) as Account;
 const key = (name: string, answers: Partial<Answers> = {}, more: Partial<Key> = {}) => {
@@ -139,6 +139,63 @@ test("what a save changes", () => {
   expect(changes(was, was, { was: none, now: { on: true, models: ["m"] } }, name)).toEqual(["When none of them can serve a model, m answers in its place."]);
   // the order of a list says nothing when the gateway picks
   expect(changes(draft({ order: "gateway" }), draft({ order: "gateway", ids: ["b", "a", "c"] }), quiet, name)).toEqual([]);
+});
+
+describe("next models", () => {
+  const on = { on: true, models: ["small"] };
+  const off = { on: false, models: ["small"] };
+  const two = draft({ ids: ["a", "b"], order: "in-turn", shares: {} });
+  const asGateway = { ...two, order: "gateway" as const };
+
+  test("one account gets an order with them, which nobody has to pick", () => {
+    const one = draft({ ids: ["a"], order: "gateway", shares: {} });
+    expect(saveBody(one, { was: none, now: on })).toEqual({ accounts: ["a"], order: "fill-first", next_models: on });
+    expect(saveBody(one, { was: none, now: on }, false)).toEqual({ order: "fill-first", next_models: on });
+    // keys changed together keep their own
+    expect(saveBody(one, { was: on, now: on })).toEqual({ accounts: ["a"], order: "fill-first" });
+    expect(saveBody(one, quiet)).toEqual({ accounts: ["a"], order: "gateway" });
+  });
+  test("the order of the gateway turns them off, and the sheet says so", () => {
+    expect(nextFor(asGateway, on).on).toBe(false);
+    expect(nextFor(two, on)).toBe(on);
+    expect(saveBody(asGateway, { was: on, now: on })).toEqual({ accounts: ["a", "b"], order: "gateway", next_models: { on: false } });
+    expect(saveBody(asGateway, { was: off, now: off })).toEqual({ accounts: ["a", "b"], order: "gateway" });
+    expect(changes(two, asGateway, { was: on, now: on }, name)).toContain("Nothing answers in the place of a model that can't be served: the order of the gateway has no other models to go on with.");
+  });
+  test("only what is changed is sent", () => {
+    expect(saveBody(two, { was: on, now: off }, false)).toEqual({ next_models: off });
+    expect(saveBody(two, { was: on, now: on })).toEqual({ accounts: ["a", "b"], order: "in-turn" });
+    expect(saveBody({ ...two, same: "laptop" }, { was: on, now: off })).toEqual({ same_as: "laptop" });
+  });
+});
+
+test("the same once more helps where the config file was changed by hand", () => {
+  const laptop = key("laptop", { followed_by: ["phone"] });
+  const phone = key("phone", { same_as: "laptop", differs: true });
+  const odd = key("laptop", { followed_by: ["phone"], differs: true });
+  expect(repairs(key("bot"), list([]))).toBe(false);
+  expect(repairs(key("bot", { differs: true }), list([]))).toBe(true);
+  // the pin of the follower is off: either of them
+  expect(repairs(laptop, list([laptop, phone]))).toBe(true);
+  expect(repairs(phone, list([laptop, phone]))).toBe(true);
+  // that of the key it follows is: only that one
+  expect(repairs(phone, list([odd, phone]))).toBe(false);
+  expect(repairs(odd, list([odd, phone]))).toBe(true);
+});
+
+test("a change of somebody else shows, and one that is none does not", () => {
+  const was = key("bot", { order: "in-turn", accounts: [{ id: "a" }, { id: "b" }] });
+  expect(seenOf({ answers: { ...was.answers!, followed_by: ["phone"], next_models: { on: false, models: [] } } })).toBe(seenOf(was));
+  for (const more of [{ order: "fill-first" as const }, { accounts: [{ id: "b" }, { id: "a" }] }, { next_models: { on: true, models: ["m"] } }, { same_as: "laptop" }, { accounts: [{ id: "a", share: 100 }] }]) {
+    expect(seenOf({ answers: { ...was.answers!, ...more } })).not.toBe(seenOf(was));
+  }
+  expect(seenOf(undefined)).toBe("");
+});
+
+test("every refusal of a key to follow has its own words", () => {
+  const texts = ["cannot_be_followed", "follows_another", "follows_itself", "followed"].map((code) => refusals[code]);
+  expect(new Set(texts).size).toBe(4);
+  expect(texts.every(Boolean)).toBe(true);
 });
 
 describe("a key that follows another one", () => {
