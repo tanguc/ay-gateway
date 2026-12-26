@@ -3,8 +3,10 @@ package config
 import (
 	"bytes"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -293,7 +295,7 @@ func mergeNodePreserve(dst, src *yaml.Node, path ...[]string) {
 		}
 		mergeMappingPreserve(dst, src, currentPath)
 		if shouldPruneNestedMappingKeys(currentPath) {
-			pruneMissingMapKeys(dst, src)
+			pruneMissingMapKeys(dst, src, fieldsAt(currentPath))
 		}
 	case yaml.SequenceNode:
 		// Preserve explicit null style if dst was null and src is empty sequence
@@ -306,8 +308,9 @@ func mergeNodePreserve(dst, src *yaml.Node, path ...[]string) {
 			dst.Tag = "!!seq"
 			dst.Content = nil
 		}
-		reorderSequenceForMerge(dst, src)
+		reorderSequenceForMerge(dst, src, typeAt(reflect.TypeOf(legacyConfig{}), currentPath))
 		// Update elements in place
+		fields := fieldsAt(currentPath)
 		minContent := len(dst.Content)
 		if len(src.Content) < minContent {
 			minContent = len(src.Content)
@@ -320,7 +323,7 @@ func mergeNodePreserve(dst, src *yaml.Node, path ...[]string) {
 			mergeNodePreserve(dst.Content[i], src.Content[i], currentPath)
 			if dst.Content[i] != nil && src.Content[i] != nil &&
 				dst.Content[i].Kind == yaml.MappingNode && src.Content[i].Kind == yaml.MappingNode {
-				pruneMissingMapKeys(dst.Content[i], src.Content[i])
+				pruneMissingMapKeys(dst.Content[i], src.Content[i], fields)
 			}
 		}
 		// Append any extra items from src
@@ -699,7 +702,7 @@ func copyNodeShallow(dst, src *yaml.Node) {
 	}
 }
 
-func reorderSequenceForMerge(dst, src *yaml.Node) {
+func reorderSequenceForMerge(dst, src *yaml.Node, entry reflect.Type) {
 	if dst == nil || src == nil {
 		return
 	}
@@ -718,7 +721,44 @@ func reorderSequenceForMerge(dst, src *yaml.Node) {
 			used[idx] = true
 		}
 	}
+	// An entry without a name is the one of the file that loads to the same
+	// values, whatever else it has that the config does not read.
+	var loaded []*yaml.Node
+	for i := range src.Content {
+		if ordered[i] != nil || entry == nil || entry.Kind() != reflect.Struct || src.Content[i] == nil || src.Content[i].Kind != yaml.MappingNode {
+			continue
+		}
+		if loaded == nil {
+			loaded = make([]*yaml.Node, len(original))
+			for j := range original {
+				if !used[j] && original[j] != nil && original[j].Kind == yaml.MappingNode {
+					loaded[j] = asLoaded(original[j], entry)
+				}
+			}
+		}
+		for j := range original {
+			if !used[j] && loaded[j] != nil && nodesStructurallyEqual(loaded[j], src.Content[i]) {
+				ordered[i] = original[j]
+				used[j] = true
+				break
+			}
+		}
+	}
 	dst.Content = ordered
+}
+
+// asLoaded is the entry as the config writes it after reading it, nil for one
+// it cannot read.
+func asLoaded(node *yaml.Node, entry reflect.Type) *yaml.Node {
+	value := reflect.New(entry)
+	if node.Decode(value.Interface()) != nil {
+		return nil
+	}
+	out := new(yaml.Node)
+	if out.Encode(value.Interface()) != nil {
+		return nil
+	}
+	return out
 }
 
 func matchSequenceElement(original []*yaml.Node, used []bool, target *yaml.Node) int {
@@ -933,10 +973,13 @@ func pruneMappingToGeneratedKeys(dstRoot, srcRoot *yaml.Node, keyPath ...string)
 		dstRoot.Content[dstIdx+1] = deepCopyNode(srcVal)
 		return
 	}
-	pruneMissingMapKeys(dstVal, srcVal)
+	pruneMissingMapKeys(dstVal, srcVal, nil)
 }
 
-func pruneMissingMapKeys(dstMap, srcMap *yaml.Node) {
+// pruneMissingMapKeys removes from dstMap the keys srcMap does not have. With
+// fields, it only removes those among them: a key the config does not read was
+// not loaded, so its absence from srcMap says nothing about it.
+func pruneMissingMapKeys(dstMap, srcMap *yaml.Node, fields map[string]bool) {
 	if dstMap == nil || srcMap == nil || dstMap.Kind != yaml.MappingNode || srcMap.Kind != yaml.MappingNode {
 		return
 	}
@@ -959,12 +1002,128 @@ func pruneMissingMapKeys(dstMap, srcMap *yaml.Node) {
 			continue
 		}
 		key := strings.TrimSpace(keyNode.Value)
-		if _, ok := keep[key]; !ok {
+		if _, ok := keep[key]; !ok && (fields == nil || fields[key] || answerOnlyFields[key]) {
 			dstMap.Content = append(dstMap.Content[:i], dstMap.Content[i+2:]...)
 			continue
 		}
 		i += 2
 	}
+}
+
+// answerOnlyFields are in the answers of the management API and never in a
+// config: one that was pasted into a file goes at the next save, as before.
+var answerOnlyFields = map[string]bool{"auth-index": true, "auth_index": true}
+
+var configFields sync.Map
+
+// fieldsAt returns the keys the config reads in the mapping at path, where a
+// list adds nothing to the path. It returns nil when that mapping is loaded
+// whole (a map, or a type that reads its own YAML), so that every key of the
+// file is in the config and a missing one was removed.
+func fieldsAt(path []string) map[string]bool {
+	id := strings.Join(path, "\x00")
+	if known, ok := configFields.Load(id); ok {
+		return known.(map[string]bool)
+	}
+	var known map[string]bool
+	if t := typeAt(reflect.TypeOf(legacyConfig{}), path); t != nil && t.Kind() == reflect.Struct && !readsOwnYAML(t) {
+		known = make(map[string]bool)
+		if !structFields(t, known) {
+			known = nil
+		}
+	}
+	configFields.Store(id, known)
+	return known
+}
+
+func typeAt(t reflect.Type, path []string) reflect.Type {
+	for _, key := range path {
+		t = elemType(t)
+		switch t.Kind() {
+		case reflect.Struct:
+			next := fieldType(t, key)
+			if next == nil {
+				return nil
+			}
+			t = next
+		case reflect.Map:
+			t = t.Elem()
+		default:
+			return nil
+		}
+	}
+	return elemType(t)
+}
+
+func elemType(t reflect.Type) reflect.Type {
+	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array {
+		t = t.Elem()
+	}
+	return t
+}
+
+var yamlReader = reflect.TypeOf((*yaml.Unmarshaler)(nil)).Elem()
+
+func readsOwnYAML(t reflect.Type) bool {
+	return t.Implements(yamlReader) || reflect.PointerTo(t).Implements(yamlReader)
+}
+
+// yamlName is the key yaml.v3 gives a struct field, "" for one it skips.
+func yamlName(f reflect.StructField) (name string, inline bool) {
+	if !f.IsExported() && !f.Anonymous {
+		return "", false
+	}
+	tag, _ := f.Tag.Lookup("yaml")
+	if tag == "-" {
+		return "", false
+	}
+	name, opts, _ := strings.Cut(tag, ",")
+	for _, opt := range strings.Split(opts, ",") {
+		inline = inline || opt == "inline"
+	}
+	if name == "" && !inline {
+		name = strings.ToLower(f.Name)
+	}
+	return name, inline
+}
+
+func fieldType(t reflect.Type, key string) reflect.Type {
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		name, inline := yamlName(f)
+		if inline {
+			if in := elemType(f.Type); in.Kind() == reflect.Struct {
+				if found := fieldType(in, key); found != nil {
+					return found
+				}
+			}
+			continue
+		}
+		if name == key {
+			return f.Type
+		}
+	}
+	return nil
+}
+
+// structFields reports false for a struct with an inline map, which takes
+// every key.
+func structFields(t reflect.Type, into map[string]bool) bool {
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		name, inline := yamlName(f)
+		if inline {
+			in := elemType(f.Type)
+			if in.Kind() != reflect.Struct || !structFields(in, into) {
+				return false
+			}
+			continue
+		}
+		if name != "" {
+			into[name] = true
+		}
+	}
+	return true
 }
 
 // shouldPruneNestedMappingKeys reports whether keys missing from src should be pruned from dst.

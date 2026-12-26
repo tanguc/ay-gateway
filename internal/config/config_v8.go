@@ -1145,6 +1145,15 @@ func restoreV8Layout(root, layout *yaml.Node, original []byte, generated *yaml.N
 		deleteYAMLPath(root, family.old)
 		setYAMLPath(root, "api-keys."+family.current, groups)
 	}
+	// A kind of provider this version does not know stays where it was.
+	if upstreams := yamlPath(layout, "api-keys"); upstreams != nil && upstreams.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(upstreams.Content); i += 2 {
+			kind := upstreams.Content[i].Value
+			if !slices.ContainsFunc(v8KeyFamilies, func(family configPath) bool { return family.current == kind }) {
+				setYAMLPath(root, "api-keys."+kind, deepCopyNode(upstreams.Content[i+1]))
+			}
+		}
+	}
 	preserveV8Comments(root, layout)
 	return nil
 }
