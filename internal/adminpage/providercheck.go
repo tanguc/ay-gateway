@@ -79,7 +79,11 @@ func found(names []string) []foundModel {
 // takes refuses to save a key its service does not take. With anyway a key goes
 // in that could not be checked, but never one that was refused.
 func (p *Page) takes(c *gin.Context, q ModelQuestion, anyway bool) bool {
-	reason := p.ask(c.Request.Context(), q).Reason
+	reason := addressNotAllowed
+	// asked here too: whatever answers for the service, such an address is not saved
+	if own := p.opts.OwnPort(); !leadsAstray(c.Request.Context(), q.BaseURL, own) && !leadsAstray(c.Request.Context(), q.Proxy, own) {
+		reason = p.ask(c.Request.Context(), q).Reason
+	}
 	if reason == "" || anyway && reason != keyRefused && reason != addressNotAllowed {
 		return true
 	}

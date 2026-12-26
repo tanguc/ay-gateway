@@ -172,13 +172,14 @@ changed in between. Comments and order stay; blank lines between entries can go.
 - **Before it saves a new key** the gateway asks the service for its list of models, which costs nothing.
   A key the service refuses is not saved. When the service doesn't answer or has no list, it takes
   `save_anyway`. Addresses on your own network are fine; link-local and cloud metadata addresses are not
-  asked, and the key never follows a redirect to another host. The gateway's own port on this machine is not
+  asked and not saved (409 `address_not_allowed`, also with `save_anyway` and for Vertex, which has no list to ask
+  for), and the key never follows a redirect to another host. The gateway's own port on this machine is not
   asked and not saved as an address or proxy either: a provider key sent there would be a wrong admin key, and five of
   them stop the admin key for 30 minutes. Every such check has the header `X-Ay-Model-Check`, and the admin routes
   refuse what has it (403 `own_check`) before a key is counted, in case a relay leads back here. The limit is per person
   (for the management key per session): 20 calls a minute to an address someone chose, then 429 `too_many_checks` with
-  `Retry-After`. Checking a key, saving a new or replaced one, asking an account for its models, testing an account
-  and starting the sign-in to an account count together, so a check and the save after it are two. It is one count
+  `Retry-After`. Checking a key, saving a new or replaced one, asking an account for its models, testing an account,
+  starting the sign-in to an account and a change to an address or proxy with a host in it count together, so a check and the save after it are two. It is one count
   for the person: a second browser gives no more, and a request that is refused because it is for owners is not counted. The answer of a check has the reason and the names of the models, never a
   text of the service.
 - **Change** can also set the name, address, proxy, priority and weight. The first three give the account's keys

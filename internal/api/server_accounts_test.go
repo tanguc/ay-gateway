@@ -142,6 +142,37 @@ func TestABoughtKeyIsAskedBeforeItIsSaved(t *testing.T) {
 	m.noKeys(t, upNew)
 }
 
+// A key whose service can't be asked is saved with save_anyway. An address
+// that is never asked is no such case, whatever answers for the service.
+func TestAKeyIsNeverSavedWithAnAddressThatIsNotAsked(t *testing.T) {
+	m := rankedEnv(t)
+	asked := 0
+	m.server.askModels = func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer {
+		asked++
+		return adminpage.ModelAnswer{Reason: "cannot_check"}
+	}
+	before := m.file(t)
+	for name, where := range map[string]string{
+		"link-local":            `"base_url":"http://169.254.169.254"`,
+		"the gateway itself":    `"base_url":"http://127.0.0.1:8317"`,
+		"a proxy at link-local": `"base_url":"https://vertex.example.com","proxy":"http://169.254.169.254:3128"`,
+		"the gateway as proxy":  `"base_url":"https://vertex.example.com","proxy":"http://127.0.0.1:8317"`,
+	} {
+		fresh := `{"provider":"vertex","group":-1,"group_name":"acme","key":"` + upNew + `",` + where
+		var out map[string]any
+		if err := json.Unmarshal([]byte(m.post(t, "/api/providers/check", fresh+`}`)), &out); err != nil {
+			t.Fatal(err)
+		}
+		reach, _ := json.Marshal(out["reach"])
+		asked = 0
+		m.refused(t, http.StatusConflict, "address_not_allowed", "/api/providers", fresh+`,"reach":`+string(reach)+`,"save_anyway":true,`+confirm+`}`)
+		if asked != 0 {
+			t.Errorf("%s: the service was asked", name)
+		}
+		same(t, m.file(t), before)
+	}
+}
+
 func TestChangingTheAddressAndNameOfABoughtKey(t *testing.T) {
 	m := rankedEnv(t)
 	id := func(key string) string { return configAccounts(t, m.host.running)[key].ID }

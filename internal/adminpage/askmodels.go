@@ -131,6 +131,10 @@ func AskModels(ctx context.Context, q ModelQuestion) ModelAnswer {
 		base = standardAddress[q.Provider]
 	}
 	if q.Provider == "vertex" || base == "" {
+		// cannot_check can be saved anyway, so the address is looked at first
+		if leadsAstray(ctx, base, q.OwnPort) || leadsAstray(ctx, q.Proxy, q.OwnPort) {
+			return ModelAnswer{Reason: addressNotAllowed}
+		}
 		return ModelAnswer{Reason: cannotCheck}
 	}
 	path := "/models"
