@@ -113,6 +113,7 @@ function Accounts({ all }: { all: Account[] }) {
       id: "name",
       head: "Account",
       width: 26,
+      className: "py-2!",
       cell: (a) => (
         <>
           <TextLink to={pageOf(a.id)} className="[overflow-wrap:anywhere]">
