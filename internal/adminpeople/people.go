@@ -415,6 +415,13 @@ func (s *Store) SaveRole(by Actor, id, name string, rights Rights) (out Role, er
 		if !by.Access.Owner && slices.ContainsFunc(d.People, func(p *Person) bool { return p.Role == id && d.accessOf(p).Covers(by.Access) }) {
 			return ErrEqualRole
 		}
+		// someone invited with it has these rights the moment they join
+		now := s.now()
+		if !by.Access.Owner && slices.ContainsFunc(d.Invites, func(i *Invite) bool {
+			return !i.Known && i.Role == id && now.Before(i.Expires) && d.access(i.Role, i.Limited, i.Accounts).Covers(by.Access)
+		}) {
+			return ErrEqualRole
+		}
 		if !reflect.DeepEqual(rights, d.Roles[at].Rights) {
 			for _, p := range d.People {
 				if p.Role == id {

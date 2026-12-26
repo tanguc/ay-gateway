@@ -852,6 +852,17 @@ func TestOnlyAnOwnerChangesTheRightsOfAnEqual(t *testing.T) {
 		t.Fatalf("an equal was changed: %+v, %+v", people, e.Roles())
 	}
 
+	// the role of someone who is invited and has not joined yet
+	third := e.role("Third boss", rights)
+	invited, _, err := e.Invite(ada, "Finn", Grant{Role: third}, InviteTime)
+	e.must(err)
+	_, err = e.SaveRole(bob, third, "Lower", Rights{Keys: {See}})
+	want(t, err, ErrEqualRole)
+	_, err = e.CancelInvite(ada, invited.ID)
+	e.must(err)
+	_, err = e.SaveRole(bob, third, "Lower", Rights{Keys: {See}})
+	e.must(err)
+
 	// a name is no right, and the role they have already changes nothing
 	name := "Caroline"
 	_, err = e.Edit(bob, carol.Person.ID, Edit{Name: &name, Grant: &Grant{Role: boss}})

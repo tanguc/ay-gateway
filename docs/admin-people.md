@@ -415,7 +415,8 @@ These four are fixed. Others are made with `POST /roles`:
   stay possible.
 - The same goes for the rights of an equal, or the link rule could be got around by giving them less first. Only an
   owner and the management key give an equal another role or other accounts (`equal_rights`), and only they change a
-  role that an equal has or that one has oneself (`equal_role`). A new name is no right and stays possible. Someone
+  role that an equal has or that one has oneself (`equal_role`). Someone who is invited with a role and has not
+  joined yet counts like a person who has it. A new name is no right and stays possible. Someone
   removed and invited again under the same name is a new person, with no more than the one who invites may give.
 - The last owner can't be removed, switched off or given another role, and neither can the last one with a
   password (`last_owner`).
