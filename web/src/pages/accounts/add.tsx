@@ -27,7 +27,9 @@ import {
 } from "./api";
 import { SignInSteps } from "./flow";
 import { CheckResult, GroupField, Optional, Problem, RankField, refusals, whoReaches } from "./form";
+import { KeyLeft, KeyTick, useMakeKey, useNewKey, withKey } from "./key";
 import { priorities, type Rank, scopeWords } from "./logic";
+import type { Left } from "./newkey";
 
 type What = "claude" | "codex" | "copilot" | "kimi" | "bought";
 
@@ -139,6 +141,9 @@ function NameIt({ what, account, reach: first, accounts, onClose }: NameProps) {
   // what is saved already, for another try after a refusal
   const [saved, setSaved] = useState({ name: account?.name ?? "", group: account?.scope ?? "" });
   const [busy, setBusy] = useState(false);
+  const key = useNewKey(what, name.trim() || account?.name || "");
+  const { make } = useMakeKey();
+  const [left, setLeft] = useState<Left | null>(null);
   const now = name.trim() || account?.name || provider(what);
   const who = [account?.email ?? account?.name, account?.plan].filter(Boolean).join(", ");
   const old = account && !account.new;
@@ -169,6 +174,7 @@ function NameIt({ what, account, reach: first, accounts, onClose }: NameProps) {
     }
     const next = name.trim();
     if (next && accounts.some((a) => a.id !== account.id && a.name === next)) return setProblem("Another account has this name.");
+    if (!key.ready()) return;
     setProblem("");
     setBusy(true);
     try {
@@ -181,8 +187,14 @@ function NameIt({ what, account, reach: first, accounts, onClose }: NameProps) {
         setSaved((s) => ({ ...s, group }));
       }
       if (!(await saving.run(() => switchPlan(account.file, true)))) return;
+      // the account answers from here on, whatever becomes of its key
+      if (key.on) {
+        const rest = await make({ name: key.name, account: account.id }, ["me"]);
+        if (rest) return setLeft(rest);
+      }
       onClose();
-      toast(`${now} is connected. Now give it to a key.`);
+      if (key.on) withKey(now, key.name);
+      else toast(`${now} is connected. Now give it to a key.`);
       await readAgain("accounts");
     } catch (e) {
       setProblem(`${say(e, scopeWords)} The account is signed in, but still turned off.`);
@@ -196,6 +208,7 @@ function NameIt({ what, account, reach: first, accounts, onClose }: NameProps) {
     if (account?.new) toast({ text: `${now} is signed in, but turned off. Turn it on when it should answer.`, tone: "warn" });
   };
   const uses = whoReaches(reach);
+  if (left) return <KeyLeft account={now} left={left} onClose={onClose} />;
   return (
     <Dialog title={old ? "This account was here already" : "Name the account"} width={500} stay onClose={leave}>
       <form
@@ -224,7 +237,9 @@ function NameIt({ what, account, reach: first, accounts, onClose }: NameProps) {
                 autoFocus
               />
               <GroupField groups={groups} value={group} onChange={(next) => void pick(next)} />
-              {uses ? <Note tone="look">{uses}</Note> : <p className="sm sec">No key uses it yet. Give it to a key on the next page.</p>}
+              {uses && <Note tone="look">{uses}</Note>}
+              <KeyTick of={key} />
+              {!uses && !key.on && <p className="sm sec">No key uses it yet. Give it to a key on the next page.</p>}
             </>
           )}
           <Problem>{problem}</Problem>
@@ -268,6 +283,9 @@ function AddBought({ onBack, onClose }: { onBack: () => void; onClose: () => voi
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [typed, setTyped] = useState("");
   const [filter, setFilter] = useState("");
+  const own = useNewKey(speaks, name);
+  const { make, busy: making } = useMakeKey();
+  const [left, setLeft] = useState<Left | null>(null);
   const [wrong, setWrong] = useState<{ at: "name" | "address" | "key" | "all"; text: string } | null>(null);
 
   // another address or key needs another check
@@ -313,10 +331,16 @@ function AddBought({ onBack, onClose }: { onBack: () => void; onClose: () => voi
   const add = async () => {
     setWrong(null);
     if (!chosen.length && speaks === "openai-compatibility") return setWrong({ at: "all", text: models.length ? "Tick at least one model." : "Type at least one model." });
+    if (!own.ready()) return;
     try {
       if (!(await adding.run(() => addBought(body(chosen), found!.reach, anyway)))) return;
+      if (own.on) {
+        const rest = await make({ name: own.name, account: found!.id }, ["me"]);
+        if (rest) return setLeft(rest);
+      }
       onClose();
-      toast(`${name.trim()} is connected. Now give it to a key.`);
+      if (own.on) withKey(name.trim(), own.name);
+      else toast(`${name.trim()} is connected. Now give it to a key.`);
       await readAgain("accounts");
     } catch (e) {
       refused(e);
@@ -328,13 +352,14 @@ function AddBought({ onBack, onClose }: { onBack: () => void; onClose: () => voi
   const error = (at: string) => (wrong?.at === at ? wrong.text : undefined);
   const reach = whoReaches(found?.reach);
   const saves = !!found && (found.ok || anyway);
+  if (left) return <KeyLeft account={name.trim()} left={left} onClose={onClose} />;
   return (
     <Sheet title="Add a key you bought" sub="You pay by use, at the service itself." width={520} stay onClose={onClose}>
       <form
         className="contents"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!checking.busy && !adding.busy) void (saves ? add() : check());
+          if (!checking.busy && !adding.busy && !making) void (saves ? add() : check());
         }}
       >
         <DialogBody className="grow">
@@ -411,6 +436,7 @@ function AddBought({ onBack, onClose }: { onBack: () => void; onClose: () => voi
               )}
               {reach && <Note tone="look">{reach}</Note>}
               <p className="sm sec">Requests with these models then go to this address, with everything in them.</p>
+              <KeyTick of={own} />
               <ConfirmField c={adding} note="Asked every time you add an address." />
                 </>
               )}
@@ -427,7 +453,7 @@ function AddBought({ onBack, onClose }: { onBack: () => void; onClose: () => voi
           <Button variant="ghost" onClick={onBack}>
             Back
           </Button>
-          <Button variant="primary" type="submit" disabled={!saves} busy={adding.busy}>
+          <Button variant="primary" type="submit" disabled={!saves} busy={adding.busy || making}>
             Add it
           </Button>
         </DialogFoot>
