@@ -72,7 +72,15 @@ func accountNow(moved map[string]movedAccount, id string) string {
 func (s *liveState) move(moved map[string]movedAccount) {
 	s.moved = moved
 	for _, v := range s.views {
-		v.moved, v.day = moved, ""
+		v.moved = moved
+	}
+	s.restart()
+}
+
+// restart makes the next event of every stream a full one.
+func (s *liveState) restart() {
+	for _, v := range s.views {
+		v.day = ""
 	}
 	s.changes++
 }

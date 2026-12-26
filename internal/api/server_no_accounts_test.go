@@ -352,6 +352,11 @@ func TestTheLiveUsageNamesAccountsOnlyToWhoSeesAccounts(t *testing.T) {
 	first := next()
 	unnamedIn(t, "the live usage", first, "upstream_host")
 	has(t, first, `"account_ref":""`, `"account_name":""`, `"provider":"claude"`, `"requests":2`)
+	// by key it is split for whoever sees usage, as the stats of today are
+	rec, _ := bob.try(t, "GET", "/usage/stats?group_by=consumer", nil)
+	for _, text := range []string{first, live, rec.Body.String()} {
+		has(t, text, `"consumer":"`)
+	}
 
 	// with the right to see accounts the stream starts again, with the names
 	role := ada.sure(t, "POST", "/roles", m{"name": "More", "rights": m{"usage": []string{"see"}, "accounts": []string{"see"}}}).ID

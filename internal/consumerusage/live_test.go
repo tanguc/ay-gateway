@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
@@ -95,6 +96,12 @@ func TestLiveMatchesAnIndependentCalculation(t *testing.T) {
 					for _, a := range e.Accounts {
 						state[a.Account] = liveText(a.LiveTotals)
 					}
+					for _, c := range e.Consumers {
+						if tc.own && c.Consumer != "bot" {
+							t.Fatalf("a view of bot has %s", c.Consumer)
+						}
+						state["key "+c.Consumer] = liveText(LiveTotals{LivePart: c.LivePart})
+					}
 					for _, set := range e.Sets {
 						state["set "+set.Name] = liveText(set.LiveTotals)
 						if !tc.own && set.Name == "c" && !slices.Equal(set.UnknownRefs, []string{"ffff"}) {
@@ -106,6 +113,7 @@ func TestLiveMatchesAnIndependentCalculation(t *testing.T) {
 				if day != today {
 					t.Fatalf("%v: shows %s", now, day)
 				}
+				models := []string{"claude-haiku-5-5", "claude-opus-5-5", "no-such-model"}
 				want := func(of func(use) bool) string {
 					var in, recent []use
 					for _, u := range all {
@@ -120,7 +128,7 @@ func TestLiveMatchesAnIndependentCalculation(t *testing.T) {
 						}
 					}
 					text := expected(in) + " " + workOf(in) + " " + expected(recent)
-					for _, m := range []string{"claude-haiku-5-5", "claude-opus-5-5", "no-such-model"} {
+					for _, m := range models {
 						only := func(uses []use) (out []use) {
 							for _, u := range uses {
 								if u.model == m {
@@ -147,6 +155,10 @@ func TestLiveMatchesAnIndependentCalculation(t *testing.T) {
 				}
 				check("set ab", func(u use) bool { return u.account == "a.json" || u.account == "b.json" })
 				check("set c", func(u use) bool { return u.account == "c.json" })
+				models = nil // a key is sent without them
+				for _, c := range []string{"bot", "ci"} {
+					check("key "+c, func(u use) bool { return u.consumer == c })
+				}
 			}
 			if events < 200 || fulls < 3 {
 				t.Fatalf("%d events, %d full", events, fulls)
@@ -347,6 +359,84 @@ func TestAnAccountOfOthersLooksLikeNone(t *testing.T) {
 	}
 	if e = openLive(t, r, LiveQuery{Sets: []LiveSet{{"all", refs}}}).Next(context.Background()); !slices.Equal(e.Sets[0].UnknownRefs, refs[2:]) || e.Sets[0].Today.Requests != 2 {
 		t.Fatalf("%+v", e.Sets)
+	}
+}
+
+// The keys of the live view are the ones the stats of today have, with the same
+// names and numbers: of a scope, without a name, gone, and of a name used again.
+func TestTheLiveKeysAreTheOnesOfToday(t *testing.T) {
+	ctx := context.Background()
+	now := noon
+	r := acmeRecorder(openBolt(t), &now)
+	name := func(names map[string]string) {
+		all := map[string]string{consumers.Sum("scope-key"): "scope:acme"}
+		for key, n := range names {
+			all[consumers.Sum(key)] = n
+		}
+		r.SetNames(all)
+	}
+	s := openLive(t, r, LiveQuery{})
+	state := map[string]LiveConsumer{}
+	same := func(want ...string) {
+		t.Helper()
+		e := s.Next(ctx)
+		if e == nil {
+			t.Fatal("no event")
+		}
+		if e.Full {
+			clear(state)
+		}
+		for _, c := range e.Consumers {
+			state[c.Consumer] = c
+		}
+		q := lastDays(1)
+		q.Hours, q.GroupBy = true, []string{"consumer"}
+		var got []string
+		var sum Totals
+		for _, g := range r.Query(ctx, q).Groups {
+			got = append(got, g.Consumer)
+			if live := state[g.Consumer]; shownSum(live.Today) != shownSum(g.Sum) {
+				t.Errorf("%s: live %s, today %s", g.Consumer, shownSum(live.Today), shownSum(g.Sum))
+			}
+			sum.Add(state[g.Consumer].Today.Totals)
+		}
+		if slices.Sort(got); !slices.Equal(got, want) || len(state) != len(got) {
+			t.Errorf("today has %v and live %d, want %v", got, len(state), want)
+		}
+		if shownSum(sumOf(sum)) != shownSum(e.Totals.Today) {
+			t.Errorf("the keys add up to %+v, not %+v", sum, e.Totals.Today)
+		}
+	}
+	unnamed := consumers.UnnamedName(consumers.Sum("loose-key"))
+	name(map[string]string{"bot-key": "bot", "ci-key": "ci"})
+	for _, key := range []string{"bot-key", "ci-key", "scope-key", "loose-key"} {
+		r.HandleUsage(ctx, via("a.json", record(key, "claude-opus-5-5", noon)))
+	}
+	r.HandleRefused(coreusage.Refused{Model: "m"})
+	r.HandleRefused(coreusage.Refused{APIKey: "loose-key", IsNativeKey: true, Model: "m"})
+	same("bot", "ci", "other:no-key", "scope:acme", unnamed)
+	if state[unnamed].Today.Refused != 1 || state[unnamed].Recent.Refused != 1 || state[unnamed].Today.Requests != 1 {
+		t.Errorf("refused: %+v", state[unnamed])
+	}
+
+	// bot is revoked, and its name goes to a new key
+	name(map[string]string{"ci-key": "ci"})
+	name(map[string]string{"ci-key": "ci", "new-key": "bot"})
+	r.HandleUsage(ctx, via("a.json", record("new-key", "claude-opus-5-5", noon)))
+	r.HandleUsage(ctx, via("a.json", record("new-key", "claude-opus-5-5", noon)))
+	same("bot", "bot#1", "ci", "other:no-key", "scope:acme", unnamed)
+
+	// only what changed is sent, and what has left the last minutes
+	r.HandleUsage(ctx, via("a.json", record("ci-key", "claude-opus-5-5", noon)))
+	if e := s.Next(ctx); e.Full || len(e.Consumers) != 1 || e.Consumers[0].Consumer != "ci" {
+		t.Errorf("%+v", e.Consumers)
+	}
+	now = noon.Add(time.Hour)
+	if e := s.Next(ctx); e.Full || len(e.Consumers) != 6 || e.Consumers[0].Recent.Requests != 0 || e.Consumers[0].Today.Requests != 2 {
+		t.Errorf("%+v", e.Consumers)
+	}
+	if e := s.Next(ctx); e != nil {
+		t.Errorf("nothing changed: %+v", e)
 	}
 }
 

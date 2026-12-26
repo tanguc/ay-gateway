@@ -303,6 +303,17 @@ func (s *sse) next() (name string, data map[string]any) {
 	return "", nil
 }
 
+// liveKeys are the keys of an event with their requests today and of late.
+func liveKeys(event map[string]any) string {
+	var out []string
+	list, _ := event["consumers"].([]any)
+	for _, one := range list {
+		c := one.(map[string]any)
+		out = append(out, fmt.Sprintf("%v %v/%v", c["consumer"], c["today"].(map[string]any)["requests"], c["recent"].(map[string]any)["requests"]))
+	}
+	return strings.Join(out, ", ")
+}
+
 func TestLiveUsageOverHTTP(t *testing.T) {
 	e := clientUsageEnv(t, consumersDoc)
 	srv := httptest.NewServer(e.server.engine)
@@ -324,6 +335,10 @@ func TestLiveUsageOverHTTP(t *testing.T) {
 	if second := got["sets"].([]any)[1].(map[string]any); second["today"].(map[string]any)["requests"] != 1.0 || len(second["unknown_refs"].([]any)) != 1 {
 		t.Errorf("%v", second)
 	}
+	loose := consumers.UnnamedName(consumers.Sum(looseKey))
+	if keys := liveKeys(got); keys != "acme 1/1, "+loose+" 2/2" {
+		t.Errorf("keys = %s", keys)
+	}
 	raw, _ := json.Marshal(got)
 	if bytes.Contains(raw, []byte(usageOne)) || !bytes.Contains(raw, []byte("two.acme.test")) {
 		t.Errorf("%s", raw)
@@ -331,7 +346,7 @@ func TestLiveUsageOverHTTP(t *testing.T) {
 	_, got = own.next()
 	raw, _ = json.Marshal(got)
 	second := got["sets"].([]any)[1].(map[string]any)
-	if got["access"] != "own" || len(got["accounts"].([]any)) != 1 || len(second["unknown_refs"].([]any)) != 2 || bytes.Contains(raw, []byte("acme.test")) || bytes.Contains(raw, []byte("upstream_host")) {
+	if got["access"] != "own" || len(got["accounts"].([]any)) != 1 || len(second["unknown_refs"].([]any)) != 2 || liveKeys(got) != "acme 1/1" || bytes.Contains(raw, []byte(loose)) || bytes.Contains(raw, []byte("acme.test")) || bytes.Contains(raw, []byte("upstream_host")) {
 		t.Errorf("%s", raw)
 	}
 	if _, got = mgmt.next(); got["accounts"].([]any)[0].(map[string]any)["account"] != usageOne || len(got["sets"].([]any)) != 0 {
@@ -344,7 +359,7 @@ func TestLiveUsageOverHTTP(t *testing.T) {
 	if took := time.Since(start); took > 5*time.Second {
 		t.Errorf("took %v", took)
 	}
-	if got["full"] != false || len(got["accounts"].([]any)) != 1 || len(got["sets"].([]any)) != 2 || got["totals"].(map[string]any)["today"].(map[string]any)["requests"] != 4.0 {
+	if got["full"] != false || len(got["accounts"].([]any)) != 1 || liveKeys(got) != loose+" 3/3" || len(got["sets"].([]any)) != 2 || got["totals"].(map[string]any)["today"].(map[string]any)["requests"] != 4.0 {
 		t.Errorf("%v", got)
 	}
 

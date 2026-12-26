@@ -122,6 +122,9 @@ type liveEvent struct {
 	Totals   consumerusage.LiveTotals       `json:"totals"`
 	Sets     *[]consumerusage.LiveSetTotals `json:"sets,omitempty"`
 	Accounts *[]consumerusage.LiveAccount   `json:"accounts,omitempty"`
+	// Consumers are for whoever may group the stats by consumer. The stream of
+	// a key that sees its own usage only has that one
+	Consumers *[]consumerusage.LiveConsumer `json:"consumers,omitempty"`
 }
 
 func (s *liveSink) Usage(e *consumerusage.LiveEvent) error {
@@ -138,6 +141,10 @@ func (s *liveSink) Usage(e *consumerusage.LiveEvent) error {
 	if e.Full || len(e.Accounts) > 0 {
 		accounts := append([]consumerusage.LiveAccount{}, e.Accounts...)
 		out.Accounts = &accounts
+	}
+	if e.Full || len(e.Consumers) > 0 {
+		consumers := append([]consumerusage.LiveConsumer{}, e.Consumers...)
+		out.Consumers = &consumers
 	}
 	raw, err := json.Marshal(out)
 	if err != nil {
