@@ -3,8 +3,12 @@ import { Failed, useSlow } from "@/components/ui/states";
 import { Checkbox, RadioCards } from "@/components/ui/choice";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { Note } from "@/components/ui/note";
+import { noRight } from "@/api/errors";
 import { useReachables } from "./data";
 import { type Role, roleText } from "./model";
+
+/** What the gateway answers to a request that names accounts from a role that does not see them */
+export const noPicking = `Picking accounts takes the right to see them. ${noRight}`;
 
 export function Problem({ children }: { children: string }) {
   return (
@@ -35,7 +39,7 @@ export function PickAccounts({ value, onChange, label }: { value: string[]; onCh
   const accounts = useReachables();
   const slow = useSlow(accounts.isPending && accounts.may);
   let body: ReactNode;
-  if (!accounts.may) body = <p className="sec p-2">Your role does not show the accounts, so you can't choose them.</p>;
+  if (!accounts.may) body = <p className="sec p-2">{noPicking}</p>;
   else if (accounts.data) {
     body = accounts.all.length ? (
       accounts.all.map((one) => (

@@ -683,6 +683,18 @@ export const shots: Shot[] = [
   },
   { name: "access-invite", path: "/access?invite", act: (page) => page.getByLabel("Name").fill("Mia") },
   {
+    name: "access-invite-no-accounts",
+    path: "/access?invite",
+    mock: "recruiter",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByLabel("Name").fill("Mia");
+      await page.getByRole("radio", { name: "Key manager" }).click();
+      await page.getByText("Picking accounts takes the right to see them.").waitFor();
+      if (await page.getByRole("checkbox", { name: /^claude-personal/ }).count()) throw new Error("a role without accounts see got the account picker");
+    },
+  },
+  {
     name: "access-link",
     path: "/access?invite",
     act: async (page) => {

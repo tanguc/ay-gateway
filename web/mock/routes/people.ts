@@ -91,6 +91,7 @@ export const routes: Routes = {
   "PATCH /people/:id": asks(
     needsPerson(({ flags, body }, one) => {
       if (flags.has("deputy") && "role" in body && one.role === "admin") return refuse(403, "equal_rights", equal);
+      if (flags.has("recruiter") && body.accounts != null) return refuse(403, "no_right", "Your role does not allow this.");
       return one.role === "owner" ? refuse(409, "last_owner", "This is the last owner.") : { status: "ok" };
     }),
   ),
@@ -101,6 +102,7 @@ export const routes: Routes = {
   "POST /people/start-over": asks(() => ({ status: "ok" })),
   "POST /invites": asks(({ body, flags }) => {
     if (!("accounts" in body)) return refuse(400, "invalid_body");
+    if (flags.has("recruiter") && body.accounts != null) return refuse(403, "no_right", "Your role does not allow this.");
     if (listed(flags).some((one) => one.name.toLowerCase() === body.name.toLowerCase())) return refuse(409, "name_in_use", "This name is in use.");
     if (body.role === "key-manager" && !body.accounts?.length) return refuse(400, "no_accounts", "Pick accounts.");
     return { status: "ok", id: "77d3", link: secret("invite", flags), expires: ahead((body.hours ?? 24) * 60) };

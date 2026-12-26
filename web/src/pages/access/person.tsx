@@ -19,7 +19,7 @@ import { useOwnPerson, usePeople, usePerson, useReachables, useRoles } from "./d
 import type { Sent } from "./link";
 import { a, canLimit, type Invite, lastSeen, type Link, manager, nameIn, onlyOwner, roleNote, type Role, type Someone } from "./model";
 import { PasswordDialog } from "./password";
-import { PickAccounts, PickRole, Problem } from "./parts";
+import { noPicking, PickAccounts, PickRole, Problem } from "./parts";
 
 type Step = { on: "sheet" | "password" | "reset" | "remove" } | { on: "role"; to: Role };
 
@@ -182,7 +182,7 @@ function PersonSheet({ person, mine, everybody, link, onClose, onStep }: SheetPr
             <span className="lb">{mine ? "Accounts you may give out" : "Accounts this person may give out"}</span>
             <div className="flex flex-wrap items-center gap-1.5">
               {person.accounts?.map((id) => <Tag key={id}>{nameIn(accounts.all, id)}</Tag>) ?? <Tag>All accounts</Tag>}
-              {change && role && (
+              {change && role && accounts.may && (
                 <Button small variant="ghost" onClick={() => onStep({ on: "role", to: role })}>
                   Change
                 </Button>
@@ -326,10 +326,14 @@ function RoleDialog({ person, to, mine, onClose }: { person: Someone; to: Role; 
   const confirmed = useConfirmed({ action: `PATCH ${route}` });
   const limit = canLimit(to);
   const { bold, text } = roleNote(person.name, to);
+  // a role that does not see accounts can't name any: the list this person has would go with the request
+  const { may } = useReachables();
+  const closed = limit && !may && (to.id === manager || accounts.length > 0);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (confirmed.busy) return;
+    if (closed) return setProblem(noPicking);
     if (to.id === manager && !accounts.length) return setProblem("Pick at least one account this person may give out.");
     setProblem("");
     try {
@@ -366,7 +370,7 @@ function RoleDialog({ person, to, mine, onClose }: { person: Someone; to: Role; 
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" busy={confirmed.busy}>
+          <Button variant="primary" type="submit" busy={confirmed.busy} disabled={closed}>
             {same ? "Save" : "Change the role"}
           </Button>
         </DialogFoot>

@@ -58,6 +58,43 @@ func TestNamingAccountsTakesTheRightToSeeThem(t *testing.T) {
 	}
 }
 
+// The list a person is limited to names accounts too: an invite and a change
+// of a person with accounts take the right to see them.
+func TestLimitingAPersonToAccountsTakesTheRightToSeeThem(t *testing.T) {
+	for name, sees := range map[string]bool{"without accounts see": false, "with accounts see": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newPeopleEnv(t, peopleSetting)
+			ada := e.owner(t)
+			rights := m{"people": []string{"see", "change"}, "keys": []string{"see", "change", "remove"}}
+			if sees {
+				rights["accounts"] = []string{"see"}
+			}
+			role := ada.sure(t, "POST", "/roles", m{"name": "People and keys", "rights": rights}).ID
+			keys := ada.sure(t, "POST", "/roles", m{"name": "Keys", "rights": m{"keys": []string{"see"}}}).ID
+			pat := e.member(t, ada, "Pat", role, nil)
+			bob := e.member(t, ada, "Bob", keys, nil)
+			invite := m{"name": "Eve", "role": keys, "accounts": []string{"one.json"}, "origin": localAddress}
+			edit := m{"role": keys, "accounts": []string{"one.json"}}
+			if sees {
+				pat.sure(t, "POST", "/invites", invite)
+				pat.sure(t, "PATCH", "/people/"+bob.id, edit)
+				return
+			}
+			pat.sureNo(t, 403, "no_right", "POST", "/invites", invite)
+			pat.sureNo(t, 403, "no_right", "PATCH", "/people/"+bob.id, edit)
+			// an empty list names accounts as well, and so does another spelling
+			pat.sureNo(t, 403, "no_right", "PATCH", "/people/"+bob.id, m{"role": keys, "Accounts": []string{}})
+			people := ada.json(t, "/people")
+			if text := fmt.Sprint(people); strings.Contains(text, "Eve") || strings.Contains(text, "one.json") {
+				t.Errorf("a refused request left something: %s", text)
+			}
+			// without accounts in it the same role goes on
+			pat.ok(t, "POST", "/invites", m{"name": "Eve", "role": keys, "accounts": nil, "origin": localAddress})
+			pat.ok(t, "PATCH", "/people/"+bob.id, m{"name": "Bobby"})
+		})
+	}
+}
+
 // goBack makes a version of doc, edits the file, and tries to go back as
 // someone with settings, accounts and routing who is no owner.
 func goBack(t *testing.T, r *manageEnv, e *peopleEnv, old, now string) (ownerOnly string, status int, changed bool) {

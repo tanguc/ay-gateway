@@ -9,10 +9,10 @@ import { TextField } from "@/components/ui/field";
 import { Loaded } from "@/components/ui/states";
 import { ConfirmField, useConfirmed } from "@/confirm";
 import { part } from "@/api/client";
-import { useRoles } from "./data";
+import { useReachables, useRoles } from "./data";
 import type { Sent } from "./link";
 import { canLimit, type Invite, type Link, manager } from "./model";
-import { PickAccounts, PickRole, Problem } from "./parts";
+import { noPicking, PickAccounts, PickRole, Problem } from "./parts";
 
 const lasts = [
   { value: "24", label: "24 hours" },
@@ -46,12 +46,14 @@ export function InviteDialog({ onClose, onSent }: { onClose: () => void; onSent:
 
   const picked = roles.data?.roles.find((one) => one.id === role);
   const limited = role === manager || (canLimit(picked) && accounts.length > 0);
+  // the gateway refuses an invite with accounts from a role that does not see them
+  const { may } = useReachables();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (confirmed.busy) return;
     if (!name.trim()) return setWrong({ name: "Type a name.", rest: "" });
-    if (role === manager && !accounts.length) return setWrong({ name: "", rest: words.no_accounts });
+    if (role === manager && !accounts.length) return setWrong({ name: "", rest: may ? words.no_accounts : noPicking });
     setWrong({ name: "", rest: "" });
     try {
       const made = await confirmed.run(() => api.post<Link>("/invites", { name: name.trim(), role, accounts: limited ? accounts : null, hours: Number(hours) }));

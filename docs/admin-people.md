@@ -234,9 +234,9 @@ For people with the rights for `people`, and the management key. All but the lis
 | `GET /people` | people, open links, `other_devices` |
 | `GET /people/<id>` | one person, with `client_keys` |
 | `POST /people/first` | the first owner, management key only: `{"name", "password"}`. Answers like a sign-in |
-| `POST /invites` | `{"name", "role", "accounts", "hours", "origin"}` |
+| `POST /invites` | `{"name", "role", "accounts", "hours", "origin"}`. With `accounts`, the list the person is limited to, also `accounts` see: 403 `no_right` |
 | `POST /invites/<id>/cancel` | take a link back |
-| `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts`. Another role or other accounts for someone who may do as much as the one who asks: 403 `equal_rights`, for all but owners |
+| `PATCH /people/<id>` | any of `name`, `off`, and `role` with `accounts`. With `accounts` also `accounts` see: 403 `no_right`. Another role or other accounts for someone who may do as much as the one who asks: 403 `equal_rights`, for all but owners |
 | `POST /people/<id>/remove` | `{"confirm_name"}`. Answers with `client_keys` |
 | `POST /people/<id>/link` | `{"hours", "origin"}`: a link for a new password. For oneself only an owner and the admin key make one, good for 15 minutes at most: 403 `owner_only` for everybody else, who change their password with the old one (`POST /me/password`). For someone who may do as much as the one who asks, only an owner makes it: 403 `equal_rights` |
 | `POST /people/<id>/sessions/end`, `.../sessions/<id>/end` | sign them out |
@@ -249,7 +249,10 @@ them ask is in [Confirming](#confirming):
 A request that names accounts takes the right to see them: whenever the body of one of these routes has `accounts`,
 a role without `accounts` see gets 403 `no_right` and nothing changes, whether the accounts exist or not. Such a
 person gives a key its accounts through a pool or a template somebody else made. People who are limited to some
-accounts are the exception: they name accounts within their own as before, see [below](#roles).
+accounts are the exception: they name accounts within their own as before, see [below](#roles). The same holds for
+`POST /invites` and `PATCH /people/<id>` above, where `accounts` is the list a person is limited to: without
+`accounts` see, somebody with the rights for `people` invites and changes people only without such a list
+(`"accounts": null`), and the page shows the reason in place of the accounts to pick.
 
 | Route | Right | |
 |---|---|---|
