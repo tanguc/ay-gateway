@@ -68,6 +68,7 @@ func callForKey(ctx context.Context, c *caller, path string, body any) (*mcp.Cal
 const (
 	forceText    = "Set true to change a protected consumer: a pin made by ay or by hand, or the one of the gateway's first client key. Ask the user first; an ay profile can depend on it."
 	accountsText = "Account ids, file names or auth indexes from consumers_list. All must be in one account-scope scope, plus any of the default scope."
+	answersText  = accountsText + " In order. For by-share give objects {\"id\", \"share\"}: whole percents that add up to 100."
 )
 
 // rulesBody is the body of a change of rules: a rule named in clear is sent as
@@ -98,7 +99,7 @@ var templateLimits = []string{"models", "tokens_per_day", "tokens_per_month", "r
 var consumerTools = []toolSpec{
 	{
 		name: "consumers_list", title: "List consumers", effect: read,
-		description: "List the accounts a consumer can get and every client key of the gateway: consumers (a named key limited to chosen accounts), keys that an account-scope scope lists, and unnamed keys, which reach every account of the default scope. Each consumer comes with its rules, what it used towards its limits and its state (active, paused, expired, no_key). Keys are never shown, only the first 8 characters of their hash.",
+		description: "List the accounts a consumer can get and every client key of the gateway: consumers (a named key limited to chosen accounts), keys that an account-scope scope lists, and unnamed keys, which reach every account of the default scope. Each consumer comes with its rules, what it used towards its limits, its state (active, paused, expired, no_key, no_accounts) and answers: who answers it, in what order, with which shares and next models, and which consumer it follows (same_as) or is followed by. Keys are never shown, only the first 8 characters of their hash.",
 		routes:      []string{"GET /v8/management/consumers"},
 		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
 			return call(ctx, c, http.MethodGet, v8+"/consumers", nil, nil)
@@ -110,9 +111,9 @@ var consumerTools = []toolSpec{
 		routes:      []string{"POST /v8/management/consumers"},
 		props: props(
 			"name", pStr("Name of the consumer: lower-case letters, digits, dashes and underscores."),
-			"accounts", pStrs(accountsText),
-			"pool", pStr("Instead of accounts: a pool from pools_list. The consumer uses its accounts, also after every later change of it."),
-			"template", pStr("Instead of accounts: a key template from key_templates_list. Pools have taken the place of templates."),
+			"accounts", pAccounts(answersText),
+			"order", pOrder(), "next_models", pObj(nextModelsText), "same_as", pStr(sameAsText),
+			"template", pStr("Instead of accounts: a key template from key_templates_list."),
 			"note", pStr("A line for people, see consumer_note. Optional."),
 			"expires_at", pStr("Optional rule, as in consumer_set_rules, like the ones below. A key with rules never exists without them."),
 			"models", pStrs("The only models it can use. Not with a template."),
@@ -122,21 +123,22 @@ var consumerTools = []toolSpec{
 		),
 		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "pool", "template", "note", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"))
+			return callForKey(ctx, c, v8+"/consumers", a.pick("name", "accounts", "order", "next_models", "same_as", "template", "note", "expires_at", "models", "tokens_per_day", "tokens_per_month", "requests_per_minute"))
 		},
 	},
 	{
 		name: "consumer_set_accounts", title: "Change consumer accounts", effect: destructive, idempotent: true,
-		description: "Replace the accounts a consumer reaches. Its key stays the same. Accounts left out stop working for it.",
+		description: "Change who answers a consumer: its accounts, their order and shares, its next models, or the consumer it follows. Its key stays the same, and so does what is left out here. Accounts left out of a list stop working for it; new shares leave running conversations where they are. Consumers that follow this one change with it, see consumers_changed. For one that follows another itself, accounts or order end the tie, and it keeps a copy of the rest.",
 		routes:      []string{"PUT /v8/management/consumers/:name/accounts"},
 		props: props(
 			"name", pStr("Name of the consumer."),
-			"accounts", pStrs(accountsText),
+			"accounts", pAccounts(answersText+" The whole new list."),
+			"order", pOrder(), "next_models", pObj(nextModelsText), "same_as", pStr(sameAsText),
 			"force", pBool(forceText),
 		),
-		req: []string{"name", "accounts"},
+		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return call(ctx, c, http.MethodPut, consumerPath(a, "/accounts"), nil, a.pick("accounts", "force"))
+			return call(ctx, c, http.MethodPut, consumerPath(a, "/accounts"), nil, a.pick("accounts", "order", "next_models", "same_as", "force"))
 		},
 	},
 	{
@@ -229,7 +231,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "consumer_who_answers", title: "Who answers a consumer", effect: read,
-		description: "Dry run: which account would answer a request of a consumer for a model, or one of which with round robin, and for every other account why not: off, needs_sign_in, resting, limit_reached (with until), model_left_out, model_not_offered, not_in_accounts, other_group and more. pool names the pool of the consumer, and goes_on_with the model its pool goes on with when nobody can serve the asked one. Nothing is sent and nothing changes. Leave model out to only see which accounts the consumer reaches.",
+		description: "Dry run: which account would answer a request of a consumer for a model, or one of which with round robin, and for every other account why not: off, needs_sign_in, resting, limit_reached (with until), model_left_out, model_not_offered, not_in_accounts, other_group and more. goes_on_with is the next model it goes on with when nobody can serve the asked one. Nothing is sent and nothing changes. Leave model out to only see which accounts the consumer reaches.",
 		routes:      []string{"GET /v8/management/consumers/:name/answers"},
 		props: props("name", pStr("Name of the consumer."), "model", pStr("The model, by the name a client sends."),
 			"account", pStr("Only show this account: an id, file name or auth index from consumers_list.")),
@@ -268,7 +270,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "key_template_create", title: "Create key template", effect: write,
-		description: "Superseded by pool_create. Make a named set of accounts, models and limits that consumers can use. Each consumer gets the limits for itself, they are not shared.",
+		description: "Superseded by same_as of consumer_set_accounts, which lets a consumer use the accounts of another. Make a named set of accounts, models and limits that consumers can use. Each consumer gets the limits for itself, they are not shared.",
 		routes:      []string{"POST /v8/management/key-templates"},
 		props: props("name", pStr("Name of the template: lower-case letters, digits, dashes and underscores."), "accounts", pStrs(accountsText),
 			"models", pStrs("The only models, by the names clients send. * stands for any text."), "tokens_per_day", pInt("Tokens per calendar day."),
@@ -376,13 +378,13 @@ var consumerTools = []toolSpec{
 			"fingerprint", pStr("Fingerprint of the key."),
 			"index", pInt("Index of the key."),
 			"name", pStr("Name of the consumer: lower-case letters, digits, dashes and underscores."),
-			"accounts", pStrs(accountsText),
-			"pool", pStr("Instead of accounts: a pool from pools_list."),
+			"accounts", pAccounts(answersText),
+			"order", pOrder(), "next_models", pObj(nextModelsText), "same_as", pStr(sameAsText),
 			"force", pBool("Set true to limit the gateway's first client key. Ask the user first; local tools use it as the gateway's own."),
 		),
 		req: []string{"fingerprint", "index", "name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return call(ctx, c, http.MethodPost, v8+"/unnamed-keys/"+segment(a.str("fingerprint"))+"/consumer", nil, a.pick("index", "name", "accounts", "pool", "force"))
+			return call(ctx, c, http.MethodPost, v8+"/unnamed-keys/"+segment(a.str("fingerprint"))+"/consumer", nil, a.pick("index", "name", "accounts", "order", "next_models", "same_as", "force"))
 		},
 	},
 	{
@@ -397,7 +399,7 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "request_tries", title: "Accounts tried per request", effect: read,
-		description: "The last requests that failed, or worked only after another account had failed: the accounts tried in order, each with start, duration and error kind (limit_reached, rate_limited, sign_in, payment, forbidden, timeout, overloaded, server_error, network, invalid_request, other). Requests that reached no account are there too, equal ones as one entry with count, first and last time (key_rule with the rule in code, no_account, unknown_model). went_on_with is the model that answered when the pool of the consumer went on with another one. Newest first, 500 are kept.",
+		description: "The last requests that failed, or worked only after another account had failed: the accounts tried in order, each with start, duration and error kind (limit_reached, rate_limited, sign_in, payment, forbidden, timeout, overloaded, server_error, network, invalid_request, other). Requests that reached no account are there too, equal ones as one entry with count, first and last time (key_rule with the rule in code, no_account, unknown_model). went_on_with is the model that answered when the consumer went on with a next model. Newest first, 500 are kept.",
 		routes:      []string{"GET /v8/management/observability/requests/tries"},
 		props: props("consumer", pStr("Only this consumer."), "account", pStr("Only requests that tried this account id."),
 			"result", pStr("failed, worked, canceled or refused."), "request_id", pStr("Only this request id, as in the logs."), "limit", pInt("At most this many, 1 to 500. 100 when left out.")),
