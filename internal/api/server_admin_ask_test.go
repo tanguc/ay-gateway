@@ -996,6 +996,8 @@ func TestTheKeyOfAskAIIsForOwners(t *testing.T) {
 		each         bool
 	}{
 		{"PUT", "/consumers/acme/note", m{"note": "answers Ask AI"}, false},
+		{"PUT", "/consumers/acme/users", m{"users": []string{"me"}}, true},
+		{"PUT", "/consumers/acme/users", m{"users": []string{}}, false},
 		{"POST", "/consumers/acme/template/remove", m{}, false},
 		{"PUT", "/consumers/acme/accounts", m{"accounts": []string{"two.json"}}, false},
 		{"PUT", "/consumers/acme/accounts", m{"same_as": "other"}, false},
