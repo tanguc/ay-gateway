@@ -143,8 +143,12 @@ func (p *Page) startNewSignIn(c *gin.Context, s session, named, provider, host s
 }
 
 // openSignIn starts a sign-in and answers with the page to open. target is the
-// id of the account it has to be for, "" for a new one.
+// id of the account it has to be for, "" for a new one. The gateway calls the
+// provider for it, so it counts like a check of a key.
 func (p *Page) openSignIn(c *gin.Context, s session, body gin.H, target string) {
+	if !p.callsOut(c, s) {
+		return
+	}
 	status, raw, ok := p.call(c, s, http.MethodPost, v8+"/oauth/auth-url", nil, body)
 	if !ok {
 		return

@@ -181,8 +181,9 @@ func TestSigningInAgainToAnAccountOfAskAIIsForOwners(t *testing.T) {
 }
 
 // One limiter counts every call out of the gateway that a person starts: 20 a
-// minute for the person, whatever the route and however many sign-ins. What
-// is refused because it is for owners makes no call and uses none of them.
+// minute for the person, whatever the route and in however many browsers. The
+// sign-in to an account is one of them. What is refused because it is for
+// owners makes no call and uses none of them.
 func TestOneBudgetOfCallsOutPerPerson(t *testing.T) {
 	r, e := askAccountsEnv(t)
 	calls := 0
@@ -203,11 +204,30 @@ func TestOneBudgetOfCallsOutPerPerson(t *testing.T) {
 	check := m{"provider": "claude", "group": -1, "group_name": "extra", "key": upNew}
 	spare := m{"provider": "claude", "group": 1, "key": 0, "fingerprint": consumers.Short(consumers.Sum(upSpare)), "new_key": upNew}
 	second := eddy.also(t, e, localAddress)
-	// 20 in all: checks and saves, at two browsers
+	// the sign-in of an account, taken back at once
+	signIn := func(who *user) int {
+		who.confirm(t, "POST /accounts/sign-in")
+		rec, _ := who.try(t, "POST", "/accounts/sign-in", m{"provider": "claude"})
+		var begun struct{ State string }
+		if _ = json.Unmarshal(rec.Body.Bytes(), &begun); begun.State != "" {
+			who.try(t, "DELETE", "/accounts/sign-in?state="+begun.State, nil)
+		}
+		return rec.Code
+	}
+	// 20 in all: checks, saves and sign-ins, at two browsers
+	signIns := 0
 	for i := range 20 {
 		who := eddy
 		if i%2 == 1 {
 			who = second
+		}
+		switch {
+		case i == 6 || i == 13:
+			if code := signIn(who); code != 200 {
+				t.Fatalf("sign-in %d = %d", i, code)
+			}
+			signIns++
+			continue
 		}
 		switch i % 4 {
 		case 0, 1:
@@ -220,8 +240,8 @@ func TestOneBudgetOfCallsOutPerPerson(t *testing.T) {
 			who.no(t, 409, "key_refused", "POST", "/accounts/models/refresh", m{"id": "openai-compatibility/0"})
 		}
 	}
-	if calls != 20 {
-		t.Fatalf("%d calls, want 20", calls)
+	if calls+signIns != 20 || signIns != 2 {
+		t.Fatalf("%d calls and %d sign-ins, want 18 and 2", calls, signIns)
 	}
 	for _, who := range []*user{eddy, second} {
 		rec, out := who.try(t, "POST", "/providers/check", check)
@@ -231,8 +251,11 @@ func TestOneBudgetOfCallsOutPerPerson(t *testing.T) {
 		who.no(t, 429, "too_many_checks", "POST", "/accounts/models/refresh", m{"id": "openai-compatibility/0"})
 		who.no(t, 429, "too_many_checks", "POST", "/accounts/test", m{"id": "one.json"})
 		who.sureNo(t, 429, "too_many_checks", "POST", "/providers/replace", spare)
+		if code := signIn(who); code != http.StatusTooManyRequests {
+			t.Fatalf("sign-in after the limit = %d", code)
+		}
 	}
-	if calls != 20 {
+	if calls != 18 {
 		t.Fatalf("%d calls after the limit", calls)
 	}
 	// it is Eddy's budget, not the gateway's

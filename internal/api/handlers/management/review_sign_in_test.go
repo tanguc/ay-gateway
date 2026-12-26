@@ -129,7 +129,7 @@ plugins:
 
 // Starting a sign-in makes the gateway call the provider, so it belongs to the
 // 20 calls a minute that a check and a test of an account are counted in.
-func TestReviewSignInsAreCountedAsCallsOut(t *testing.T) {
+func TestSignInsAreCountedAsCallsOut(t *testing.T) {
 	defer management.FakeKimiSignIn()()
 	e := newSignInEnv(t)
 	e.follow()
