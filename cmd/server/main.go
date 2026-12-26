@@ -133,6 +133,10 @@ func run() (exitStatus int) {
 	if !isJSONDiscover {
 		fmt.Printf("ay-gateway Version: %s, Commit: %s, BuiltAt: %s\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 	}
+	// before a config is read or a plugin is loaded
+	if argvEnablesBoolFlag(os.Args[1:], "version") {
+		return 0
+	}
 
 	// Command-line flags to control the application's behavior.
 	var codexLogin bool
@@ -198,6 +202,8 @@ func run() (exitStatus int) {
 	flag.BoolVar(&tuiMode, "tui", false, "Start with terminal management UI")
 	flag.BoolVar(&standalone, "standalone", false, "In TUI mode, start an embedded local server")
 	flag.StringVar(&managementBaseURL, "management-base-url", "", "Base URL of remote management API for TUI client mode (e.g. https://proxy.example.com)")
+	// answered above, listed here for the usage text
+	flag.Bool("version", false, "Print the version and exit")
 	flag.BoolVar(&localModel, "local-model", false, "Use embedded model catalogs unless models.catalog, models.codex-catalog, or models.devin-catalog explicitly overrides the source")
 
 	flag.CommandLine.Usage = func() {
