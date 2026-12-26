@@ -193,3 +193,28 @@ func TestThePoolsOfOlderVersionsAreNoSetting(t *testing.T) {
 	}
 	same(t, e.file(t), before)
 }
+
+// Only the pin of the follower was changed: saving either of the two again puts
+// it right.
+func TestTheSameAccountsAgainRepairAFollower(t *testing.T) {
+	for who, body := range map[string]string{"lead": `{"accounts":["one.json","two.json"],"order":"in-turn"}`, "bot": `{"same_as":"lead"}`} {
+		t.Run(who, func(t *testing.T) {
+			e := newConsumersEnv(t, consumersDoc)
+			e.must(t, http.StatusCreated, "POST", v8c, `{"name":"lead","accounts":["one.json","two.json"],"order":"in-turn"}`)
+			key := e.must(t, http.StatusCreated, "POST", v8c, `{"name":"bot","same_as":"lead"}`)["key"].(string)
+			doc := e.file(t)
+			at := strings.Index(doc, "        bot:")
+			if err := os.WriteFile(e.path, []byte(doc[:at]+strings.Replace(doc[at:], `"two.json"`, `"gone.json"`, 1)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			state := stateOfFile(t, e.file(t))
+			if !state.Differs("bot") || state.Differs("lead") || state.Serves(consumers.Sum(key))("two.json") {
+				t.Fatalf("the edit did not work: %+v", state.Pins)
+			}
+			e.must(t, http.StatusOK, "PUT", v8c+"/"+who+"/accounts", body)
+			if state = stateOfFile(t, e.file(t)); state.Differs("bot") || state.SameAs("bot") != "lead" || !state.Serves(consumers.Sum(key))("two.json") {
+				t.Errorf("after the save: %+v", state.Pins)
+			}
+		})
+	}
+}

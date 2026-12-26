@@ -170,6 +170,27 @@ func TestKeyAccountsE2E(t *testing.T) {
 	if codes, hits := e.chat(bot, 2); codes[200] != 2 || !only(hits, "client-a", 2) {
 		t.Errorf("after a restart: %v %v", codes, hits)
 	}
+	// somebody takes an account out of the pin of desk by hand. The pin of bot
+	// still has it, and there is no list with the order of the gateway
+	both := fmt.Sprintf(`{"order":"gateway","accounts":%s,"next_models":{"on":false}}`, ids("main-a", "main-b"))
+	change(both)
+	good = e.config()
+	at := strings.Index(good, "pins:")
+	at += strings.Index(good[at:], "desk:")
+	lost := strings.Trim(ids("main-b"), `[]"`)
+	e.writeConfig(good[:at] + strings.Replace(good[at:], lost, "nobody", 1))
+	e.eventually("the edit has no effect", func() bool {
+		_, hits := e.chat(bot, 4)
+		return only(hits, "main-a", 4)
+	})
+	if codes, hits := e.chat(bot, 12); codes[200] != 12 || !only(hits, "main-a", 12) {
+		t.Errorf("a follower has more than its leader: %v %v", codes, hits)
+	}
+	// the same accounts once more put it right
+	change(both)
+	if codes, hits := e.chat(bot, 12); codes[200] != 12 || hits["main-b"] == 0 {
+		t.Errorf("after the repair: %v %v", codes, hits)
+	}
 	change(fmt.Sprintf(`{"order":"fill-first","accounts":%s}`, ids("main-a", "main-b")))
 	e.fail("main-a", 429)
 	if codes, hits := e.chat(bot, 4); codes[200] != 4 || hits["main-b"] != 4 || len(hits) > 2 {
