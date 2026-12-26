@@ -174,13 +174,19 @@ function live({ flags }: Ctx) {
   if (flags.has("full")) return refuse(429, "too_many_streams", "Too many live views are open.");
   if (flags.has("lost") && lines++ > 0) return refuse(503, "shutting_down", "The gateway stops.");
   const day = dayOf(now());
-  const today = (by: string) => stats(new URLSearchParams({ from: day, to: day, group_by: by, top: "200" })) as { totals: object; groups: Record<string, unknown>[] };
+  const asked = (by: string) => new URLSearchParams({ from: day, to: day, group_by: by, top: "200" });
+  const today = (by: string) => stats(asked(by)) as { totals: object; groups: Record<string, unknown>[] };
   const quiet = flags.has("quiet");
   const some = [14, 8, 4, 4, 1, 0, 0];
   const row = (g: Record<string, unknown>, i: number) => ({ today: g, recent: part(quiet ? 0 : (some[i] ?? 0)) });
   const all = today("account");
   const accounts: Record<string, unknown>[] = all.groups.map((g, i) => ({ account_ref: g.account_ref, account_name: g.account_name, provider: g.provider, models: [], ...row(g, i) }));
   if (flags.has("many")) for (let i = 0; i < 500; i++) accounts.push({ account_ref: `ref-${i}`, account_name: i % 9 ? `account-${i}@example.com` : `a-very-long-account-name-without-any-break-in-it-${i}@subsidiary.example.com`, provider: "claude", models: [], today: part(500 - i), recent: part(i % 7) });
+  // the same keys as under Today
+  const used: Record<string, unknown>[] = flags.has("nameless") || flags.has("labelled") ? withoutName(asked("consumer")).groups : today("consumer").groups;
+  const late = quiet ? -1 : used.findIndex((g) => g.refused);
+  const consumers: Record<string, unknown>[] = used.map((g, i) => ({ consumer: g.consumer, today: g, recent: { ...part(quiet ? 0 : (some[i] ?? 0)), refused: i === late ? recent.refused : 0 } }));
+  if (flags.has("many")) for (const [i, name] of [...manyNames, "acme-ci#1", "scope:acme", "other:no-key"].entries()) consumers.push({ consumer: name, today: { ...part(500 - i), refused: i % 11 ? 0 : i + 1 }, recent: part(i % 7) });
   if (seesNoAccounts(flags)) accounts.splice(0, accounts.length, ...accounts.map(readsNames(flags) ? lineWithoutHost : unnamedLine));
   const totals = { today: all.totals, recent: quiet ? { seconds: 300, ...nothing } : recent, models: today("model").groups.map((g, i) => ({ model: g.model, ...row(g, i) })) };
   const say = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -188,14 +194,14 @@ function live({ flags }: Ctx) {
   const stream = new ReadableStream({
     start(to) {
       const same = { day, timezone: offset, access: "all" };
-      to.enqueue(say("usage", { at: now().toISOString(), ...same, full: true, totals, sets: [], accounts }));
+      to.enqueue(say("usage", { at: now().toISOString(), ...same, full: true, totals, sets: [], accounts, consumers }));
       if (flags.has("stopped")) return to.enqueue(say("end", { reason: "no_right" })), to.close();
       if (flags.has("lost")) return to.close();
       let n = 0;
       const next = () => {
         n++;
-        const some = flags.has("many") ? [accounts[n % accounts.length]!] : [];
-        to.enqueue(say("usage", { at: now().toISOString(), ...same, totals: { today: all.totals, recent: { ...recent, requests: 31 + (n % 7) }, models: [] }, accounts: some.map((a) => ({ ...a, recent: part(n % 40) })) }));
+        const turn = (list: Record<string, unknown>[]) => (flags.has("many") ? [{ ...list[n % list.length]!, recent: part(n % 40) }] : []);
+        to.enqueue(say("usage", { at: now().toISOString(), ...same, totals: { today: all.totals, recent: { ...recent, requests: 31 + (n % 7) }, models: [] }, accounts: turn(accounts), consumers: turn(consumers) }));
       };
       timer = setInterval(
         () => {

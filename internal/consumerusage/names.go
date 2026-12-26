@@ -160,6 +160,7 @@ func (r *Recorder) syncNamesLocked() {
 			h.Number = 1
 		} else if h.Ended != nil && !returned {
 			h.Number++
+			r.live.restart() // what was counted under the name is shown under another now
 		}
 		if !known || h.Ended != nil || !slices.Equal(h.Sums, list) {
 			h.Sums, h.Ended = list, nil
@@ -251,6 +252,7 @@ func (r *Recorder) loadMetaLocked(ctx context.Context) {
 	}
 	if stored.Holders != nil {
 		r.meta.Holders = stored.Holders
+		r.live.restart()
 	}
 	if r.meta.HoursSince = stored.HoursSince; r.meta.HoursSince.IsZero() {
 		r.meta.HoursSince = r.now().UTC().Truncate(time.Hour)

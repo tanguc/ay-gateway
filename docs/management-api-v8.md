@@ -1157,11 +1157,17 @@ The first `usage` event has everything, the next ones only the parts that change
             "models": [{"model": "acme-large-1", "today": {"...": 0}, "recent": {"...": 0}}]},
  "sets": [{"name": "team", "today": {}, "recent": {}, "models": [], "unknown_refs": []}],
  "accounts": [{"account_ref": "3f1c...", "account_name": "one@acme.test", "provider": "claude",
-               "upstream_host": "api.acme.test", "today": {}, "recent": {}, "models": []}]}
+               "upstream_host": "api.acme.test", "today": {}, "recent": {}, "models": []}],
+ "consumers": [{"consumer": "acme-ci", "today": {}, "recent": {}}]}
 ```
 
 - A `set` adds up some accounts, given by their `account_ref`. There can be 20, with names of `a-z`,
   `0-9` and `-`. `unknown_refs` lists refs that have no usage today or that the caller can't see.
+- `consumers` has each key by the name `usage/stats` gives it with `group_by=consumer`, so also `scope:acme`,
+  `unnamed:<fingerprint>` and `other:no-key`. All of them add up to `totals`. A refused request counts for its key.
+  They have no `models`. A client key that sees only its own usage gets only its own line.
+- When a name goes to a new key, the usage of the one before gets another name, like `acme-ci#1`, and an event with
+  `"full": true` comes.
 - `today` starts at midnight in `tz`, and then a new event with `"full": true` follows.
 - `recent` is the last 5 minutes, in steps of 5 seconds. It falls to zero without new requests.
 - Changes within 250 ms come as one event. A comment line comes every 15 seconds.

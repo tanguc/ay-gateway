@@ -104,14 +104,22 @@ type LiveAccount struct {
 	LiveTotals
 }
 
+// LiveConsumer is one consumer of an event, named as in a Group. It has no
+// models: with many keys they would be most of the memory and of an event.
+type LiveConsumer struct {
+	Consumer string `json:"consumer"`
+	LivePart
+}
+
 // LiveEvent is the state of the parts that changed, or with Full of all.
 type LiveEvent struct {
-	At       time.Time
-	Day      string
-	Full     bool
-	Totals   LiveTotals
-	Sets     []LiveSetTotals
-	Accounts []LiveAccount
+	At        time.Time
+	Day       string
+	Full      bool
+	Totals    LiveTotals
+	Sets      []LiveSetTotals
+	Accounts  []LiveAccount
+	Consumers []LiveConsumer
 }
 
 // liveState feeds the streams from memory. The hours are read from the store
@@ -146,7 +154,9 @@ type liveView struct {
 	day     string
 	total   liveCell
 	account map[string]*liveCell
-	moved   map[string]movedAccount
+	// consumers are by label, and have no models
+	consumers map[string]*liveCell
+	moved     map[string]movedAccount
 	// version grows with every change, days with every new day
 	version, days uint64
 	streams       map[*LiveStream]struct{}
@@ -241,7 +251,10 @@ func poke(c chan struct{}) {
 
 func (v *liveView) add(id rowID, c *cell) {
 	v.version++
-	account := v.cell(accountNow(v.moved, id.account))
+	consumer := cellOf(v.consumers, id.consumer)
+	consumer.version = v.version
+	consumer.today.add(c)
+	account := cellOf(v.account, accountNow(v.moved, id.account))
 	account.version = v.version
 	account.today.add(c)
 	account.model(id.model).today.add(c)
@@ -249,11 +262,11 @@ func (v *liveView) add(id rowID, c *cell) {
 	v.total.model(id.model).today.add(c)
 }
 
-func (v *liveView) cell(account string) *liveCell {
-	c := v.account[account]
+func cellOf(cells map[string]*liveCell, id string) *liveCell {
+	c := cells[id]
 	if c == nil {
 		c = &liveCell{}
-		v.account[account] = c
+		cells[id] = c
 	}
 	return c
 }
@@ -264,7 +277,7 @@ func (s *liveState) roll(v *liveView, now time.Time) {
 	if day == v.day {
 		return
 	}
-	v.day, v.total, v.account = day, liveCell{}, map[string]*liveCell{}
+	v.day, v.total, v.account, v.consumers = day, liveCell{}, map[string]*liveCell{}, map[string]*liveCell{}
 	v.days++
 	v.recentFrom = 0
 	for hour, rows := range s.hours {
@@ -286,7 +299,7 @@ func (s *liveState) refresh(v *liveView, now time.Time) {
 		return
 	}
 	v.recentFrom, v.recentChanges = from, s.changes
-	next := liveView{account: map[string]*liveCell{}, moved: s.moved}
+	next := liveView{account: map[string]*liveCell{}, consumers: map[string]*liveCell{}, moved: s.moved}
 	for step, rows := range s.recent {
 		if uint64(step) < from {
 			continue
@@ -298,11 +311,16 @@ func (s *liveState) refresh(v *liveView, now time.Time) {
 		}
 	}
 	v.total.setRecent(&next.total)
-	for id := range next.account {
-		v.cell(id)
+	v.setRecent(v.account, next.account)
+	v.setRecent(v.consumers, next.consumers)
+}
+
+func (v *liveView) setRecent(cells, next map[string]*liveCell) {
+	for id := range next {
+		cellOf(cells, id)
 	}
-	for id, c := range v.account {
-		if c.setRecent(next.account[id]) {
+	for id, c := range cells {
+		if c.setRecent(next[id]) {
 			v.version++
 			c.version = v.version
 		}
@@ -585,7 +603,7 @@ type rawPart struct {
 	today   cell
 	recent  Totals
 	models  map[string]*rawPart
-	account string
+	id      string // of the account, or the name of the consumer
 	unknown []string
 	set     int
 }
@@ -635,13 +653,20 @@ func (s *LiveStream) Next(ctx context.Context) *LiveEvent {
 			byRef[r.live.ref(id)] = id
 		}
 	}
-	var accounts, sets []*rawPart
-	for id, c := range v.account {
-		if full || c.version > s.version {
-			part := &rawPart{account: id}
-			c.copyInto(part)
-			accounts = append(accounts, part)
+	changedOf := func(cells map[string]*liveCell) (parts []*rawPart) {
+		for id, c := range cells {
+			if full || c.version > s.version {
+				part := &rawPart{id: id}
+				c.copyInto(part)
+				parts = append(parts, part)
+			}
 		}
+		return parts
+	}
+	var sets []*rawPart
+	accounts, used := changedOf(v.account), changedOf(v.consumers)
+	for _, part := range used {
+		part.id = r.shownLocked(part.id)
 	}
 	for i, refs := range s.sets {
 		part := &rawPart{set: i}
@@ -664,7 +689,7 @@ func (s *LiveStream) Next(ctx context.Context) *LiveEvent {
 			sets = append(sets, part)
 		}
 	}
-	if !full && len(accounts) == 0 && len(sets) == 0 {
+	if !full && len(accounts) == 0 && len(used) == 0 && len(sets) == 0 {
 		r.mu.Unlock()
 		return nil
 	}
@@ -679,15 +704,19 @@ func (s *LiveStream) Next(ctx context.Context) *LiveEvent {
 		e.Sets = append(e.Sets, LiveSetTotals{Name: s.q.Sets[part.set].Name, LiveTotals: part.totals(seconds), UnknownRefs: part.unknown})
 	}
 	for _, part := range accounts {
-		provider, host := names.accountInfo(part.account)
-		a := LiveAccount{Account: part.account, AccountRef: AccountRef(part.account), AccountName: names.accounts[part.account].Name,
+		provider, host := names.accountInfo(part.id)
+		a := LiveAccount{Account: part.id, AccountRef: AccountRef(part.id), AccountName: names.accounts[part.id].Name,
 			Provider: provider, UpstreamHost: host, LiveTotals: part.totals(seconds)}
 		if a.AccountName == "" {
-			a.AccountName = part.account
+			a.AccountName = part.id
 		}
 		e.Accounts = append(e.Accounts, a)
 	}
 	slices.SortFunc(e.Accounts, func(a, b LiveAccount) int { return strings.Compare(a.Account, b.Account) })
+	for _, part := range used {
+		e.Consumers = append(e.Consumers, LiveConsumer{Consumer: part.id, LivePart: part.part(seconds)})
+	}
+	slices.SortFunc(e.Consumers, func(a, b LiveConsumer) int { return strings.Compare(a.Consumer, b.Consumer) })
 	return e
 }
 
