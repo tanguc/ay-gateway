@@ -24,7 +24,7 @@ func TestANoteStaysUntilTheConsumerGoes(t *testing.T) {
 	}
 	step(t, root, func(s *State) (*Change, error) { return s.PlanKey("acme", "new-key", ruleTime, nil) })
 	step(t, root, pause(true))
-	if after = step(t, root, func(s *State) (*Change, error) { return s.PlanAccounts("acme", []string{"two.json"}) }); after.Notes["acme"] != "Build jobs, 1" {
+	if after = step(t, root, func(s *State) (*Change, error) { return s.PlanAnswers("acme", Only("two.json"), nil, time.Now()) }); after.Notes["acme"] != "Build jobs, 1" {
 		t.Errorf("the note is lost: %+v", after.Notes)
 	}
 	if after = step(t, root, note("")); after.Notes["acme"] != "" {
@@ -79,7 +79,7 @@ func TestAKeyWithoutANameHasANote(t *testing.T) {
 		t.Fatal(err)
 	}
 	named := rootOf(t, string(raw))
-	step(t, named, func(s *State) (*Change, error) { return s.PlanAdopt("shop", []string{"one.json"}, ref, false) })
+	step(t, named, func(s *State) (*Change, error) { return s.PlanAdopt("shop", Only("one.json"), ref, false) })
 	after = step(t, named, func(s *State) (*Change, error) { return s.PlanKey("shop", "next-key", ruleTime, nil) })
 	if len(after.Notes) != 1 || after.Notes["shop"] != "Shop bot" {
 		t.Errorf("notes after a name and a renewal: %+v", after.Notes)
@@ -93,7 +93,7 @@ func TestTheOwnKeyIsRenewedWithAnOverlap(t *testing.T) {
 	root := rootOf(t, testDoc)
 	before := stateOf(t, root)
 	ref := KeyRef{Index: 0, Fingerprint: Short(Sum("first-key"))}
-	step(t, root, func(s *State) (*Change, error) { return s.PlanAdopt("own", []string{"two.json"}, ref, true) })
+	step(t, root, func(s *State) (*Change, error) { return s.PlanAdopt("own", Only("two.json"), ref, true) })
 	until := ruleTime.Add(time.Hour)
 	after := step(t, root, func(s *State) (*Change, error) { return s.PlanKey("own", "own-new", ruleTime, &until) })
 	entry := after.Entry("own")

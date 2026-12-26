@@ -15,34 +15,37 @@ import (
 	"time"
 
 	internalconfig "github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 	aysession "github.com/tanguc/ay-gateway/sdk/ay/session"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
-// A client key that uses a pool is held to its accounts twice: by its pin in the
-// account-scope plugin, and here, where every candidate of a request is looked
-// at. Here is also where the pool's own order comes in.
+// A client key with an entry in access.key-accounts is held to its accounts
+// twice: by its pin in the account-scope plugin, and here, where every candidate
+// of a request is looked at. Here is also where the key's own order comes in.
 
 const (
-	// poolSettleTime is how long after a change of a pool its keys can find
+	// orderSettleTime is how long after a change of its accounts a key can find
 	// nobody because the plugin still has the pin from before
-	poolSettleTime  = 2 * time.Second
-	poolSettleSteps = 20 * time.Millisecond
+	orderSettleTime  = 2 * time.Second
+	orderSettleSteps = 20 * time.Millisecond
 
 	attributePriority = "priority"
 	shareScale        = 1000
 )
 
-// keyPool is the pool of one or more client keys. Nil is a key without one.
-type keyPool struct {
-	name  string
-	order string
+// keyOrder says who answers a client key and those that follow it. Nil is a key
+// with the gateway's order.
+type keyOrder struct {
+	// name is the key that has the entry
+	name string
+	kind string
 	// at has the place of every account in the list
 	at    map[string]int
 	share map[string]int64
-	// selector is the pool's own, so its turns are not those of other keys
+	// selector is the entry's own, so its turns are not those of other keys
 	selector Selector
 	// sticky is the selector with the session cache of the gateway's own
 	sticky  atomic.Pointer[stickySelector]
@@ -55,109 +58,119 @@ type stickySelector struct {
 	wrapped *SessionAffinitySelector
 }
 
-type keyPools struct {
-	byScope map[string]*keyPool
+type keyOrders struct {
+	byScope map[string]*keyOrder
 }
 
-func (p *keyPool) has(id string) bool {
+func (p *keyOrder) has(id string) bool {
 	_, ok := p.at[id]
 	return ok
 }
 
-// rebuildKeyPools takes the pools of a config into use. Selectors of pools whose
-// order stays are kept, and with them whose turn it is.
-func (m *Manager) rebuildKeyPools(cfg *internalconfig.Config) {
-	old := m.keyPools.Load()
-	if len(cfg.PoolKeys) == 0 {
+// rebuildKeyOrders takes the orders of a config into use. The selector of a key
+// whose order stays is kept, and with it whose turn it is.
+func (m *Manager) rebuildKeyOrders(cfg *internalconfig.Config) {
+	old := m.keyOrders.Load()
+	if len(cfg.KeyAccounts) == 0 {
 		if old != nil {
-			m.keyPools.Store(nil)
+			m.keyOrders.Store(nil)
 		}
 		return
 	}
-	before := map[string]*keyPool{}
+	state := consumers.FromConfig(cfg)
+	if state == nil {
+		// the plugin refuses such a block, and with it every key
+		state = &consumers.State{Managed: cfg.ManagedKeys, Accounts: cfg.KeyAccounts}
+	}
+	before := map[string]*keyOrder{}
 	if old != nil {
-		for _, pool := range old.byScope {
-			before[pool.name] = pool
+		for _, order := range old.byScope {
+			before[order.name] = order
 		}
 	}
-	made, table := map[string]*keyPool{}, &keyPools{byScope: map[string]*keyPool{}}
-	for _, entry := range cfg.PoolKeys {
-		pool := made[entry.Pool]
-		if pool == nil {
-			pool = newKeyPool(entry.Pool, cfg.Pools.Pool(entry.Pool), before[entry.Pool])
-			made[entry.Pool] = pool
+	made, table := map[string]*keyOrder{}, &keyOrders{byScope: map[string]*keyOrder{}}
+	for _, entry := range cfg.ManagedKeys {
+		from, ruled := state.Order(entry.Name)
+		if !ruled {
+			continue
+		}
+		// a key and those that follow it share one, and so their turns
+		order := made[from.Name]
+		if order == nil {
+			order = newKeyOrder(from, before[from.Name])
+			made[from.Name] = order
 		}
 		for _, key := range entry.Keys {
 			if scope := aysession.CallerScope(key.Key); scope != "" {
-				table.byScope[scope] = pool
+				table.byScope[scope] = order
 				// one that came from elsewhere finds the old pin, too
-				if old != nil && (old.byScope[scope] == nil || old.byScope[scope].name != pool.name) {
-					pool.changed = time.Now()
+				if old != nil && (old.byScope[scope] == nil || old.byScope[scope].name != order.name) {
+					order.changed = time.Now()
 				}
 			}
 		}
 	}
-	m.keyPools.Store(table)
+	if len(table.byScope) == 0 {
+		table = nil
+	}
+	m.keyOrders.Store(table)
 }
 
-// newKeyPool has no accounts for a pool that is gone, so its keys reach nobody.
-func newKeyPool(name string, from *internalconfig.Pool, before *keyPool) *keyPool {
-	pool := &keyPool{name: name, order: internalconfig.PoolFillFirst, at: map[string]int{}, share: map[string]int64{}}
-	if from != nil {
-		pool.order = from.OrderOf()
-		for i, account := range from.Accounts {
-			pool.at[account.ID] = i
-			if account.Share != nil {
-				pool.share[account.ID] = int64(*account.Share)
-			}
-		}
-		if from.NextModels.On {
-			pool.next = slices.Clone(from.NextModels.Models)
+// newKeyOrder has no accounts for a key that has none left, so it reaches nobody.
+func newKeyOrder(from internalconfig.KeyOrder, before *keyOrder) *keyOrder {
+	order := &keyOrder{name: from.Name, kind: from.OrderOf(), at: map[string]int{}, share: map[string]int64{}}
+	for i, account := range from.Accounts {
+		order.at[account.ID] = i
+		if account.Share != nil {
+			order.share[account.ID] = int64(*account.Share)
 		}
 	}
-	if before != nil && before.order == pool.order {
-		pool.selector = before.selector
+	if from.NextModels.On {
+		order.next = slices.Clone(from.NextModels.Models)
+	}
+	if before != nil && before.kind == order.kind {
+		order.selector = before.selector
 	} else {
-		switch pool.order {
-		case internalconfig.PoolInTurn:
-			pool.selector = &RoundRobinSelector{}
-		case internalconfig.PoolByShare:
-			pool.selector = &WeightedRoundRobinSelector{}
+		switch order.kind {
+		case internalconfig.OrderInTurn:
+			order.selector = &RoundRobinSelector{}
+		case internalconfig.OrderByShare:
+			order.selector = &WeightedRoundRobinSelector{}
 		default:
-			pool.selector = &FillFirstSelector{}
+			order.selector = &FillFirstSelector{}
 		}
 	}
-	same := before != nil && len(before.at) == len(pool.at)
-	for id := range pool.at {
+	same := before != nil && len(before.at) == len(order.at)
+	for id := range order.at {
 		same = same && before.has(id)
 	}
-	if pool.changed = time.Now(); same {
-		pool.changed = before.changed
+	if order.changed = time.Now(); same {
+		order.changed = before.changed
 	}
-	return pool
+	return order
 }
 
-// poolFor returns the pool of the client key behind a request.
-func (m *Manager) poolFor(ctx context.Context, metadata map[string]any) *keyPool {
+// orderFor returns the order of the client key behind a request.
+func (m *Manager) orderFor(ctx context.Context, metadata map[string]any) *keyOrder {
 	if m == nil {
 		return nil
 	}
-	pools := m.keyPools.Load()
-	if pools == nil {
+	orders := m.keyOrders.Load()
+	if orders == nil {
 		return nil
 	}
 	scope, _ := metadata[ayexecutor.CallerScopeMetadataKey].(string)
 	if scope = strings.TrimSpace(scope); scope == "" {
 		scope = aysession.CallerScope(coreusage.APIKeyFromContext(ctx))
 	}
-	return pools.byScope[scope]
+	return orders.byScope[scope]
 }
 
-// NextModels returns what a request of a client key goes on with when no account
-// of its pool can serve its model.
+// NextModels returns what a request of a client key goes on with when none of
+// its accounts can serve its model.
 func (m *Manager) NextModels(ctx context.Context, metadata map[string]any) []string {
-	if pool := m.poolFor(ctx, metadata); pool != nil {
-		return pool.next
+	if order := m.orderFor(ctx, metadata); order != nil {
+		return order.next
 	}
 	return nil
 }
@@ -181,46 +194,47 @@ func AnotherModelMayServe(err error) bool {
 	}
 }
 
-// eligibility is authSelectionEligibilityForRequest with the pool of the client
+// eligibility is authSelectionEligibilityForRequest with the order of the client
 // key. Every place that looks for an account has to use this one.
 func (m *Manager) eligibility(ctx context.Context, opts ayexecutor.Options) authSelectionEligibility {
 	e := authSelectionEligibilityForRequest(ctx, opts)
-	e.pool = m.poolFor(ctx, opts.Metadata)
+	e.order = m.orderFor(ctx, opts.Metadata)
 	return e
 }
 
-// weight is the share of an account in the pool, or its own weight for a key
-// without a pool.
+// weight is the share of an account for this key, or its own weight for a key
+// with the gateway's order.
 func (e authSelectionEligibility) weight(auth *Auth) int64 {
-	if e.pool == nil {
+	if e.order == nil {
 		return authWeight(auth)
 	}
-	return e.pool.share[auth.ID]
+	return e.order.share[auth.ID]
 }
 
-// selectorOf returns the selector for a pool, and base for a key without one.
-func selectorOf(pool *keyPool, base Selector) Selector {
-	if pool == nil {
+// selectorOf returns the selector for a key with an order of its own, and base
+// for the others.
+func selectorOf(order *keyOrder, base Selector) Selector {
+	if order == nil {
 		return base
 	}
 	affinity, ok := base.(*SessionAffinitySelector)
 	if !ok || affinity == nil {
-		return pool.selector
+		return order.selector
 	}
-	if sticky := pool.sticky.Load(); sticky != nil && sticky.base == affinity {
+	if sticky := order.sticky.Load(); sticky != nil && sticky.base == affinity {
 		return sticky.wrapped
 	}
 	// it shares the cache and the matcher, which the gateway's own selector stops
-	wrapped := &SessionAffinitySelector{fallback: pool.selector, cache: affinity.cache, matcher: affinity.matcher,
-		subagentAffinity: affinity.subagentAffinity, rebindOnQuotaOnly: affinity.rebindOnQuotaOnly, rebindOnNever: affinity.rebindOnNever, pool: pool}
-	pool.sticky.Store(&stickySelector{affinity, wrapped})
+	wrapped := &SessionAffinitySelector{fallback: order.selector, cache: affinity.cache, matcher: affinity.matcher,
+		subagentAffinity: affinity.subagentAffinity, rebindOnQuotaOnly: affinity.rebindOnQuotaOnly, rebindOnNever: affinity.rebindOnNever, order: order}
+	order.sticky.Store(&stickySelector{affinity, wrapped})
 	return wrapped
 }
 
-// holds says whether a session can stay on an account. One that left the pool
+// holds says whether a session can stay on an account. One that left the list
 // moves, also where sessions never move otherwise.
 func (s *SessionAffinitySelector) holds(authID string) bool {
-	return s.pool == nil || s.pool.has(authID)
+	return s.order == nil || s.order.has(authID)
 }
 
 // keyAddress is the same for bought keys at one address, "" for other accounts.
@@ -232,10 +246,10 @@ func keyAddress(auth *Auth) string {
 }
 
 // arrange returns copies of the candidates with the priority and the weight they
-// have in this pool. The account's own ones are for keys without a pool, except
+// have for this key. The account's own ones are for the gateway's order, except
 // that the keys of one address keep their rank. free says who could take the
 // request now.
-func (p *keyPool) arrange(candidates []*Auth, free func(*Auth) bool) []*Auth {
+func (p *keyOrder) arrange(candidates []*Auth, free func(*Auth) bool) []*Auth {
 	if p == nil || len(candidates) == 0 {
 		return candidates
 	}
@@ -247,7 +261,7 @@ func (p *keyPool) arrange(candidates []*Auth, free func(*Auth) bool) []*Auth {
 	}
 	priority, weight := make(map[string]int, len(candidates)), map[string]int64{}
 	for _, auth := range candidates {
-		if p.order == internalconfig.PoolFillFirst {
+		if p.kind == internalconfig.OrderFillFirst {
 			priority[auth.ID] = -p.at[auth.ID]
 		}
 		weight[auth.ID] = p.share[auth.ID] * shareScale
@@ -263,7 +277,7 @@ func (p *keyPool) arrange(candidates []*Auth, free func(*Auth) bool) []*Auth {
 			}
 			return p.at[a.ID] - p.at[b.ID]
 		})
-		if p.order == internalconfig.PoolFillFirst {
+		if p.kind == internalconfig.OrderFillFirst {
 			// the places the address has in the list go to its keys by rank
 			places := make([]int, 0, len(keys))
 			for _, auth := range keys {
@@ -314,7 +328,7 @@ func (p *keyPool) arrange(candidates []*Auth, free func(*Auth) bool) []*Auth {
 		}
 		view.Attributes[attributePriority] = strconv.Itoa(priority[auth.ID])
 		delete(view.Attributes, AttributeWeight)
-		if p.order == internalconfig.PoolByShare {
+		if p.kind == internalconfig.OrderByShare {
 			view.Attributes[AttributeWeight] = strconv.FormatInt(weight[auth.ID], 10)
 		} else {
 			view.Attributes[AttributeWeight] = "1"
@@ -326,12 +340,12 @@ func (p *keyPool) arrange(candidates []*Auth, free func(*Auth) bool) []*Auth {
 
 // arrangeLocked is arrange with the check the selection makes. The caller holds
 // m.mu.
-func (m *Manager) arrangeLocked(ctx context.Context, pool *keyPool, candidates []*Auth, model string, headers http.Header) []*Auth {
-	if pool == nil {
+func (m *Manager) arrangeLocked(ctx context.Context, order *keyOrder, candidates []*Auth, model string, headers http.Header) []*Auth {
+	if order == nil {
 		return candidates
 	}
 	now := time.Now()
-	return pool.arrange(candidates, func(auth *Auth) bool {
+	return order.arrange(candidates, func(auth *Auth) bool {
 		blocked, _, _ := isAuthBlockedForModelForRequest(ctx, auth, m.selectionModelForAuth(auth, model), now, headers)
 		return !blocked
 	})
@@ -339,24 +353,24 @@ func (m *Manager) arrangeLocked(ctx context.Context, pool *keyPool, candidates [
 
 // realAuth returns the account behind a copy that arrange made, nil when it is
 // gone by now.
-func (m *Manager) realAuth(pool *keyPool, selected *Auth) *Auth {
-	if pool == nil || selected == nil {
+func (m *Manager) realAuth(order *keyOrder, selected *Auth) *Auth {
+	if order == nil || selected == nil {
 		return selected
 	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	if real := m.auths[selected.ID]; real != nil && pool.has(selected.ID) {
+	if real := m.auths[selected.ID]; real != nil && order.has(selected.ID) {
 		return real.Clone()
 	}
 	return nil
 }
 
-// poolSettles reports whether to ask again, after a short wait: right after a
-// change of a pool the plugin can still have the pins from before. They allow
-// what left the pool and not what is new, so for a moment nobody is in both.
-func (m *Manager) poolSettles(ctx context.Context, opts ayexecutor.Options, model string, tried map[string]struct{}, err error) bool {
-	p := m.poolFor(ctx, opts.Metadata)
-	if p == nil || ctx == nil || len(tried) > 0 || !isAuthNotFoundError(err) || time.Since(p.changed) > poolSettleTime {
+// orderSettles reports whether to ask again, after a short wait: right after a
+// change of the accounts the plugin can still have the pins from before. They
+// allow what left the list and not what is new, so for a moment nobody is in both.
+func (m *Manager) orderSettles(ctx context.Context, opts ayexecutor.Options, model string, tried map[string]struct{}, err error) bool {
+	p := m.orderFor(ctx, opts.Metadata)
+	if p == nil || ctx == nil || len(tried) > 0 || !isAuthNotFoundError(err) || time.Since(p.changed) > orderSettleTime {
 		return false
 	}
 	serves := false
@@ -368,7 +382,7 @@ func (m *Manager) poolSettles(ctx context.Context, opts ayexecutor.Options, mode
 	if !serves {
 		return false
 	}
-	timer := time.NewTimer(poolSettleSteps)
+	timer := time.NewTimer(orderSettleSteps)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():

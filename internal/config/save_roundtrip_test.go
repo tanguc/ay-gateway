@@ -74,13 +74,10 @@ var settingValues = map[string]string{
 
 // usable takes back what no config can have together.
 func usable(full *Config) {
-	full.ManagedKeys[0].Pool = ""
 	full.Codex.LiveMediaRelay.UDPPortMin, full.Codex.LiveMediaRelay.UDPPortMax = 40000, 40100
 	full.CredentialInFlight = DefaultCredentialInFlightConfig()
 	hundred := 100
-	full.Pools[0].Order, full.Pools[0].Accounts[0].Share = "by-share", &hundred
-	pooled := &full.PoolKeys[0]
-	pooled.ID, pooled.Name, pooled.Template, pooled.Keys[0].Key = "acme-pooled", "acme pooled", "", "acme-pooled-key"
+	full.KeyAccounts[0].Order, full.KeyAccounts[0].Accounts[0].Share, full.KeyAccounts[0].SameAs = "by-share", &hundred, ""
 }
 
 // leaves lists every value of a document as path=value.

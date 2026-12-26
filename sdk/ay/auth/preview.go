@@ -34,8 +34,8 @@ const (
 	OutPlugin        OutReason = "not_for_this_key"
 	OutNoWeight      OutReason = "weight_zero"
 	OutLowerPriority OutReason = "lower_priority"
-	// OutNotInPool is for an account the pool of the client key does not have
-	OutNotInPool OutReason = "not_in_pool"
+	// OutNotListed is for an account that is not in the list of the client key
+	OutNotListed OutReason = "not_listed"
 )
 
 // PickPreview is what a pick would come to now.
@@ -136,8 +136,8 @@ func (m *Manager) skipReasonLocked(ref *registry.ModelRegistry, auth *Auth, elig
 		}
 		return OutDisabled
 	}
-	if eligibility.pool != nil && !eligibility.pool.has(auth.ID) {
-		return OutNotInPool
+	if eligibility.order != nil && !eligibility.order.has(auth.ID) {
+		return OutNotListed
 	}
 	if !eligibility.allows(auth) {
 		return OutNotEligible
@@ -267,7 +267,7 @@ func (m *Manager) PreviewPick(ctx context.Context, plugin string, providers []st
 // stood behind the others.
 func (m *Manager) nameRest(p *PickPreview, eligibility authSelectionEligibility) {
 	m.mu.RLock()
-	weighted := UnwrapWeightedRoundRobinSelector(selectorOf(eligibility.pool, m.selector)) != nil
+	weighted := UnwrapWeightedRoundRobinSelector(selectorOf(eligibility.order, m.selector)) != nil
 	m.mu.RUnlock()
 	for _, auth := range m.List() {
 		if _, out := p.Out[auth.ID]; out || slices.Contains(p.Answers, auth.ID) {

@@ -145,23 +145,19 @@ func (p *Page) moveAccount(c *gin.Context, s session, save bool) {
 // namedBy lists what has one of these accounts by its exact id, nil when
 // nothing does.
 func namedBy(state *consumers.State, ids []string) gin.H {
-	pins, pools, templates := []string{}, []string{}, []string{}
+	keys, templates := []string{}, []string{}
 	named := func(globs []string) bool {
 		return slices.ContainsFunc(ids, func(id string) bool {
 			return slices.ContainsFunc(globs, func(glob string) bool { return strings.TrimSpace(glob) == consumers.Glob(id) })
 		})
 	}
-	for _, name := range slices.Sorted(maps.Keys(state.Pins)) {
-		if pin := state.Pins[name]; named(pin.Credentials) || named(pin.Shared) {
-			pins = append(pins, name)
-		}
-	}
 	has := func(list []string) bool {
 		return slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(list, id) })
 	}
-	for i := range state.Pools {
-		if has(state.Pools[i].IDs()) {
-			pools = append(pools, state.Pools[i].Name)
+	for _, name := range slices.Sorted(maps.Keys(state.Pins)) {
+		order, _ := state.Order(name)
+		if pin := state.Pins[name]; named(pin.Credentials) || named(pin.Shared) || has(order.IDs()) {
+			keys = append(keys, name)
 		}
 	}
 	for i := range state.Templates {
@@ -169,10 +165,10 @@ func namedBy(state *consumers.State, ids []string) gin.H {
 			templates = append(templates, state.Templates[i].Name)
 		}
 	}
-	if len(pins)+len(pools)+len(templates) == 0 {
+	if len(keys)+len(templates) == 0 {
 		return nil
 	}
-	return gin.H{"consumers": pins, "pools": pools, "templates": templates}
+	return gin.H{"consumers": keys, "templates": templates}
 }
 
 // differ lists the client keys that reach one of these accounts only after, or

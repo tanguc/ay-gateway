@@ -17,7 +17,7 @@ import (
 // also synchronizes cfg's OAuth scope for runtime snapshots.
 func SaveConfigPreserveComments(configFile string, cfg *Config, migrateV8 ...bool) error {
 	if cfg != nil {
-		cfg.APIKeys = guarded(cfg.APIKeys, len(cfg.ManagedKeys)+len(cfg.PoolKeys) > 0)
+		cfg.APIKeys = guarded(cfg.APIKeys, len(cfg.ManagedKeys) > 0)
 	}
 	var migrated *Config
 	var commented []ArchivedV8Section

@@ -125,7 +125,6 @@ POST /people/:id/sessions/end
 POST /people/first
 POST /people/start-over
 POST /plugins
-POST /pools/:name/remove
 POST /providers
 POST /providers/remove
 POST /providers/replace
@@ -148,15 +147,11 @@ POST /consumers/:name/undo
 POST /keys/resume-all
 POST /rules/start
 POST /keys/:fingerprint/name
-POST /pools
-PATCH /pools/:name
-POST /pools/:name/undo
 POST /providers/change
 POST /providers/status
 POST /settings
 POST /settings/other-devices/close
 PUT /consumers/:name/accounts
-PUT /consumers/:name/pool
 PUT /consumers/:name/template`
 	want := map[string]ask{}
 	for list, kind := range map[string]ask{each: askEach, some: askSome, set: askSet} {

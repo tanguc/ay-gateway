@@ -106,7 +106,7 @@ func (p *Page) listVersions(c *gin.Context, s session) {
 	c.Data(status, "application/json; charset=utf-8", raw)
 }
 
-// withoutNames says that keys and pools follow an account, not which: the
+// withoutNames says that keys follow an account, not which: the
 // accounts page shows who uses an account, and this person may not see it.
 func withoutNames(follows json.RawMessage) json.RawMessage {
 	var list []struct {
@@ -115,7 +115,7 @@ func withoutNames(follows json.RawMessage) json.RawMessage {
 	out := []gin.H{}
 	if json.Unmarshal(follows, &list) == nil {
 		for _, one := range list {
-			out = append(out, gin.H{"account": one.Account, "consumers": []string{}, "pools": []string{}, "templates": []string{}})
+			out = append(out, gin.H{"account": one.Account, "consumers": []string{}, "templates": []string{}})
 		}
 	}
 	raw, _ := json.Marshal(out)

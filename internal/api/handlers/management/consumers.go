@@ -150,12 +150,12 @@ type consumerView struct {
 	KeyList     []consumerKey     `json:"key_list"`
 	CreatedAt   *time.Time        `json:"created_at,omitempty"`
 	LastUsedAt  *time.Time        `json:"last_used_at,omitempty"`
-	// State is active, paused, expired, no_key or no_pool
+	// State is active, paused, expired, no_key or no_accounts
 	State string `json:"state"`
 	// Template is the key template its accounts, models and limits come from
 	Template string `json:"template,omitempty"`
-	// Pool is the pool its accounts come from, "" for accounts of its own
-	Pool string `json:"pool"`
+	// Answers says who answers it and in what order
+	Answers answersView `json:"answers"`
 	// Undo is where its accounts were before the last change, null for never
 	Undo *undoView `json:"undo"`
 	// Rules is null for a consumer without any
@@ -219,8 +219,9 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 			continue
 		}
 		v := consumerViewOf(state, name, pin, accounts, origins, present)
+		v.Answers = person.answersFor(state, v.Answers)
 		v.LastUsedAt = lastUse(used, name, pin.KeySums)
-		v.Undo = undos.of(name, pin, person)
+		v.Undo = undos.of(state, name, pin, person)
 		v.AskAI = ask != "" && name == ask
 		list = append(list, v)
 	}
@@ -270,6 +271,9 @@ func (h *Handler) ListConsumers(c *gin.Context) {
 	}
 	if len(orphans) > 0 {
 		warnings = append(warnings, "some keys with rules have no pin and are refused, see rules_without_pin; revoke them by that name")
+	}
+	if loose := state.LooseAccounts(); len(loose) > 0 {
+		warnings = append(warnings, looseAccountsWarning(loose))
 	}
 	if len(state.Managed) > 0 && !state.Guard {
 		warnings = append(warnings, "access.api-keys has no guard entry, so an older gateway version could let everyone in; any change of the config adds it")
@@ -350,12 +354,17 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 		for _, key := range entry.Keys {
 			ends[consumers.Sum(key.Key)] = key.EndsAt
 		}
-		v.Rules, v.Template, v.Pool = rulesOf(entry), entry.Template, entry.Pool
+		v.Rules, v.Template = rulesOf(entry), entry.Template
 		if use, ok := clientkeys.Default().UseOf(entry.ID); ok {
 			v.Use = &use
 		}
 	}
-	_, pool := state.PoolOf(name)
+	ids := make([]string, 0, len(accounts))
+	for _, a := range accounts {
+		ids = append(ids, a.ID)
+	}
+	v.Answers = answersOf(state, name, pin, ids)
+	order, ruled := state.Order(name)
 	live := false
 	for _, sum := range pin.KeySums {
 		end := ends[sum]
@@ -370,8 +379,8 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 		v.State = "expired"
 	case entry != nil && entry.Paused:
 		v.State = "paused"
-	case v.Pool != "" && (pool == nil || len(pool.Accounts) == 0):
-		v.State = "no_pool"
+	case ruled && len(order.Accounts) == 0:
+		v.State = stateNoAccounts
 	default:
 		v.State = "active"
 	}
@@ -382,10 +391,12 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 	switch {
 	case !live:
 		v.Warning = "the gateway has no key for this pin, so nobody can use it"
-	case v.State == "no_pool":
-		v.Warning = "its pool is gone or has no accounts, so its requests are refused; give it a pool or accounts"
-	case v.Pool != "" && !state.FollowsPool(name):
-		v.Warning = "its accounts differ from its pool, so it reaches only those in both; saving the pool puts that right"
+	case v.State == stateNoAccounts:
+		v.Warning = "it has no accounts, so its requests are refused; give it accounts"
+	case v.Answers.Differs && v.Answers.SameAs != "":
+		v.Warning = "its pin has other accounts than the key it follows; saving the accounts of that key puts that right"
+	case v.Answers.Differs:
+		v.Warning = "its pin and its list have different accounts, so it reaches only those in both; saving its accounts puts that right"
 	case v.Template != "" && !state.FollowsTemplate(name):
 		v.Warning = "its values differ from its template, or the template is gone; the values shown here are the ones that apply"
 	case len(v.Accounts) == 0:
@@ -395,11 +406,10 @@ func consumerViewOf(state *consumers.State, name string, pin consumers.Pin, acco
 }
 
 type consumerRequest struct {
-	Name     string   `json:"name"`
-	Accounts []string `json:"accounts"`
-	// Template or Pool takes the place of Accounts for a new consumer
+	Name string `json:"name"`
+	answersBody
+	// Template takes the place of the accounts for a new consumer
 	Template string `json:"template"`
-	Pool     string `json:"pool"`
 	Force    bool   `json:"force"`
 
 	// create is set for a new consumer, which may turn the plugin on again
@@ -467,8 +477,11 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 	if err == nil {
 		err = consumers.CheckNote(note)
 	}
-	if err == nil && (req.Template != "" && (req.Accounts != nil || req.Pool != "") || req.Pool != "" && req.Accounts != nil) {
-		err = &updateError{http.StatusBadRequest, "invalid_body", "give accounts, a pool or a template, only one of them"}
+	if err == nil && req.Template != "" && !req.answersBody.empty() {
+		err = &updateError{http.StatusBadRequest, "invalid_body", "the template decides the accounts, leave out accounts, order, next_models and same_as"}
+	}
+	if err == nil {
+		err = req.answersBody.check()
 	}
 	if err == nil && req.Template != "" && (body.Models != nil || body.TokensPerDay != nil || body.TokensPerMonth != nil || body.RequestsPerMinute != nil) {
 		err = &updateError{http.StatusBadRequest, "invalid_body", "the template decides the models and limits, leave them out"}
@@ -481,26 +494,22 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 		refuseConsumer(c, err)
 		return
 	}
-	if said != "" {
-		c.Set(auditDetailKey, said)
-	}
 	req.create = true
 	h.changeConsumer(c, http.StatusCreated, req, func(s *consumers.State) (*consumers.Change, error) {
 		var change *consumers.Change
 		var err error
-		if req.Pool != "" {
-			change, err = s.PlanCreateIn(req.Name, req.Pool, key)
-		} else if req.Template != "" {
+		if req.Template != "" {
 			change, err = s.PlanCreateFrom(req.Name, req.Template, key)
 		} else {
-			var ids []string
-			if ids, err = h.accountIDsLocked(req.Accounts); err == nil {
-				change, err = s.PlanCreate(req.Name, ids, key)
+			var answers consumers.Answers
+			if answers, err = h.answersLocked(s, req.Name, req.answersBody); err == nil {
+				change, err = s.PlanCreate(req.Name, answers, key)
 			}
 		}
 		if err != nil {
 			return nil, err
 		}
+		c.Set(auditDetailKey, strings.TrimSpace(req.said()+" "+said))
 		change.Note = &note
 		change.NewRules(func(m *config.ManagedKey) {
 			for _, edit := range edits {
@@ -511,22 +520,6 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 			return change, nil
 		}
 		return change, needsStore(config.ManagedKeyLimits{}, change.Entry.Limits)
-	})
-}
-
-// PutConsumerAccounts replaces the accounts a consumer reaches. Its key stays.
-func (h *Handler) PutConsumerAccounts(c *gin.Context) {
-	req, err := namedConsumerRequest(c)
-	if err != nil {
-		refuseConsumer(c, err)
-		return
-	}
-	h.changeConsumer(c, http.StatusOK, req, func(s *consumers.State) (*consumers.Change, error) {
-		ids, err := h.accountIDsLocked(req.Accounts)
-		if err != nil {
-			return nil, err
-		}
-		return s.PlanAccounts(req.Name, ids)
 	})
 }
 
@@ -560,15 +553,14 @@ func unnamedKeyRef(c *gin.Context, index *int) (consumers.KeyRef, error) {
 // reaches only the chosen accounts from then on.
 func (h *Handler) AdoptUnnamedKey(c *gin.Context) {
 	var body struct {
-		Index    *int     `json:"index"`
-		Name     string   `json:"name"`
-		Accounts []string `json:"accounts"`
-		Pool     string   `json:"pool"`
-		Force    bool     `json:"force"`
+		Index *int   `json:"index"`
+		Name  string `json:"name"`
+		answersBody
+		Force bool `json:"force"`
 	}
 	err := readConsumerBody(c, &body)
-	if err == nil && body.Pool != "" && body.Accounts != nil {
-		err = &updateError{http.StatusBadRequest, "invalid_body", "give accounts or a pool, not both"}
+	if err == nil {
+		err = body.answersBody.check()
 	}
 	var ref consumers.KeyRef
 	if err == nil {
@@ -581,15 +573,16 @@ func (h *Handler) AdoptUnnamedKey(c *gin.Context) {
 	setAuditTarget(c, body.Name)
 	c.Set(auditDetailKey, "unnamed:"+ref.Fingerprint)
 	force := body.Force || c.Query("force") == "true"
-	h.changeConsumer(c, http.StatusOK, consumerRequest{Name: body.Name, create: true}, func(s *consumers.State) (*consumers.Change, error) {
-		if body.Pool != "" {
-			return s.PlanAdoptIn(body.Name, body.Pool, ref)
-		}
-		ids, err := h.accountIDsLocked(body.Accounts)
+	h.changeConsumer(c, http.StatusOK, consumerRequest{Name: body.Name, answersBody: body.answersBody, create: true}, func(s *consumers.State) (*consumers.Change, error) {
+		answers, err := h.answersLocked(s, body.Name, body.answersBody)
 		if err != nil {
 			return nil, err
 		}
-		return s.PlanAdopt(body.Name, ids, ref, force)
+		change, err := s.PlanAdopt(body.Name, answers, ref, force)
+		if err == nil {
+			c.Set(auditDetailKey, strings.TrimSpace("unnamed:"+ref.Fingerprint+" "+body.said()))
+		}
+		return change, err
 	})
 }
 
@@ -609,16 +602,21 @@ func (h *Handler) DeleteUnnamedKey(c *gin.Context) {
 	})
 }
 
+var (
+	errNameInPath     = &updateError{http.StatusBadRequest, "invalid_body", "the name belongs in the path"}
+	errNoTemplateHere = &updateError{http.StatusBadRequest, "invalid_body", "this route takes no template"}
+)
+
 func namedConsumerRequest(c *gin.Context) (consumerRequest, error) {
 	req, err := readConsumerRequest(c)
-	if err == nil && req.Name != "" {
-		err = &updateError{http.StatusBadRequest, "invalid_body", "the name belongs in the path"}
-	}
-	if err == nil && req.Template != "" {
-		err = &updateError{http.StatusBadRequest, "invalid_body", "this route takes no template"}
-	}
-	if err == nil && req.Pool != "" {
-		err = &updateError{http.StatusBadRequest, "invalid_body", "this route takes no pool"}
+	switch {
+	case err != nil:
+	case req.Name != "":
+		err = errNameInPath
+	case req.Template != "":
+		err = errNoTemplateHere
+	case !req.answersBody.empty():
+		err = &updateError{http.StatusBadRequest, "invalid_body", "this route takes no accounts, order, next_models or same_as"}
 	}
 	req.Name = c.Param("name")
 	return req, err
@@ -643,6 +641,8 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	var (
 		before *consumers.State
 		change *consumers.Change
+		// want is what the config must hold when others change along
+		want *consumers.State
 	)
 	up, err := h.updateConfigV8(func(root *yaml.Node) error {
 		var err error
@@ -674,12 +674,17 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 			return err
 		}
 		if change, err = plan(before); err != nil {
-			return person.plain(err)
+			return person.plain(withFollowers(before, req.Name, person, err))
 		}
 		if err = person.keepsAsk(root, before, req, change); err != nil {
 			return err
 		}
-		if err = person.mayMake(change); err != nil {
+		for _, one := range change.All() {
+			if err = person.mayMake(one); err != nil {
+				return err
+			}
+		}
+		if err = person.mayLead(before, change); err != nil {
 			return err
 		}
 		if err = person.mayRenew(before, change); err != nil {
@@ -690,8 +695,12 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 				return err
 			}
 		}
-		return change.Apply(root)
-	}, func(root *yaml.Node) error { return checkConsumerChange(change, before, root) })
+		if want = nil; len(change.With) == 0 {
+			return change.Apply(root)
+		}
+		want, err = change.ApplyAll(root)
+		return err
+	}, func(root *yaml.Node) error { return checkConsumerChange(change, before, want, root) })
 	if err != nil {
 		refuseConsumer(c, err)
 		return
@@ -700,8 +709,8 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 	// a client that hangs up must not leave the change half applied
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), h.consumerWait())
 	defer cancel()
-	applied := h.applyConsumerChange(ctx, host, up.reload, change)
-	if applied != nil && (change.Pin != nil || change.NoteSum != "") && (change.RulesOnly || change.AddKey == "" && len(change.DropSums) > 0) {
+	applied := h.applyConsumerChange(ctx, host, up.reload, change.All()...)
+	if applied != nil && (change.Pin != nil || change.NoteSum != "") && (change.RulesOnly && len(change.With) == 0 || change.AddKey == "" && len(change.DropSums) > 0) {
 		// it is saved. Undoing could let a key work that was just stopped
 		log.WithError(applied).WithField("consumer", change.Name).Error("consumers: the change is saved but not confirmed by the running gateway")
 		useConfigServerID(c, up.serverID)
@@ -738,7 +747,10 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		out["revoked"] = true
 		out["account_scope_disabled"] = change.Disable
 	} else {
-		after := change.After(before)
+		after := want
+		if after == nil {
+			after = change.After(before)
+		}
 		present := map[string]bool{}
 		for _, key := range before.Keys {
 			present[consumers.Sum(key)] = true
@@ -750,8 +762,12 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 			present[consumers.Sum(change.AddKey)] = true
 		}
 		view := consumerViewOf(after, change.Name, *change.Pin, h.consumerAccounts(), h.consumerOrigins(), present)
-		view.Undo = h.undoRecord().of(change.Name, *change.Pin, person)
+		view.Answers = person.answersFor(after, view.Answers)
+		view.Undo = h.undoRecord().of(after, change.Name, *change.Pin, person)
 		out["consumer"] = view
+		if followers := view.Answers.FollowedBy; change.Leads() && len(followers) > 0 {
+			out["consumers_changed"] = followers
+		}
 	}
 	if change.AddKey != "" {
 		out["key"] = change.AddKey
@@ -775,7 +791,11 @@ func (h *Handler) goBack(ctx context.Context, up *configUpdate, name string, cau
 	return &updateError{http.StatusBadGateway, "not_applied", msg}
 }
 
-func checkConsumerChange(change *consumers.Change, before *consumers.State, root *yaml.Node) error {
+func looseAccountsWarning(names []string) string {
+	return "access.key-accounts has entries whose key is not in access.managed-keys, so they have no effect: " + strings.Join(names, ", ")
+}
+
+func checkConsumerChange(change *consumers.Change, before, want *consumers.State, root *yaml.Node) error {
 	after, err := consumers.FromRoot(root)
 	if err != nil {
 		return err
@@ -783,7 +803,14 @@ func checkConsumerChange(change *consumers.Change, before *consumers.State, root
 	if consumers.BlockTooLarge(root) {
 		return &updateError{http.StatusConflict, "too_many_consumers", "the account-scope block would be larger than the plugin accepts"}
 	}
-	return change.Check(before, after)
+	if want == nil {
+		return change.Check(before, after)
+	}
+	// every step was proven when it was written, see Change.ApplyAll
+	if !after.Same(want) {
+		return &updateError{http.StatusConflict, "unsafe_change", "refused: the saved config would change other client keys"}
+	}
+	return nil
 }
 
 func (h *Handler) consumerWait() time.Duration {

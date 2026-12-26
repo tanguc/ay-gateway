@@ -56,7 +56,7 @@ func TestRulesMoveTheKeyInOneChange(t *testing.T) {
 	if got := after.Entry("acme"); got.ID != id || !got.Paused {
 		t.Errorf("a second rule: %+v", got)
 	}
-	after = step(t, root, func(s *State) (*Change, error) { return s.PlanAccounts("acme", []string{"two.json"}) })
+	after = step(t, root, func(s *State) (*Change, error) { return s.PlanAnswers("acme", Only("two.json"), nil, time.Now()) })
 	if after.Entry("acme") == nil {
 		t.Error("new accounts lost the rules")
 	}
@@ -132,7 +132,7 @@ func TestTheCheckSeesWhatHappensToRules(t *testing.T) {
 	root := rootOf(t, testDoc)
 	step(t, root, pause(true))
 	before := stateOf(t, root)
-	c, err := before.PlanCreate("bot", []string{"one.json"}, "new-key")
+	c, err := before.PlanCreate("bot", Only("one.json"), "new-key")
 	if err != nil {
 		t.Fatal(err)
 	}

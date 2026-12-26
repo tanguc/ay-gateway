@@ -1412,8 +1412,8 @@ type SessionAffinitySelector struct {
 	subagentAffinity  bool
 	rebindOnQuotaOnly bool
 	rebindOnNever     bool
-	// pool is set for the keys of a pool, see selectorOf
-	pool *keyPool
+	// order is set for the keys with an order of their own, see selectorOf
+	order *keyOrder
 }
 
 const (

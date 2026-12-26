@@ -100,7 +100,7 @@ func buildV8Paths() []configPath {
 		{"github-token", "server.github-token"},
 		{"tls", "server.tls"}, {"shutdown-timeout", "server.shutdown-timeout"}, {"supervised", "server.supervised"}, {"remote-lookups", "server.remote-lookups"}, {"commercial-mode", "server.commercial-mode"}, {"discovery", "server.discovery"}, {"kv-store", "server.kv-store"},
 		{"remote-management", "management"}, {"api-keys", "access.api-keys"}, {"managed-keys", "access.managed-keys"}, {"key-templates", "access.key-templates"},
-		{"pools", "access.pools"}, {"pool-keys", "access.pool-keys"},
+		{"key-accounts", "access.key-accounts"},
 		{"keys-paused", "access.keys-paused"}, {"key-notes", "access.key-notes"},
 		{"credential-concurrency", "credentials.concurrency"}, {"credential-in-flight", "credentials.in-flight"},
 		{"force-model-prefix", "routing.force-model-prefix"},
@@ -313,9 +313,6 @@ func (cfg *Config) UnmarshalYAML(node *yaml.Node) error {
 	if err = root.Decode(&decoded); err != nil {
 		return err
 	}
-	if errKeys := decoded.CheckRuledKeys(); errKeys != nil {
-		return errKeys
-	}
 	if errValidate := decoded.Models.Validate(); errValidate != nil {
 		return errValidate
 	}
@@ -367,6 +364,9 @@ func flattenV8(node *yaml.Node) (*yaml.Node, error) {
 		}
 	}
 	root := deepCopyNode(node)
+	if _, err := UpgradePools(root); err != nil {
+		return nil, err
+	}
 	dropRetiredFields(root)
 	for _, path := range v8Aliases {
 		if yamlPath(root, path.old) != nil {
@@ -627,6 +627,9 @@ func normalizeConfigLayout(data []byte, migrate bool, originalSecrets map[string
 	doc.Content[0] = root
 	changed, err := normalizeV8PrivateIPAlias(root, migrate)
 	if err != nil {
+		return nil, false, nil, err
+	}
+	if _, err = UpgradePools(root); err != nil {
 		return nil, false, nil, err
 	}
 	changed = dropRetiredFields(root) || changed

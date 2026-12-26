@@ -45,8 +45,8 @@ type scheduledGenerationMeta struct {
 type authScheduler struct {
 	mu       sync.Mutex
 	strategy schedulerStrategy
-	// poolOf is the pool of the client key behind a request, see Manager.eligibility
-	poolOf              func(context.Context, map[string]any) *keyPool
+	// orderOf is the order of the client key behind a request, see Manager.eligibility
+	orderOf             func(context.Context, map[string]any) *keyOrder
 	weightedSelector    *WeightedRoundRobinSelector
 	providers           map[string]*providerScheduler
 	authProviders       map[string]string
@@ -158,8 +158,8 @@ func restoreReadyViewCursors(view *readyView, state readyViewCursorState) {
 
 func (s *authScheduler) eligibility(ctx context.Context, opts ayexecutor.Options) authSelectionEligibility {
 	e := authSelectionEligibilityForRequest(ctx, opts)
-	if s.poolOf != nil {
-		e.pool = s.poolOf(ctx, opts.Metadata)
+	if s.orderOf != nil {
+		e.order = s.orderOf(ctx, opts.Metadata)
 	}
 	return e
 }

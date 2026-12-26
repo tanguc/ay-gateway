@@ -13,120 +13,34 @@ import (
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 )
 
-// registerPools adds the pools of accounts, what ties a key to one, and the
-// setup of an app.
-func (p *Page) registerPools(api *gin.RouterGroup) {
-	const pools = v8 + "/pools"
-	one := func(c *gin.Context, suffix string) string {
-		return pools + "/" + url.PathEscape(c.Param("name")) + suffix
-	}
-	change := func(c *gin.Context, s session, method, path string) {
-		var req struct {
-			AdminKey string `json:"admin_key"`
+// keyAnswers is who answers a client key, as the page sends it: the accounts,
+// their order and shares, the next models, or the key to follow. What is
+// missing stays as it is.
+type keyAnswers struct {
+	Accounts   json.RawMessage `json:"accounts"`
+	Order      json.RawMessage `json:"order"`
+	NextModels json.RawMessage `json:"next_models"`
+	SameAs     json.RawMessage `json:"same_as"`
+}
+
+// into adds the fields that were sent to the body of a management call.
+func (a keyAnswers) into(body gin.H) gin.H {
+	for name, raw := range map[string]json.RawMessage{"accounts": a.Accounts, "order": a.Order, "next_models": a.NextModels, "same_as": a.SameAs} {
+		if len(raw) > 0 && string(raw) != "null" {
+			body[name] = raw
 		}
-		if readBody(c, &req) && p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
-			p.passPools(c, s, method, path, nil)
-		}
 	}
-	api.GET("/pools", p.signedIn(func(c *gin.Context, s session) {
-		p.passPools(c, s, http.MethodGet, pools, nil)
-	}))
-	api.POST("/pools", p.signedIn(func(c *gin.Context, s session) {
-		p.savePool(c, s, http.MethodPost, pools)
-	}))
-	api.PATCH("/pools/:name", p.signedIn(func(c *gin.Context, s session) {
-		p.savePool(c, s, http.MethodPatch, one(c, ""))
-	}))
-	api.POST("/pools/:name/remove", p.signedIn(func(c *gin.Context, s session) {
-		change(c, s, http.MethodDelete, one(c, ""))
-	}))
-	api.POST("/pools/:name/undo", p.signedIn(func(c *gin.Context, s session) {
-		change(c, s, http.MethodPost, one(c, "/undo"))
-	}))
-	api.PUT("/consumers/:name/pool", p.changeConsumer(http.MethodPut, "/pool"))
+	return body
+}
+
+// registerKeyAccounts adds what goes with the accounts of a key: taking the last
+// change back, the setup of an app, and changes of a bought account.
+func (p *Page) registerKeyAccounts(api *gin.RouterGroup) {
 	api.POST("/consumers/:name/undo", p.changeConsumer(http.MethodPost, "/undo"))
 	api.GET("/consumers/:name/setup", p.signedIn(func(c *gin.Context, s session) {
 		p.pass(c, s, http.MethodGet, v8+"/consumers/"+url.PathEscape(c.Param("name"))+"/setup", url.Values{"app": {c.Query("app")}}, nil)
 	}))
 	api.POST("/providers/change", p.signedIn(p.changeBought))
-}
-
-// savePool passes on the fields that were sent: a missing one stays.
-func (p *Page) savePool(c *gin.Context, s session, method, path string) {
-	var req struct {
-		Name       json.RawMessage `json:"name"`
-		Note       json.RawMessage `json:"note"`
-		Order      json.RawMessage `json:"order"`
-		Accounts   json.RawMessage `json:"accounts"`
-		NextModels json.RawMessage `json:"next_models"`
-		AdminKey   string          `json:"admin_key"`
-	}
-	if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
-		return
-	}
-	p.passPools(c, s, method, path, sent(map[string]json.RawMessage{
-		"name": req.Name, "note": req.Note, "order": req.Order, "accounts": req.Accounts, "next_models": req.NextModels,
-	}))
-}
-
-// passPools is pass for the answers that hold pools. A pool names its
-// accounts, and the names are for who sees accounts and for who is limited to
-// accounts of their own. Others read how many there are.
-func (p *Page) passPools(c *gin.Context, s session, method, path string, body any) {
-	status, raw, ok := p.call(c, s, method, path, nil, body)
-	if !ok {
-		return
-	}
-	if s.who != nil && !s.who.Access.Limited && !s.may(adminpeople.Accounts, adminpeople.See) {
-		raw = withoutPoolAccounts(raw)
-	}
-	c.Data(status, "application/json; charset=utf-8", raw)
-}
-
-// withoutPoolAccounts blanks the ids of the accounts in "pools" and "pool" and
-// leaves out their provider and kind. A pool that cannot be read becomes null.
-func withoutPoolAccounts(raw []byte) []byte {
-	var out map[string]json.RawMessage
-	if json.Unmarshal(raw, &out) != nil {
-		return raw // no object, so no pool
-	}
-	blank := func(pool json.RawMessage) json.RawMessage {
-		var one map[string]json.RawMessage
-		if json.Unmarshal(pool, &one) != nil || one == nil {
-			return json.RawMessage("null")
-		}
-		var accounts []struct {
-			Share   *int `json:"share"`
-			Present bool `json:"present"`
-		}
-		_ = json.Unmarshal(one["accounts"], &accounts)
-		rows := make([]gin.H, len(accounts))
-		for i, a := range accounts {
-			rows[i] = gin.H{"id": "", "share": a.Share, "present": a.Present}
-		}
-		one["accounts"], _ = json.Marshal(rows)
-		without, _ := json.Marshal(one)
-		return without
-	}
-	if list, there := out["pools"]; there {
-		var pools []json.RawMessage
-		_ = json.Unmarshal(list, &pools)
-		for i := range pools {
-			pools[i] = blank(pools[i])
-		}
-		if pools == nil {
-			pools = []json.RawMessage{}
-		}
-		out["pools"], _ = json.Marshal(pools)
-	}
-	if one, there := out["pool"]; there {
-		out["pool"] = blank(one)
-	}
-	without, err := json.Marshal(out)
-	if err != nil {
-		return []byte("{}")
-	}
-	return without
 }
 
 // changeBought changes a bought account: ranks, models, note, and what changeWay

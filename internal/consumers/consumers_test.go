@@ -120,13 +120,13 @@ func TestApplyWritesTheExactConfig(t *testing.T) {
 		want func(string) string
 	}{
 		{"create", func(s *State) (*Change, error) {
-			return s.PlanCreate("bot", []string{"client-1.json", "one.json"}, "new-key")
+			return s.PlanCreate("bot", Only("client-1.json", "one.json"), "new-key")
 		}, func(doc string) string {
 			doc = strings.Replace(doc, "- acme-key # made by ay\n", "- acme-key # made by ay\n    - \"new-key\"\n", 1)
 			return doc + "        bot:\n          scope: client\n          credentials:\n            - \"client-1.json\"\n" +
 				"          shared:\n            - \"one.json\"\n          client_keys_sha256:\n            - \"" + sum + "\"\n"
 		}},
-		{"accounts", func(s *State) (*Change, error) { return s.PlanAccounts("acme", []string{"two.json"}) }, func(doc string) string {
+		{"accounts", func(s *State) (*Change, error) { return s.PlanAnswers("acme", Only("two.json"), nil, time.Now()) }, func(doc string) string {
 			doc = strings.Replace(doc, `["one.json"]`, "\n            - \"two.json\"", 1)
 			doc = strings.Replace(doc, "credentials: \n", "credentials:\n", 1)
 			return strings.Replace(doc, `client_keys_sha256: ["`+Sum("acme-key")+`"]`, "client_keys_sha256:\n            - \""+Sum("acme-key")+`"`, 1)
@@ -189,7 +189,7 @@ func TestRevokeOfTheLastPinTurnsThePluginOff(t *testing.T) {
 func TestPlanRefusals(t *testing.T) {
 	s := stateOf(t, rootOf(t, testDoc))
 	one := []string{"one.json"}
-	create := func(name string) error { _, err := s.PlanCreate(name, one, "new-key"); return err }
+	create := func(name string) error { _, err := s.PlanCreate(name, Only(one...), "new-key"); return err }
 	for name, want := range map[string]string{
 		"acme": "name_in_use", "client": "name_in_use", "main": "name_in_use",
 		"Acme": "invalid_name", "": "invalid_name", "a:b": "invalid_name", "first-key": "invalid_name",
@@ -206,7 +206,7 @@ func TestPlanRefusals(t *testing.T) {
 	for _, plan := range []func() (*Change, error){
 		func() (*Change, error) { return s.PlanRevoke("nobody") },
 		func() (*Change, error) { return s.PlanKey("nobody", "k", time.Now(), nil) },
-		func() (*Change, error) { return s.PlanAccounts("nobody", one) },
+		func() (*Change, error) { return s.PlanAnswers("nobody", Only(one...), nil, time.Now()) },
 	} {
 		if _, err := plan(); code(err) != "not_found" {
 			t.Errorf("err = %v, want not_found", err)
@@ -222,7 +222,7 @@ func TestPlanRefusals(t *testing.T) {
 func TestCheckRefusesAnythingButThePlannedChange(t *testing.T) {
 	base := func() *State { return stateOf(t, rootOf(t, testDoc)) }
 	before := base()
-	c, err := before.PlanCreate("bot", []string{"one.json"}, "new-key")
+	c, err := before.PlanCreate("bot", Only("one.json"), "new-key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestNamesCoverEveryKey(t *testing.T) {
 func TestNamesThatLookLikeTokensAreRefused(t *testing.T) {
 	s := &State{Keys: []string{"k"}, PluginsEnabled: true, Enabled: true, DefaultScope: "main"}
 	refused := func(name string) bool {
-		_, err := s.PlanCreate(name, []string{"a.json"}, "new-key")
+		_, err := s.PlanCreate(name, Only("a.json"), "new-key")
 		var e *Error
 		return errors.As(err, &e) && e.Code == "invalid_name" && !strings.Contains(e.Message, name)
 	}

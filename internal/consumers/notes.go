@@ -145,7 +145,7 @@ func (s *State) planOwnKey(name string, old Pin, entry config.ManagedKey, key st
 		return nil, refuse("no_key", "the gateway has no key for this consumer that could go on working")
 	}
 	entry.Keys = keys
-	c := s.settle(name, old, entry, now)
+	c := s.settle(name, old, entry, now, s.Own(name) != nil)
 	c.AddKey, c.Pin.KeySums = key, slices.Concat([]string{Sum(key)}, c.Pin.KeySums)
 	c.AddPlain = true
 	return c, nil

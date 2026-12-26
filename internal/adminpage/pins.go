@@ -121,19 +121,19 @@ func (p *Page) listConsumers(c *gin.Context, s session) {
 func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 	return p.signedIn(func(c *gin.Context, s session) {
 		var req struct {
-			Accounts    []string `json:"accounts"`
-			Template    string   `json:"template"`
-			Pool        string   `json:"pool"`
-			ConfirmName string   `json:"confirm_name"`
-			AdminKey    string   `json:"admin_key"`
-			Overlap     int64    `json:"overlap_minutes"`
+			keyAnswers
+			Template    string `json:"template"`
+			ConfirmName string `json:"confirm_name"`
+			AdminKey    string `json:"admin_key"`
+			Overlap     int64  `json:"overlap_minutes"`
 		}
 		if !readBody(c, &req) {
 			return
 		}
 		name := c.Param("name")
 		put := func(what string) bool { return method == http.MethodPut && suffix == what }
-		if put("/template") != (req.Template != "") || put("/pool") != (req.Pool != "") || req.Accounts != nil && !put("/accounts") || req.Overlap != 0 && suffix != "/key" {
+		answers := req.keyAnswers.into(gin.H{})
+		if put("/template") != (req.Template != "") || put("/accounts") != (len(answers) > 0) || req.Overlap != 0 && suffix != "/key" {
 			refuse(c, http.StatusBadRequest, "invalid_body", "The gateway could not read this request.")
 			return
 		}
@@ -156,11 +156,8 @@ func (p *Page) changeConsumer(method, suffix string) gin.HandlerFunc {
 		}
 		var body any
 		if method == http.MethodPut {
-			body = gin.H{"accounts": req.Accounts}
-			if req.Template != "" {
+			if body = answers; req.Template != "" {
 				body = gin.H{"template": req.Template}
-			} else if req.Pool != "" {
-				body = gin.H{"pool": req.Pool}
 			}
 		} else if suffix == "/key" {
 			body = gin.H{"overlap_minutes": req.Overlap}
@@ -248,12 +245,11 @@ func (p *Page) mayForce(c *gin.Context, s session, name, suffix string, overlap 
 func (p *Page) changeUnnamed(method, suffix string) gin.HandlerFunc {
 	return p.signedIn(func(c *gin.Context, s session) {
 		var req struct {
-			Index       *int     `json:"index"`
-			Name        string   `json:"name"`
-			Accounts    []string `json:"accounts"`
-			Pool        string   `json:"pool"`
-			ConfirmName string   `json:"confirm_name"`
-			AdminKey    string   `json:"admin_key"`
+			Index *int   `json:"index"`
+			Name  string `json:"name"`
+			keyAnswers
+			ConfirmName string `json:"confirm_name"`
+			AdminKey    string `json:"admin_key"`
 		}
 		if !readBody(c, &req) || !p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
 			return
@@ -286,6 +282,6 @@ func (p *Page) changeUnnamed(method, suffix string) gin.HandlerFunc {
 			p.passKeys(c, s, method, target, url.Values{"index": {strconv.Itoa(*req.Index)}}, nil)
 			return
 		}
-		p.passKeys(c, s, method, target, nil, gin.H{"index": *req.Index, "name": req.Name, "accounts": req.Accounts, "pool": req.Pool, "force": own})
+		p.passKeys(c, s, method, target, nil, req.keyAnswers.into(gin.H{"index": *req.Index, "name": req.Name, "force": own}))
 	})
 }

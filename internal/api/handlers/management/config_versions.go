@@ -474,7 +474,6 @@ func checkGoingBack(now, old, next *yaml.Node, stay []string) error {
 type followView struct {
 	Account   string   `json:"account"`
 	Consumers []string `json:"consumers"`
-	Pools     []string `json:"pools"`
 	Templates []string `json:"templates"`
 }
 
@@ -492,7 +491,7 @@ type wayBack struct {
 // planBack works out the config that going back to old gives. An account
 // whose key is the same but whose name, address or way out differs has another
 // id there. What names it follows, as it does when one of the three is changed
-// on the page: otherwise the keys and pools of now would name an account that
+// on the page: otherwise the keys of now would name an account that
 // is gone, and reach nothing.
 func planBack(host AccountScopeHost, now, old *yaml.Node, live []*coreauth.Auth) (*wayBack, error) {
 	stay := staying(host, now, old)
@@ -528,18 +527,14 @@ func planBack(host AccountScopeHost, now, old *yaml.Node, live []*coreauth.Auth)
 		path := "api-keys." + m.Provider + "[]"
 		at := slices.IndexFunc(plan.follows, func(f followView) bool { return f.Account == path })
 		if at < 0 {
-			at, plan.follows = len(plan.follows), append(plan.follows, followView{Account: path, Consumers: []string{}, Pools: []string{}, Templates: []string{}})
+			at, plan.follows = len(plan.follows), append(plan.follows, followView{Account: path, Consumers: []string{}, Templates: []string{}})
 		}
 		view := &plan.follows[at]
 		glob := func(g string) bool { return strings.TrimSpace(g) == consumers.Glob(m.From) }
 		for name, pin := range state.Pins {
-			if slices.ContainsFunc(pin.Credentials, glob) || slices.ContainsFunc(pin.Shared, glob) {
+			order, _ := state.Order(name)
+			if slices.ContainsFunc(pin.Credentials, glob) || slices.ContainsFunc(pin.Shared, glob) || slices.Contains(order.IDs(), m.From) {
 				view.Consumers = append(view.Consumers, name)
-			}
-		}
-		for i := range state.Pools {
-			if slices.Contains(state.Pools[i].IDs(), m.From) {
-				view.Pools = append(view.Pools, state.Pools[i].Name)
 			}
 		}
 		for i := range state.Templates {
@@ -548,9 +543,9 @@ func planBack(host AccountScopeHost, now, old *yaml.Node, live []*coreauth.Auth)
 			}
 		}
 	}
-	plan.follows = slices.DeleteFunc(plan.follows, func(f followView) bool { return len(f.Consumers)+len(f.Pools)+len(f.Templates) == 0 })
+	plan.follows = slices.DeleteFunc(plan.follows, func(f followView) bool { return len(f.Consumers)+len(f.Templates) == 0 })
 	for i := range plan.follows {
-		for _, list := range []*[]string{&plan.follows[i].Consumers, &plan.follows[i].Pools, &plan.follows[i].Templates} {
+		for _, list := range []*[]string{&plan.follows[i].Consumers, &plan.follows[i].Templates} {
 			slices.Sort(*list)
 			*list = slices.Compact(*list)
 		}
@@ -770,7 +765,7 @@ func ownerOnly(now, next *yaml.Node) []string {
 // would change: another key, name, model or rank, or one that comes or goes.
 // What answers there reads everybody's questions, so such a version is for
 // owners like every other change of these accounts. The key itself, its lists
-// and its pool are settings a version never changes, except that an id in them
+// are settings a version never changes, except that an id in them
 // follows its account: such an account is one the key reaches, so that is for
 // owners too. A login the key reaches takes its models from the settings for
 // all logins of its provider, so a version with others there is one as well.

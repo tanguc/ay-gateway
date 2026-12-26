@@ -40,8 +40,8 @@ type modelSteps struct {
 	release func()
 }
 
-// stepsFor returns the models the pool of the client key goes on with, as far as
-// the rules of the key allow them.
+// stepsFor returns the models a client key goes on with, as far as the
+// rules of the key allow them.
 func (h *BaseAPIHandler) stepsFor(ctx context.Context, model, alt string, body []byte, options modelExecutionOptions) (context.Context, *modelSteps) {
 	if ctx == nil || h.AuthManager == nil || options.InternalSource || options.ForcedProvider != "" || options.AuthSelectionModel != "" {
 		return ctx, nil
@@ -98,7 +98,7 @@ func (s *modelSteps) next(ctx context.Context, model string, errMsg *interfaces.
 			continue
 		}
 		log.WithField("request_id", logging.GetRequestID(ctx)).
-			Infof("no account of the pool can serve %q now (status %d), going on with %q", model, errMsg.StatusCode, one)
+			Infof("no account of the key can serve %q now (status %d), going on with %q", model, errMsg.StatusCode, one)
 		tries.GoOn(ctx, s.asked, one)
 		return one
 	}
@@ -176,8 +176,8 @@ func contextFor(ctx context.Context, model string) context.Context {
 
 type runCall func(ctx context.Context, model string, body []byte, options modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage)
 
-// runSteps runs a request, and goes on with other models if the pool of its key
-// says so.
+// runSteps runs a request, and goes on with other models if its client key says
+// so.
 func (h *BaseAPIHandler) runSteps(ctx context.Context, model, alt string, body []byte, options modelExecutionOptions, run runCall) ([]byte, http.Header, *interfaces.ErrorMessage) {
 	ctx, options.steps = h.stepsFor(ctx, model, alt, body, options)
 	steps := options.steps

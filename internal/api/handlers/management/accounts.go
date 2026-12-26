@@ -62,9 +62,10 @@ func (h *Handler) accountAuths() []*coreauth.Auth {
 	return slices.DeleteFunc(manager.List(), func(a *coreauth.Auth) bool { return a == nil || a.ID == "" })
 }
 
+const maxAccountNote = 500
+
 type accountUse struct {
 	Consumers []string `json:"consumers"`
-	Pools     []string `json:"pools"`
 }
 
 type accountKeyRow struct {
@@ -105,7 +106,7 @@ type accountRow struct {
 	Priority int                    `json:"priority"`
 	// Weight is missing when the keys of the account have different ones
 	Weight *int `json:"weight,omitempty"`
-	// AccountIDs are the ids pools and keys name it by
+	// AccountIDs are the ids keys name it by
 	AccountIDs []string           `json:"account_ids"`
 	Keys       []accountKeyRow    `json:"keys,omitempty"`
 	Models     []boughtkeys.Model `json:"models,omitempty"`
@@ -145,15 +146,13 @@ func accountState(auth *coreauth.Auth, now time.Time) (string, *time.Time) {
 }
 
 func usersOfAccount(state *consumers.State, ids ...string) *accountUse {
-	use := &accountUse{Consumers: []string{}, Pools: []string{}}
+	use := &accountUse{Consumers: []string{}}
 	for _, name := range slices.Sorted(maps.Keys(state.Pins)) {
-		if slices.ContainsFunc(ids, func(id string) bool { return id != "" && state.Reaches(state.Pins[name], id) }) {
+		order, _ := state.Order(name)
+		if slices.ContainsFunc(ids, func(id string) bool {
+			return id != "" && (state.Reaches(state.Pins[name], id) || slices.Contains(order.IDs(), id))
+		}) {
 			use.Consumers = append(use.Consumers, name)
-		}
-	}
-	for i := range state.Pools {
-		if slices.ContainsFunc(state.Pools[i].IDs(), func(id string) bool { return slices.Contains(ids, id) }) {
-			use.Pools = append(use.Pools, state.Pools[i].Name)
 		}
 	}
 	return use
@@ -366,7 +365,7 @@ func (h *Handler) PatchBoughtKeys(c *gin.Context) {
 	case err != nil:
 	case body.Group == nil || body.Ranks == nil && body.Models == nil && body.Note == nil:
 		err = &updateError{http.StatusBadRequest, "invalid_body", "name the provider, the group and its name, and at least one of ranks, models and note"}
-	case body.Note != nil && utf8.RuneCountInString(*body.Note) > maxPoolNote:
+	case body.Note != nil && utf8.RuneCountInString(*body.Note) > maxAccountNote:
 		err = &updateError{http.StatusBadRequest, "too_long", "the note can have 500 characters"}
 	}
 	if err != nil {

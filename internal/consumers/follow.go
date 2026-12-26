@@ -16,7 +16,7 @@ const ReplacedMark = "# replaced, goes with the next one"
 
 // Follow puts the new id of each account in the place of its old one wherever
 // the config names it: the lists of account-scope, the key templates and the
-// pools. inUse has "config" for the id of every key in the config and "live"
+// lists of the keys. inUse has "config" for the id of every key in the config and "live"
 // for the others the running gateway still has, both as globs.
 func Follow(root *yaml.Node, from, to []string, inUse map[string]string) {
 	seq := func(n *yaml.Node) []*yaml.Node {
@@ -34,8 +34,8 @@ func Follow(root *yaml.Node, from, to []string, inUse map[string]string) {
 				}
 			}
 		}
-		for _, pool := range seq(child(root, "access", "pools")) {
-			for _, one := range seq(child(pool, "accounts")) {
+		for _, order := range seq(child(root, "access", "key-accounts")) {
+			for _, one := range seq(child(order, "accounts")) {
 				if id := child(one, "id"); !absent(id) && id.Value == from[i] {
 					id.Value = to[i]
 				}

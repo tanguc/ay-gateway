@@ -26,7 +26,7 @@ func (s session) namesAccounts() bool {
 // readsNames says whether this session reads which account a line is about, in
 // the usage, the limits, the tries, the logs and the history: with the right
 // for the names alone too. That right opens no route, and the answers about
-// keys, pools and people stay with namesAccounts.
+// keys and people stay with namesAccounts.
 func (s session) readsNames() bool {
 	return s.namesAccounts() || s.who.Access.May(adminpeople.Accounts, adminpeople.Names)
 }
@@ -107,11 +107,16 @@ func set(one map[string]json.RawMessage, field string, with func(json.RawMessage
 }
 
 // withoutConsumerAccounts takes the names out of one client key: its accounts,
-// the patterns of its pin, and the accounts an undo would go back to.
+// the patterns of its pin, the list of who answers it, and the accounts an undo would go back to.
 func withoutConsumerAccounts(one map[string]json.RawMessage) {
 	set(one, "accounts", func(v json.RawMessage) json.RawMessage { return unnamed(v, "disabled") })
 	set(one, "credential_globs", blanks)
 	set(one, "shared_globs", blanks)
+	set(one, "answers", func(v json.RawMessage) json.RawMessage {
+		return inObject(v, func(answers map[string]json.RawMessage) {
+			set(answers, "accounts", func(v json.RawMessage) json.RawMessage { return unnamed(v, "share") })
+		})
+	})
 	set(one, "undo", func(v json.RawMessage) json.RawMessage {
 		return inObject(v, func(undo map[string]json.RawMessage) { set(undo, "accounts", blanks) })
 	})
@@ -321,7 +326,8 @@ func (p *Page) hidden(c *gin.Context, s session) (*accountNames, bool) {
 }
 
 // keysRoutes are the management routes whose target in the history is a key, a
-// pool, a setting or a plugin. Every other one can act on an account, also by
+// setting or a plugin. The history can still have lines of /pools, a route of
+// versions up to 0.12. Every other one can act on an account, also by
 // a query, so its target is not for who does not see accounts.
 var keysRoutes = []string{"access", "config", "config-file", "config-versions", "config.yaml", "consumers", "gateway", "key-templates", "observability", "plugins", "pools", "server", "unnamed-keys"}
 

@@ -59,11 +59,14 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 			return false
 		}
 		_, ok := scopes.Pins[name]
-		return ok || scopes.Template(name) != nil || scopes.Pools.Pool(name) != nil
+		return ok || scopes.Template(name) != nil
 	})
 	clientkeys.Default().Set(&newCfg.SDKConfig, scopes.PinNames())
-	if len(newCfg.ManagedKeys)+len(newCfg.PoolKeys) > 0 && !slices.ContainsFunc(newCfg.APIKeys, config.IsKeyGuard) {
+	if len(newCfg.ManagedKeys) > 0 && !slices.ContainsFunc(newCfg.APIKeys, config.IsKeyGuard) {
 		log.Warn("access.managed-keys was edited by hand and access.api-keys has no guard entry: an older gateway version could let everyone in. Any change through the management API adds it")
+	}
+	if scopes != nil && len(scopes.LooseAccounts()) > 0 {
+		log.Warnf("access.key-accounts has %d entries whose key is not in access.managed-keys, so they have no effect. GET /v8/management/consumers names them", len(scopes.LooseAccounts()))
 	}
 	if s.tunnelHub != nil {
 		s.tunnelHub.UpdateAllowedAPIKeys(newCfg.ClientKeys())

@@ -138,11 +138,16 @@ func (p Person) keepsAsk(root *yaml.Node, before *consumers.State, req consumerR
 	if slices.ContainsFunc(sums, func(sum string) bool { return names[sum] == ask }) {
 		return errAskKey
 	}
+	// it can follow another key, and then that one says who answers
+	if before.SameAs(ask) == change.Name && change.Name != "" && change.Moves(before) ||
+		slices.ContainsFunc(change.With, func(one *consumers.Change) bool { return one.Name == ask }) {
+		return errAskKey
+	}
 	return nil
 }
 
-// AskReach says which accounts the key of Ask AI reaches: the ones of its pool
-// and the ones its lists name, also one that is not there now and would be
+// AskReach says which accounts the key of Ask AI reaches: the ones of its list
+// and the ones its pin names, also one that is not there now and would be
 // reached when it comes. It is nil without such a key. What changes one of
 // them is for owners, like the key itself: every route that does asks this.
 func AskReach(root *yaml.Node) func(id string) bool {
@@ -158,24 +163,19 @@ func AskReach(root *yaml.Node) func(id string) bool {
 	if !ok {
 		return nil
 	}
-	var pool []string
-	if _, one := state.PoolOf(ask); one != nil {
-		pool = one.IDs()
-	}
-	return func(id string) bool { return id != "" && (slices.Contains(pool, id) || pin.Names(id)) }
+	order, _ := state.Order(ask)
+	ids := order.IDs()
+	return func(id string) bool { return id != "" && (slices.Contains(ids, id) || pin.Names(id)) }
 }
 
-// keepsAskShared is keepsAsk for a pool or a key template the key follows.
+// keepsAskShared is keepsAsk for a key template the key follows.
 func (p Person) keepsAskShared(root *yaml.Node, before *consumers.State, sc consumers.SharedChange) error {
 	ask := askConsumer(root)
 	if p.ID == "" || p.Owner || ask == "" {
 		return nil
 	}
 	var users []string
-	switch one := sc.(type) {
-	case *consumers.PoolChange:
-		users = append(before.PoolUsers(one.Name), before.PoolUsers(one.Was)...)
-	case *consumers.TemplateChange:
+	if one, ok := sc.(*consumers.TemplateChange); ok {
 		users = before.UsersOf(one.Name)
 	}
 	if slices.Contains(users, ask) || slices.ContainsFunc(sc.Followers(), func(c *consumers.Change) bool { return c.Name == ask }) {
@@ -190,8 +190,7 @@ var limitedRoutes = []string{
 	"GET /v8/management/consumers", "POST /v8/management/consumers", "PUT /v8/management/consumers/:name/accounts", "PATCH /v8/management/consumers/:name/rules",
 	"POST /v8/management/consumers/:name/key", "DELETE /v8/management/consumers/:name", "GET /v8/management/consumers/:name/answers",
 	"PUT /v8/management/consumers/:name/template", "DELETE /v8/management/consumers/:name/template",
-	"PUT /v8/management/consumers/:name/pool", "POST /v8/management/consumers/:name/undo", "GET /v8/management/consumers/:name/setup",
-	"GET /v8/management/pools", "POST /v8/management/pools", "PATCH /v8/management/pools/:name", "DELETE /v8/management/pools/:name", "POST /v8/management/pools/:name/undo",
+	"POST /v8/management/consumers/:name/undo", "GET /v8/management/consumers/:name/setup",
 	"PUT /v8/management/consumers/:name/note", "DELETE /v8/management/consumers/:name/overlap",
 	"GET /v8/management/key-templates", "POST /v8/management/key-templates", "PATCH /v8/management/key-templates/:name", "DELETE /v8/management/key-templates/:name",
 }
@@ -220,43 +219,25 @@ func (p Person) mayTouch(before *consumers.State, req consumerRequest) error {
 	}
 	// before anything is looked up, so the answer is the same whether the
 	// gateway has such an account or not
-	if slices.ContainsFunc(req.Accounts, func(id string) bool { return !slices.Contains(p.Accounts, id) }) {
+	if slices.ContainsFunc(req.ids(), func(id string) bool { return !slices.Contains(p.Accounts, id) }) {
 		return errOutside
 	}
 	if req.Template != "" && !p.sees(before.Template(req.Template)) {
 		return consumers.NoTemplate()
 	}
-	if req.Pool != "" && !p.seesPool(before.Pools.Pool(req.Pool)) {
-		return consumers.NoPool()
+	if pin, ok := before.Pins[req.SameAs]; req.SameAs != "" && (!ok || !p.within(pin)) {
+		return consumers.NoConsumer()
 	}
 	return nil
 }
 
-// seesPool says whether a pool is within the person's accounts.
-func (p Person) seesPool(pool *config.Pool) bool {
-	return !p.Limited || pool != nil && !slices.ContainsFunc(pool.IDs(), func(id string) bool { return !slices.Contains(p.Accounts, id) })
-}
-
-// sharesPool says whether a consumer outside the person's accounts uses a pool.
-func (p Person) sharesPool(state *consumers.State, name string) bool {
-	return p.Limited && slices.ContainsFunc(state.PoolUsers(name), func(user string) bool {
-		pin, ok := state.Pins[user]
+// mayLead refuses a limited person a change of who answers when a key they
+// cannot see follows this one.
+func (p Person) mayLead(before *consumers.State, change *consumers.Change) error {
+	if p.Limited && change.Leads() && slices.ContainsFunc(before.FollowersOf(change.Name), func(name string) bool {
+		pin, ok := before.Pins[name]
 		return !ok || !p.within(pin)
-	})
-}
-
-// mayPool is mayTouch for a pool. A change of it reaches every key that uses it.
-func (p Person) mayPool(before *consumers.State, name string, create bool, accounts []string) error {
-	if !p.Limited {
-		return nil
-	}
-	if !create && (before.Pools.Pool(name) == nil || !p.seesPool(before.Pools.Pool(name))) {
-		return &updateError{http.StatusNotFound, "not_found", "no pool has this name"}
-	}
-	if !create && p.sharesPool(before, name) {
-		return &updateError{http.StatusConflict, "pool_shared", "keys that are not yours use this pool too, so it can't be changed or removed here"}
-	}
-	if slices.ContainsFunc(accounts, func(id string) bool { return !slices.Contains(p.Accounts, id) }) {
+	}) {
 		return errOutside
 	}
 	return nil
@@ -291,9 +272,14 @@ func (p Person) mayRenew(before *consumers.State, change *consumers.Change) erro
 	return &updateError{http.StatusConflict, "sees_all_usage", "this consumer sees the usage of everyone, and so would a key that is made or kept for it. Only an owner can do this, or set its usage access to own first. Revoking and pausing it work"}
 }
 
-// others says whether a consumer outside the person's accounts uses a template.
+// others says whether a consumer outside the person's accounts uses a template,
+// or follows one that does.
 func (p Person) others(state *consumers.State, name string) bool {
-	return p.Limited && slices.ContainsFunc(state.UsersOf(name), func(user string) bool {
+	users := state.UsersOf(name)
+	for _, user := range slices.Clone(users) {
+		users = append(users, state.FollowersOf(user)...)
+	}
+	return p.Limited && slices.ContainsFunc(users, func(user string) bool {
 		pin, ok := state.Pins[user]
 		return !ok || !p.within(pin)
 	})

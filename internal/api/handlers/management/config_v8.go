@@ -176,7 +176,12 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 			*dst = *update.Content[0]
 		}
 	}
-	if err = config.NormalizeV8ConfigAliases(root); err != nil {
+	err = config.NormalizeV8ConfigAliases(root)
+	if err == nil {
+		// what is sent can be a file from an older version
+		_, err = config.UpgradePools(root)
+	}
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_config", "message": err.Error()})
 		return
 	}

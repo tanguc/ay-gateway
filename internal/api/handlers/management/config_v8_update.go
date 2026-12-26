@@ -175,9 +175,9 @@ func asUpdateError(err error) *updateError {
 	if errors.As(err, &refused) {
 		status := http.StatusConflict
 		switch refused.Code {
-		case "invalid_name", "invalid_note", "invalid_order", "invalid_shares", "invalid_models", "no_accounts", "unsupported_account", "ambiguous_scope", "mixed_scopes":
+		case "invalid_name", "invalid_note", "invalid_order", "invalid_shares", "invalid_models", "invalid_body", "no_accounts", "unsupported_account", "ambiguous_scope", "mixed_scopes":
 			status = http.StatusBadRequest
-		case "not_found", "no_template", "no_pool":
+		case "not_found", "no_template":
 			status = http.StatusNotFound
 		}
 		return &updateError{status, refused.Code, refused.Message}

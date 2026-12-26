@@ -311,7 +311,7 @@ func (m *Manager) normalizeSessionAffinityNeverTerminalError(err error, provider
 	if errors.As(err, &cooldownErr) && cooldownErr != nil {
 		return err
 	}
-	affinity, ok := selectorOf(m.poolFor(context.Background(), opts.Metadata), m.Selector()).(*SessionAffinitySelector)
+	affinity, ok := selectorOf(m.orderFor(context.Background(), opts.Metadata), m.Selector()).(*SessionAffinitySelector)
 	if !ok || affinity == nil || !affinity.rebindOnNever {
 		return err
 	}

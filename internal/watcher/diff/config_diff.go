@@ -250,13 +250,8 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	} else if !reflect.DeepEqual(oldCfg.ManagedKeys, newCfg.ManagedKeys) {
 		changes = append(changes, "managed-keys: updated (count unchanged, redacted)")
 	}
-	if len(oldCfg.PoolKeys) != len(newCfg.PoolKeys) {
-		changes = append(changes, fmt.Sprintf("pool-keys count: %d -> %d", len(oldCfg.PoolKeys), len(newCfg.PoolKeys)))
-	} else if !reflect.DeepEqual(oldCfg.PoolKeys, newCfg.PoolKeys) {
-		changes = append(changes, "pool-keys: updated (count unchanged, redacted)")
-	}
-	if !reflect.DeepEqual(oldCfg.Pools, newCfg.Pools) {
-		changes = append(changes, fmt.Sprintf("pools: updated (%d -> %d)", len(oldCfg.Pools), len(newCfg.Pools)))
+	if !reflect.DeepEqual(oldCfg.KeyAccounts, newCfg.KeyAccounts) {
+		changes = append(changes, fmt.Sprintf("key-accounts: updated (%d -> %d)", len(oldCfg.KeyAccounts), len(newCfg.KeyAccounts)))
 	}
 	if (oldCfg.KeysPaused == nil) != (newCfg.KeysPaused == nil) {
 		changes = append(changes, fmt.Sprintf("keys-paused: %t -> %t", oldCfg.KeysPaused != nil, newCfg.KeysPaused != nil))

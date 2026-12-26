@@ -104,15 +104,14 @@ func (h *Handler) GetConsumerSetup(c *gin.Context) {
 	}
 	reaches := func(string) bool { return false }
 	if ok {
-		reaches = state.Reach(consumers.Sum(key))
+		reaches = state.Serves(consumers.Sum(key))
 	}
-	_, pool := state.PoolOf(name)
+	order, ruled := state.Order(name)
 	entry := state.Entry(name)
 	allowed := clientkeys.Default().ModelFilter(key)
 	models, seen := []setupModel{}, map[string]bool{}
 	for _, auth := range h.accountAuths() {
-		// a pool counts on its own, too: the pin can be from before an edit by hand
-		if auth.Disabled || !reaches(auth.ID) || entry != nil && entry.Pool != "" && (pool == nil || !slices.Contains(pool.IDs(), auth.ID)) {
+		if auth.Disabled || !reaches(auth.ID) {
 			continue
 		}
 		for _, model := range registry.GetGlobalRegistry().GetModelsForClient(auth.ID) {
@@ -125,15 +124,14 @@ func (h *Handler) GetConsumerSetup(c *gin.Context) {
 	slices.SortFunc(models, func(a, b setupModel) int { return strings.Compare(a.ID, b.ID) })
 
 	limits := gin.H{"models": []string{}, "tokens_per_day": nil, "tokens_per_month": nil, "requests_per_minute": nil, "expires_at": nil}
-	poolName, next := "", []string{}
+	next := []string{}
 	if entry != nil {
 		rules := rulesOf(entry)
 		limits = gin.H{"models": append([]string{}, rules.Models...), "tokens_per_day": rules.TokensPerDay, "tokens_per_month": rules.TokensPerMonth,
 			"requests_per_minute": rules.RequestsPerMinute, "expires_at": rules.ExpiresAt}
-		poolName = entry.Pool
 	}
-	if pool != nil && pool.NextModels.On {
-		for _, model := range pool.NextModels.Models {
+	if ruled && order.NextModels.On {
+		for _, model := range order.NextModels.Models {
 			if allowed == nil || allowed(model) {
 				next = append(next, model)
 			}
@@ -150,7 +148,7 @@ func (h *Handler) GetConsumerSetup(c *gin.Context) {
 	base, from := h.baseAddress(c)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
-		"consumer": name, "app": app, "state": status, "pool": poolName,
+		"consumer": name, "app": app, "state": status,
 		"addresses":    gin.H{"base": base, "claude": base, "openai": base + "/v1", "gemini": base},
 		"address_from": from, "only_this_machine": onlyHere(base),
 		"models": models, "limits": limits, "next_models": next,

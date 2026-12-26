@@ -62,16 +62,15 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 
 	api.POST("/consumers", p.signedIn(func(c *gin.Context, s session) {
 		var req struct {
-			Name     string   `json:"name"`
-			Accounts []string `json:"accounts"`
-			Template string   `json:"template"`
-			Pool     string   `json:"pool"`
-			Note     string   `json:"note"`
-			AdminKey string   `json:"admin_key"`
+			Name     string `json:"name"`
+			Template string `json:"template"`
+			Note     string `json:"note"`
+			AdminKey string `json:"admin_key"`
+			keyAnswers
 			keyRules
 		}
 		if readBody(c, &req) && p.confirmed(c, s, strings.TrimSpace(req.AdminKey)) {
-			p.passKeys(c, s, http.MethodPost, v8+"/consumers", nil, req.keyRules.into(gin.H{"name": req.Name, "accounts": req.Accounts, "template": req.Template, "pool": req.Pool, "note": req.Note}))
+			p.passKeys(c, s, http.MethodPost, v8+"/consumers", nil, req.keyAnswers.into(req.keyRules.into(gin.H{"name": req.Name, "template": req.Template, "note": req.Note})))
 		}
 	}))
 	api.PUT("/consumers/:name/accounts", p.changeConsumer(http.MethodPut, "/accounts"))
@@ -82,7 +81,7 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 	api.PUT("/keys/:fingerprint/note", p.signedIn(p.noteUnnamed))
 	api.POST("/keys/:fingerprint/revoke", p.changeUnnamed(http.MethodDelete, ""))
 	p.registerTemplates(api)
-	p.registerPools(api)
+	p.registerKeyAccounts(api)
 	p.registerVersions(api)
 	p.registerAccounts(api)
 	p.registerProviders(api)

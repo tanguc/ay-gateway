@@ -105,11 +105,8 @@ type SDKConfig struct {
 	// KeyTemplates are the sets of accounts, models and limits managed keys share.
 	KeyTemplates KeyTemplates `yaml:"key-templates,omitempty" json:"key-templates,omitempty"`
 
-	// Pools are the named sets of accounts client keys use, see Pool.
-	Pools Pools `yaml:"pools,omitempty" json:"pools,omitempty"`
-
-	// PoolKeys are the client keys that use a pool, see PoolKeys.
-	PoolKeys PoolKeys `yaml:"pool-keys,omitempty" json:"pool-keys,omitempty"`
+	// KeyAccounts says which accounts answer a managed key, and in which order.
+	KeyAccounts KeyAccounts `yaml:"key-accounts,omitempty" json:"key-accounts,omitempty"`
 
 	// KeysPaused is set while all client keys are paused.
 	KeysPaused *KeysPaused `yaml:"keys-paused,omitempty" json:"keys-paused,omitempty"`

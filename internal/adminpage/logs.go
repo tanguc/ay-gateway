@@ -85,18 +85,16 @@ func (p *Page) clientKeys(c *gin.Context, s session) (callers, bool) {
 	if status == http.StatusOK {
 		_ = json.Unmarshal(raw, &keys)
 	}
-	for _, field := range []string{"managed-keys", "pool-keys"} {
-		if status, raw, ok = p.call(c, s, http.MethodGet, v8+"/config/access/"+field, nil, nil); !ok {
-			return out, false
-		}
-		var ruled []config.ManagedKey
-		if status == http.StatusOK {
-			_ = json.Unmarshal(raw, &ruled)
-		}
-		for _, one := range ruled {
-			for _, key := range one.Keys {
-				keys = append(keys, key.Key)
-			}
+	if status, raw, ok = p.call(c, s, http.MethodGet, v8+"/config/access/managed-keys", nil, nil); !ok {
+		return out, false
+	}
+	var ruled []config.ManagedKey
+	if status == http.StatusOK {
+		_ = json.Unmarshal(raw, &ruled)
+	}
+	for _, one := range ruled {
+		for _, key := range one.Keys {
+			keys = append(keys, key.Key)
 		}
 	}
 	var list struct {

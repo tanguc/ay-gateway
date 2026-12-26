@@ -39,7 +39,11 @@ func WriteConfig(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if config.EnsureKeyGuard(doc.Content[0]) {
+	upgraded, err := config.UpgradePools(doc.Content[0])
+	if err != nil {
+		return err
+	}
+	if config.EnsureKeyGuard(doc.Content[0]) || upgraded {
 		if data, err = config.ReplaceFirstConfigDocument(data, doc); err != nil {
 			return err
 		}

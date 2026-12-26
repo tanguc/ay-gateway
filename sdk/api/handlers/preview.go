@@ -25,7 +25,7 @@ type AnswerPreview struct {
 	Routed bool
 	Pick   coreauth.PickPreview
 	// GoesOnWith is the model that would answer instead, because no account of
-	// the pool of the key can serve the asked one now. Next are its accounts
+	// the key can serve the asked one now. Next are its accounts
 	GoesOnWith string
 	Next       []string
 }

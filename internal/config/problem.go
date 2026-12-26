@@ -153,7 +153,7 @@ func (p *Problem) setting(err error, root *yaml.Node) {
 		p.Reason = rest
 	case slices.Contains([]string{"keys-paused", "key-notes"}, names[0]):
 		p.Reason = rest
-	case slices.Contains([]string{"managed-keys", "key-templates", "pools", "pool-keys", "usage-prices"}, names[0]):
+	case slices.Contains([]string{"managed-keys", "key-accounts", "key-templates", "pools", "pool-keys", "usage-prices"}, names[0]):
 		// the errors of these never quote the config
 		if !strings.Contains(rest, "unknown field or a value of the wrong type") {
 			p.Reason = rest
@@ -162,12 +162,16 @@ func (p *Problem) setting(err error, root *yaml.Node) {
 		p.Reason = "it has an unknown field or a value of the wrong type"
 		var out any
 		switch names[0] {
-		case "managed-keys", "pool-keys":
+		case "managed-keys":
 			out = &[]ManagedKey{}
+		case "key-accounts":
+			out = &[]KeyOrder{}
+		case "pool-keys":
+			out = &[]oldPoolKey{}
 		case "key-templates":
 			out = &[]KeyTemplate{}
 		case "pools":
-			out = &[]Pool{}
+			out = &[]oldPool{}
 		default:
 			out = &[]UsagePrice{}
 		}

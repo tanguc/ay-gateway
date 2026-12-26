@@ -1471,7 +1471,7 @@ func (m *Manager) findAllAntigravityCreditsCandidateAuths(ctx context.Context, r
 	now := time.Now()
 	var candidates []creditsCandidateEntry
 	m.mu.RLock()
-	if affinity, ok := selectorOf(eligibility.pool, m.selector).(*SessionAffinitySelector); ok && affinity != nil && affinity.rebindOnNever {
+	if affinity, ok := selectorOf(eligibility.order, m.selector).(*SessionAffinitySelector); ok && affinity != nil && affinity.rebindOnNever {
 		if boundAuthID, okBound := affinity.boundAuthForRequest([]string{"antigravity"}, selectionModel, opts); okBound {
 			if pinnedAuthID != "" && pinnedAuthID != boundAuthID {
 				m.mu.RUnlock()

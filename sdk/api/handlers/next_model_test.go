@@ -85,21 +85,21 @@ type stepSetup struct {
 	calls []string
 }
 
-// newStepSetup has a pool with the claude account in-pool-a and the codex
-// account in-pool-b, and the account outside, that serves all models.
+// newStepSetup has a key with the claude account listed-a and the codex
+// account listed-b, and the account outside, that serves all models.
 func newStepSetup(t *testing.T, next internalconfig.NextModels, allowed []string, says map[string]int, late bool) *stepSetup {
 	t.Helper()
 	const key = "step-key"
 	s := &stepSetup{}
-	entry := internalconfig.ManagedKey{ID: "step", Name: "step", Pool: "p", Models: allowed, Keys: []internalconfig.ManagedKeyValue{{Key: key}}}
+	entry := internalconfig.ManagedKey{ID: "step", Name: "step", Models: allowed, Keys: []internalconfig.ManagedKeyValue{{Key: key}}}
 	cfg := &internalconfig.Config{SDKConfig: internalconfig.SDKConfig{
-		Pools:    internalconfig.Pools{{Name: "p", Accounts: []internalconfig.PoolAccount{{ID: "in-pool-a"}, {ID: "in-pool-b"}}, NextModels: next}},
-		PoolKeys: internalconfig.PoolKeys{entry},
+		KeyAccounts: internalconfig.KeyAccounts{{Name: "step", Accounts: []internalconfig.KeyAccount{{ID: "listed-a"}, {ID: "listed-b"}}, NextModels: next}},
+		ManagedKeys: internalconfig.ManagedKeys{entry},
 	}}
 	m := coreauth.NewManager(nil, nil, nil)
 	mu := new(sync.Mutex)
-	for id, has := range map[string][]string{"in-pool-a": {"big", "small"}, "in-pool-b": {"other"}, "outside": {"big", "small", "other", "foreign"}} {
-		provider := map[string]string{"in-pool-b": "codex"}[id]
+	for id, has := range map[string][]string{"listed-a": {"big", "small"}, "listed-b": {"other"}, "outside": {"big", "small", "other", "foreign"}} {
+		provider := map[string]string{"listed-b": "codex"}[id]
 		if provider == "" {
 			provider = "claude"
 		}
@@ -164,22 +164,22 @@ func TestAPoolGoesOnWithAnotherModel(t *testing.T) {
 		used    string
 		status  int
 	}{
-		{name: "the asked model works", next: on("small"), model: "big", calls: []string{"in-pool-a big big"}, used: "big"},
-		{name: "off", next: internalconfig.NextModels{Models: []string{"small"}}, says: limited, model: "big", calls: []string{"in-pool-a big big"}, status: 429},
-		{name: "same provider", next: on("small"), says: limited, model: "big", calls: []string{"in-pool-a big big", "in-pool-a small small"}, used: "small"},
-		{name: "another provider", next: on("other"), says: limited, model: "big", calls: []string{"in-pool-a big big", "in-pool-b other other"}, used: "other"},
+		{name: "the asked model works", next: on("small"), model: "big", calls: []string{"listed-a big big"}, used: "big"},
+		{name: "off", next: internalconfig.NextModels{Models: []string{"small"}}, says: limited, model: "big", calls: []string{"listed-a big big"}, status: 429},
+		{name: "same provider", next: on("small"), says: limited, model: "big", calls: []string{"listed-a big big", "listed-a small small"}, used: "small"},
+		{name: "another provider", next: on("other"), says: limited, model: "big", calls: []string{"listed-a big big", "listed-b other other"}, used: "other"},
 		{name: "in order, each once", next: on("big", "small", "other", "small"), says: broken, model: "big",
-			calls: []string{"in-pool-a big big", "in-pool-a small small", "in-pool-b other other"}, status: 429},
+			calls: []string{"listed-a big big", "listed-a small small", "listed-b other other"}, status: 429},
 		{name: "a model the key may not use", next: on("small", "other"), allowed: []string{"big", "other"}, says: limited, model: "big",
-			calls: []string{"in-pool-a big big", "in-pool-b other other"}, used: "other"},
+			calls: []string{"listed-a big big", "listed-b other other"}, used: "other"},
 		{name: "a forbidden model asked for", next: on("small"), allowed: []string{"small"}, model: "big", status: 403},
 		{name: "only the account outside has it", next: on("foreign", "small"), says: limited, model: "big",
-			calls: []string{"in-pool-a big big", "in-pool-a small small"}, used: "small"},
-		{name: "the asked one is only outside", next: on("small"), model: "foreign", calls: []string{"in-pool-a small small"}, used: "small"},
-		{name: "nobody has the asked one", next: on("small"), model: "nowhere", calls: []string{"in-pool-a small small"}, used: "small"},
-		{name: "a wrong request", next: on("small"), says: map[string]int{"big": 400}, model: "big", calls: []string{"in-pool-a big big"}, status: 400},
+			calls: []string{"listed-a big big", "listed-a small small"}, used: "small"},
+		{name: "the asked one is only outside", next: on("small"), model: "foreign", calls: []string{"listed-a small small"}, used: "small"},
+		{name: "nobody has the asked one", next: on("small"), model: "nowhere", calls: []string{"listed-a small small"}, used: "small"},
+		{name: "a wrong request", next: on("small"), says: map[string]int{"big": 400}, model: "big", calls: []string{"listed-a big big"}, status: 400},
 		{name: "a conversation the provider keeps", next: on("small"), says: limited, model: "big", body: `{"model":"big","previous_response_id":"resp_1"}`,
-			calls: []string{"in-pool-a big big"}, status: 429},
+			calls: []string{"listed-a big big"}, status: 429},
 	} {
 		for _, kind := range []string{"whole", "stream", "count"} {
 			t.Run(c.name+"/"+kind, func(t *testing.T) {
@@ -276,10 +276,10 @@ func TestARequestNobodyAnswersIsRefusedOnce(t *testing.T) {
 
 func TestThePreviewGoesOnToo(t *testing.T) {
 	s := newStepSetup(t, internalconfig.NextModels{On: true, Models: []string{"small", "other"}}, []string{"big", "foreign", "other"}, nil, false)
-	if p := s.h.PreviewAnswer(s.ctx, "", "step-key", "big"); p.GoesOnWith != "" || !slices.Equal(p.Pick.Answers, []string{"in-pool-a"}) {
+	if p := s.h.PreviewAnswer(s.ctx, "", "step-key", "big"); p.GoesOnWith != "" || !slices.Equal(p.Pick.Answers, []string{"listed-a"}) {
 		t.Fatalf("%+v", p)
 	}
-	if p := s.h.PreviewAnswer(s.ctx, "", "step-key", "foreign"); p.GoesOnWith != "other" || !slices.Equal(p.Next, []string{"in-pool-b"}) {
+	if p := s.h.PreviewAnswer(s.ctx, "", "step-key", "foreign"); p.GoesOnWith != "other" || !slices.Equal(p.Next, []string{"listed-b"}) {
 		t.Fatalf("%+v", p)
 	}
 }

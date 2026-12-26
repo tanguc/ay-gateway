@@ -146,7 +146,7 @@ func (s *State) PlanCreateFrom(name, template, key string) (*Change, error) {
 	if t == nil {
 		return nil, NoTemplate()
 	}
-	c, err := s.PlanCreate(name, t.Accounts, key)
+	c, err := s.PlanCreate(name, Only(t.Accounts...), key)
 	if err != nil {
 		return nil, err
 	}
@@ -168,6 +168,9 @@ func (s *State) PlanAttach(name, template string, now time.Time) (*Change, error
 	if s.FirstKey(name) {
 		return nil, firstKeyRefusal()
 	}
+	if len(s.FollowersOf(name)) > 0 {
+		return nil, refuse("followed", "other consumers use the accounts of this one, so it cannot take a key template; give them accounts of their own first")
+	}
 	return s.planValues(name, t, now)
 }
 
@@ -184,8 +187,8 @@ func (s *State) planValues(name string, t *config.KeyTemplate, now time.Time) (*
 	if !slices.ContainsFunc(entry.Keys, func(k config.ManagedKeyValue) bool { return !ended(k, now) }) {
 		return nil, refuse("no_key", "the gateway has no key for this consumer, so there is nothing to set rules for")
 	}
-	entry.Pool, entry.Template, entry.Models, entry.Limits = "", t.Name, slices.Clone(t.Models), t.Limits
-	c := s.settle(name, old, entry, now)
+	entry.Template, entry.Models, entry.Limits = t.Name, slices.Clone(t.Models), t.Limits
+	c := s.settle(name, old, entry, now, false)
 	place.KeySums = old.KeySums
 	if SamePlace(place, old) {
 		c.Pin, c.RulesOnly = &old, true
@@ -235,10 +238,13 @@ func (s *State) PlanTemplate(name string, create bool, now time.Time, edit func(
 			continue // refused anyway while it has no pin
 		}
 		c, err := s.planValues(user, &next, now)
+		if err == nil {
+			c, err = s.drag(c)
+		}
 		if err != nil {
 			return nil, err
 		}
-		tc.Changes = append(tc.Changes, c)
+		tc.Changes = append(tc.Changes, c.All()...)
 	}
 	return tc, nil
 }
@@ -292,7 +298,7 @@ func (tc *TemplateChange) Apply(root *yaml.Node) (*State, error) {
 // Same reports whether two configs give every client key the same reach and
 // rules.
 func (s *State) Same(o *State) bool {
-	if !slices.Equal(s.Plain, o.Plain) || !sameManaged(s.Managed, o.Managed) || !samePools(s.Pools, o.Pools) || s.Guard != o.Guard ||
+	if !slices.Equal(s.Plain, o.Plain) || !sameManaged(s.Managed, o.Managed) || !sameOrders(s.Accounts, o.Accounts) || s.Guard != o.Guard ||
 		s.PluginsEnabled != o.PluginsEnabled || s.Enabled != o.Enabled || s.DefaultScope != o.DefaultScope ||
 		slices.Contains(s.Require, PluginID) != slices.Contains(o.Require, PluginID) ||
 		len(s.Pins) != len(o.Pins) || len(s.Scopes) != len(o.Scopes) {

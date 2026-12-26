@@ -71,11 +71,13 @@ type State struct {
 	Keys []string
 	// Plain are the keys of access.api-keys, without the guard entry
 	Plain []string
-	// Managed are the keys with rules, those that use a pool last
+	// Managed are the keys with rules or an order of their own
 	Managed   config.ManagedKeys
 	Templates config.KeyTemplates
-	Pools     config.Pools
-	Notes     config.KeyNotes
+	// Accounts says who answers the keys that don't have the gateway's order.
+	// Use Order: an entry can follow another, or have no effect
+	Accounts config.KeyAccounts
+	Notes    config.KeyNotes
 	// Guard is set when api-keys holds the guard entry
 	Guard          bool
 	PluginsEnabled bool
@@ -150,18 +152,16 @@ func FromRoot(root *yaml.Node) (*State, error) {
 			return nil, refuse("unsupported_config", "access.key-templates is not in the form the gateway takes")
 		}
 	}
-	if pools := child(root, "access", "pools"); !absent(pools) {
-		if err = pools.Decode(&sdk.Pools); err != nil {
-			return nil, refuse("unsupported_config", "access.pools is not in the form the gateway takes")
+	if order := child(root, "access", "key-accounts"); !absent(order) {
+		if err = order.Decode(&sdk.KeyAccounts); err != nil {
+			return nil, refuse("unsupported_config", "access.key-accounts is not in the form the gateway takes")
 		}
 	}
-	if keys := child(root, "access", "pool-keys"); !absent(keys) {
-		if err = keys.Decode(&sdk.PoolKeys); err != nil {
-			return nil, refuse("unsupported_config", "access.pool-keys is not in the form the gateway takes")
+	for _, old := range []string{"pools", "pool-keys"} {
+		// config.UpgradePools has to come first: their keys would be missing here
+		if !absent(child(root, "access", old)) {
+			return nil, refuse("unsupported_config", "access.%s is from an older version and was not taken over", old)
 		}
-	}
-	if sdk.CheckRuledKeys() != nil {
-		return nil, refuse("unsupported_config", "access.pool-keys and access.managed-keys share an entry or a key")
 	}
 	if notes := child(root, "access", "key-notes"); !absent(notes) {
 		if err = notes.Decode(&sdk.KeyNotes); err != nil {
@@ -203,7 +203,7 @@ func FromConfig(cfg *config.Config) *State {
 
 func (s *State) readKeys(cfg *config.SDKConfig) {
 	s.Notes = cfg.KeyNotes
-	s.Keys, s.Managed, s.Templates, s.Pools = cfg.ClientKeys(), cfg.RuledKeys(), cfg.KeyTemplates, cfg.Pools
+	s.Keys, s.Managed, s.Templates, s.Accounts = cfg.ClientKeys(), cfg.ManagedKeys, cfg.KeyTemplates, cfg.KeyAccounts
 	for _, key := range cfg.APIKeys {
 		if config.IsKeyGuard(key) {
 			s.Guard = true
@@ -516,7 +516,7 @@ func UnnamedName(sum string) string { return "unnamed:" + Short(sum) }
 func Short(sum string) string { return sum[:min(8, len(sum))] }
 
 // Exact says whether a consumer is a named key that can never reach an account
-// nobody chose for it: it uses a pool, or its lists name each account, with no
+// nobody chose for it: it has a list in key-accounts, or its pin names each account, with no
 // pattern that would take in one that comes later.
 func (s *State) Exact(name string) bool {
 	if s == nil {
@@ -526,9 +526,9 @@ func (s *State) Exact(name string) bool {
 	if !ok || len(pin.KeySums) == 0 {
 		return false
 	}
-	if entry := s.Entry(name); entry != nil && entry.Pool != "" {
-		// see Serves: only accounts of the pool answer such a key
-		return s.Pools.Pool(entry.Pool) != nil
+	if order, ruled := s.Order(name); ruled {
+		// see Serves: only the accounts of the list answer such a key
+		return len(order.Accounts) > 0
 	}
 	return len(pin.Credentials)+len(pin.Shared) > 0 && !slices.ContainsFunc(pin.Credentials, isPattern) && !slices.ContainsFunc(pin.Shared, isPattern)
 }
@@ -552,16 +552,7 @@ func isPattern(glob string) bool {
 }
 
 // Glob is the credential glob that matches this id and no other.
-func Glob(id string) string {
-	var b strings.Builder
-	for _, r := range id {
-		if strings.ContainsRune(`*?[\`, r) {
-			b.WriteByte('\\')
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
+func Glob(id string) string { return config.AccountGlob(id) }
 
 func matchAny(globs []string, id string) bool {
 	return slices.ContainsFunc(globs, func(g string) bool {
