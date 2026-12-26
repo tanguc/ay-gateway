@@ -421,3 +421,51 @@ func TestMCPWriteTools(t *testing.T) {
 		t.Fatal("provider key round trip lost the existing secret")
 	}
 }
+
+func TestMCPProviderKeyUpdateNames(t *testing.T) {
+	env := newMCPTestEnv(t, false)
+	session := env.client(t)
+	update := func(args map[string]any) (string, bool) {
+		t.Helper()
+		return callTool(t, session, "provider_key_update", args)
+	}
+	list := func(provider string) string {
+		t.Helper()
+		out, _ := callTool(t, session, "provider_keys_list", map[string]any{"provider": provider})
+		return out
+	}
+
+	for i, args := range []map[string]any{
+		{"provider": "openai-compatibility", "index": 0, "value": map[string]any{"name": "acme-0"}},
+		{"provider": "openai-compatibility", "index": 0, "name": "acme-1", "value": map[string]any{}},
+		{"provider": "openai-compatibility", "name": "acme-1", "value": map[string]any{"name": "acme-2"}},
+	} {
+		if out, isErr := update(args); isErr {
+			t.Fatalf("rename %d: %s", i, out)
+		}
+		if out := list("openai-compatibility"); !strings.Contains(out, "acme-"+string(rune('0'+i))) || !strings.Contains(out, "compat.example") {
+			t.Fatalf("rename %d left %s", i, out)
+		}
+	}
+	if saved, _ := os.ReadFile(env.path); !strings.Contains(string(saved), "acme-2") || !strings.Contains(string(saved), "compat-planted-entry-key-4321") {
+		t.Fatal("the new name is not in the config file, or the key is gone")
+	}
+
+	before := list("claude")
+	for _, args := range []map[string]any{
+		{"provider": "claude", "index": 0, "name": "acme", "value": map[string]any{"priority": 7}},
+		{"provider": "claude", "index": 0, "value": map[string]any{"name": "acme", "priority": 7}},
+		{"provider": "claude", "index": 0, "value": map[string]any{"base_url": "https://acme.example.com", "priority": 7}},
+	} {
+		out, isErr := update(args)
+		if !isErr || !strings.Contains(out, "Allowed: api-key, base-url, prefix") || !strings.Contains(out, "fingerprint-profile") {
+			t.Fatalf("%v: error=%v %s", args, isErr, out)
+		}
+	}
+	if after := list("claude"); after != before {
+		t.Fatalf("a refused change was saved: %s", after)
+	}
+	if out, isErr := update(map[string]any{"provider": "claude", "index": 0, "value": map[string]any{"priority": 7}}); isErr || !strings.Contains(list("claude"), "7") {
+		t.Fatalf("a known field: %s", out)
+	}
+}

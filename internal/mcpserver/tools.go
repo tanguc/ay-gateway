@@ -6,9 +6,11 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	pathpkg "path"
+	"slices"
 	"strings"
 
 	"github.com/MoeForge/moego/json"
@@ -54,6 +56,23 @@ func providerRoute(a args) (string, error) {
 	}
 	return route, nil
 }
+
+// entryFields are what the PATCH routes of the provider entries take. They drop
+// anything else without a word, so the tool refuses it first.
+var entryFields = func() map[string][]string {
+	all := []string{"api-key", "base-url", "prefix", "priority", "weight", "proxy-url", "headers", "excluded-models", "disable-cooling", "request-retry"}
+	with := func(more ...string) []string { return append(slices.Clone(all), more...) }
+	return map[string][]string{
+		"gemini-api-key":       with("request-scoped-errors"),
+		"interactions-api-key": with("request-scoped-errors"),
+		"claude-api-key":       with("models", "request-scoped-errors", "fingerprint-profile", "rebuild-mid-system-message", "cloak"),
+		"codex-api-key":        with("models", "request-scoped-errors", "alpha-search", "disable-codex-cloaking"),
+		"xai-api-key":          with("models", "request-scoped-errors", "websockets"),
+		"meta-api-key":         with("models", "request-scoped-errors"),
+		"vertex-api-key":       with("models"),
+		"openai-compatibility": {"name", "base-url", "prefix", "priority", "disabled", "api-key-entries", "models", "headers", "disable-cooling", "request-retry", "support-prompt-cache-key", "request-scoped-errors"},
+	}
+}()
 
 func configPath(a args) string {
 	p := strings.Trim(a.str("path"), "/")
@@ -263,13 +282,13 @@ var tools = []toolSpec{
 	},
 	{
 		name: "provider_key_update", title: "Update provider key", effect: destructive, idempotent: true,
-		description: "Change fields of one provider entry, picked by index (from provider_keys_list). Only the fields given in value change. For openai-compatibility you may pick by name instead.",
+		description: "Change fields of one provider entry, picked by index (from provider_keys_list). Only the fields given in value change, and an unknown field is refused. Only openai-compatibility entries have a name: pick one by name instead of index, or give both to rename the one at index.",
 		routes:      []string{"PATCH /v0/management/<provider route>"},
 		props: props(
 			"provider", pEnum("Provider family.", providerNames...),
 			"index", pInt("Entry index from provider_keys_list."),
-			"name", pStr("openai-compatibility only: entry name."),
-			"value", pObj("Fields to change, with config names (api-key, base-url, prefix, models, weight, priority, headers, proxy-url, excluded-models, ...)."),
+			"name", pStr("openai-compatibility only: the entry to change, or its new name when index is given."),
+			"value", pObj("Fields to change, with config names (api-key, base-url, prefix, models, weight, priority, headers, proxy-url, excluded-models, ...). name renames an openai-compatibility entry."),
 		),
 		req: []string{"provider", "value"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
@@ -277,7 +296,25 @@ var tools = []toolSpec{
 			if err != nil {
 				return errResult(err)
 			}
-			body := map[string]any{"value": a.raw("value")}
+			value, ok := a.raw("value").(map[string]any)
+			if !ok {
+				return textResult("value must be an object", true), nil
+			}
+			if _, named := value["name"]; !named && a.has("index") && a.str("name") != "" {
+				value["name"] = a.str("name")
+			}
+			allowed := entryFields[route]
+			for _, field := range slices.Sorted(maps.Keys(value)) {
+				if slices.Contains(allowed, field) {
+					continue
+				}
+				text := fmt.Sprintf("nothing was changed: %q is no field of a %s entry. Allowed: %s", field, a.str("provider"), strings.Join(allowed, ", "))
+				if field == "name" {
+					text += ". The back office can rename the account of such a key"
+				}
+				return textResult(text, true), nil
+			}
+			body := map[string]any{"value": value}
 			switch {
 			case a.has("index"):
 				body["index"] = a.raw("index")
