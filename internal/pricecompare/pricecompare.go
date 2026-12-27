@@ -100,9 +100,11 @@ type Offer struct {
 	CacheReadAsInput bool                     `json:"cache_read_as_input,omitempty"`
 	Above            []usageprices.RatesAbove `json:"above,omitempty"`
 	SessionUSD       string                   `json:"session_usd,omitempty"`
-	Free             bool                     `json:"free,omitempty"`
-	Source           string                   `json:"source,omitempty"`
-	FetchedAt        *time.Time               `json:"fetched_at,omitempty"`
+	// SessionParts are what SessionUSD is made of
+	SessionParts *Parts     `json:"session_parts,omitempty"`
+	Free         bool       `json:"free,omitempty"`
+	Source       string     `json:"source,omitempty"`
+	FetchedAt    *time.Time `json:"fetched_at,omitempty"`
 
 	ContextTokens int64      `json:"context_tokens,omitempty"`
 	State         string     `json:"state"`
@@ -127,6 +129,13 @@ func (o *Offer) SetPrice(p *usageprices.Price) {
 
 func (o *Offer) names() []string { return append([]string{o.Model}, o.OtherNames...) }
 
+// Parts are the costs of a Session in USD.
+type Parts struct {
+	New     string `json:"new"`
+	Reread  string `json:"reread"`
+	Written string `json:"written"`
+}
+
 // Answer is a comparison.
 type Answer struct {
 	Currency  string  `json:"currency"`
@@ -135,6 +144,9 @@ type Answer struct {
 	Session   Session `json:"session"`
 	// BuiltInDate is the day of the built-in price list
 	BuiltInDate string `json:"built_in_date"`
+	// ListsOn says whether the gateway reads the lists of the sellers. Left out
+	// for a client key
+	ListsOn *bool `json:"price_lists,omitempty"`
 	// Total counts the offers that match, also those past the limit
 	Total  int     `json:"total"`
 	Offers []Offer `json:"offers"`
@@ -160,6 +172,10 @@ func Compare(q Query, offers []Offer) Answer {
 		if o.price != nil {
 			o.cost = o.price.Session(q.Session.New, q.Session.Reread, q.Session.Written)
 			o.SessionUSD = usageprices.USD(o.cost)
+			part := func(input, cached, output int64) string {
+				return usageprices.USD(o.price.Session(input, cached, output))
+			}
+			o.SessionParts = &Parts{New: part(q.Session.New, 0, 0), Reread: part(0, q.Session.Reread, 0), Written: part(0, 0, q.Session.Written)}
 		}
 		found = append(found, o)
 	}

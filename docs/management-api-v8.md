@@ -1086,10 +1086,10 @@ cheapest first:
 
 ```json
 {"currency": "USD", "per_tokens": 1000000, "query": "deepseek uncensored", "built_in_date": "2026-01-01",
- "session": {"new": 1000000, "reread": 40000000, "written": 300000}, "total": 1,
+ "price_lists": true, "session": {"new": 1000000, "reread": 40000000, "written": 300000}, "total": 1,
  "offers": [{"seller": "acme-ai", "upstream_host": "api.example.com", "model": "acme/ds", "other_names": ["ds"],
              "seller_model": "deepseek-v4.1-uncensored", "input": "0.1", "cache_read": "0.015", "output": "0.2",
-             "session_usd": "0.76", "source": "fetched", "fetched_at": "2026-01-02T08:00:00Z",
+             "session_usd": "0.76", "session_parts": {"new": "0.1", "reread": "0.6", "written": "0.06"}, "source": "fetched", "fetched_at": "2026-01-02T08:00:00Z",
              "context_tokens": 1000000, "state": "active"}]}
 ```
 
@@ -1107,6 +1107,8 @@ cheapest first:
 - An offer without a known price comes last and has no `session_usd`. `free` is a real price of 0.
 - `above` has the prices of longer prompts. `session_usd` doesn't use them, and new input counts at the input price also
   where writing to a cache costs more.
+- `session_parts` is what `session_usd` is made of. `price_lists` says whether the lists of the sellers are read. A client
+  key does not get it.
 - `state` is that of the [account](#accounts) that answers soonest: `active`, `resting`, `limit_reached`, `needs_sign_in`,
   `error` or `off`, with `until` when it is known. An entry with `disabled: true` is listed as `off`. A login that is
   switched off has no models and is not listed.

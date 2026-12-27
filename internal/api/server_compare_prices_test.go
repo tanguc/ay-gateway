@@ -122,7 +122,7 @@ dear deepseek-uncensored-new deepseek-uncensored-new   resting`
 	if lines := offerLines(got); lines != want {
 		t.Errorf("got\n%s\nwant\n%s", lines, want)
 	}
-	has(t, raw, `"upstream_host":"api.dear.test"`, `"context_tokens":128000`, `"cache_read_as_input":true`, `"fetched_at":"`, `"free":true`, `"display_name":"DeepSeek"`)
+	has(t, raw, `"price_lists":`, `"session_parts":{"new":"0.1","reread":"0.4","written":"0.06"}`, `"upstream_host":"api.dear.test"`, `"context_tokens":128000`, `"cache_read_as_input":true`, `"fetched_at":"`, `"free":true`, `"display_name":"DeepSeek"`)
 	for _, never := range []string{"planted", "one@acme.test", "person@example.com", "one.json", "api.anthropic.com"} {
 		if strings.Contains(raw, never) {
 			t.Errorf("the answer has %s: %s", never, raw)
@@ -147,6 +147,9 @@ func TestCompareKeepsToTheRulesOfTheKey(t *testing.T) {
 	s := sellersServer(t)
 	sellers := func(key string) string {
 		got, raw := compared(t, s, compareV1, key, "")
+		if strings.Contains(raw, "price_lists") {
+			t.Errorf("a client key learns whether lists are read: %s", raw)
+		}
 		for _, never := range []string{"planted", "@", ".json", "upstream_host", "cheap.test", "dear.test", "asleep"} {
 			if strings.Contains(raw, never) {
 				t.Errorf("the answer to a client key has %s: %s", never, raw)

@@ -32,6 +32,8 @@ type OfferView struct {
 	// Public is an answer to a client key. It says of an account no more than
 	// whose kind it is and whether it answers
 	Public bool
+	// ListsOn is whether the gateway reads the sellers' price lists
+	ListsOn *bool
 }
 
 // CompareUsagePrices answers with the sellers of the models that match, the
@@ -42,6 +44,8 @@ func (h *Handler) CompareUsagePrices(c *gin.Context) {
 	if h.cfg != nil {
 		// a change of an entry replaces it in the list
 		view.Compatible = slices.Clone(h.cfg.OpenAICompatibility)
+		on := h.cfg.FetchUsagePrices && !h.cfg.Home.Enabled
+		view.ListsOn = &on
 	}
 	h.mu.Unlock()
 	ServePriceComparison(c, view)
@@ -55,7 +59,9 @@ func ServePriceComparison(c *gin.Context, view OfferView) {
 		refuseUsage(c, "invalid_query", err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, pricecompare.Compare(q, view.offers(time.Now())))
+	answer := pricecompare.Compare(q, view.offers(time.Now()))
+	answer.ListsOn = view.ListsOn
+	c.JSON(http.StatusOK, answer)
 }
 
 type offerKey struct{ seller, host, id string }

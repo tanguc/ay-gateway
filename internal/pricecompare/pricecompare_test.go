@@ -56,6 +56,9 @@ func TestCompare(t *testing.T) {
 	if a.Offers[0].Free != true || a.Offers[1].Free || a.Offers[3].Free || !a.Offers[2].CacheReadAsInput || a.Offers[3].Input != "" {
 		t.Errorf("%+v", a.Offers)
 	}
+	if p := a.Offers[1].SessionParts; p == nil || *p != (Parts{New: "0.1", Reread: "0.4", Written: "0.06"}) || a.Offers[3].SessionParts != nil {
+		t.Errorf("parts = %+v", p)
+	}
 	for words, want := range map[string]int{"v41": 2, "V4-1 uncensored": 2, "deepseek": 4, "": 5, "...": 5, "deepseek llama": 0, "seekuncensored": 1} {
 		if got := Compare(Query{Words: words, Limit: 9}, offers).Total; got != want {
 			t.Errorf("%q finds %d, want %d", words, got, want)

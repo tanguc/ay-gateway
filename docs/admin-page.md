@@ -13,6 +13,9 @@ The API behind it also knows [people with roles and passwords](admin-people.md).
 - **Providers**: the [provider keys](#provider-keys) of the config. Add, replace, switch, test, remove.
 - **Activity**: tokens by day, consumer and model, and the changes made to the gateway.
 - **Logs**: [failed requests, warnings and errors](#logs), newest first, by account and consumer.
+- **Prices**: what a session costs with each model at each seller, the cheapest first, with a session size of your
+  own. The prices come from [the comparison](management-api-v8.md#compare-sellers). An owner switches the daily price
+  lists on under Settings, Logs and privacy.
 - **Settings**: routing, retries, cooldowns, logs, and plugins with the settings they describe. Groups
   are only shown, and so is what decides who gets in: `allow-remote`, `admin-page`,
   the address, `account-scope`, `plugins.require` and `request-log`.
