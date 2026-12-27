@@ -14,6 +14,11 @@ import { daily, dayStart, howClose, type LimitHistory, type LimitLine, usedNow, 
 const days = 35;
 const most = 50;
 
+export const limitsQuery = (from: string) => ({
+  queryKey: ["usage", "limits", from],
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.get<LimitHistory>("/usage/limits", { query: { from }, signal }),
+});
+
 /** How full each limit got, day by day */
 export function Limits() {
   const [window, setWindow] = useState<keyof typeof windows>("week");
@@ -21,8 +26,7 @@ export function Limits() {
   const today = times.dayKey(useNow());
   const from = today && addDays(today, 1 - days);
   const history = useQuery({
-    queryKey: ["usage", "limits", from],
-    queryFn: ({ signal }) => api.get<LimitHistory>("/usage/limits", { query: { from }, signal }),
+    ...limitsQuery(from),
     enabled: times.ready,
     staleTime: 60_000,
   });

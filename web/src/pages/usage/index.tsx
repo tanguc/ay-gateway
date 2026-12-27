@@ -36,7 +36,7 @@ export default function UsagePage() {
   return (
     <Page title="Usage">
       <Tabs label="Usage" value={tab} items={[...tabs]} onChange={(to) => change({ tab: to === "tokens" ? "" : to, day: "" })} />
-      {live ? <LiveView change={change} /> : tab === "work" ? <WorkingTime view={view} change={change} /> : tab === "limits" ? <Limits /> : <Tokens view={view} change={change} />}
+      {live ? <LiveView chart={query.get("chart") === "flow" ? "flow" : "lanes"} change={change} /> : tab === "work" ? <WorkingTime view={view} change={change} /> : tab === "limits" ? <Limits /> : <Tokens view={view} change={change} />}
     </Page>
   );
 }

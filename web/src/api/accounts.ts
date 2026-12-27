@@ -77,8 +77,9 @@ const accountsQuery = {
   queryFn: ({ signal }: { signal: AbortSignal }) => api.get<AccountsAnswer>("/accounts", { signal }),
 };
 
-export function useAccounts(enabled = true) {
-  return useQuery({ ...accountsQuery, select: accountsOf, enabled });
+/** every: asks again after so many ms, for a page that shows how accounts are right now */
+export function useAccounts(enabled = true, every?: number) {
+  return useQuery({ ...accountsQuery, select: accountsOf, enabled, ...(every && { refetchInterval: every }) });
 }
 
 const partOf = (answer: AccountsAnswer) => !!answer.list_error;

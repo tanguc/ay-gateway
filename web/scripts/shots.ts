@@ -9,6 +9,7 @@ import type { Shot } from "./shots.list";
 //   bun run shots keys       those with "keys" in the name
 //   bun run shots =keys-wide that one only
 //   SHOTS_TEXT=1             the words of each screen next to its picture
+//   SHOTS_WIDTHS=1440,900,390  other widths than those of the design
 //   GATEWAY=http://127.0.0.1:8318 ADMIN_KEY=... bun run shots
 //                            the pages of a gateway of your own, a test one, as real-<page>.
 //                            Signs in with the admin key and only reads
@@ -20,7 +21,8 @@ const real: Shot[] = pages.map((path) => ({ name: `real-${path.slice(1).replace(
 const shots: Shot[] = gateway ? real : (await import("./shots.list")).shots;
 
 const out = process.env.SHOTS || "/tmp/bo-shots";
-const widths = { wide: [1440, 1000], middle: [1000, 900], phone: [380, 800] } as const;
+const [wide = 1440, middle = 1000, phone = 380] = (process.env.SHOTS_WIDTHS ?? "").split(",").filter(Boolean).map(Number);
+const widths = { wide: [wide, 1000], middle: [middle, 900], phone: [phone, 800] } as const;
 const only = process.argv.slice(2);
 
 mkdirSync(out, { recursive: true });

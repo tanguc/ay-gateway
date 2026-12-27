@@ -1,6 +1,9 @@
+import type { RequestLine } from "../../src/api/live";
 import { accountList, keys, nameless, notes, unnamed } from "../data";
 import { ago, ahead, type Ctx, dayOf, now, offset, readsNames, refuse, rng, type Routes, seesNoAccounts, startOf } from "../lib";
+import { crowd, Requests } from "../live-requests";
 import { lineWithoutHost, unnamedLine } from "../unnamed";
+import { all as accounts } from "./accounts";
 
 type Cell = Record<string, number>;
 const fields = ["requests", "failed", "refused", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "other_tokens", "cost", "unpriced_requests"];
@@ -164,54 +167,120 @@ const nothing = { requests: 0, failed: 0, refused: 0, input_tokens: 0, output_to
 const recent = { seconds: 300, requests: 31, failed: 1, refused: 1, input_tokens: 54_000, output_tokens: 24_000, cache_read_tokens: 1_400_000, cache_write_tokens: 262_000, other_tokens: 0, cost_usd: "0.77", unpriced_requests: 4 };
 const part = (n: number) => ({ ...nothing, requests: n, input_tokens: n * 1700, output_tokens: n * 800, cache_write_tokens: n * 8500, cost_usd: (n * 0.025).toFixed(4) });
 
+/** What the requests that ended add up to, as the gateway counts them */
+function sumOf(list: RequestLine[]) {
+  const sum = { ...nothing };
+  let cost = 0;
+  for (const r of list) {
+    if (r.state === "running") continue;
+    if (r.state === "refused") sum.refused++;
+    else sum.requests++;
+    if (r.state === "failed") sum.failed++;
+    for (const f of ["input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens"] as const) sum[f] += r[f] ?? 0;
+    if (r.state === "ok" && r.cost_usd === undefined) sum.unpriced_requests++;
+    cost += Number(r.cost_usd ?? 0);
+  }
+  return { ...sum, cost_usd: cost.toFixed(4) };
+}
+const minute = 60_000;
+
 /**
  * Flags: quiet (nothing in the last minutes), stopped (the right is gone), full
- * (too many people watch), lost (the line drops and doesn't come back), many
- * (500 accounts and a thousand events a second)
+ * (too many people watch), lost (the line drops and doesn't come back), drops (it
+ * drops every 20 seconds and comes back), many (500 accounts, 2000 requests and a
+ * thousand events a second), started (the gateway began a moment ago), older (one
+ * that sends no requests), close (accounts near their limit, at it and resting)
  */
-let lines = 0;
-function live({ flags }: Ctx) {
+function live({ flags, query }: Ctx) {
   if (flags.has("full")) return refuse(429, "too_many_streams", "Too many live views are open.");
-  if (flags.has("lost") && lines++ > 0) return refuse(503, "shutting_down", "The gateway stops.");
+  if (flags.has("dropped")) return refuse(503, "shutting_down", "The gateway stops.");
+  if (flags.has("lost")) flags.add("dropped");
   const day = dayOf(now());
   const asked = (by: string) => new URLSearchParams({ from: day, to: day, group_by: by, top: "200" });
   const today = (by: string) => stats(asked(by)) as { totals: object; groups: Record<string, unknown>[] };
-  const quiet = flags.has("quiet");
+  const [quiet, many, started] = [flags.has("quiet"), flags.has("many"), flags.has("started")];
+  const sends = query.get("requests") === "1" && !flags.has("older");
+
+  const began = now().getTime();
+  const made = started ? new Requests(began - 5000) : new Requests(began - (many ? 6 : 60) * minute, quiet ? began - 6.6 * minute : Infinity, many ? crowd(manyNames) : undefined);
+  if (!quiet && !started) made.long(began - 7 * minute, began + 4 * minute);
+  const labelled = flags.has("nameless") || flags.has("labelled");
+  const list = (): RequestLine[] =>
+    made
+      .at(now().getTime())
+      .slice(-2000)
+      .map((r) => {
+        const { account_ref: _, account_name: _name, ...rest } = r;
+        const one = seesNoAccounts(flags) && !readsNames(flags) ? rest : r;
+        return labelled && one.consumer === "family-app" ? { ...one, consumer: nameless } : one;
+      });
+
+  // without requests: a few fixed numbers
   const some = [14, 8, 4, 4, 1, 0, 0];
-  const row = (g: Record<string, unknown>, i: number) => ({ today: g, recent: part(quiet ? 0 : (some[i] ?? 0)) });
+  let last = list();
+  const lately = (i: number, mine: (r: RequestLine) => boolean) => (sends ? sumOf(last.filter(mine)) : part(quiet ? 0 : (some[i] ?? 0)));
+  const sofar = (g: Record<string, unknown>) => (started ? nothing : g);
   const all = today("account");
-  const accounts: Record<string, unknown>[] = all.groups.map((g, i) => ({ account_ref: g.account_ref, account_name: g.account_name, provider: g.provider, models: [], ...row(g, i) }));
-  if (flags.has("many")) for (let i = 0; i < 500; i++) accounts.push({ account_ref: `ref-${i}`, account_name: i % 9 ? `account-${i}@example.com` : `a-very-long-account-name-without-any-break-in-it-${i}@subsidiary.example.com`, provider: "claude", models: [], today: part(500 - i), recent: part(i % 7) });
   // the same keys as under Today
-  const used: Record<string, unknown>[] = flags.has("nameless") || flags.has("labelled") ? withoutName(asked("consumer")).groups : today("consumer").groups;
-  const late = quiet ? -1 : used.findIndex((g) => g.refused);
-  const consumers: Record<string, unknown>[] = used.map((g, i) => ({ consumer: g.consumer, today: g, recent: { ...part(quiet ? 0 : (some[i] ?? 0)), refused: i === late ? recent.refused : 0 } }));
-  if (flags.has("many")) for (const [i, name] of [...manyNames, "acme-ci#1", "scope:acme", "other:no-key"].entries()) consumers.push({ consumer: name, today: { ...part(500 - i), refused: i % 11 ? 0 : i + 1 }, recent: part(i % 7) });
-  if (seesNoAccounts(flags)) accounts.splice(0, accounts.length, ...accounts.map(readsNames(flags) ? lineWithoutHost : unnamedLine));
-  const totals = { today: all.totals, recent: quiet ? { seconds: 300, ...nothing } : recent, models: today("model").groups.map((g, i) => ({ model: g.model, ...row(g, i) })) };
+  const used = labelled ? withoutName(asked("consumer")).groups : today("consumer").groups;
+  const late = quiet ? -1 : used.findIndex((g: Record<string, unknown>) => g.refused);
+  const others = () =>
+    many
+      ? {
+          accounts: Array.from({ length: 500 }, (_, i) => ({ account_ref: `ref-${i}`, account_name: i % 9 ? `account-${i}@example.com` : `a-very-long-account-name-without-any-break-in-it-${i}@subsidiary.example.com`, provider: "claude", models: [], today: part(500 - i), recent: part(sends ? 0 : i % 7) })),
+          consumers: [...manyNames, "acme-ci#1", "scope:acme", "other:no-key"].map((name, i) => ({ consumer: name, today: { ...part(500 - i), refused: i % 11 ? 0 : i + 1 }, recent: lately(i, (r) => r.consumer === name) })),
+        }
+      : { accounts: [], consumers: [] };
+  const whole = () => {
+    const more = others();
+    const lines = [...all.groups.map((g, i) => ({ account_ref: g.account_ref, account_name: g.account_name, provider: g.provider, models: [], today: sofar(g), recent: lately(i, (r) => r.account_ref === g.account_ref) })), ...more.accounts];
+    return {
+      totals: {
+        today: started ? nothing : { ...all.totals, last_at: ago(quiet ? 6.7 : 0) },
+        recent: { seconds: 300, ...(sends ? sumOf(last) : quiet ? nothing : recent) },
+        models: today("model").groups.map((g, i) => ({ model: g.model, today: sofar(g), recent: lately(i, (r) => r.model === g.model) })),
+      },
+      accounts: seesNoAccounts(flags) ? lines.map(readsNames(flags) ? lineWithoutHost : unnamedLine) : lines,
+      consumers: [
+        ...used.map((g: Record<string, unknown>, i: number) => ({ consumer: g.consumer, today: sofar(g), recent: { ...lately(i, (r) => r.consumer === g.consumer), ...(!sends && { refused: i === late ? recent.refused : 0 }) } })),
+        ...more.consumers,
+      ],
+    };
+  };
   const say = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const at = () => ({ at: now().toISOString() });
+  const same = { day, timezone: offset, access: "all" };
   let timer: ReturnType<typeof setInterval>;
   const stream = new ReadableStream({
     start(to) {
-      const same = { day, timezone: offset, access: "all" };
-      to.enqueue(say("usage", { at: now().toISOString(), ...same, full: true, totals, sets: [], accounts, consumers }));
+      const first = whole();
+      to.enqueue(say("usage", { ...at(), ...same, full: true, sets: [], ...first }));
+      if (sends) to.enqueue(say("requests", { ...at(), full: true, seconds: 300, requests: last }));
       if (flags.has("stopped")) return to.enqueue(say("end", { reason: "no_right" })), to.close();
       if (flags.has("lost")) return to.close();
       let n = 0;
+      // a fixed time is for screenshots, so the numbers stand still too
+      const still = !!process.env.MOCK_NOW;
       const next = () => {
         n++;
-        const turn = (list: Record<string, unknown>[]) => (flags.has("many") ? [{ ...list[n % list.length]!, recent: part(n % 40) }] : []);
-        to.enqueue(say("usage", { at: now().toISOString(), ...same, totals: { today: all.totals, recent: { ...recent, requests: 31 + (n % 7) }, models: [] }, accounts: turn(accounts), consumers: turn(consumers) }));
+        if (!sends) return to.enqueue(say("usage", { ...at(), ...same, totals: { today: all.totals, recent: { ...recent, requests: 31 + (n % 7) }, models: [] } }));
+        const before = new Map(last.map((r) => [r.id, JSON.stringify(r)]));
+        last = list();
+        const changed = last.filter((r) => before.get(r.id) !== JSON.stringify(r));
+        if (changed.length) to.enqueue(say("requests", { ...at(), requests: changed }));
+        if (n % 20 === 0 || changed.some((r) => r.ended_at)) to.enqueue(say("usage", { ...at(), ...same, ...whole() }));
       };
-      timer = setInterval(
-        () => {
-          if (flags.has("many")) for (let i = 0; i < 50; i++) next();
-          // a fixed time is for screenshots, so the numbers stand still too
-          else if (process.env.MOCK_NOW) to.enqueue(": alive\n\n");
-          else next();
-        },
-        flags.has("many") ? 50 : 3000,
-      );
+      const flood = () => {
+        for (let i = 0; i < 50; i++) {
+          n++;
+          const turn = (list: Record<string, unknown>[]) => [{ ...list[n % list.length]!, recent: part(n % 40) }];
+          to.enqueue(say("usage", { ...at(), ...same, totals: { today: all.totals, recent: first.totals.recent, models: [] }, accounts: turn(first.accounts), consumers: turn(first.consumers.slice(-3)) }));
+        }
+        if (++turns % 5 === 0 && sends && !still) next();
+      };
+      let turns = 0;
+      timer = setInterval(many ? flood : still ? () => to.enqueue(": alive\n\n") : next, many ? 50 : still || !sends ? 3000 : 250);
+      if (flags.has("drops")) setTimeout(() => (clearInterval(timer), to.close()), 20_000);
     },
     cancel: () => clearInterval(timer),
   });
@@ -219,7 +288,7 @@ function live({ flags }: Ctx) {
 }
 
 /** 35 days of a limit: it fills up and starts again. now is what the account list says */
-function points(seed: number, every: number, busy: number, usedNow: number) {
+function points(seed: number, every: number, busy: number, usedNow: number, resets = 0) {
   const dice = rng(seed);
   const end = now().getTime() / 1000;
   const out: [number, number, number][] = [];
@@ -233,14 +302,14 @@ function points(seed: number, every: number, busy: number, usedNow: number) {
     const next = Math.min(100, used + dice() * busy);
     if (next !== used) out.push([Math.round(at), Math.round((used = next) * 10) / 10, Math.round(reset)]);
   }
-  out.push([Math.round(end - 600), usedNow, Math.round(end + every / 2)]);
+  out.push([Math.round(end - 600), usedNow, resets || Math.round(end + every / 2)]);
   return out;
 }
 
 function limitHistory({ flags, query }: Ctx) {
   const only = query.get("account");
-  const lines = accountList().flatMap((a, i) =>
-    a.limits.map((one) => ({ account: a.account_ids[0]!, account_ref: `ref-${i}`, account_name: a.name, provider: a.provider, window: one.window, points: points(i * 17 + 3, one.window === "5h" ? 5 * 3600 : 7 * 86_400, one.window === "5h" ? 60 : [3, 4, 2, 0, 3.5, 5][i]!, one.used_percent) })),
+  const lines = accounts(new Set([...flags].filter((f) => f === "close"))).flatMap((a, i) =>
+    (a.limits as { window: string; used_percent: number; resets_at?: string }[]).map((one) => ({ account: a.account_ids[0]!, account_ref: `ref-${i}`, account_name: a.name, provider: a.provider, window: one.window, points: points(i * 17 + 3, one.window === "5h" ? 5 * 3600 : 7 * 86_400, one.window === "5h" ? 60 : [3, 4, 2, 0, 3.5, 5][i]!, one.used_percent, Math.round(Date.parse(one.resets_at ?? "") / 1000)) })),
   );
   if (flags.has("many")) for (let i = 0; i < 500; i++) lines.push({ ...lines[i % 6]!, account: `many-${i}`, account_name: `account-with-a-long-name-${i}@subsidiary.example.com`, points: points(i + 99, 7 * 86_400, 3, i % 100), window: "7d" });
   return { from: "", to: "", timezone: "CET", utc_offset: offset, limits: flags.has("empty") ? [] : lines.filter((line) => !only || line.account === only), recording: true, unreadable: [] };

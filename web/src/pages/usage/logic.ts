@@ -1,4 +1,4 @@
-import type { LiveUsage } from "@/api/live";
+import type { LiveRequest, LiveUsage } from "@/api/live";
 import { tokenSeries, tokensOf, type Series, type StatsQuery, type UsageGroup, type UsageStats, type UsageTotals } from "@/api/usage";
 import { niceTop } from "@/components/ui/charts";
 import { addDays, count, type Times, tokens } from "@/lib/format";
@@ -137,6 +137,20 @@ export function liveRows(usage: LiveUsage, by: LiveBy): LiveRow[] {
     .filter((r) => r.today.requests > 0 || r.recent.requests > 0)
     .map((r) => (by === "account" && twice.has(r.name) ? { ...r, name: `${r.name}, ${provider((r as { provider?: string }).provider ?? "")}` } : r))
     .sort(busiest);
+}
+
+/** The chart above the live numbers, in the address */
+export type Chart = "lanes" | "flow";
+
+/** The state in the note above the live view, while the line is open */
+export function saysLive(usage: LiveUsage, requests: LiveRequest[] | null, times: Times): [title: string, text: string] {
+  const { recent, today } = usage.totals;
+  const running = !!requests?.some((r) => r.state === "running");
+  if (recent.requests || recent.refused) return ["Live", "Numbers change right after a request ends."];
+  if (requests && !isUsed(today)) return running ? ["Live, waiting for the first request to end", "Its tokens come then."] : ["Live, waiting for the first request", "The chart starts with it."];
+  if (running) return ["Live", "Numbers change right after a request ends."];
+  const last = requests && today.last_at ? clockSeconds(today.last_at, times.zone) : "";
+  return ["Live, nothing runs right now", last ? `The last request was at ${last}.` : "The last 5 minutes are empty. Numbers come back with the next request."];
 }
 
 // working time

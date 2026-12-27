@@ -53,6 +53,177 @@
   .wt tbody tr:has([aria-pressed="true"]) :is(th, td) {
     background: var(--hover);
   }
+  /* the live charts. Orange says now, so there is none after the line dropped */
+  .lv-lost {
+    opacity: 0.8;
+    --primary: var(--secondary-foreground);
+  }
+  .lv-sum {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--border);
+  }
+  .lv-sum > div {
+    padding: 14px var(--px);
+  }
+  .lv-sum > div + div {
+    border-left: 1px solid var(--border);
+  }
+  .lv-sum .v {
+    font-size: 28px;
+    line-height: 34px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  /* room for the words of a block, so the chart stays where it is */
+  .lv-read {
+    min-height: 20px;
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+  }
+  .lv-lane {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr) 90px;
+    gap: 14px;
+    align-items: center;
+    padding: 7px var(--px);
+  }
+  .lv-all:focus-visible {
+    outline-offset: -2px;
+  }
+  .lv-all > .lv-lane {
+    border-top: 1px solid var(--border);
+  }
+  /* with a line for each minute */
+  .lv-trk {
+    position: relative;
+    overflow: hidden;
+    background: repeating-linear-gradient(to right, transparent 0 calc(20% - 1px), var(--border) calc(20% - 1px) 20%);
+  }
+  .lv-film {
+    position: absolute;
+    inset: 0;
+  }
+  .lv-bx,
+  .lv-box {
+    font: 600 10px/14px var(--mono);
+    text-align: center;
+    color: var(--primary-foreground);
+    border-radius: 3px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .lv-bx {
+    position: absolute;
+    min-width: 3px;
+  }
+  .lv-box {
+    width: 16px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+  .lv-bx.run,
+  .lv-box.run {
+    background: var(--card);
+    border: 1.5px solid;
+    border-right: 4px solid var(--primary);
+    border-radius: 3px 0 0 3px;
+    color: var(--foreground);
+    line-height: 11px;
+  }
+  .lv-bx.run {
+    right: 0;
+    min-width: 8px;
+  }
+  .lv-bx.no,
+  .lv-box.no {
+    background: var(--card);
+    border: 1.5px solid var(--destructive);
+    color: var(--destructive);
+    line-height: 11px;
+  }
+  .lv-bx.lv-on {
+    outline: 2px solid var(--foreground);
+    outline-offset: -1px;
+    z-index: 1;
+  }
+  .lv-film > .lv-on {
+    pointer-events: none;
+  }
+  .lv-flow {
+    display: grid;
+    grid-template-columns: minmax(170px, 230px) minmax(90px, 1fr) minmax(300px, 380px);
+    padding: 0 var(--px) 18px;
+  }
+  .lv-nds {
+    display: grid;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .lv-nd {
+    display: flex;
+    align-items: center;
+    border: 0;
+    background: none;
+    padding: 0;
+    text-align: left;
+    width: 100%;
+    min-width: 0;
+  }
+  .lv-nd > span {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--border);
+    background: var(--background);
+    border-radius: 8px;
+    padding: 6px 12px;
+  }
+  .lv-nd.off > span {
+    border-style: dashed;
+  }
+  .lv-nd.lv-on > span {
+    border-color: var(--foreground);
+  }
+  /* the button is as high as its part of the drawing, the box is not */
+  .lv-nd:focus-visible {
+    outline: 0;
+  }
+  .lv-nd:focus-visible > span {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .lv-ln {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .lv-ln > .num {
+    white-space: nowrap;
+  }
+  .lv-cab {
+    width: 100%;
+    display: block;
+  }
+  .lv-cab path {
+    vector-effect: non-scaling-stroke;
+  }
+  .lv-lim {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) 38px;
+    gap: 8px;
+    align-items: center;
+    margin-top: 3px;
+  }
+  @media (max-width: 1100px) {
+    .lv-read {
+      min-height: 40px;
+    }
+    .lv-flow {
+      grid-template-columns: minmax(120px, 190px) minmax(50px, 1fr) minmax(210px, 320px);
+    }
+  }
   /* 11 columns need less room between them on a small screen */
   @media (min-width: 641px) and (max-width: 1100px) {
     .flt label {
@@ -102,6 +273,52 @@
     }
     .flt .seg button {
       flex: 1 1 auto;
+    }
+    .lv-sum {
+      grid-template-columns: 1fr 1fr;
+    }
+    .lv-sum > div {
+      padding: 12px 16px;
+    }
+    .lv-sum > div:nth-child(odd) {
+      border-left: 0;
+    }
+    .lv-sum > div:nth-child(n + 3) {
+      border-top: 1px solid var(--border);
+    }
+    .lv-sum .v {
+      font-size: 23px;
+      line-height: 28px;
+    }
+    .lv-read {
+      min-height: 60px;
+    }
+    .lv-lane {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 4px 10px;
+      padding: 8px var(--px);
+    }
+    .lv-trk,
+    .lv-lane > .relative {
+      grid-column: 1/3;
+    }
+    .lv-trk {
+      grid-row: 2;
+      background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), var(--border) calc(25% - 1px) 25%);
+    }
+    .lv-flow {
+      grid-template-columns: 104px minmax(34px, 1fr) 176px;
+      padding: 0 12px 14px;
+    }
+    .lv-nd > span {
+      padding: 6px 8px;
+    }
+    .lv-nd .num {
+      font-size: 12px;
+    }
+    .lv-lim {
+      grid-template-columns: 36px minmax(0, 1fr) 32px;
+      gap: 5px;
     }
   }
 }

@@ -2,7 +2,8 @@ import { accountList, catalog, changed, keys } from "../data";
 import { ahead, asks, asksIfSet, noOwner, refuse, type Routes } from "../lib";
 
 // Besides the flags of the server: `many` for 500 accounts with odd names,
-// `one` for a gateway with one group
+// `one` for a gateway with one group, `close` for one account near its limit,
+// one at it and one that rests
 
 const names = ["claude-<b>bold</b>", "ein-sehr-langer-name-ohne-ende-fuer-ein-konto-das-niemand-kuerzen-wollte", "konto mit Leerzeichen & Zeichen", "アカウント", "\u202eclaude-turned", "\u{1F642}-account", "one.of.the.team@a-company-with-a-long-name.example.com"];
 
@@ -14,6 +15,16 @@ export function all(flags: Set<string>) {
       const id = `many-${i}.json`;
       list.push({ ...from, id, file: id, auth_index: `ix-${i}`, name: names[i] ?? `claude-team-${i}`, account_ids: [id], limits: [{ window: "7d", used_percent: (i * 7) % 101, resets_at: ahead(i * 9 + 5) }], used_by: { consumers: i % 9 ? [] : ["laptop", "acme-ci"] } });
     }
+  }
+  if (flags.has("close")) {
+    const set = (name: string, used: number[], more = {}) => {
+      const a = list.find((one) => one.name === name)!;
+      Object.assign(a, more, { limits: a.limits.map((l: object, i: number) => ({ ...l, used_percent: used[i] })) });
+    };
+    set("claude-work", [88.4, 61]);
+    set("codex-work", [100, 71], { state: "limit_reached", until: ahead(180) });
+    set("claude-client", [22, 95], { state: "resting", until: ahead(4) });
+    set("codex-personal", [34, 86]);
   }
   // askon: Ask AI answers with family-app
   if (flags.has("askon")) for (const a of list) if (keys.find((k) => k.name === "family-app")!.accounts.some((id) => a.account_ids.includes(id))) a.ask_ai = true;

@@ -46,6 +46,12 @@ async function someName(page: Page) {
   await page.waitForFunction(() => /(claude|codex|copilot)-(work|personal|client)|acme-ai\b/.test(document.body.innerText));
 }
 
+// the block of a request, as the arrow keys come to it
+async function pointAt(page: Page) {
+  await page.getByRole("group", { name: /^Requests by/ }).focus();
+  for (const key of ["ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft"]) await page.keyboard.press(key);
+}
+const splitBy = (name: string) => (page: Page) => page.getByRole("group", { name: "Split by" }).getByRole("button", { name }).click();
 const button = (name: string) => (page: Page) => page.getByRole("button", { name }).click();
 // opens Ask AI, asks and waits for a text of the answer
 const askFor = (question: string, until: string, then?: (page: Page) => Promise<unknown>) => async (page: Page) => {
@@ -333,13 +339,37 @@ export const shots: Shot[] = [
   { name: "usage-limits-many", path: "/usage?tab=limits", mock: "many", sizes: ["middle", "phone"] },
   { name: "usage-limits-empty", path: "/usage?tab=limits", mock: "empty", sizes: ["wide"] },
   { name: "usage-live", path: "/usage/live" },
-  { name: "usage-live-model", path: "/usage/live", sizes: ["wide"], act: button("Model") },
-  { name: "usage-live-key", path: "/usage/live", act: button("Key") },
-  { name: "usage-live-key-nameless", path: "/usage/live", mock: "labelled", sizes: ["wide", "phone"], act: button("Key") },
-  { name: "usage-live-key-many", path: "/usage/live", mock: "many", sizes: ["wide", "phone"], act: button("Key") },
-  { name: "usage-live-key-no-accounts", path: "/usage/live", mock: "auditor", sizes: ["wide", "phone"], act: button("Key") },
+  { name: "usage-live-model", path: "/usage/live", sizes: ["wide"], act: splitBy("Model") },
+  { name: "usage-live-key", path: "/usage/live", act: splitBy("Key") },
+  { name: "usage-live-key-nameless", path: "/usage/live", mock: "labelled", sizes: ["wide", "phone"], act: splitBy("Key") },
+  { name: "usage-live-key-many", path: "/usage/live", mock: "many", sizes: ["wide", "phone"], act: splitBy("Key") },
+  { name: "usage-live-key-no-accounts", path: "/usage/live", mock: "auditor", sizes: ["wide", "phone"], act: splitBy("Key") },
   { name: "usage-live-quiet", path: "/usage/live", mock: "quiet", sizes: ["wide", "phone"] },
   { name: "usage-live-again", path: "/usage/live", mock: "lost", sizes: ["wide", "phone"] },
+  { name: "usage-lanes", path: "/usage?tab=live" },
+  { name: "usage-lanes-at", path: "/usage?tab=live", act: pointAt },
+  { name: "usage-lanes-app", path: "/usage?tab=live", act: button("App") },
+  { name: "usage-lanes-table", path: "/usage?tab=live", act: button("Show as a table") },
+  { name: "usage-lanes-started", path: "/usage?tab=live", mock: "started" },
+  { name: "usage-flow", path: "/usage?tab=live&chart=flow" },
+  { name: "usage-flow-at", path: "/usage?tab=live&chart=flow", act: (page) => page.locator(".lv-nd", { hasText: "claude-work" }).focus() },
+  { name: "usage-flow-table", path: "/usage?tab=live", act: async (page) => {
+    await button("Flow")(page);
+    if (!page.url().endsWith("chart=flow")) throw new Error("the chart is not in the address");
+    await button("Show as a table")(page);
+  } },
+  { name: "usage-flow-close", path: "/usage?tab=live&chart=flow", mock: "close" },
+  { name: "usage-flow-names", path: "/usage?tab=live&chart=flow", mock: "reader", act: someName },
+  { name: "usage-flow-no-accounts", path: "/usage?tab=live&chart=flow", mock: "auditor", act: noNames },
+  { name: "usage-flow-quiet", path: "/usage?tab=live&chart=flow", mock: "quiet" },
+  { name: "usage-flow-again", path: "/usage?tab=live&chart=flow", mock: "lost" },
+  { name: "usage-flow-started", path: "/usage?tab=live&chart=flow", mock: "started" },
+  { name: "usage-flow-many", path: "/usage?tab=live&chart=flow", mock: "many" },
+  // a gateway from before the requests: the numbers alone, and no switch
+  { name: "usage-live-older", path: "/usage?tab=live", mock: "older", act: async (page) => {
+    await page.getByRole("heading", { name: "Today so far" }).waitFor();
+    if (await page.getByRole("button", { name: "Flow" }).count()) throw new Error("an older gateway gets the switch of the charts");
+  } },
   { name: "usage-live-stopped", path: "/usage/live", mock: "stopped", sizes: ["wide", "phone"] },
   { name: "usage-live-full", path: "/usage/live", mock: "full", sizes: ["wide", "phone"] },
   { name: "usage-live-many", path: "/usage/live", mock: "many", sizes: ["wide", "phone"] },

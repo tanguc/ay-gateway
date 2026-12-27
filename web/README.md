@@ -11,6 +11,7 @@ bun run test                                # helpers, confirm flow, live update
 bun run build                               # types, build, sizes
 bun run shots                               # every screen at 1440, 1000 and 380, needs Chrome and a build
 GATEWAY=http://127.0.0.1:8318 ADMIN_KEY=... bun run shots   # the main pages of a test gateway, in full height
+SHOTS_WIDTHS=1440,900,390 bun run shots usage   # other widths
 bun run check                               # does the committed build fit the source? CI runs it too
 GATEWAY=http://127.0.0.1:8318 NAME=... PASSWORD=... bun scripts/first-visit.ts   # how long the first visit of each page takes
 ```
@@ -121,6 +122,7 @@ of the event stream.
 ## Rules
 
 - Numbers, sums and prices come from the gateway. The page never works them out, and shows them through `format.ts`.
+  Only the charts of the live view add up tokens, of the requests of the last minutes the gateway sends one by one.
 - Times are those of the gateway: `useTimes()`, never `toLocaleString()`. Usage by the hour has its hours in UTC.
 - Keys, passwords and one-time links live in component state only. Never in `localStorage`, an address, a log or a
   query cache. Show a new key with `SecretBox`.

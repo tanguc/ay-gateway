@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useKeys } from "@/api/keys";
 import { useCan, useReadsNames } from "@/api/session";
-import { type LiveUsage, useLive } from "@/api/live";
+import { type Live, type LiveUsage, useLive } from "@/api/live";
 import { tokensOf, type UsageTotals } from "@/api/usage";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,24 +12,43 @@ import { useSlow } from "@/components/ui/states";
 import { type Column, Table } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { count, money, plural, tokens, useTimes } from "@/lib/format";
-import { byWords, type Change, clockSeconds, type LiveBy, type LiveRow, liveRows, liveSplits, unpriced } from "./logic";
+import { byWords, type Change, type Chart, clockSeconds, type LiveBy, type LiveRow, liveRows, liveSplits, saysLive, unpriced } from "./logic";
 import { PeriodPick } from "./period";
+import { Watch } from "./watch";
 
-export function LiveView({ change }: { change: Change }) {
+export function LiveView({ chart, change }: { chart: Chart; change: Change }) {
   // another number starts a new line to the gateway
   const [line, setLine] = useState(0);
+  return <Stream key={line} chart={chart} change={change} onRetry={() => setLine(line + 1)} />;
+}
+
+type StreamProps = { chart: Chart; change: Change; onRetry: () => void };
+
+function Stream(props: StreamProps) {
+  const live = useLive(true, true);
   return (
     <>
       <div className="flt">
-        <PeriodPick value="live" live change={change} />
+        <PeriodPick value="live" live change={props.change} />
+        {live.requests && live.state !== "stopped" && (
+          <Segmented
+            label="Chart"
+            value={props.chart}
+            items={[
+              { value: "lanes", label: "Lanes" },
+              { value: "flow", label: "Flow" },
+            ]}
+            onChange={(to) => props.change({ chart: to === "lanes" ? "" : to })}
+          />
+        )}
       </div>
-      <Stream key={line} onRetry={() => setLine(line + 1)} />
+      <Shown {...props} live={live} />
     </>
   );
 }
 
-function Stream({ onRetry }: { onRetry: () => void }) {
-  const { state, usage, reason } = useLive();
+function Shown({ live, chart, onRetry }: StreamProps & { live: Live }) {
+  const { state, usage, requests, reason } = live;
   const times = useTimes();
   const slow = useSlow(state === "connecting");
 
@@ -66,24 +85,16 @@ function Stream({ onRetry }: { onRetry: () => void }) {
   }
 
   const lost = state === "again";
-  const quiet = !lost && !usage.totals.recent.requests && !usage.totals.recent.refused;
+  const at = clockSeconds(requests ? new Date(live.heard).toISOString() : usage.at, times.zone);
+  const [title, text] = lost ? ["Connection lost, connecting again", `These are the last numbers, from ${at}.`] : saysLive(usage, requests, times);
   return (
     <>
       {/* only the change of state is read aloud, not each number */}
-      <Note
-        onPage
-        role="status"
-        tone={lost ? "soon" : "ok"}
-        className="items-center"
-        title={lost ? "Connection lost, connecting again" : quiet ? "Live, nothing runs right now" : "Live"}
-      >
-        {lost
-          ? `These are the last numbers, from ${clockSeconds(usage.at, times.zone)}.`
-          : quiet
-            ? "The last 5 minutes are empty. Numbers come back with the next request."
-            : "Numbers change right after a request ends."}
+      <Note onPage role="status" tone={lost ? "soon" : "ok"} className="items-center" title={title}>
+        {text}
       </Note>
-      <div className={cn("flex min-w-0 flex-col gap-5", lost && "opacity-80")}>
+      <div className={cn("flex min-w-0 flex-col gap-5", lost && (requests ? "lv-lost" : "opacity-80"))}>
+        {requests && <Watch live={live} usage={usage} requests={requests} chart={chart} lost={lost ? at : undefined} />}
         <div className="two gap-5!">
           <Numbers title="Last 5 minutes" row={usage.totals.recent} none="No requests in the last 5 minutes." />
           <Numbers title="Today so far" row={usage.totals.today} none="No requests today." />
