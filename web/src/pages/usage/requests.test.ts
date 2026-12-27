@@ -192,6 +192,13 @@ test("the busiest of today first, then those only the requests know", () => {
   expect(names.app).toEqual(["claude-code", "unknown"]);
 });
 
+test("requests that had no account make no account", () => {
+  const of = (account_ref: string, provider: string, today: Partial<UsageTotals>) => ({ account_ref, account_name: account_ref, provider, today: { ...row(1), ...today }, recent: row(0), models: [] });
+  const one = usage(row(1), row(0));
+  one.accounts = [of("work", "claude", {}), of("(none)", "(none)", { refused: 3 })];
+  expect(busiest(one, []).account).toEqual(["work"]);
+});
+
 test("the note above the live view", () => {
   const running = list(1, line("a", 0));
   expect(saysLive(usage(row(5), row(1)), running, times)[0]).toBe("Live");

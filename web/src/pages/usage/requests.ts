@@ -77,7 +77,7 @@ export function settle(before: string[], names: string[]): string[] {
 
 const most = <T,>(list: T[], of: (one: T) => number, id: (one: T) => string) => [...list].sort((a, b) => of(b) - of(a)).map(id);
 
-/** Names by what they used today, and behind them those of the requests alone */
+/** Names by what they used today, and behind them those of the requests alone. What was refused before it had an account is in the usage under (none) */
 export function busiest(usage: LiveUsage, all: LiveRequest[]) {
   const once = (names: (string | undefined)[]) => [...new Set(names.filter((one) => one !== undefined && one !== ""))] as string[];
   const apps = new Map<string, number>();
@@ -85,7 +85,7 @@ export function busiest(usage: LiveUsage, all: LiveRequest[]) {
   return {
     key: once([...most((usage.consumers ?? []).filter((c) => isUsed(c.today)), (c) => tokensOf(c.today), (c) => c.consumer), ...all.map((r) => r.consumer)]),
     app: most([...apps], (one) => one[1], (one) => one[0]),
-    account: once([...most(usage.accounts.filter((a) => isUsed(a.today)), (a) => tokensOf(a.today), (a) => a.account_ref), ...all.map((r) => r.account_ref)]),
+    account: once([...most(usage.accounts.filter((a) => isUsed(a.today) && a.provider !== "(none)"), (a) => tokensOf(a.today), (a) => a.account_ref), ...all.map((r) => r.account_ref)]),
     model: once([...most(usage.totals.models.filter((m) => isUsed(m.today)), (m) => tokensOf(m.today), (m) => m.model), ...all.map((r) => r.model)]),
   };
 }
