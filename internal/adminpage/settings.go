@@ -25,7 +25,9 @@ type setting struct {
 	kind     string // bool, int, choice or span (a length of time)
 	min, max int
 	choices  []string
-	value    func(*config.Config) any
+	// owner keeps it to owners: it says what the gateway fetches on its own
+	owner bool
+	value func(*config.Config) any
 }
 
 // settings is the whole list. Fields that decide who gets in, or that would
@@ -50,6 +52,7 @@ var settings = []setting{
 	{path: "observability.logs.error-request-logs", kind: "bool", value: func(c *config.Config) any { return c.ErrorRequestLogs }},
 	{path: "observability.logs.error-logs-max-files", kind: "int", max: 10_000, value: func(c *config.Config) any { return c.ErrorLogsMaxFiles }},
 	{path: "observability.logs.debug", kind: "bool", value: func(c *config.Config) any { return c.Debug }},
+	{path: "observability.usage.fetch-usage-prices", kind: "bool", owner: true, value: func(c *config.Config) any { return c.FetchUsagePrices }},
 }
 
 func orElse(v, other string) string {
@@ -246,6 +249,10 @@ func (p *Page) changeSettings(c *gin.Context, s session) {
 		}
 		if !s.may(one.area(), adminpeople.Change) {
 			refuse(c, http.StatusForbidden, "no_right", "Your role does not allow to change "+one.path+".")
+			return
+		}
+		if one.owner && s.who != nil && !s.who.Access.Owner {
+			refuse(c, http.StatusForbidden, "owner_only", "This says what the gateway fetches on its own. Only an owner can change it.")
 			return
 		}
 		s.also = append(s.also, need{one.area(), adminpeople.Change})

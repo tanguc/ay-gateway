@@ -91,6 +91,7 @@ const names: Record<string, string> = {
   "observability.logs.error-request-logs": "Keeping failed requests",
   "observability.logs.error-logs-max-files": "How many failed requests are kept",
   "observability.usage": "Usage",
+  "observability.usage.fetch-usage-prices": "Reading price lists",
   "plugins": "Plugins",
   "server": "The gateway",
   "server.discovery": "Being found on the local network",

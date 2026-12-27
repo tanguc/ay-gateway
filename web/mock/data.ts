@@ -155,6 +155,7 @@ const rules: Record<string, unknown> = {
   "observability.logs.error-request-logs": true,
   "observability.logs.error-logs-max-files": 50,
   "observability.logs.debug": false,
+  "observability.usage.fetch-usage-prices": true,
 };
 
 const start = { settings, boughtModels, boughtRank, rules, ask: { consumer: "docs-search", model: "claude-sonnet-5-6", per_day: 100 } };

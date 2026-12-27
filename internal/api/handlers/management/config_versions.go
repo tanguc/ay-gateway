@@ -878,6 +878,7 @@ var plainValues = []string{
 	"routing.retry.request-retry", "routing.retry.max-retry-credentials", "routing.retry.max-retry-interval",
 	"routing.cooldown.disable-cooling", "routing.cooldown.transient-error-cooldown-seconds", "routing.cooldown.save-cooldown-status",
 	"observability.logs.logging-to-file", "observability.logs.logs-max-total-size-mb", "observability.logs.error-request-logs", "observability.logs.error-logs-max-files", "observability.logs.debug",
+	"observability.usage.fetch-usage-prices",
 }
 
 // ShowsValue says whether a change of this setting comes with its values.

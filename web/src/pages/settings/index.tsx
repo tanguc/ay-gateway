@@ -3,7 +3,7 @@ import { useLocation, useSearch } from "wouter";
 import { api } from "@/api/client";
 import { say } from "@/api/errors";
 import { useGateway, useReadAgain } from "@/api/gateway";
-import { useCan, useMe } from "@/api/session";
+import { useCan, useMe, useNoOwner } from "@/api/session";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/choice";
@@ -313,11 +313,13 @@ const paths = {
   failed: "observability.logs.error-logs-max-files",
   toFile: "observability.logs.logging-to-file",
   size: "observability.logs.logs-max-total-size-mb",
+  prices: "observability.usage.fetch-usage-prices",
 };
 
 function LogRows({ data }: { data: Settings }) {
   const { settings } = data;
   const can = useCan();
+  const noOwner = useNoOwner();
   const { save } = useSave();
   const change = can("settings", "change");
   const has = (path: string) => settings.some((one) => one.path === path);
@@ -325,6 +327,7 @@ function LogRows({ data }: { data: Settings }) {
   const keepFailed = valueOf(settings, paths.keepFailed) === true;
   const size = Number(valueOf(settings, paths.size));
   const toFile = valueOf(settings, paths.toFile) === true;
+  const prices = valueOf(settings, paths.prices) === true;
   return (
     <>
       {has(paths.failed) && has(paths.keepFailed) && (
@@ -365,6 +368,19 @@ function LogRows({ data }: { data: Settings }) {
           <p className="sm sec">By the hour for 8 days, by the day for 400 days</p>
         </div>
       </div>
+      {has(paths.prices) && (
+        <div className="set" id="prices">
+          <div>
+            <span className="b">Read price lists every day</span>
+            <p className="sm sec">The public lists of OpenRouter, NanoGPT, Venice and OpenUncensored, of those you have an account with. No key is sent</p>
+          </div>
+          {change && !noOwner ? (
+            <Switch label="Read price lists every day" on={prices} onChange={(next) => void save({ [paths.prices]: next })} />
+          ) : (
+            <span className="sm dim">{prices ? "On" : "Off"}</span>
+          )}
+        </div>
+      )}
     </>
   );
 }
