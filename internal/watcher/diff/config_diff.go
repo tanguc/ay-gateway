@@ -54,6 +54,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	if !reflect.DeepEqual(oldCfg.UsagePrices, newCfg.UsagePrices) {
 		changes = append(changes, fmt.Sprintf("usage-prices: %d -> %d entries, updated", len(oldCfg.UsagePrices), len(newCfg.UsagePrices)))
 	}
+	if oldCfg.FetchUsagePrices != newCfg.FetchUsagePrices {
+		changes = append(changes, fmt.Sprintf("fetch-usage-prices: %t -> %t", oldCfg.FetchUsagePrices, newCfg.FetchUsagePrices))
+	}
 	if !reflect.DeepEqual(oldCfg.UsageApps, newCfg.UsageApps) {
 		changes = append(changes, fmt.Sprintf("usage-apps: %d -> %d entries, updated", len(oldCfg.UsageApps), len(newCfg.UsageApps)))
 	}

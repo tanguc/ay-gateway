@@ -663,6 +663,7 @@ var fetchSettings = [][]string{
 	{"plugins.store-sources"}, {"plugins.store-auth"},
 	{"server.github-token", "github-token"},
 	{"server.remote-lookups", "remote-lookups"},
+	{"observability.usage.fetch-usage-prices", "fetch-usage-prices"},
 	{"requests.passthrough-headers", "passthrough-headers"},
 }
 

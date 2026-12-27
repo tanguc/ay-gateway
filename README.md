@@ -124,6 +124,7 @@ The providers of your accounts: for the requests of your clients, to renew a sig
 | --- | --- | --- |
 | `server.remote-lookups: true` | the default model lists on `raw.githubusercontent.com` and `models.router-for.me`, the update server of Antigravity and `registry.npmjs.org` for the current client versions of Antigravity and Grok | at start and every few hours (model lists every 3 hours). Default `false`: the model lists and versions that came with the release are used |
 | `models.catalog`, `models.codex-catalog`, `models.devin-catalog` | the address you wrote there | at start and every 3 hours, whatever `server.remote-lookups` says. Empty by default |
+| `observability.usage.fetch-usage-prices: true` | the public price list of a seller that is in your config: `openrouter.ai`, `nano-gpt.com`, `api.venice.ai` or `openuncensored.com`. The request has no key in it and nothing about your gateway | a minute after the start when the saved list is older than a day, then once a day, whatever `server.remote-lookups` says. Default `false` |
 | the plugin store | its list on `raw.githubusercontent.com`, releases on `api.github.com` and `github.com`, and the addresses in `plugins.store-sources` | only when somebody lists the store or installs a plugin, through the management API or its MCP tools. Never at start or on a timer |
 
 A gateway started with `-home-jwt` also reads its config from its Home server and installs the plugins that config names when it starts.

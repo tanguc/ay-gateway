@@ -114,6 +114,10 @@ type Config struct {
 	// UsagePrices are own prices for the usage statistics, see UsagePrice.
 	UsagePrices UsagePrices `yaml:"usage-prices,omitempty" json:"usage-prices,omitempty"`
 
+	// FetchUsagePrices lets the gateway read the public price lists of the
+	// sellers in the config once a day, see package pricelists. Off by default.
+	FetchUsagePrices bool `yaml:"fetch-usage-prices,omitempty" json:"fetch-usage-prices,omitempty"`
+
 	// UsageApps are own rules for the programs in the usage statistics.
 	UsageApps UsageApps `yaml:"usage-apps,omitempty" json:"usage-apps,omitempty"`
 

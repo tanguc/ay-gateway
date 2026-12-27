@@ -1,0 +1,123 @@
+{
+  "data": [
+    {
+      "context_length": 1000000,
+      "created": 1775433600,
+      "id": "qwen-3-6-plus",
+      "model_spec": {
+        "pricing": {
+          "input": {
+            "usd": 0.3125,
+            "diem": 0.3125
+          },
+          "cache_input": {
+            "usd": 0.03125,
+            "diem": 0.03125
+          },
+          "cache_write": {
+            "usd": 0.39,
+            "diem": 0.39
+          },
+          "output": {
+            "usd": 1.875,
+            "diem": 1.875
+          },
+          "extended": {
+            "context_token_threshold": 256000,
+            "input": {
+              "usd": 1.25,
+              "diem": 1.25
+            },
+            "output": {
+              "usd": 3.75,
+              "diem": 3.75
+            },
+            "cache_input": {
+              "usd": 0.03125,
+              "diem": 0.03125
+            },
+            "cache_write": {
+              "usd": 0.39,
+              "diem": 0.39
+            }
+          }
+        },
+        "availableContextTokens": 1000000,
+        "maxCompletionTokens": 65536,
+        "name": "Qwen 3.6 Plus Uncensored",
+        "modelSource": "https://www.alibabacloud.com/blog/qwen3-6-plus-towards-real-world-agents_603005",
+        "offline": false,
+        "privacy": "anonymized",
+        "traits": [],
+        "uncensored": true
+      },
+      "object": "model",
+      "owned_by": "venice.ai",
+      "type": "text"
+    },
+    {
+      "context_length": 1000000,
+      "created": 1792713600,
+      "id": "deepseek-v4-1-flash-uncensored",
+      "model_spec": {
+        "pricing": {
+          "input": {
+            "usd": 0.165,
+            "diem": 0.165
+          },
+          "cache_input": {
+            "usd": 0.004125,
+            "diem": 0.004125
+          },
+          "output": {
+            "usd": 0.66,
+            "diem": 0.66
+          }
+        },
+        "availableContextTokens": 1000000,
+        "maxCompletionTokens": 131072,
+        "name": "DeepSeek V4.1 Flash Uncensored",
+        "modelSource": "https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-UNCENSORED-FP8",
+        "offline": false,
+        "privacy": "private",
+        "traits": [],
+        "uncensored": true
+      },
+      "object": "model",
+      "owned_by": "venice.ai",
+      "type": "text"
+    },
+    {
+      "context_length": 1000000,
+      "created": 1797379200,
+      "id": "deepseek-v4-1-flash-1214-unrestricted",
+      "model_spec": {
+        "pricing": {
+          "input": {
+            "usd": 0.075,
+            "diem": 0.075
+          },
+          "cache_input": {
+            "usd": 0.00375,
+            "diem": 0.00375
+          },
+          "output": {
+            "usd": 0.3,
+            "diem": 0.3
+          }
+        },
+        "availableContextTokens": 1000000,
+        "maxCompletionTokens": 131072,
+        "name": "DeepSeek V4.1 Flash 1214 Unrestricted",
+        "modelSource": "https://huggingface.co/OBLITERATUS/DeepSeek-V4.1-Flash-1214-OBLITERATED",
+        "offline": false,
+        "privacy": "private",
+        "traits": [],
+        "uncensored": true
+      },
+      "object": "model",
+      "owned_by": "venice.ai",
+      "type": "text"
+    }
+  ]
+}

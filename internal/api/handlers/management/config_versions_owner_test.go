@@ -32,6 +32,7 @@ func TestOwnerOnlyNamesWhatTheGatewayFetchesAndSends(t *testing.T) {
 		{"github-token: \"made-up-THEN\"\n", "then", "now", "github-token"},
 		{"server:\n  remote-lookups: THEN\n", "false", "true", "server.remote-lookups"},
 		{"remote-lookups: THEN\n", "false", "true", "remote-lookups"},
+		{"observability:\n  usage:\n    fetch-usage-prices: THEN\n", "false", "true", "observability.usage.fetch-usage-prices"},
 		{"requests:\n  passthrough-headers: THEN\n", "false", "true", "requests.passthrough-headers"},
 		{"passthrough-headers: THEN\n", "false", "true", "passthrough-headers"},
 		{"oauth:\n  providers:\n    codex:\n      header-defaults:\n        user-agent: \"acme-THEN/1\"\n", "then", "now", "oauth.providers.codex.header-defaults"},

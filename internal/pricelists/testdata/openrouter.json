@@ -1,0 +1,221 @@
+{
+  "data": [
+    {
+      "id": "moonshotai/kimi-k3.2-flash",
+      "canonical_slug": "moonshotai/kimi-k3.2-flash-20261221",
+      "hugging_face_id": null,
+      "is_open_weight": false,
+      "name": "MoonshotAI: Kimi K3.2 Flash",
+      "created": 1798207066,
+      "context_length": 1048576,
+      "pricing": {
+        "prompt": "0.0000003",
+        "completion": "0.0000012",
+        "input_cache_read": "0.000000006"
+      },
+      "top_provider": {
+        "context_length": 1048576,
+        "max_completion_tokens": 943718,
+        "is_moderated": false
+      },
+      "per_request_limits": null,
+      "supported_voices": null,
+      "knowledge_cutoff": null,
+      "expiration_date": null
+    },
+    {
+      "id": "google/lyria-4",
+      "canonical_slug": "google/lyria-4-20261215",
+      "hugging_face_id": null,
+      "is_open_weight": false,
+      "name": "Google: Lyria 4",
+      "created": 1797376078,
+      "context_length": 1048576,
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "request": "0.1"
+      },
+      "top_provider": {
+        "context_length": 1048576,
+        "max_completion_tokens": 65536,
+        "is_moderated": false
+      },
+      "per_request_limits": null,
+      "supported_voices": null,
+      "knowledge_cutoff": null,
+      "expiration_date": null
+    },
+    {
+      "id": "openai/gpt-6.3-astra",
+      "canonical_slug": "openai/gpt-6.3-astra-20261211",
+      "hugging_face_id": null,
+      "is_open_weight": false,
+      "name": "OpenAI: GPT-6.3 Astra",
+      "created": 1796996550,
+      "context_length": 1050000,
+      "pricing": {
+        "prompt": "0.000008",
+        "completion": "0.00004",
+        "web_search": "0.01",
+        "input_cache_read": "0.0000004",
+        "input_cache_write": "0.00001",
+        "overrides": [
+          {
+            "min_prompt_tokens": 272000,
+            "prompt": "0.000016",
+            "completion": "0.00006",
+            "input_cache_read": "0.0000008",
+            "input_cache_write": "0.00002"
+          }
+        ]
+      },
+      "top_provider": {
+        "context_length": 1050000,
+        "max_completion_tokens": 128000,
+        "is_moderated": true
+      },
+      "per_request_limits": null,
+      "supported_voices": null,
+      "knowledge_cutoff": null,
+      "expiration_date": null
+    },
+    {
+      "id": "minimax/minimax-m3.1-flash",
+      "canonical_slug": "minimax/minimax-m3.1-flash-20261019",
+      "hugging_face_id": "MiniMaxAI/MiniMax-M3.1-Flash",
+      "is_open_weight": true,
+      "name": "MiniMax: MiniMax M3.1 Flash",
+      "created": 1792379569,
+      "context_length": 1048576,
+      "pricing": {
+        "prompt": "0.00000015",
+        "completion": "0.0000006",
+        "input_cache_read": "0.000000015",
+        "overrides": [
+          {
+            "utc_start": 1500,
+            "utc_end": 100,
+            "prompt": "0.000000075",
+            "completion": "0.0000003",
+            "input_cache_read": "0.0000000075"
+          },
+          {
+            "utc_start": 100,
+            "utc_end": 1500,
+            "prompt": "0.00000015",
+            "completion": "0.0000006",
+            "input_cache_read": "0.000000015"
+          }
+        ]
+      },
+      "top_provider": {
+        "context_length": 1048576,
+        "max_completion_tokens": 524288,
+        "is_moderated": false
+      },
+      "per_request_limits": null,
+      "supported_voices": null,
+      "knowledge_cutoff": null,
+      "expiration_date": null
+    },
+    {
+      "id": "anthropic/claude-haiku-5.5",
+      "canonical_slug": "anthropic/claude-haiku-5.5-20261007",
+      "hugging_face_id": null,
+      "is_open_weight": false,
+      "name": "Anthropic: Claude Haiku 5.5",
+      "created": 1791397883,
+      "context_length": 1000000,
+      "pricing": {
+        "prompt": "0.0000001",
+        "completion": "0.0000005",
+        "web_search": "0.01",
+        "input_cache_read": "0.00000001",
+        "input_cache_write": "0.000000125",
+        "input_cache_write_1h": "0.0000002",
+        "overrides": [
+          {
+            "min_prompt_tokens": 100000,
+            "prompt": "0.0000005",
+            "completion": "0.0000025",
+            "input_cache_read": "0.00000005",
+            "input_cache_write": "0.000000625",
+            "input_cache_write_1h": "0.000001"
+          }
+        ]
+      },
+      "top_provider": {
+        "context_length": 1000000,
+        "max_completion_tokens": 128000,
+        "is_moderated": true
+      },
+      "per_request_limits": null,
+      "supported_voices": null,
+      "knowledge_cutoff": null,
+      "expiration_date": null
+    },
+    {
+      "id": "qwen/qwen3.7-flash",
+      "canonical_slug": "qwen/qwen3.7-flash-20260727",
+      "hugging_face_id": null,
+      "is_open_weight": false,
+      "name": "Qwen: Qwen3.7 Flash",
+      "created": 1785190561,
+      "context_length": 1000000,
+      "pricing": {
+        "prompt": "0.00000003",
+        "completion": "0.00000013",
+        "input_cache_read": "0.000000006",
+        "input_cache_write": "0.000000038",
+        "overrides": [
+          {
+            "min_prompt_tokens": 32000,
+            "prompt": "0.0000001",
+            "completion": "0.0000004",
+            "input_cache_read": "0.00000002",
+            "input_cache_write": "0.000000125"
+          },
+          {
+            "min_prompt_tokens": 256000,
+            "prompt": "0.0000002",
+            "completion": "0.0000008",
+            "input_cache_read": "0.00000004",
+            "input_cache_write": "0.00000025"
+          }
+        ]
+      },
+      "top_provider": {
+        "context_length": 1000000,
+        "max_completion_tokens": 131072,
+        "is_moderated": false
+      },
+      "per_request_limits": null,
+      "supported_voices": null,
+      "knowledge_cutoff": null,
+      "expiration_date": null
+    },
+    {
+      "id": "openrouter/auto",
+      "canonical_slug": "openrouter/auto",
+      "hugging_face_id": null,
+      "is_open_weight": false,
+      "name": "Auto Router",
+      "created": 1793885889,
+      "context_length": 2000000,
+      "pricing": {
+        "prompt": "-1",
+        "completion": "-1"
+      },
+      "top_provider": {
+        "context_length": null,
+        "max_completion_tokens": 65536,
+        "is_moderated": false
+      },
+      "per_request_limits": null,
+      "supported_voices": null,
+      "knowledge_cutoff": null,
+      "expiration_date": null
+    }
+  ]
+}

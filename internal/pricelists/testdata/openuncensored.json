@@ -1,0 +1,52 @@
+{
+  "data": [
+    {
+      "id": "abliterated-large-flash",
+      "object": "model",
+      "created": 1798376588,
+      "owned_by": "abliterated",
+      "base_model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "abliteration_method": "abliteration",
+      "hf_repo": null,
+      "modality": "text",
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "context_length": 1000000,
+      "pricing": {
+        "prompt": "0.000001",
+        "completion": "0.000002"
+      },
+      "tags": [
+        "vision"
+      ],
+      "quality_score": null,
+      "available": true
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214-uncensored",
+      "object": "model",
+      "created": 1798376588,
+      "owned_by": "deepseek",
+      "base_model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "abliteration_method": "abliteration",
+      "hf_repo": null,
+      "modality": "text",
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "context_length": 1000000,
+      "pricing": {
+        "prompt": "0.00000033",
+        "completion": "0.00000132"
+      },
+      "tags": [
+        "vision"
+      ],
+      "quality_score": null,
+      "available": true
+    }
+  ]
+}

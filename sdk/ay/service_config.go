@@ -7,6 +7,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	internalconfig "github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/pricelists"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
 	"github.com/tanguc/ay-gateway/internal/watcher/synthesizer"
@@ -181,6 +182,7 @@ func (s *Service) commitConfigUpdate(newCfg *config.Config) configCommit {
 	registry.SetRemoteModelCatalogs(newCfg.RemoteLookups)
 	registry.UpdateModelCatalogSources(newCfg.Models, newCfg.Home.Enabled)
 	s.applyVersionLookups(newCfg, false)
+	pricelists.Default().Update(newCfg)
 	return configCommit{cfg: newCfg, sequence: s.configSequence}
 }
 

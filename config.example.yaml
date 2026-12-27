@@ -1518,6 +1518,7 @@ observability:
     # Your own prices for the cost in the usage statistics, in USD per million tokens. The first
     # entry that matches wins, and wins over the built-in list. * stands for any text.
     # A missing cache price is the input price.
+    # They also win over the lists that fetch-usage-prices reads.
     # usage-prices:
     #   - model: "acme-large-*"
     #     provider: "claude" # optional
@@ -1530,6 +1531,13 @@ observability:
     #       prompt-tokens: 200000
     #       input: "6"
     #       output: "22.5"
+
+    # Read the public price list of a seller once a day, if it is in this config: OpenRouter,
+    # NanoGPT, Venice and OpenUncensored are known, by the host of their base-url. No key is sent.
+    # Requests are then priced by that list, and compare_prices of the MCP servers can tell who is
+    # cheapest. Off by default. It is a setting of its own: server.remote-lookups does not change it.
+    # A change applies to a running gateway.
+    fetch-usage-prices: false
 
     # Your own rules for the programs in the usage statistics, before the built-in ones. The first
     # that matches wins. pattern is a regular expression, and its first group is the version. This is

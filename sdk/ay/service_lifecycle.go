@@ -10,6 +10,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/api"
 	"github.com/tanguc/ay-gateway/internal/home"
+	"github.com/tanguc/ay-gateway/internal/pricelists"
 	"github.com/tanguc/ay-gateway/internal/redisqueue"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor"
@@ -82,6 +83,7 @@ func (s *Service) Run(ctx context.Context) error {
 		}
 		s.applyKVStoreConfig(cfg)
 	}
+	pricelists.Default().Start(ctx, cfg)
 
 	s.applyRetryConfig(cfg)
 	s.configureCooldownStateStore(cfg)
