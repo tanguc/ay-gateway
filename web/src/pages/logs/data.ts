@@ -3,6 +3,7 @@ import { type Account, type Names, namesOf } from "@/api/accounts";
 import { api, part } from "@/api/client";
 import type { Key } from "@/api/keys";
 import { count, plural, tokens } from "@/lib/format";
+import { reason } from "@/lib/reasons";
 import { keyName, list, provider } from "@/lib/words";
 
 // GET /logs/requests: failed and refused requests, newest first, without any text of them
@@ -76,42 +77,11 @@ export const idOf = (one: Entry) => one.request_id || ["refused", one.consumer, 
 
 // words
 
-const refusals: Record<string, string> = {
-  client_key_paused: "Key paused",
-  client_key_expired: "Key expired",
-  client_key_replaced: "Old key",
-  client_key_not_listed: "Key not known",
-  client_key_revoked: "Key revoked",
-  model_not_allowed: "Model not allowed",
-  live_not_allowed: "Live voice not allowed",
-  requests_per_minute_reached: "Too many in a minute",
-  daily_token_limit_reached: "Limit reached",
-  monthly_token_limit_reached: "Limit reached",
-  token_count_unavailable: "Use could not be counted",
-};
-const faults: Record<string, string> = {
-  limit_reached: "Account at its limit",
-  rate_limited: "Asked to slow down",
-  sign_in: "Account signed out",
-  payment: "Payment needed",
-  forbidden: "Not allowed there",
-  timeout: "No answer in time",
-  overloaded: "Provider too busy",
-  server_error: "Provider down",
-  network: "No connection",
-  invalid_request: "Request not accepted",
-  no_account: "No account free",
-  unknown_model: "Unknown model",
-  key_rule: "Rule of the key",
-};
-
 /** Why, in two or three words */
 export function why(one: Entry): string {
   if (one.result === "canceled") return "Cut off";
   if (one.result === "worked") return "Answered";
-  const { kind = "", code = "" } = one.error ?? {};
-  if (kind === "key_rule" && Object.hasOwn(refusals, code)) return refusals[code]!;
-  return Object.hasOwn(faults, kind) ? faults[kind]! : "Another fault";
+  return reason(one.error?.kind, one.error?.code);
 }
 
 export const isLimit = (one: Entry) => /_(limit|per_minute)_reached$/.test(one.error?.code ?? "") || one.error?.kind === "limit_reached";
