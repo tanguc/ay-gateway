@@ -83,6 +83,7 @@ type Request struct {
 	sink      Sink
 	attempted *atomic.Bool
 	hint      atomic.Pointer[string]
+	broke     atomic.Pointer[Outcome]
 	finished  atomic.Bool
 	ended     atomic.Bool
 	unwatch   func() bool
@@ -150,6 +151,7 @@ func (r *Request) Model(name string) {
 // Account notes the account that is asked now, and the model it is asked for.
 func (r *Request) Account(id, model string) {
 	if r != nil && !r.ended.Load() {
+		r.broke.Store(nil)
 		r.sink.HandleRequest(Change{Kind: Moved, ID: r.id, Account: id, Model: model})
 	}
 }
@@ -158,6 +160,14 @@ func (r *Request) Account(id, model string) {
 func (r *Request) Hint(reason string) {
 	if r != nil {
 		r.hint.Store(&reason)
+	}
+}
+
+// Broke notes that the account failed. Who gets an error often hangs up at
+// once, and then the request failed for that error.
+func (r *Request) Broke(o Outcome) {
+	if r != nil && o.State == Failed && o.Reason != Canceled {
+		r.broke.Store(&o)
 	}
 }
 
@@ -185,7 +195,10 @@ func (r *Request) end(o Outcome) {
 	switch {
 	case o.State != Failed:
 	case o.Reason == Canceled:
-		if o.Status = 0; r.finished.Load() {
+		o.Status = 0
+		if broke := r.broke.Load(); broke != nil {
+			o = *broke
+		} else if r.finished.Load() {
 			o = Outcome{State: OK, Status: 200}
 		}
 	case !r.attempted.Load():

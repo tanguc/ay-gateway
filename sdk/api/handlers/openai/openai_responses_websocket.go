@@ -22,6 +22,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/util"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
@@ -465,6 +466,8 @@ func (h *OpenAIResponsesAPIHandler) authenticateResponsesWebsocketTurn(c *gin.Co
 		return "", nil
 	}
 	if refused := clientkeys.Default().AdmitBody(result.Principal, payload, clientkeys.BodyJSON, ""); refused != nil {
+		ctx := usage.WithIsNativeKey(usage.WithAPIKey(req.Context(), result.Principal), usage.IsNativeAccessProvider(result.Provider))
+		livereq.Refuse(ctx, refused.Code, refused.Status)
 		return "", &interfaces.ErrorMessage{StatusCode: refused.Status, Error: refused.ForPath(req.URL.Path)}
 	}
 	if c != nil && updateRequestContext {

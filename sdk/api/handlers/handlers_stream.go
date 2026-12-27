@@ -222,8 +222,13 @@ func (h *BaseAPIHandler) streamWithPluginExecutor(ctx context.Context, entryProt
 		completionStatus := http.StatusOK
 		var completionErr error
 		var streamUsage helps.StreamUsageBuffer
+		var lastPayload []byte
 		defer func() {
 			completionOutcome, completionStatus, completionErr = streamDeliveryCompletion(ctx, completionOutcome, completionStatus, completionErr)
+			if completionOutcome == pluginapi.RequestCompletionCanceled && coreauth.StreamPayloadEnds(lastPayload) {
+				execOptions.live.Finish()
+			}
+			endDelivered(execOptions.live, completionOutcome, completionStatus, completionErr)
 			lifecycle.complete(completionOutcome, completionStatus, completionErr)
 			if reporter != nil && !nestedTracker.hasNestedExecution() {
 				if completionOutcome != pluginapi.RequestCompletionSucceeded && completionErr != nil {
@@ -332,6 +337,7 @@ func (h *BaseAPIHandler) streamWithPluginExecutor(ctx context.Context, entryProt
 					continue
 				}
 			}
+			lastPayload = payload
 			select {
 			case dataChan <- payload:
 				if streamInterceptorsActive && streamChunkPayloadIncludesHistory(interceptorHost) {
@@ -355,17 +361,19 @@ func (h *BaseAPIHandler) executeStreamWithAuthManager(ctx context.Context, handl
 }
 
 func (h *BaseAPIHandler) executeStreamWithAuthManagerFormats(ctx context.Context, entryProtocol, exitProtocol, modelName string, rawJSON []byte, alt string, allowImageModel bool, execOptions modelExecutionOptions) (<-chan []byte, http.Header, <-chan *interfaces.ErrorMessage) {
-	ctx = lookForApp(ctx, rawJSON)
+	ctx, live := followRequest(lookForApp(ctx, rawJSON))
 	if errMsg := h.admitClientKey(ctx, modelName, execOptions); errMsg != nil {
 		errChan := make(chan *interfaces.ErrorMessage, 1)
 		errChan <- errMsg
 		close(errChan)
 		return nil, nil, errChan
 	}
+	execOptions.live = live
 	ctx, meter := meterRequest(ctx, rawJSON, execOptions)
 	data, headers, errs := h.streamSteps(ctx, modelName, alt, rawJSON, execOptions, func(ctx context.Context, model string, body []byte, options modelExecutionOptions) (<-chan []byte, http.Header, <-chan *interfaces.ErrorMessage) {
 		return h.runStreamWithAuthManagerFormats(ctx, entryProtocol, exitProtocol, model, body, alt, allowImageModel, options)
 	})
+	errs = endLiveStream(ctx, live, data, errs)
 	data, errs = meterStream(ctx, meter, data, errs)
 	return data, headers, errs
 }
@@ -390,6 +398,7 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 		return nil, nil, errChan
 	}
 	if routeDecision.ExecutorPluginID != "" {
+		execOptions.live.Model(modelName)
 		return h.streamWithPluginExecutor(ctx, entryProtocol, responseProtocol, modelName, originalRequestedModel, rawJSON, alt, routeDecision.ExecutorPluginID, execOptions)
 	}
 	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions)
@@ -404,6 +413,7 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 		close(errChan)
 		return nil, nil, errChan
 	}
+	execOptions.live.Model(modelName)
 	providers = adjustExecutionProvidersForEntryProtocol(entryProtocol, providers)
 	reqMeta := requestExecutionMetadata(ctx)
 	if execOptions.Path != "" {
@@ -742,6 +752,9 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 		var completionErr error
 		defer func() {
 			completionOutcome, completionStatus, completionErr = streamDeliveryCompletion(ctx, completionOutcome, completionStatus, completionErr)
+			if execOptions.steps == nil || bootstrapErr == nil { // else another model may go on
+				endDelivered(execOptions.live, completionOutcome, completionStatus, completionErr)
+			}
 			lifecycle.complete(completionOutcome, completionStatus, completionErr)
 		}()
 		defer close(dataChan)

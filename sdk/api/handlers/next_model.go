@@ -12,6 +12,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/tries"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
@@ -123,6 +124,7 @@ func (s *modelSteps) end(ctx context.Context, errMsg *interfaces.ErrorMessage) *
 
 func refuseUnknownModel(ctx context.Context, model string, status int) {
 	coreusage.PublishRefused(ctx, model, false)
+	livereq.From(ctx).Hint("unknown_model")
 	tries.Default().Refused(coreusage.APIKeyFromContext(ctx), "", model, tries.Error{Kind: "unknown_model", Status: status})
 }
 

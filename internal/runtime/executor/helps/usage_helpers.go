@@ -21,6 +21,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/clienterror"
 	internalconfig "github.com/tanguc/ay-gateway/internal/config"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	internallogging "github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/thinking"
 	"github.com/tanguc/ay-gateway/internal/tries"
@@ -66,6 +67,7 @@ type UsageReporter struct {
 	ttftStart            time.Time
 	ttftSet              bool
 	once                 sync.Once
+	live                 *livereq.Request
 
 	responseModelMu sync.RWMutex
 	// responseModel holds the latest model name reported by the upstream response.
@@ -153,6 +155,7 @@ func NewUsageReporter(ctx context.Context, provider, model string, auth *ayauth.
 		serviceTier:     usage.ServiceTierFromContext(ctx),
 		generate:        usage.GenerateFromContext(ctx),
 		stream:          usage.StreamFromContext(ctx),
+		live:            livereq.From(ctx),
 	}
 	if auth != nil {
 		reporter.authID = auth.ID
@@ -160,6 +163,7 @@ func NewUsageReporter(ctx context.Context, provider, model string, auth *ayauth.
 		reporter.accessTokenHash = authAccessTokenSHA256(auth)
 		reporter.requestScopedRules = ayauth.ResolveRequestScopedErrorRules(auth, ayauth.RequestScopedErrorConfigFromContext(ctx))
 	}
+	reporter.live.Account(reporter.authID, model)
 	return reporter
 }
 
@@ -168,6 +172,7 @@ func NewUsageReporter(ctx context.Context, provider, model string, auth *ayauth.
 func (r *UsageReporter) SetAttemptModel(model string) {
 	if r != nil {
 		r.model = model
+		r.live.Account(r.authID, model)
 	}
 }
 
@@ -628,11 +633,27 @@ func (r *UsageReporter) buildAdditionalModelRecord(model string, detail usage.De
 }
 
 func (r *UsageReporter) PublishFailure(ctx context.Context, errs ...error) {
+	r.noteBroken(ctx, errs)
 	r.publishWithOutcome(ctx, usage.Detail{}, true, r.failFromErrors(ctx, errs...))
 }
 
 func (r *UsageReporter) PublishFailureWithDetail(ctx context.Context, detail usage.Detail, errs ...error) {
+	r.noteBroken(ctx, errs)
 	r.publishWithOutcome(ctx, detail, true, r.failFromErrors(ctx, errs...))
+}
+
+// noteBroken tells the live view of a failure. One after the client left is only
+// what comes of that.
+func (r *UsageReporter) noteBroken(ctx context.Context, errs []error) {
+	if r == nil || r.live == nil || ctx == nil || ctx.Err() != nil {
+		return
+	}
+	for _, err := range errs {
+		if err != nil {
+			r.live.Broke(ayauth.LiveOutcome(err))
+			return
+		}
+	}
 }
 
 func (r *UsageReporter) TrackFailure(ctx context.Context, errPtr *error) {
@@ -692,7 +713,7 @@ func (r *UsageReporter) publishAttemptRecord(ctx context.Context, record usage.R
 func (r *UsageReporter) publishRecord(ctx context.Context, record usage.Record) {
 	record.ResponseHeaders = internallogging.GetResponseHeaders(ctx)
 	if r != nil {
-		ctx = usage.WithCapturedIdentity(ctx, r.apiKey, r.accessProvider, r.isNativeKey)
+		ctx = livereq.With(usage.WithCapturedIdentity(ctx, r.apiKey, r.accessProvider, r.isNativeKey), r.live)
 	}
 	usage.PublishRecord(ctx, record)
 }

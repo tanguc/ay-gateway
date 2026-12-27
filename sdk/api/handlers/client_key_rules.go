@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	"github.com/tanguc/ay-gateway/internal/util"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 	"golang.org/x/net/context"
@@ -163,7 +164,16 @@ func admitClientRequest(ctx context.Context, c *gin.Context, model string, count
 	if counted != nil && count {
 		counted.Store(false)
 	}
-	coreusage.PublishRefused(ctx, model, len(util.GetProviderName(model)) > 0)
+	known := len(util.GetProviderName(model)) > 0
+	coreusage.PublishRefused(ctx, model, known)
+	live := livereq.From(ctx)
+	if live == nil { // ahead of the execution methods, or past them
+		_, live = livereq.Begin(ctx)
+	}
+	if known {
+		live.Model(model)
+	}
+	live.End(livereq.Outcome{State: livereq.Refused, Reason: refused.Code, Status: refused.Status})
 	path := ""
 	if c != nil && c.Request != nil && c.Request.URL != nil {
 		path = c.Request.URL.Path

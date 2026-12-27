@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tanguc/ay-gateway/internal/interfaces"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	"github.com/tanguc/ay-gateway/sdk/ay/usage"
 	"github.com/tanguc/ay-gateway/sdk/proxyutil"
@@ -35,6 +36,8 @@ type modelExecutionOptions struct {
 	steps *modelSteps
 	// failed takes the error of a stream that ends before its first byte
 	failed **interfaces.ErrorMessage
+	// live is the request in the live view, nil for a part of another one
+	live *livereq.Request
 }
 
 // ProtocolExecutionRequest describes a route-level model execution request with explicit protocols.

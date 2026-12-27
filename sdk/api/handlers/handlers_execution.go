@@ -51,10 +51,12 @@ func (h *BaseAPIHandler) executeWithAuthManager(ctx context.Context, handlerType
 }
 
 func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entryProtocol, exitProtocol, modelName string, rawJSON []byte, alt string, allowImageModel bool, execOptions modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
-	ctx = lookForApp(ctx, rawJSON)
+	ctx, live := followRequest(lookForApp(ctx, rawJSON))
+	defer live.End(broken)
 	if errMsg := h.admitClientKey(ctx, modelName, execOptions); errMsg != nil {
 		return nil, nil, errMsg
 	}
+	execOptions.live = live
 	ctx, meter := meterRequest(ctx, rawJSON, execOptions)
 	body, headers, errMsg := h.runSteps(ctx, modelName, alt, rawJSON, execOptions, func(ctx context.Context, model string, body []byte, options modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
 		return h.runWithAuthManagerFormats(ctx, entryProtocol, exitProtocol, model, body, alt, allowImageModel, options)
@@ -63,6 +65,7 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
 		meter.Sent(body)
 		meter.End(requestOutcome(ctx, errMsg != nil))
 	}
+	endLive(ctx, live, errMsg)
 	return body, headers, errMsg
 }
 
@@ -79,6 +82,7 @@ func (h *BaseAPIHandler) runWithAuthManagerFormats(ctx context.Context, entryPro
 		return nil, nil, errMsg
 	}
 	if routeDecision.ExecutorPluginID != "" {
+		execOptions.live.Model(modelName)
 		return h.executeWithPluginExecutor(ctx, entryProtocol, responseProtocol, modelName, originalRequestedModel, rawJSON, alt, routeDecision.ExecutorPluginID, execOptions)
 	}
 	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions)
@@ -90,6 +94,7 @@ func (h *BaseAPIHandler) runWithAuthManagerFormats(ctx context.Context, entryPro
 		}
 		return nil, nil, errMsg
 	}
+	execOptions.live.Model(modelName)
 	providers = adjustExecutionProvidersForEntryProtocol(entryProtocol, providers)
 	reqMeta := requestExecutionMetadata(ctx)
 	if execOptions.Path != "" {

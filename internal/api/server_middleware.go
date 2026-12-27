@@ -22,6 +22,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/home"
 	"github.com/tanguc/ay-gateway/internal/httpwire"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/mcpmodels"
 	"github.com/tanguc/ay-gateway/internal/safemode"
@@ -624,6 +625,7 @@ func admitRequestBody(c *gin.Context) bool {
 	}
 	if refused != nil {
 		coreusage.PublishRefused(c.Request.Context(), "", false)
+		livereq.Refuse(c.Request.Context(), refused.Code, refused.Status)
 		refused.Write(c.Writer, c.Request.URL.Path)
 		c.Abort()
 		return false

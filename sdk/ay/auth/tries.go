@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/tanguc/ay-gateway/internal/consumers"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/tries"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
@@ -38,6 +39,19 @@ func endTries(ctx context.Context, c *tries.Collector, err error) {
 	}
 	e := tryError(err)
 	c.End(&e, false)
+}
+
+// LiveOutcome is how a request ended, in the words tries use. A nil error is a
+// whole answer.
+func LiveOutcome(err error) livereq.Outcome {
+	if err == nil {
+		return livereq.Outcome{State: livereq.OK, Status: http.StatusOK}
+	}
+	if errors.Is(err, context.Canceled) {
+		return livereq.Outcome{State: livereq.Failed, Reason: livereq.Canceled}
+	}
+	e := tryError(err)
+	return livereq.Outcome{State: livereq.Failed, Reason: e.Kind, Status: e.Status}
 }
 
 // tryError reduces an error to what can be shown: its text can quote a request

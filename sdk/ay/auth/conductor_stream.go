@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	"github.com/tanguc/ay-gateway/internal/tries"
 	ayexecutor "github.com/tanguc/ay-gateway/sdk/ay/executor"
 )
@@ -232,6 +233,7 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 	if auth != nil {
 		tries.From(ctx).Answer(auth.ID, provider, resultModel)
 	}
+	live := livereq.From(ctx)
 	go func() {
 		defer close(out)
 		if cancelAttempt != nil {
@@ -316,6 +318,9 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 			if incompleteChunk {
 				sawIncomplete = true
 			}
+			if completedChunk || incompleteChunk {
+				live.Finish()
+			}
 			payload := rewriteForceMappedStreamChunk(rewriter, chunk.Payload)
 			if len(payload) == 0 {
 				return true
@@ -398,6 +403,13 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 		}
 	}()
 	return &ayexecutor.StreamResult{Headers: headers, Chunks: out}
+}
+
+// StreamPayloadEnds reports whether a piece of a stream says that the answer is
+// over.
+func StreamPayloadEnds(payload []byte) bool {
+	completed, incomplete := streamPayloadCompletionFlags(payload)
+	return completed || incomplete
 }
 
 func streamPayloadCompletionFlags(payload []byte) (completed, incomplete bool) {

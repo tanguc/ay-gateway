@@ -23,6 +23,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/tries"
@@ -350,6 +351,7 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req ayexecuto
 	defer func() {
 		if err != nil && !attempted.Load() {
 			coreusage.PublishRefused(ctx, authSelectionModelFromOptions(opts, req.Model), true)
+			livereq.From(ctx).Hint("no_account")
 		}
 	}()
 	ctx, tried := collectTries(ctx, authSelectionModelFromOptions(opts, req.Model), false)
@@ -624,6 +626,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req aye
 	defer func() {
 		if err != nil && !attempted.Load() {
 			coreusage.PublishRefused(ctx, authSelectionModelFromOptions(opts, req.Model), true)
+			livereq.From(ctx).Hint("no_account")
 		}
 	}()
 	ctx, tried := collectTries(ctx, authSelectionModelFromOptions(opts, req.Model), true)

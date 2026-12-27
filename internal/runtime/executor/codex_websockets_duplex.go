@@ -14,6 +14,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
 	"github.com/tanguc/ay-gateway/internal/thinking"
 	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
@@ -502,7 +503,10 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 				metadataMu.Lock()
 				localCompactionDeliveredAny = false
 				metadataMu.Unlock()
-				compactionResp, errCompact := e.CodexExecutor.executeCodexResponsesCompaction(writerFollowupCtx, auth, nextReq, nextOpts)
+				turnCtx, live := livereq.Begin(writerFollowupCtx)
+				coreusage.MarkAttempted(turnCtx)
+				compactionResp, errCompact := e.CodexExecutor.executeCodexResponsesCompaction(turnCtx, auth, nextReq, nextOpts)
+				live.End(ayauth.LiveOutcome(errCompact))
 				if errCompact != nil {
 					if streamCtx.Err() != nil {
 						return false
@@ -822,6 +826,20 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 			}
 		}
 		reporter := initialReporter
+		// every response on the socket is a request of the live view. The caller
+		// ends the first one, unless its answer is complete before the socket ends
+		live, follows := livereq.From(ctx), false
+		endFollowing := func(o livereq.Outcome) {
+			if follows {
+				live.End(o)
+			}
+		}
+		defer func() {
+			if ctx.Err() != nil {
+				endFollowing(livereq.Outcome{State: livereq.Failed, Reason: livereq.Canceled})
+			}
+			endFollowing(livereq.Outcome{State: livereq.Failed, Reason: "network"})
+		}()
 		outputItems := make(map[int64][]byte)
 		var outputFallback [][]byte
 		// A business rejection followed by EOF with nothing outstanding stays terminal.
@@ -841,6 +859,7 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 					if preserveClassification {
 						// HTTP business failures must retain credential/cooldown policy.
 						connectionErr = errRead
+						endFollowing(ayauth.LiveOutcome(errRead))
 					}
 					if lost := codexWebsocketTurnTransportError(errRead); !preserveClassification && ayexecutor.IsUpstreamWebsocketTurnError(lost) {
 						// Stop and join the writer first: after that nothing else is sent
@@ -983,7 +1002,12 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 				metadataMu.Unlock()
 				wakeWriter()
 				if !wasFirstResponse {
-					reporter = helps.NewExecutorUsageReporter(followupCtx, e, req.Model, auth)
+					endFollowing(livereq.Outcome{State: livereq.Failed, Reason: "other"}) // replaced before its end
+					var turnCtx context.Context
+					turnCtx, live = livereq.Begin(followupCtx)
+					follows = true
+					coreusage.MarkAttempted(turnCtx)
+					reporter = helps.NewExecutorUsageReporter(turnCtx, e, req.Model, auth)
 					reporter.SetTranslatedReasoningEffort(current.clientBody, current.to.String())
 					reporter.StartResponseTTFT()
 				}
@@ -1049,13 +1073,14 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 					// The conductor records the original classification without replaying
 					// this already-started stream on another credential.
 					reporter.PublishFailure(ctx, credentialErr)
+					live.End(ayauth.LiveOutcome(credentialErr))
 					if send(ayexecutor.StreamChunk{Payload: payload}) {
 						send(ayexecutor.StreamChunk{Err: credentialErr})
 					}
 					return
 				}
 			}
-			eventPrepared, eventReporter := current, reporter
+			eventPrepared, eventReporter, eventLive := current, reporter, live
 			if !isInitialResponse && (eventType == "response.failed" || eventType == "error") {
 				failedID := ojson.GetBytesNoCopy(payload, "response.id").String()
 				if failedID == "" {
@@ -1069,7 +1094,10 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 				ambiguous := failedID == "" && ((len(pending) > 0 && responseActive) || len(unacknowledgedSteers) > 0)
 				if len(pending) > 0 && !currentFailure && !ambiguous {
 					eventPrepared, pending = pending[0], pending[1:]
-					eventReporter = helps.NewExecutorUsageReporter(followupCtx, e, req.Model, auth)
+					var turnCtx context.Context
+					turnCtx, eventLive = livereq.Begin(followupCtx)
+					coreusage.MarkAttempted(turnCtx)
+					eventReporter = helps.NewExecutorUsageReporter(turnCtx, e, req.Model, auth)
 					eventReporter.SetTranslatedReasoningEffort(eventPrepared.clientBody, eventPrepared.to.String())
 					terminalDeliveryPending = true
 				} else if !ambiguous {
@@ -1103,6 +1131,13 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 			} else if streamErr, body, ok := codexTerminalFailureErrWithCooling(payload, e.modelLevelCooling()); ok {
 				terminalErr = streamErr
 				replayErr = clearCodexReasoningReplayOnInvalidSignature(ctx, eventPrepared.replayScope, streamErr.StatusCode(), body)
+			}
+			if !isInitialResponse && (terminalErr != nil || eventType == "response.failed" || eventType == "error") {
+				failure := livereq.Outcome{State: livereq.Failed, Reason: "other"}
+				if terminalErr != nil {
+					failure = ayauth.LiveOutcome(terminalErr)
+				}
+				eventLive.End(failure)
 			}
 			if replayErr != nil {
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "replay_clear_error", replayErr)
@@ -1163,6 +1198,7 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 				} else {
 					reporter.EnsurePublished(ctx)
 				}
+				live.End(ayauth.LiveOutcome(nil))
 				publishCodexImageToolUsageWithOutputItems(ctx, reporter, current.clientBody, payload, outputItems, outputFallback)
 				if e.duplexStateObserver != nil {
 					e.duplexStateObserver("terminal_pending", false)

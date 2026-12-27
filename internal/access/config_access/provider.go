@@ -5,8 +5,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/tanguc/ay-gateway/internal/clientapp"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	sdkaccess "github.com/tanguc/ay-gateway/sdk/access"
+	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 	sdkconfig "github.com/tanguc/ay-gateway/sdk/config"
 )
 
@@ -55,7 +58,7 @@ func (p *provider) Identifier() string {
 	return p.name
 }
 
-func (p *provider) Authenticate(_ context.Context, r *http.Request) (*sdkaccess.Result, *sdkaccess.AuthError) {
+func (p *provider) Authenticate(ctx context.Context, r *http.Request) (*sdkaccess.Result, *sdkaccess.AuthError) {
 	if p == nil {
 		return nil, sdkaccess.NewNotHandledError()
 	}
@@ -91,6 +94,7 @@ func (p *provider) Authenticate(_ context.Context, r *http.Request) (*sdkaccess.
 		}
 		if _, ok := p.keys[candidate.value]; ok {
 			if refused := clientkeys.Default().Check(candidate.value); refused != nil {
+				noteRefused(ctx, r, candidate.value, refused)
 				denied := sdkaccess.NewDeniedError(refused.Message, refused.Status)
 				denied.Cause = refused
 				return nil, denied
@@ -106,6 +110,16 @@ func (p *provider) Authenticate(_ context.Context, r *http.Request) (*sdkaccess.
 	}
 
 	return nil, sdkaccess.NewInvalidCredentialError()
+}
+
+// noteRefused shows a refused model request in the live view. Lists of models
+// and the like are read with GET, and are no request there.
+func noteRefused(ctx context.Context, r *http.Request, key string, refused *clientkeys.Refusal) {
+	if r.Method != http.MethodPost && r.Header.Get("Upgrade") == "" {
+		return
+	}
+	ctx = coreusage.WithIsNativeKey(coreusage.WithAPIKey(ctx, key), true)
+	livereq.Refuse(clientapp.With(ctx, clientapp.Identify(r.Header)), refused.Code, refused.Status)
 }
 
 func extractBearerToken(header string) string {

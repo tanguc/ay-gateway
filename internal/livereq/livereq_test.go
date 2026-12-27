@@ -58,6 +58,11 @@ func TestARequestEndsOnceAndInOneWay(t *testing.T) {
 		"no account, hinted": {func(_ context.Context, r *Request) { r.Hint("no_account"); r.End(failure) }, "refused no_account 429;"},
 		"client left":        {func(_ context.Context, r *Request) { r.End(Outcome{State: Failed, Reason: Canceled, Status: 499}) }, "failed canceled 0;"},
 		"left after the end": {func(_ context.Context, r *Request) { r.Finish(); r.End(Outcome{State: Failed, Reason: Canceled}) }, "ok  200;"},
+		"left after an error": {func(ctx context.Context, r *Request) {
+			coreusage.MarkAttempted(ctx)
+			r.Broke(failure)
+			r.End(Outcome{State: Failed, Reason: Canceled})
+		}, "failed rate_limited 429;"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := take(t)
