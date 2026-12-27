@@ -373,6 +373,23 @@ export const shots: Shot[] = [
   { name: "usage-live-stopped", path: "/usage/live", mock: "stopped", sizes: ["wide", "phone"] },
   { name: "usage-live-full", path: "/usage/live", mock: "full", sizes: ["wide", "phone"] },
   { name: "usage-live-many", path: "/usage/live", mock: "many", sizes: ["wide", "phone"] },
+  { name: "prices-list", path: "/prices" },
+  { name: "prices-search", path: "/prices?q=deepseek%20flash", sizes: ["wide", "phone"] },
+  { name: "prices-offer", path: "/prices?q=deepseek", act: (page) => page.getByRole("button", { name: /^DeepSeek V4\.1 Flash/ }).filter({ visible: true }).first().click() },
+  { name: "prices-offer-longer", path: "/prices?q=neon", sizes: ["wide"], act: (page) => page.getByRole("button", { name: "Gemini 4 Neon" }).filter({ visible: true }).click() },
+  { name: "prices-offer-no-reread", path: "/prices?q=gemma", sizes: ["phone"], act: (page) => page.getByRole("button", { name: /^Gemma/ }).filter({ visible: true }).click() },
+  { name: "prices-size", path: "/prices", sizes: ["wide", "phone"], act: async (page) => {
+    await page.getByRole("button", { name: /^Session/ }).click();
+    await page.getByRole("radio", { name: /Own numbers/ }).click();
+    await page.getByLabel("Re-read", { exact: true }).fill("many");
+    await page.getByRole("button", { name: "Use this size" }).click();
+    await page.getByText("Like 40M or 300k").waitFor();
+    await page.getByLabel("Re-read", { exact: true }).fill("90M");
+  } },
+  { name: "prices-none", path: "/prices?q=kimi%20uncensored", sizes: ["wide", "phone"] },
+  { name: "prices-off", path: "/prices", mock: "nolists" },
+  { name: "prices-off-viewer", path: "/prices", mock: "nolists,viewer", sizes: ["wide"] },
+  { name: "prices-empty", path: "/prices", mock: "empty", sizes: ["wide"] },
   { name: "models-all", path: "/models" },
   { name: "models-key", path: "/models?key=acme-ci" },
   { name: "models-key-none", path: "/models?key=photo-tagger", sizes: ["wide"], act: (page) => page.getByRole("button", { name: "Sonnet 5.6" }).waitFor() },

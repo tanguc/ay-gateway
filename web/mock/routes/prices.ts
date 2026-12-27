@@ -53,7 +53,7 @@ export const routes: Routes = {
         seller_model: o.id,
         ...(o.name && { display_name: o.name }),
         ...(o.shared && { shared: true }),
-        ...(r && { ...rates(r), session_usd: text(cost!), source: o.source ?? "fetched", ...(!o.source && { fetched_at: ago(o.seller === "north" ? 190 : 1500) }) }),
+        ...(r && { ...rates(r), session_usd: text(cost!), session_parts: { new: text((r[0] * size.new) / 1e6), reread: text(((r[1] ?? r[0]) * size.reread) / 1e6), written: text((r[2] * size.written) / 1e6) }, source: o.source ?? "fetched", ...(!o.source && { fetched_at: ago(o.seller === "north" ? 190 : 1500) }) }),
         ...(r && r[1] === null && { cache_read_as_input: true }),
         ...(r && !r[0] && !r[2] && { free: true }),
         ...(r && o.above && { above: [{ prompt_tokens: o.above.tokens, ...rates(o.above.rates) }] }),
@@ -63,6 +63,6 @@ export const routes: Routes = {
       };
     });
     offers.sort((a, b) => Number(!a.session_usd) - Number(!b.session_usd) || Number(a.session_usd) - Number(b.session_usd));
-    return { currency: "USD", per_tokens: 1_000_000, query: "", built_in_date: "2026-12-25", session: size, total: offers.length, offers };
+    return { currency: "USD", per_tokens: 1_000_000, query: "", built_in_date: "2026-12-25", price_lists: lists, session: size, total: offers.length, offers };
   },
 };

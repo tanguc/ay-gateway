@@ -1,3 +1,5 @@
+import type { Tone } from "@/components/ui/status";
+import { provider } from "@/lib/words";
 import type { Offer, Size } from "./data";
 
 export const sizes = {
@@ -27,18 +29,30 @@ export function typed(text: string): number | null {
   return good(n) ? n : null;
 }
 
+/**
+ * Who sells it. A bought key with an address of its own counts as "claude" or "codex",
+ * after the way it is asked: there the address is the seller
+ */
+export function sellerOf(o: Offer): { name: string; host: string } {
+  const name = provider(o.seller);
+  if (o.upstream_host && name !== o.seller) return { name: o.upstream_host.replace(/^api\./, ""), host: "" };
+  return { name, host: o.upstream_host ?? "" };
+}
+
+/** One offer in the address of the page */
+export const idOf = (o: Offer) => [o.seller, o.upstream_host ?? "", o.seller_model].join(" ");
+
+export const nameOf = (o: Offer) => o.display_name || o.model;
+
 /** Letters and numbers only, as the gateway compares names */
 const fold = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-
-/** One line for each host of a seller: a login format like "claude" has several */
-export const placeOf = (o: Offer) => (o.upstream_host ? `${o.seller} ${o.upstream_host}` : o.seller);
 
 export function pick(offers: Offer[], { words, seller, only }: { words: string; seller: string; only: boolean }) {
   const all = words.split(/\s+/).map(fold).filter(Boolean);
   return offers.filter((o) => {
-    if (seller && placeOf(o) !== seller) return false;
+    if (seller && sellerOf(o).name !== seller) return false;
     if (only && o.state !== "active") return false;
-    const text = [o.model, ...(o.other_names ?? []), o.seller_model, o.display_name ?? ""].map(fold).join("\n");
+    const text = [o.model, ...(o.other_names ?? []), o.seller_model, o.display_name ?? "", sellerOf(o).name].map(fold).join("\n");
     return all.every((word) => text.includes(word));
   });
 }
@@ -49,5 +63,40 @@ export function elsewhere(offers: Offer[], one: Offer) {
   return offers.filter((o) => o !== one && bare(o) === bare(one));
 }
 
-/** Whether the lists of the sellers are read: without one no price has a time */
-export const listsOn = (offers: Offer[]) => offers.some((o) => o.source === "fetched");
+export const costOf = (o: Offer) => (o.session_usd === undefined ? null : Number(o.session_usd));
+export const noReread = (o: Offer) => !!o.cache_read_as_input && !o.free;
+
+/** What the costs of a list are held against */
+export function scaleOf(offers: Offer[]) {
+  const paid = offers.flatMap((o) => costOf(o) || []).sort((a, b) => a - b);
+  // the bars end at the 80% mark, so that one very dear offer does not flatten the rest
+  const top = paid.length > 5 ? paid[Math.floor((paid.length - 1) * 0.8)]! : (paid.at(-1) ?? 0);
+  return { least: paid[0] ?? 0, top, many: paid.length > 1, cut: (paid.at(-1) ?? 0) > top * 1.001 };
+}
+export type Scale = ReturnType<typeof scaleOf>;
+
+const states: Record<string, { tone: Tone; text: string; until?: string }> = {
+  active: { tone: "ok", text: "Works" },
+  resting: { tone: "soon", text: "Rests", until: "Rests until" },
+  limit_reached: { tone: "full", text: "Limit reached", until: "Limit until" },
+  needs_sign_in: { tone: "out", text: "Signed out" },
+  error: { tone: "out", text: "Gives errors" },
+  off: { tone: "paused", text: "Off" },
+};
+export function stateOf(o: Offer, moment: (at: string) => string): { tone: Tone; text: string } {
+  const one = Object.hasOwn(states, o.state) ? states[o.state]! : { tone: "look" as const, text: "Can't answer now", until: undefined };
+  return { tone: one.tone, text: one.until && o.until ? `${one.until} ${moment(o.until)}` : one.text };
+}
+
+/** Words for the same thing, tried for each other when nothing is found */
+const said = ["uncensored", "abliterated", "unrestricted"];
+export function otherWords(offers: Offer[], words: string) {
+  const text = words.toLowerCase();
+  const word = said.find((one) => text.includes(one));
+  if (!word) return null;
+  const rest = text.replace(word, "").replace(/\s+/g, " ").trim();
+  const others = said.filter((one) => one !== word);
+  const tries = [...new Set([...others.map((one) => `${rest} ${one}`.trim()), ...others, rest])].filter(Boolean);
+  const found = tries.map((one) => ({ words: one, count: pick(offers, { words: one, seller: "", only: false }).length })).filter((one) => one.count);
+  return found.length ? { word, found } : null;
+}

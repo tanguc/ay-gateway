@@ -25,6 +25,8 @@ export type Offer = {
   cache_read_as_input?: boolean;
   above?: ({ prompt_tokens: number } & Rates)[];
   session_usd?: string;
+  /** what session_usd is made of */
+  session_parts?: { new: string; reread: string; written: string };
   free?: boolean;
   source?: "config" | "fetched" | "built-in";
   fetched_at?: string;
@@ -33,7 +35,14 @@ export type Offer = {
   until?: string;
 };
 
-export type Comparison = { built_in_date: string; session: Size; total: number; offers: Offer[] };
+export type Comparison = {
+  built_in_date: string;
+  /** whether the gateway reads the lists of the sellers */
+  price_lists?: boolean;
+  session: Size;
+  total: number;
+  offers: Offer[];
+};
 
 /** All offers at once: the page filters them, the gateway works out what a session costs */
 export const pricesQuery = (size: Size) => ({

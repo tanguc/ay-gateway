@@ -1,0 +1,25 @@
+@layer components {
+.offt tbody th,.offt tbody td{padding-top:9px;padding-bottom:9px}
+.nm{display:block;font-size:12px}
+.offt td{overflow-wrap:anywhere}.offt td .st{white-space:normal}
+.flt .q{flex:1 1 280px}
+.flt label.st{flex:0 0 auto;white-space:nowrap}
+.pc{display:grid;grid-template-columns:62px 48px minmax(40px,1fr);gap:10px;align-items:center}
+.pc .v{font:600 14px/20px var(--mono);text-align:right}
+.pm{display:block;height:8px;border-radius:2px;background:var(--secondary);position:relative;overflow:hidden}
+.pm i{display:block;height:8px;min-width:3px;border-radius:2px;background:var(--foreground)}
+.pm.cut::after{content:"";position:absolute;top:-2px;bottom:-2px;right:16px;width:4px;background:var(--card);transform:skewX(-24deg)}
+.na .pm i{background:var(--input)}
+.na .v,.na .lnk{color:var(--secondary-foreground)}
+.fl{display:flex;flex-wrap:wrap;gap:0 14px}
+.t tr.cut0 td,.t tr.cut0:hover td{height:38px;background:var(--background)}
+.offr{flex-direction:column;align-items:stretch;gap:6px}
+.offr .l{display:flex;gap:12px;align-items:baseline;justify-content:space-between}
+.offr .l>:first-child{min-width:0;overflow-wrap:anywhere}
+.sum td,.sum th{height:36px!important;background:none!important}
+.own{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (min-width:641px) and (max-width:1100px){.offt th,.offt td{padding-left:7px;padding-right:7px}.offt .pc{grid-template-columns:62px 48px}.offt .pm{display:none}}
+@media (max-width:900px){.w3{display:none}}
+@media (max-width:640px){.flt .q{flex:1 1 100%}.flt label:not(.q):not(.st){flex:1 1 120px}
+.flt label.st{min-height:44px}.flt .btn{flex:0 1 auto;padding:0 11px}}
+}

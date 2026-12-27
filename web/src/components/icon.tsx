@@ -37,6 +37,12 @@ const shapes = {
       <path d="M2.9 5L8 8l5.1-3M8 8v6" />
     </>
   ),
+  price: (
+    <>
+      <path d="M8.7 2.5h4.8v4.8l-6 6a1 1 0 0 1-1.4 0L2.7 9.9a1 1 0 0 1 0-1.4z" />
+      <path d="M10.9 5.1v.01" />
+    </>
+  ),
   route: (
     <>
       <circle cx="3.6" cy="8" r="1.5" />

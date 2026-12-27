@@ -39,6 +39,18 @@ export function money(usd: string | number | null | undefined) {
   return `$${n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
+/** What a million tokens cost: $0.60, $0.0041. More digits below ten cents, where they make the difference */
+export function rate(usd: string | number | null | undefined) {
+  const n = Number(usd);
+  if (usd == null || usd === "" || !Number.isFinite(n)) return "none";
+  return n > 0 && n < 0.1 ? `$${n < 0.0001 ? "0.0001" : String(Number(n.toFixed(4)))}` : money(n);
+}
+
+/** 5.4x and 12x, how many times as much */
+export function times(n: number) {
+  return `${n < 9.95 ? short(n) : count(n)}×`;
+}
+
 /** 88%. What is left never reads 0% while there is something, nor 100% when a part is gone */
 export function percent(n: number | null | undefined) {
   if (n == null || !Number.isFinite(n)) return none;

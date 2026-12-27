@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { addDays, count, money, partOf, plural, setZone, share, span, timesIn, tokens } from "./format";
+import { addDays, count, money, partOf, plural, rate, setZone, share, span, times, timesIn, tokens } from "./format";
 
 test("numbers", () => {
   expect(tokens(18_400_000)).toBe("18.4M");
@@ -10,6 +10,11 @@ test("numbers", () => {
   expect(money("41.1500")).toBe("$41.15");
   expect(share(12, 2140)).toBe("0.6%");
   expect(span(16 * 3600 + 180)).toBe("16h 03m");
+});
+
+test("prices of a million tokens keep the digits that count", () => {
+  expect(["0.6", "0.004125", "0.00000001", "0", "15", undefined, "x"].map(rate)).toEqual(["$0.60", "$0.0041", "$0.0001", "$0.00", "$15.00", "none", "none"]);
+  expect([1, 5.44, 9.96, 105.4].map(times)).toEqual(["1×", "5.4×", "10×", "105×"]);
 });
 
 test("a part of a whole is never 0% while there is something", () => {

@@ -39,6 +39,7 @@ export const places: Place[] = [
   { path: "/access", title: "Access", icon: "access", area: ["people", "keys"], page: lazy(() => import("./pages/access")) },
   { path: "/accounts", title: "Accounts", icon: "acct", area: ["accounts"], group: "What is connected", page: lazy(() => import("./pages/accounts")) },
   { path: "/models", title: "Models", icon: "model", area: ["accounts"], page: lazy(() => import("./pages/models")) },
+  { path: "/prices", title: "Prices", icon: "price", area: ["usage"], page: lazy(() => import("./pages/prices")) },
   { path: "/routing", title: "Routing", icon: "route", area: ["routing"], page: lazy(() => import("./pages/routing")) },
   { path: "/logs", title: "Logs", icon: "log", area: ["logs"], group: "Look back", page: lazy(() => import("./pages/logs")) },
   { path: "/history", title: "History", icon: "hist", area: ["history"], page: lazy(() => import("./pages/history")) },
