@@ -17,7 +17,11 @@ func TestEveryBuiltInPriceIsValid(t *testing.T) {
 		t.Fatalf("%d models of %q", len(builtIn.byModel), Date())
 	}
 	for id, p := range builtIn.byModel {
-		doc, err := yaml.Marshal([]config.UsagePrice{{Model: p.Model, UsagePriceRates: p.Rates, Above: p.Above}})
+		var above *config.UsagePriceAbove
+		if len(p.Above) > 0 {
+			above = &p.Above[0]
+		}
+		doc, err := yaml.Marshal([]config.UsagePrice{{Model: p.Model, UsagePriceRates: p.Rates, Above: above}})
 		var list config.UsagePrices
 		if err == nil {
 			err = yaml.Unmarshal(doc, &list)
@@ -28,7 +32,7 @@ func TestEveryBuiltInPriceIsValid(t *testing.T) {
 		if p.base.input == 0 || p.base.output < p.base.input || p.base.read > p.base.input || p.base.write < p.base.input || p.base.write1h < p.base.write || p.base.write12h < p.base.write1h {
 			t.Errorf("%s: odd rates %+v", id, p.base)
 		}
-		if p.Above != nil && (p.above.input <= p.base.input || p.above.output <= p.base.output) {
+		if above != nil && (p.above[0].input <= p.base.input || p.above[0].output <= p.base.output) {
 			t.Errorf("%s: a long prompt is not dearer", id)
 		}
 	}
@@ -52,7 +56,7 @@ func TestCost(t *testing.T) {
 		{"tokens of no kind", "claude-opus-5-5", Tokens{Input: 1, Other: 1}, "0", "0", false},
 		{"nonsense", "claude-opus-5-5", Tokens{Input: math.MaxInt64, Output: math.MaxInt64}, "1000000", "0", true},
 	} {
-		cost, savings, ok := Cost("claude", tc.model, tc.t)
+		cost, savings, ok := Cost("claude", "", tc.model, tc.t)
 		if USD(cost) != tc.cost || USD(savings) != tc.savings || ok != tc.ok {
 			t.Errorf("%s: %s %s %v", tc.name, USD(cost), USD(savings), ok)
 		}
@@ -69,7 +73,7 @@ func TestWaysToWriteAModel(t *testing.T) {
 		"claude-opus-5-5-fast": "", "claude-opus-6": "", "acme/claude-opus-5-5": "", "gpt-6-luna-pro": "", "": "", "()": "", "claude-opus-5-5-12345678": "",
 	} {
 		got := ""
-		if p := Find("any", model); p != nil {
+		if p := Find("any", "", model); p != nil {
 			got = p.Model
 		}
 		if got != want {
@@ -96,8 +100,8 @@ func TestOwnPricesWin(t *testing.T) {
 		{"claude", "acme-large", "0", SourceConfig},
 		{"codex", "gpt-6-luna", "100", SourceConfig},
 	} {
-		cost, _, ok := Cost(tc.provider, tc.model, million)
-		if p := Find(tc.provider, tc.model); !ok || USD(cost) != tc.cost || p.Source != tc.source {
+		cost, _, ok := Cost(tc.provider, "", tc.model, million)
+		if p := Find(tc.provider, "", tc.model); !ok || USD(cost) != tc.cost || p.Source != tc.source {
 			t.Errorf("%s %s: %s %v", tc.provider, tc.model, USD(cost), ok)
 		}
 	}
@@ -133,6 +137,6 @@ func TestUSD(t *testing.T) {
 
 func BenchmarkCost(b *testing.B) {
 	for b.Loop() {
-		Cost("claude", "claude-opus-5-5(high)", Tokens{Input: 1000, Output: 500, CacheRead: 90000, CacheWrite: 3000})
+		Cost("claude", "https://api.example.com/v1", "claude-opus-5-5(high)", Tokens{Input: 1000, Output: 500, CacheRead: 90000, CacheWrite: 3000})
 	}
 }

@@ -31,7 +31,8 @@ type modelAccount struct {
 
 type modelPrice struct {
 	usageprices.Rates
-	Source string `json:"source"`
+	Source    string     `json:"source"`
+	FetchedAt *time.Time `json:"fetched_at,omitempty"`
 }
 
 type modelView struct {
@@ -52,10 +53,18 @@ func newModelView(id string) *modelView {
 	return &modelView{ID: id, OtherNames: []string{}, Accounts: []modelAccount{}, LeftOut: []modelLeaver{}, Keys: []string{}}
 }
 
-func (m *modelView) price(provider string) {
-	if price := usageprices.Find(provider, m.ID); price != nil && m.Price == nil {
-		rates, _, _ := price.Effective()
-		m.Price = &modelPrice{rates, price.Source}
+// price takes the price of the first account that has one. id is the name the
+// provider of the account knows the model by.
+func (m *modelView) price(account consumerAccount, id string) {
+	if m.Price != nil {
+		return
+	}
+	if price := usageprices.Find(account.Provider, account.BaseURL, id); price != nil {
+		rates, _ := price.Effective()
+		m.Price = &modelPrice{Rates: rates, Source: price.Source}
+		if !price.Fetched.IsZero() {
+			m.Price.FetchedAt = &price.Fetched
+		}
 	}
 }
 
@@ -142,8 +151,9 @@ func (h *Handler) ListModels(c *gin.Context) {
 				one = newModelView(id)
 				byID[id] = one
 			}
-			if info := registry.GetGlobalRegistry().GetModelInfo(names[0], account.Provider); one.Name == "" && info != nil {
-				one.Name = info.DisplayName
+			atProvider := id
+			if info := registry.GetGlobalRegistry().GetModelInfo(names[0], account.Provider); info != nil {
+				one.Name, atProvider = cmp.Or(one.Name, info.DisplayName), cmp.Or(info.MetadataModelID, id)
 			}
 			for _, name := range names {
 				if name != id && !slices.Contains(one.OtherNames, name) {
@@ -155,7 +165,7 @@ func (h *Handler) ListModels(c *gin.Context) {
 					one.Keys = append(one.Keys, user)
 				}
 			}
-			one.price(account.Provider)
+			one.price(account, atProvider)
 			one.Accounts = append(one.Accounts, modelAccount{ID: account.ID, Name: account.Name, Provider: account.Provider, AskedAs: names, Enabled: !account.Disabled})
 		}
 	}

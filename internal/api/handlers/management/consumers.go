@@ -121,6 +121,7 @@ type consumerAccount struct {
 	Provider string `json:"provider"`
 	Label    string `json:"label,omitempty"`
 	Disabled bool   `json:"disabled"`
+	BaseURL  string `json:"-"`
 }
 
 // choosableAccount is an account a consumer can be given. Scope is "" when
@@ -897,7 +898,7 @@ func (h *Handler) consumerAccounts() []consumerAccount {
 		if auth == nil || auth.ID == "" {
 			continue
 		}
-		out = append(out, consumerAccount{ID: auth.ID, Name: names[auth.ID], Provider: auth.Provider, Label: consumerAccountLabel(auth), Disabled: auth.Disabled})
+		out = append(out, consumerAccount{ID: auth.ID, Name: names[auth.ID], Provider: auth.Provider, BaseURL: baseURLOf(auth), Label: consumerAccountLabel(auth), Disabled: auth.Disabled})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out

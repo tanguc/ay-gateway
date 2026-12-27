@@ -23,6 +23,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/usageaccess"
 	"github.com/tanguc/ay-gateway/internal/usagecmd"
+	"github.com/tanguc/ay-gateway/internal/usageprices"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
@@ -261,6 +262,38 @@ func TestOwnPricesReachTheCost(t *testing.T) {
 	if len(prices["prices"].([]any)) != 3 || prices["built_in_date"] == "" {
 		t.Errorf("%v", prices)
 	}
+}
+
+// Two accounts of one kind at different sellers have the price of the seller,
+// and what is counted keeps it.
+func TestTheListOfASellerReachesTheCost(t *testing.T) {
+	e := clientUsageEnv(t, consumersDoc)
+	t.Cleanup(func() { usageprices.SetFetched(nil) })
+	at := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	sell := func(input string) {
+		usageprices.SetFetched(map[string]usageprices.List{"two.acme.test": {At: at, Models: []usageprices.Listed{
+			{ID: "acme-sold", Price: &usageprices.ListedPrice{UsagePriceRates: config.UsagePriceRates{Input: input, Output: input}}}}}})
+	}
+	use := func(account, host string) {
+		consumerusage.Default().HandleUsage(context.Background(), coreusage.Record{APIKey: looseKey, IsNativeKey: true, Provider: "claude", AuthID: account, BaseURL: "https://" + host + "/v1", Model: "acme-sold",
+			RequestedAt: time.Now(), Detail: coreusage.Detail{InputTokens: 1000000, TotalTokens: 1000000}})
+	}
+	cost := func() string {
+		out := e.must(t, 200, "GET", usageV8+"stats?model=acme-sold", "")["totals"].(map[string]any)
+		return fmt.Sprint(out["cost_usd"], " ", out["unpriced_requests"])
+	}
+	sell("3")
+	use(usageTwo, "two.acme.test")
+	use(usageOne, "api.acme.test")
+	if got := cost(); got != "3 1" {
+		t.Errorf("cost = %s", got)
+	}
+	sell("5")
+	if got := cost(); got != "3 1" {
+		t.Errorf("after a new list = %s", got)
+	}
+	_, _, raw := e.do(t, "GET", usageV8+"prices", "")
+	has(t, raw, `"model":"acme-sold","provider":"claude","input":"5"`, `"source":"fetched","fetched_at":"`+at.Format(time.RFC3339)+`"`, `"unpriced":["acme-sold","secret-model-of-others"]`)
 }
 
 // sse reads events of a stream.

@@ -130,7 +130,7 @@ func (h *Handler) addLeftOut(byID map[string]*modelView, accounts []consumerAcco
 			if one == nil {
 				one = newModelView(id)
 				one.Name = names[id]
-				one.price(account.Provider)
+				one.price(account, id)
 				byID[id] = one
 			}
 			if !slices.ContainsFunc(one.Accounts, func(a modelAccount) bool { return a.ID == account.ID }) {

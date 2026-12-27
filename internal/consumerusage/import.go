@@ -220,7 +220,8 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 			}
 			account = UnknownName
 		}
-		c := attempt(rec.Provider, rec.Model, rec.tokens(), rec.At, rec.Failed, false)
+		// without an address: what a seller lists today is not the price of then
+		c := attempt(rec.Provider, "", rec.Model, rec.tokens(), rec.At, rec.Failed, false)
 		if !rec.Failed {
 			if ms := int64(min(rec.TTFT, maxImportTime)); ms > 0 {
 				c.ttftMs, c.ttftCount = ms, 1
@@ -259,7 +260,7 @@ func (r *Recorder) importRecords(ctx context.Context, records []ImportRecord, o 
 		case before && !first:
 			f := fillRecord{id: id, row: row, provider: rec.Provider, at: rec.At.In(zone), day: day, hour: hour, c: &c}
 			if o.into != nil {
-				was := attempt(rec.Provider, rec.Model, rec.raw(), rec.At, rec.Failed, false)
+				was := attempt(rec.Provider, "", rec.Model, rec.raw(), rec.At, rec.Failed, false)
 				f.was = &was
 			}
 			toFill = append(toFill, f)

@@ -67,13 +67,22 @@ var providerHosts = map[string]string{
 // usageHost is the host requests of an account go to, "" when only its executor
 // knows.
 func usageHost(auth *coreauth.Auth) string {
+	if base := baseURLOf(auth); base != "" {
+		return hostOf(base)
+	}
+	return providerHosts[strings.ToLower(auth.Provider)]
+}
+
+// baseURLOf is the address of an account's own, "" without one.
+func baseURLOf(auth *coreauth.Auth) string {
 	base := strings.TrimSpace(auth.Attributes["base_url"])
 	if base == "" {
 		base, _ = auth.Metadata["base_url"].(string)
 	}
-	if base = strings.TrimSpace(base); base == "" {
-		return providerHosts[strings.ToLower(auth.Provider)]
-	}
+	return strings.TrimSpace(base)
+}
+
+func hostOf(base string) string {
 	if !strings.Contains(base, "://") {
 		base = "https://" + base
 	}
@@ -401,13 +410,11 @@ type usagePrice struct {
 	// Provider is set where providers of the same model have different prices
 	Provider string `json:"provider,omitempty"`
 	usageprices.Rates
-	Above  *usagePriceAbove `json:"above,omitempty"`
-	Source string           `json:"source"`
-}
-
-type usagePriceAbove struct {
-	PromptTokens int64 `json:"prompt_tokens"`
-	usageprices.Rates
+	Above *usageprices.RatesAbove `json:"above,omitempty"`
+	// MoreAbove are those of still longer prompts, which few models have
+	MoreAbove []usageprices.RatesAbove `json:"more_above,omitempty"`
+	Source    string                   `json:"source"`
+	FetchedAt *time.Time               `json:"fetched_at,omitempty"`
 }
 
 // GetUsagePrices lists what each model that was used of late costs.
@@ -418,7 +425,8 @@ func ServeUsagePrices(c *gin.Context, view UsageView) {
 	now := time.Now()
 	zone := now.Location()
 	q := consumerusage.Query{From: consumerusage.DayStart(now, 1-priceDays, zone), To: consumerusage.DayStart(now, 1, zone), Zone: zone,
-		GroupBy: []string{"model", "provider"}, Top: 1000, Filter: map[string][]string{}}
+		// by account too: it says where the requests went, and so whose list counts
+		GroupBy: []string{"model", "provider", "account"}, Top: 5000, Filter: map[string][]string{}}
 	if view.Own != "" {
 		q.Filter["consumer"] = []string{view.Own}
 	}
@@ -428,8 +436,15 @@ func ServeUsagePrices(c *gin.Context, view UsageView) {
 	}
 	byModel, providers := map[string][]*usageprices.Price{}, map[string][]string{}
 	for _, g := range res.Groups {
-		if g.Requests > 0 && !consumerusage.Placeholder(g.Model) {
-			byModel[g.Model] = append(byModel[g.Model], usageprices.Find(g.Provider, g.Model))
+		if g.Requests == 0 || consumerusage.Placeholder(g.Model) {
+			continue
+		}
+		p, known := usageprices.Find(g.Provider, g.UpstreamHost, g.Model), false
+		for i, other := range byModel[g.Model] {
+			known = known || other == p && providers[g.Model][i] == g.Provider
+		}
+		if !known {
+			byModel[g.Model] = append(byModel[g.Model], p)
 			providers[g.Model] = append(providers[g.Model], g.Provider)
 		}
 	}
@@ -451,9 +466,12 @@ func ServeUsagePrices(c *gin.Context, view UsageView) {
 			if !same {
 				line.Provider = providers[model][i]
 			}
-			base, tokens, above := p.Effective()
-			if line.Rates = base; above != nil {
-				line.Above = &usagePriceAbove{PromptTokens: tokens, Rates: *above}
+			base, above := p.Effective()
+			if line.Rates = base; len(above) > 0 {
+				line.Above, line.MoreAbove = &above[0], above[1:]
+			}
+			if !p.Fetched.IsZero() {
+				line.FetchedAt = &p.Fetched
 			}
 			prices = append(prices, line)
 		}

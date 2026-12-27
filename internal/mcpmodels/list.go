@@ -98,8 +98,8 @@ func aboutModel(id string) string {
 		provider = providers[0]
 	}
 	for _, name := range names {
-		if found := usageprices.Find(provider, name); name != "" && found != nil {
-			rates, _, _ := found.Effective()
+		if found := usageprices.Find(provider, "", name); name != "" && found != nil {
+			rates, _ := found.Effective()
 			price = rates.Input + ", " + rates.CacheRead + ", " + rates.Output
 			break
 		}

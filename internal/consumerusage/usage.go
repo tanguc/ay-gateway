@@ -270,7 +270,7 @@ func (r *Recorder) HandleUsage(ctx context.Context, record coreusage.Record) {
 	}
 	use := TokensIn(record)
 	failed := !record.Additional && (record.Failed || internallogging.GetResponseStatus(ctx) >= 400)
-	add := attempt(record.Provider, record.Model, use, at, failed, record.Additional)
+	add := attempt(record.Provider, record.BaseURL, record.Model, use, at, failed, record.Additional)
 	if !failed && !record.Additional {
 		if ms := record.TTFT.Milliseconds(); ms > 0 {
 			add.ttftMs, add.ttftCount = ms, 1
@@ -289,7 +289,7 @@ func (r *Recorder) HandleUsage(ctx context.Context, record coreusage.Record) {
 
 // attempt prices one attempt. A side model belongs to an attempt that is
 // counted elsewhere.
-func attempt(provider, model string, use usageprices.Tokens, at time.Time, failed, side bool) cell {
+func attempt(provider, baseURL, model string, use usageprices.Tokens, at time.Time, failed, side bool) cell {
 	c := cell{Totals: Totals{
 		Requests: 1, InputTokens: use.Input, OutputTokens: use.Output, CacheReadTokens: use.CacheRead,
 		CacheWriteTokens: use.CacheWrite, OtherTokens: use.Other, LastAt: at.UTC().Truncate(time.Second),
@@ -303,7 +303,7 @@ func attempt(provider, model string, use usageprices.Tokens, at time.Time, faile
 		c.priced = 1
 	}
 	var ok bool
-	if c.cost, c.savings, ok = usageprices.Cost(provider, model, use); !ok {
+	if c.cost, c.savings, ok = usageprices.Cost(provider, baseURL, model, use); !ok {
 		c.unpriced = 1
 	}
 	return c

@@ -151,7 +151,7 @@ func shareCost(list []fillRow, f *fillRecord) {
 	}
 	weights, sum := make([]int64, len(list)), int64(0)
 	for i, row := range list {
-		cost, _, _ := usageprices.Cost(f.provider, f.row.model, usageprices.Tokens{Input: row.c.InputTokens - row.byApp.InputTokens, Output: row.c.OutputTokens - row.byApp.OutputTokens,
+		cost, _, _ := usageprices.Cost(f.provider, "", f.row.model, usageprices.Tokens{Input: row.c.InputTokens - row.byApp.InputTokens, Output: row.c.OutputTokens - row.byApp.OutputTokens,
 			CacheRead: row.c.CacheReadTokens - row.byApp.CacheReadTokens, CacheWrite: row.c.CacheWriteTokens - row.byApp.CacheWriteTokens, Other: row.c.OtherTokens - row.byApp.OtherTokens})
 		weights[i] = cost / 1000 // the sum must not overflow
 		sum += weights[i]

@@ -57,7 +57,7 @@ func (r *Recorder) over(id uint64, state, reason string, status int) {
 // used counts a usage record of a request, as its reporter does.
 func (r *Recorder) used(id uint64, rec coreusage.Record) {
 	e := event{apiKey: rec.APIKey, native: true, id: rowID{account: rec.AuthID, model: rec.Model}, at: r.now(), request: id,
-		cell: attempt(rec.Provider, rec.Model, TokensIn(rec), r.now(), rec.Failed, rec.Additional)}
+		cell: attempt(rec.Provider, rec.BaseURL, rec.Model, TokensIn(rec), r.now(), rec.Failed, rec.Additional)}
 	r.count(e)
 }
 
@@ -124,7 +124,7 @@ func TestTheLifeOfALiveRequest(t *testing.T) {
 
 func usdOf(t *testing.T, model string) string {
 	t.Helper()
-	c := attempt("claude", model, TokensIn(record("", model, noon)), noon, false, false)
+	c := attempt("claude", "", model, TokensIn(record("", model, noon)), noon, false, false)
 	if c.unpriced > 0 || c.cost == 0 {
 		t.Fatal("no price for " + model)
 	}

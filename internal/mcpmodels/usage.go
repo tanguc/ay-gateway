@@ -37,7 +37,7 @@ func watchUsage(ctx context.Context) (context.Context, *watch) {
 // HandleUsage takes one record of the question.
 func (w *watch) HandleUsage(_ context.Context, record coreusage.Record) {
 	use := consumerusage.TokensIn(record)
-	cost, _, priced := usageprices.Cost(record.Provider, record.Model, use)
+	cost, _, priced := usageprices.Cost(record.Provider, record.BaseURL, record.Model, use)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.tokens.Input += use.Input + use.Other
