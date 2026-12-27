@@ -27,6 +27,7 @@ const faults: Record<string, string> = {
   invalid_request: "Request not accepted",
   no_account: "No account free",
   unknown_model: "Unknown model",
+  model_unclear: "Model not clear",
   key_rule: "Rule of the key",
 };
 
