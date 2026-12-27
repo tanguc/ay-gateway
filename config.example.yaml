@@ -360,7 +360,10 @@ routing:
     save-cooldown-status: false
 
     # Cooldown duration in seconds for transient upstream errors (408/500/502/503/504/520-526).
-    # Set to 0 to keep the legacy 60-second cooldown; set to -1 to disable transient error cooldowns.
+    # 0 rests an account for 60 seconds, so that others answer meanwhile. When no other account of the
+    # client can answer, the resting one is asked again: at once after the first failure, then after
+    # 2, 4, 8, 16 and at most 30 seconds while it keeps failing.
+    # A number above 0 is a rest for every request, also when nobody else can answer. -1 disables the rest.
     transient-error-cooldown-seconds: 0
 
 # Shared request/response behavior.

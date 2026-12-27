@@ -356,6 +356,7 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req ayexecuto
 	defer func() { endTries(ctx, tried, err) }()
 	ctx = contextWithInFlightScope(ctx, scope)
 	ctx = withRequestRefusedAuths(ctx)
+	ctx = withAskedAccounts(ctx)
 	ctx = withAntigravityAttemptedModels(ctx)
 	normalized := m.normalizeProviders(providers)
 	if len(normalized) == 0 {
@@ -538,6 +539,7 @@ func (m *Manager) ExecuteCount(ctx context.Context, providers []string, req ayex
 	ctx = coreusage.CaptureIdentity(ctx)
 	ctx = contextWithInFlightScope(ctx, scope)
 	ctx = withRequestRefusedAuths(ctx)
+	ctx = withAskedAccounts(ctx)
 	ctx = withAntigravityAttemptedModels(ctx)
 	normalized := m.normalizeProviders(providers)
 	if len(normalized) == 0 {
@@ -632,6 +634,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req aye
 	}()
 	ctx = contextWithInFlightScope(ctx, scope)
 	ctx = withRequestRefusedAuths(ctx)
+	ctx = withAskedAccounts(ctx)
 	ctx = withAntigravityAttemptedModels(ctx)
 	if m.HomeEnabled() {
 		if unlockSession := m.lockHomeWebsocketSession(ctx, opts); unlockSession != nil {
@@ -1275,6 +1278,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 	}
 	attempted := make(map[string]struct{})
 	lastAttemptedAuthID := ""
+	var resting restingPools
 	var lastErr error
 	var upstreamErr error
 	for {
@@ -1303,6 +1307,9 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			updateInFlightScopeProvider(ctx, provider)
 		}
 		if errPick != nil {
+			if resting.again(tried, &errPick) {
+				continue
+			}
 			if shouldReturnLastErrorOnPickFailure(homeMode, lastErr, errPick) {
 				return ayexecutor.Response{}, roundPickFailureError(lastErr, upstreamErr, errPick)
 			}
@@ -1312,7 +1319,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 		entry := logEntryWithRequestID(ctx)
 		debugLogAuthSelection(entry, auth, provider, routeModel)
 		tried[auth.ID] = struct{}{}
-		execCtx := ctx
+		execCtx := resting.context(ctx, auth)
 		execCtx = m.WithAuthTransport(execCtx, auth)
 		execCtx = m.withAntigravityModelState(execCtx, auth)
 		execCtx = contextWithRequestedModelAlias(execCtx, pickOpts, routeModel)
@@ -1321,9 +1328,11 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 
 		models, pooled, aliasResult, routing := m.preparedExecutionModelsWithAliasForRequest(execCtx, auth, routeModel, pickOpts.Headers)
 		if len(models) == 0 {
+			resting.passOver(ctx, m, auth, routeModel)
 			continue
 		}
 		attempted[auth.ID] = struct{}{}
+		noteAsked(ctx, auth.ID)
 		if authID := strings.TrimSpace(auth.ID); authID != "" {
 			lastAttemptedAuthID = authID
 		}
@@ -1578,6 +1587,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 	}
 	attempted := make(map[string]struct{})
 	lastAttemptedAuthID := ""
+	var resting restingPools
 	var lastErr error
 	var upstreamErr error
 	for {
@@ -1606,6 +1616,9 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			updateInFlightScopeProvider(ctx, provider)
 		}
 		if errPick != nil {
+			if resting.again(tried, &errPick) {
+				continue
+			}
 			if shouldReturnLastErrorOnPickFailure(homeMode, lastErr, errPick) {
 				return ayexecutor.Response{}, roundPickFailureError(lastErr, upstreamErr, errPick)
 			}
@@ -1615,7 +1628,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 		entry := logEntryWithRequestID(ctx)
 		debugLogAuthSelection(entry, auth, provider, routeModel)
 		tried[auth.ID] = struct{}{}
-		execCtx := ctx
+		execCtx := resting.context(ctx, auth)
 		execCtx = m.WithAuthTransport(execCtx, auth)
 		execCtx = m.withAntigravityModelState(execCtx, auth)
 		execCtx = contextWithRequestedModelAlias(execCtx, pickOpts, routeModel)
@@ -1624,9 +1637,11 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 
 		models, pooled, aliasResult, routing := m.preparedExecutionModelsWithAliasForRequest(execCtx, auth, routeModel, pickOpts.Headers)
 		if len(models) == 0 {
+			resting.passOver(ctx, m, auth, routeModel)
 			continue
 		}
 		attempted[auth.ID] = struct{}{}
+		noteAsked(ctx, auth.ID)
 		if authID := strings.TrimSpace(auth.ID); authID != "" {
 			lastAttemptedAuthID = authID
 		}
@@ -1896,6 +1911,7 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 	homeSameAuthRetryPending := false
 	attempted := make(map[string]struct{})
 	lastAttemptedAuthID := ""
+	var resting restingPools
 	var lastErr error
 	var upstreamErr error
 	var roundTiming homeRetryRoundTiming
@@ -1945,6 +1961,9 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			}
 		}
 		if errPick != nil {
+			if !homeMode && resting.again(tried, &errPick) {
+				continue
+			}
 			preferredErr := preferredExecutionAttemptError(lastErr, upstreamErr)
 			var homeCooldown *homeDispatchRetryAfterError
 			if homeMode && lastErr != nil && errors.As(errPick, &homeCooldown) && homeCooldown != nil {
@@ -2036,7 +2055,7 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			}
 		}
 		tried[auth.ID] = struct{}{}
-		execCtx := ctx
+		execCtx := resting.context(ctx, auth)
 		releaseAttempt := func() {}
 		if selection != nil {
 			var errBind error
@@ -2082,10 +2101,13 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 				if errEnd := m.endHomeSelectionBeforeRedispatch(ctx, selection, "no_execution_models"); errEnd != nil {
 					return nil, errEnd
 				}
+			} else {
+				resting.passOver(ctx, m, auth, routeModel)
 			}
 			continue
 		}
 		attempted[auth.ID] = struct{}{}
+		noteAsked(ctx, auth.ID)
 		if authID := strings.TrimSpace(auth.ID); authID != "" {
 			lastAttemptedAuthID = authID
 		}

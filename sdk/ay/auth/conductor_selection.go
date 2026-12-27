@@ -1016,7 +1016,7 @@ func (m *Manager) availableAuthsForSelector(ctx context.Context, selector Select
 		auths = positiveWeightAuths(auths)
 	}
 
-	if !sessionAffinity && !schedulerAcross {
+	if !sessionAffinity && !schedulerAcross && !asksResting(ctx) {
 		priorityAuths, err = m.availableAuthsForRouteModelForRequest(ctx, auths, provider, routeModel, now, false, clientHeaders...)
 		if err != nil {
 			return nil, nil, err
@@ -1032,6 +1032,9 @@ func (m *Manager) availableAuthsForSelector(ctx context.Context, selector Select
 		return nil, nil, errAcross
 	}
 	allAuths = cloneAuthSlice(allAuths)
+	if asksResting(ctx) {
+		return allAuths, allAuths, nil
+	}
 
 	if schedulerAcross {
 		priorityAuths = allAuths
@@ -1555,6 +1558,9 @@ func (m *Manager) pickViaPluginScheduler(ctx context.Context, scheduler PluginSc
 	if !okStrategy {
 		return nil, false, nil, nil
 	}
+	if asksResting(ctx) {
+		return nil, false, excluded, nil // the scheduler knows only who is free
+	}
 	effectiveTried := mergeTriedAuthIDs(tried, excluded)
 	selected, handledBuiltin, errBuiltin := m.pickViaBuiltinScheduler(ctx, strategy, providerKey, providers, model, opts, effectiveTried)
 	if errBuiltin == nil && handledBuiltin && selected != nil {
@@ -2017,6 +2023,10 @@ func (m *Manager) shouldRetryAfterErrorWithAttempted(ctx context.Context, opts a
 			return 0, false
 		}
 		return *retryAfter, true
+	}
+	if isAuthUnavailableError(err) && len(askedAccounts(ctx)) == 0 {
+		// nobody was asked, so the wait is until the next pick finds somebody
+		ctx = askResting(ctx)
 	}
 	eligibility := m.eligibility(ctx, opts)
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
@@ -2534,7 +2544,22 @@ func (m *Manager) requiredPluginsError() error {
 	return nil
 }
 
+// pickNextLegacy picks from every credential. When nobody can answer it looks
+// again among those that only rest after a transient failure.
 func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, error) {
+	auth, executor, err := m.pickNextLegacySettled(ctx, provider, model, opts, tried)
+	if !m.mayAskResting(ctx, tried, err) {
+		return auth, executor, m.waitForAsked(ctx, model, err)
+	}
+	resting, executor, errResting := m.pickNextLegacySettled(askResting(ctx), provider, model, opts, mergeTriedAuthIDs(tried, askedAccounts(ctx)))
+	if errResting != nil {
+		return nil, nil, m.waitForAsked(ctx, model, restingError(ctx, err, errResting))
+	}
+	resting.asksResting = true
+	return resting, executor, nil
+}
+
+func (m *Manager) pickNextLegacySettled(ctx context.Context, provider, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, error) {
 	for {
 		auth, executor, err := m.pickNextLegacyOnce(ctx, provider, model, opts, tried)
 		if err == nil || !m.orderSettles(ctx, opts, model, tried, err) {
@@ -2690,6 +2715,7 @@ func (m *Manager) pickNextLegacyOnce(ctx context.Context, provider, model string
 			affinitySnapshots = cloneAuthSlice(affinityCandidates)
 			m.mu.RUnlock()
 		}
+		selectorAuths = m.firstToEnd(ctx, selector, selectorAuths, model, opts.Headers, nil)
 		transientAuthIDs := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinitySnapshots, model, opts, now)
 		selectorCtx := selectorContextForAvailableAuths(ctx, selector, model)
 		selectorCtx = withSessionAffinityTransientAuthIDs(selectorCtx, transientAuthIDs)
@@ -2907,6 +2933,14 @@ func (m *Manager) SelectHomeAuthByKind(ctx context.Context, provider string, mod
 }
 
 func (m *Manager) pickNext(ctx context.Context, provider, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, error) {
+	auth, executor, err := m.pickNextFree(ctx, provider, model, opts, tried)
+	if !m.mayAskResting(ctx, tried, err) {
+		return auth, executor, m.waitForAsked(ctx, model, err)
+	}
+	return m.pickNextLegacy(ctx, provider, model, opts, tried)
+}
+
+func (m *Manager) pickNextFree(ctx context.Context, provider, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, error) {
 	if errRequired := m.requiredPluginsError(); errRequired != nil {
 		return nil, nil, errRequired
 	}
@@ -2920,7 +2954,7 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts aye
 	opts.Metadata[ayexecutor.SessionAffinityModelMetadataKey] = model
 
 	if m.hasPluginScheduler() || !m.useSchedulerFastPath() || m.orderFor(ctx, opts.Metadata) != nil {
-		return m.pickNextLegacy(ctx, provider, model, opts, tried)
+		return m.pickNextLegacySettled(ctx, provider, model, opts, tried)
 	}
 	eligibility := m.eligibility(ctx, opts)
 	targetKey := canonicalSchedulingProvider(provider)
@@ -2938,7 +2972,7 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts aye
 			}
 			if m.routeAwareSelectionRequired(candidate, model) || requestAwareCredSelectionRequired(ctx, candidate, opts.Headers) {
 				m.mu.RUnlock()
-				return m.pickNextLegacy(ctx, provider, model, opts, tried)
+				return m.pickNextLegacySettled(ctx, provider, model, opts, tried)
 			}
 		}
 		m.mu.RUnlock()
@@ -3203,6 +3237,7 @@ func (m *Manager) pickNextMixedTraced(ctx context.Context, providers []string, m
 			affinitySnapshots = cloneAuthSlice(affinityCandidates)
 			m.mu.RUnlock()
 		}
+		selectorAuths = m.firstToEnd(ctx, selector, selectorAuths, model, opts.Headers, trace)
 		if trace != nil {
 			trace.pool, trace.selector = selectorAuths, selector
 			return nil, nil, "", nil
@@ -3327,7 +3362,22 @@ func (m *Manager) fastPathProviders(ctx context.Context, providers []string, mod
 	return eligibleProviders, true
 }
 
+// pickNextMixed picks the credential of a request. When nobody can answer it
+// looks again among those that only rest after a transient failure.
 func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, string, error) {
+	auth, executor, provider, err := m.pickNextMixedFree(ctx, providers, model, opts, tried)
+	if !m.mayAskResting(ctx, tried, err) {
+		return auth, executor, provider, m.waitForAsked(ctx, model, err)
+	}
+	resting, executor, provider, errResting := m.pickNextMixedLegacy(askResting(ctx), providers, model, opts, mergeTriedAuthIDs(tried, askedAccounts(ctx)))
+	if errResting != nil {
+		return nil, nil, "", m.waitForAsked(ctx, model, restingError(ctx, err, errResting))
+	}
+	resting.asksResting = true
+	return resting, executor, provider, nil
+}
+
+func (m *Manager) pickNextMixedFree(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}) (*Auth, ProviderExecutor, string, error) {
 	if errRequired := m.requiredPluginsError(); errRequired != nil {
 		return nil, nil, "", errRequired
 	}
@@ -3442,6 +3492,7 @@ func (m *Manager) earliestPoolCooldownForModelAt(ctx context.Context, providers 
 	if m == nil {
 		return time.Time{}, false, false
 	}
+	ctx = askResting(ctx)
 	eligibility := m.eligibility(ctx, opts)
 	excludeZeroWeight := selectorExcludesZeroWeight(selectorOf(eligibility.order, m.Selector()))
 	m.mu.RLock()
@@ -3561,7 +3612,7 @@ func (m *Manager) annotatePoolCooldownTerminalErrorAt(ctx context.Context, provi
 }
 
 func (m *Manager) warnLogAuthUnavailable(ctx context.Context, providers []string, model string, opts ayexecutor.Options, tried map[string]struct{}, err error) {
-	if m == nil || err == nil || !isAuthUnavailableError(err) {
+	if m == nil || err == nil || !isAuthUnavailableError(err) || m.mayAskResting(ctx, tried, err) {
 		return
 	}
 	now := time.Now()

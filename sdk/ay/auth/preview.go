@@ -216,6 +216,14 @@ func (m *Manager) PreviewPick(ctx context.Context, plugin string, providers []st
 		return p
 	}
 	_, _, _, p.Err = m.pickNextMixedTraced(ctx, providers, model, opts, nil, trace)
+	if m.mayAskResting(ctx, nil, p.Err) {
+		first := p.Err
+		clear(trace.outs)
+		ctx = askResting(ctx)
+		if _, _, _, p.Err = m.pickNextMixedTraced(ctx, providers, model, opts, nil, trace); p.Err != nil {
+			p.Err = restingError(ctx, first, p.Err)
+		}
+	}
 	p.OtherPlugins = trace.others
 	m.nameLeftOut(p.Out, model)
 	defer m.nameRest(&p, m.eligibility(ctx, opts))
@@ -244,14 +252,21 @@ func (m *Manager) PreviewPick(ctx context.Context, plugin string, providers []st
 	default:
 		p.Strategy, pool = "custom", trace.pool
 	}
-	for _, auth := range pool {
-		// the executor passes over a credential none of whose models is free
-		models, pooled, _, _ := m.executionModelCandidatesRotating(auth, model, false)
-		if model != "" && len(m.filterExecutionModelsForRequest(ctx, auth, model, models, pooled, opts.Headers)) == 0 {
-			p.Out[auth.ID] = Out{Reason: OutResting}
-			continue
+	// the executor passes over a credential none of whose models is free, and
+	// comes back to it when nobody else is left
+	for _, ctx := range []context.Context{ctx, askResting(ctx)} {
+		for _, auth := range pool {
+			models, pooled, _, _ := m.executionModelCandidatesRotating(auth, model, false)
+			if model != "" && len(m.filterExecutionModelsForRequest(ctx, auth, model, models, pooled, opts.Headers)) == 0 {
+				p.Out[auth.ID] = Out{Reason: OutResting}
+				continue
+			}
+			delete(p.Out, auth.ID)
+			p.Answers = append(p.Answers, auth.ID)
 		}
-		p.Answers = append(p.Answers, auth.ID)
+		if len(p.Answers) > 0 {
+			break
+		}
 	}
 	if p.Strategy == "fill-first" && len(p.Answers) > 1 {
 		for _, id := range p.Answers[1:] {

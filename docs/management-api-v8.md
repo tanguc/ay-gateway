@@ -871,6 +871,11 @@ the answer says which accounts the key reaches.
 - `notes` names plugins that take part in the choice or can send a request elsewhere. They aren't asked,
   because asking could change their state.
 
+An account that rests after a 408, 500, 502, 503, 504 or 520 to 526 still answers when the key reaches nobody
+else who can. The one whose rest ends first is asked, at once after its first failure and after 2 to 30 seconds while
+it keeps failing. Until then it is `resting`, and `until` is when it is asked again. Accounts at a limit, signed out or
+off are never asked early, and neither is any account when `transient-error-cooldown-seconds` is above 0.
+
 A request can also wait for an account that is back soon, or move on after an error. The dry run doesn't
 foresee either. The name can be a `usage_name` of `unnamed_list`, too.
 

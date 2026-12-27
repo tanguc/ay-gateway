@@ -37,7 +37,8 @@ func SetQuotaCooldownDisabled(disable bool) {
 }
 
 // SetTransientErrorCooldownSeconds configures cooldowns for 408/500/502/503/504.
-// 0 keeps the legacy default; negative values disable transient error cooldowns.
+// 0 is a minute, cut short when no other account can answer (see transientRest).
+// Positive values hold for every request; negative values disable the cooldowns.
 func SetTransientErrorCooldownSeconds(seconds int) {
 	transientErrorCooldownSeconds.Store(int64(seconds))
 }
@@ -565,7 +566,12 @@ func (m *Manager) restoreCooldownRecordLocked(record CooldownStateRecord, now ti
 	} else if recordNonQuotaUntil.After(now) && !isNonForcedAntigravityCapacity503ResultError(record.LastError) {
 		recordNonCapacityUntil = recordNonQuotaUntil
 	}
+	var rest transientRest
+	if record.SoleRetryAt != nil {
+		rest = transientRest{until: record.NextRetryAfter, tryAt: *record.SoleRetryAt, failures: 1}
+	}
 	mergeModelState(state, &ModelState{
+		rest:                     rest,
 		Unavailable:              true,
 		Status:                   StatusError,
 		StatusMessage:            reason,
@@ -1368,6 +1374,7 @@ func cooldownStateRecordEqual(a, b CooldownStateRecord) bool {
 		a.Reason != b.Reason ||
 		!a.NextRetryAfter.Equal(b.NextRetryAfter) ||
 		!a.UpdatedAt.Equal(b.UpdatedAt) ||
+		(a.SoleRetryAt == nil) != (b.SoleRetryAt == nil) || a.SoleRetryAt != nil && !a.SoleRetryAt.Equal(*b.SoleRetryAt) ||
 		!cooldownQuotaEqual(a.Quota, b.Quota) {
 		return false
 	}
@@ -1542,6 +1549,10 @@ func modelCooldownStateRecord(auth *Auth, model string, state *ModelState, now t
 		ForceCooldownEvaluated:   true,
 		NonQuotaCooldownUntil:    modelNonQuotaUntil,
 		NonCapacityCooldownUntil: modelNonCapacityUntil,
+	}
+	if state.rest.until.Equal(state.NextRetryAfter) {
+		tryAt := state.rest.tryAt
+		record.SoleRetryAt = &tryAt
 	}
 	if state.credentialQuotaShadow != nil {
 		record.IndependentState = state.credentialQuotaShadow.cloneShallow()
@@ -2224,6 +2235,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 					// independent shadow carries this failure's stale-success
 					// protection (issue #6690).
 					cooldownSeq := m.currentExecutionSeq()
+					state.rest = state.rest.after(result, prevModelRetryAfter, state.NextRetryAfter, state.cooldownRecordedSeq, now)
 					state.cooldownRecordedSeq = cooldownSeq
 					if ownLayerPending {
 						// Compose the outer presentation from the saved propagated
@@ -2316,6 +2328,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 					// terminal until explicitly re-enabled; a late auth-level failure
 					// must not overwrite its disabled state or arm a new cooldown.
 				} else if !wasTerminalUnauthorized {
+					prevAuthRetryAfter := auth.NextRetryAfter
 					prevAuthCredActive := auth.Quota.Exceeded && auth.Quota.Reason == "credential_quota" && auth.Quota.NextRecoverAt.After(now)
 					prevAuthCredRecoverAt := auth.Quota.NextRecoverAt
 					prevAuthCredSignals := maps.Clone(auth.Quota.cooldownSignals)
@@ -2407,6 +2420,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 							updateAggregatedAvailability(auth, now)
 						}
 					}
+					auth.rest = auth.rest.after(result, prevAuthRetryAfter, auth.NextRetryAfter, auth.cooldownRecordedSeq, now)
 					auth.cooldownRecordedSeq = cooldownSeq
 				}
 			}
@@ -2788,6 +2802,7 @@ func mergeModelState(target, source *ModelState) *ModelState {
 		merged.nonCapacityCooldownUntil = source.nonCapacityCooldownUntil
 	}
 	merged.forceCooldownSeeded = target.forceCooldownSeeded || source.forceCooldownSeeded
+	merged.rest = target.rest.merge(source.rest, target.NextRetryAfter, source.NextRetryAfter)
 	if merged.StatusMessage == "" {
 		merged.StatusMessage = fallback.StatusMessage
 	}

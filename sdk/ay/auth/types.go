@@ -165,6 +165,9 @@ type Auth struct {
 	nonAuthCredentialLastError  *Error    `json:"-"`
 	nonQuotaCooldownUntil       time.Time `json:"-"`
 	forceCooldownSeeded         bool      `json:"-"`
+	rest                        transientRest
+	// asksResting marks the copy a request got because nobody else could answer
+	asksResting bool
 
 	recentRequests recentRequestRing `json:"-"`
 	indexAssigned  bool              `json:"-"`
@@ -419,6 +422,7 @@ type ModelState struct {
 	nonQuotaCooldownUntil    time.Time `json:"-"`
 	nonCapacityCooldownUntil time.Time `json:"-"`
 	forceCooldownSeeded      bool      `json:"-"`
+	rest                     transientRest
 	// credentialQuotaShadow holds this model's independent (own-failure)
 	// cooldown layer while the outer fields present the auth-level
 	// credential quota propagated over it, so quota restoration can drop

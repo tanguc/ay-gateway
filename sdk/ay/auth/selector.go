@@ -1252,7 +1252,9 @@ func isAuthBlockedForModel(auth *Auth, model string, now time.Time) (bool, block
 	return isAuthBlockedForModelForRequest(nil, auth, model, now)
 }
 
-func isAuthBlockedForModelForRequest(ctx context.Context, auth *Auth, model string, now time.Time, clientHeaders ...http.Header) (bool, blockReason, time.Time) {
+// authBlock is isAuthBlockedForModelForRequest before the exception for a request
+// that asks a resting account.
+func authBlock(ctx context.Context, auth *Auth, model string, now time.Time, clientHeaders ...http.Header) (bool, blockReason, time.Time) {
 	if auth == nil {
 		return true, blockReasonOther, time.Time{}
 	}

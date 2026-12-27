@@ -135,7 +135,8 @@ type Config struct {
 	SaveCooldownStatus bool `yaml:"save-cooldown-status" json:"save-cooldown-status"`
 
 	// TransientErrorCooldownSeconds controls cooldowns for transient upstream errors (408/500/502/503/504/520-526).
-	// 0 keeps the legacy default cooldown. Negative values disable these cooldowns.
+	// 0 is a minute, cut short when no other account can answer. A positive value holds for every request.
+	// Negative values disable these cooldowns.
 	TransientErrorCooldownSeconds int `yaml:"transient-error-cooldown-seconds" json:"transient-error-cooldown-seconds"`
 
 	// AuthAutoRefreshWorkers overrides the size of the core auth auto-refresh and manual refresh-all worker pool.

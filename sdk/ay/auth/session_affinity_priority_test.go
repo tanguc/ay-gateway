@@ -774,6 +774,10 @@ func TestManagerExecuteAndStreamRebindOnQuotaEndToEnd(t *testing.T) {
 }
 
 func TestManagerSessionAffinityRebindOnNeverRefusesFailoverAndPreservesBinding(t *testing.T) {
+	// the rest the operator set is for everybody, the only account included
+	SetTransientErrorCooldownSeconds(60)
+	defer SetTransientErrorCooldownSeconds(0)
+
 	for _, testCase := range []struct {
 		name           string
 		providerSuffix string
@@ -919,6 +923,10 @@ func TestManagerSessionAffinityRebindOnNeverRefusesFailoverAndPreservesBinding(t
 }
 
 func TestManagerSessionAffinityRebindOnNeverLCPAndFallbackKeyPreserveBinding(t *testing.T) {
+	// the rest the operator set is for everybody, the only account included
+	SetTransientErrorCooldownSeconds(60)
+	defer SetTransientErrorCooldownSeconds(0)
+
 	ctx := context.Background()
 	provider := "openai"
 	model := "gpt-5-never"
@@ -1195,7 +1203,7 @@ func TestManagerExecuteAndStreamRebindOnNeverEndToEnd(t *testing.T) {
 	}
 
 	// 8. When authA is in transient 502 cooldown exceeding maxWait, both initial and subsequent requests on session A return 503 session_auth_retry and never call authB.
-	SetTransientErrorCooldownSeconds(0)
+	SetTransientErrorCooldownSeconds(60)
 	manager.SetRetryConfig(2, 0, 0)
 	calls[authAID] = 0
 	calls[authBID] = 0

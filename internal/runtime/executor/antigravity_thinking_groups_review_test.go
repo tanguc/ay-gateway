@@ -249,6 +249,9 @@ func TestAntigravityThinkingGroupsReviewGenericFeedbackDelayedStreamUsage(t *tes
 
 func runAntigravityThinkingGroupsReviewGenericFeedback(t *testing.T, mode string, delayStreamUsage bool) {
 	t.Helper()
+	// a rest that also holds for the only account
+	ayauth.SetTransientErrorCooldownSeconds(60)
+	t.Cleanup(func() { ayauth.SetTransientErrorCooldownSeconds(0) })
 	cfg := &config.Config{}
 	manager := ayauth.NewManager(nil, nil, nil)
 	manager.SetConfig(cfg)

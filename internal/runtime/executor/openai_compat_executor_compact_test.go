@@ -1000,13 +1000,15 @@ func TestOpenAICompatMissingDoneDoesNotCooldownPool(t *testing.T) {
 			forbidAuthUnavail: true,
 		},
 		{
-			name:              "real_http_502_control",
-			status:            http.StatusBadGateway,
-			body:              `{"error":{"message":"mock upstream gateway failure","type":"server_error"}}`,
-			requests:          2,
-			wantCalls:         3,
+			name:     "real_http_502_control",
+			status:   http.StatusBadGateway,
+			body:     `{"error":{"message":"mock upstream gateway failure","type":"server_error"}}`,
+			requests: 2,
+			// all three rest, so the second request asks them once more
+			wantCalls:         6,
 			wantCooled:        3,
-			wantLastErrorText: "auth_unavailable: no auth available",
+			wantLastErrorText: "mock upstream gateway failure",
+			forbidAuthUnavail: true,
 		},
 	}
 
