@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -20,6 +21,9 @@ import (
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/consumerusage"
 	"github.com/tanguc/ay-gateway/internal/livereq"
+	"github.com/tanguc/ay-gateway/internal/registry"
+	"github.com/tanguc/ay-gateway/internal/runtime/executor"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
 )
 
@@ -282,4 +286,96 @@ func TestRefusedKeysAreInTheLiveView(t *testing.T) {
 			}
 		})
 	}
+}
+
+// one request through the whole server, with a provider that streams
+func TestARequestInTheLiveViewFromEndToEnd(t *testing.T) {
+	r := consumerusage.New()
+	before := consumerusage.SetDefault(r)
+	t.Cleanup(func() { consumerusage.SetDefault(before) })
+	goOn := make(chan struct{})
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(`data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"live-e2e","choices":[{"index":0,"delta":{"role":"assistant","content":"hi"}}]}` + "\n\n"))
+		w.(http.Flusher).Flush()
+		select {
+		case <-goOn:
+		case <-req.Context().Done():
+			return
+		}
+		_, _ = w.Write([]byte(`data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"live-e2e","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":7,"total_tokens":37,"prompt_tokens_details":{"cached_tokens":10}}}` + "\n\ndata: [DONE]\n\n"))
+	}))
+	t.Cleanup(up.Close)
+	s := ruledServer(t, func(*config.ManagedKey) {})
+	r.SetActive(func() bool { return true })
+	r.SetNames(map[string]string{consumers.Sum(acmeKey): "acme"})
+	const account = "live-e2e.json"
+	r.SetAccounts(func() []consumerusage.Account {
+		return []consumerusage.Account{{ID: account, Name: "one@acme.test", Provider: "acme-live"}}
+	})
+	manager := s.handlers.AuthManager
+	manager.RegisterExecutor(executor.NewOpenAICompatExecutor("acme-live", s.cfg))
+	registry.GetGlobalRegistry().RegisterClient(account, "acme-live", []*registry.ModelInfo{{ID: "live-e2e"}})
+	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(account) })
+	if _, err := manager.Register(coreauth.WithSkipPersist(context.Background()), &coreauth.Auth{ID: account, Provider: "acme-live", Status: coreauth.StatusActive,
+		Attributes: map[string]string{"api_key": "up-key", "base_url": up.URL + "/v1"}}); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s.engine)
+	t.Cleanup(srv.Close)
+
+	live, err := r.OpenLive(context.Background(), consumerusage.LiveQuery{Zone: time.UTC, Requests: true, Own: true, Consumer: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	last := map[string]consumerusage.LiveRequest{}
+	want := func(text string) {
+		t.Helper()
+		got := ""
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			if e := live.NextRequests(context.Background()); e != nil {
+				for _, one := range e.Requests {
+					last[one.ID] = one
+				}
+			}
+			got = ""
+			for _, one := range last {
+				if one.State == livereq.Running || one.Reason == livereq.Canceled || len(last) == 1 {
+					got = strings.TrimSpace(fmt.Sprintf("%s %s %s %s %s %s", one.Consumer, one.App, one.AccountName, one.Model, one.State, one.Reason))
+					if one.LiveRequestUse != nil {
+						got += fmt.Sprintf(" %d/%d/%d", one.InputTokens, one.OutputTokens, one.CacheReadTokens)
+					}
+				}
+			}
+			if got == text {
+				return
+			}
+		}
+		t.Fatalf("got  %s\nwant %s", got, text)
+	}
+	ask := func(ctx context.Context) *http.Response {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(`{"model":"live-e2e","stream":true,"messages":[{"role":"user","content":"hello"}]}`))
+		req.Header.Set("Authorization", "Bearer "+acmeKey)
+		req.Header.Set("User-Agent", "claude-cli/2.1.0 (external, cli)")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil || res.StatusCode != 200 {
+			t.Fatalf("%v %v", res, err)
+		}
+		return res
+	}
+	res := ask(context.Background())
+	want("acme claude-code one@acme.test live-e2e running")
+	goOn <- struct{}{}
+	_, _ = io.Copy(io.Discard, res.Body)
+	_ = res.Body.Close()
+	want("acme claude-code one@acme.test live-e2e ok 20/7/10")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	res = ask(ctx)
+	want("acme claude-code one@acme.test live-e2e running")
+	cancel()
+	_ = res.Body.Close()
+	want("acme claude-code one@acme.test live-e2e failed canceled 0/0/0")
 }
