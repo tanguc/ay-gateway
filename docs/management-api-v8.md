@@ -192,7 +192,7 @@ retain the corresponding business operation's fields.
 | `/observability/usage/queue` | GET | Get queued usage events. |
 | `/observability/usage/consumers` | GET | Get daily totals per consumer and model, see [Consumers](#consumers). |
 | `/observability/usage/stats` | GET | Get usage by consumer, account, model, provider or program, also over time, see [Usage statistics](#usage-statistics). |
-| `/observability/usage/live` | GET | Stream the usage of today and the last 5 minutes, see [Live usage](#live-usage). |
+| `/observability/usage/live` | GET | Stream the usage of today and the last 5 minutes, and with `requests=1` each request, see [Live usage](#live-usage). |
 | `/observability/usage/prices` | GET | Get the prices the cost is made of, see [Cost](#cost). |
 | `/observability/usage/apps` | GET | List the programs that use each client key, see [Programs](#programs). |
 | `/observability/usage/apps/<fingerprint>` | PUT, DELETE | Name an unknown program, or reject its name. |
@@ -1185,6 +1185,40 @@ The first `usage` event has everything, the next ones only the parts that change
 - Changes within 250 ms come as one event. A comment line comes every 15 seconds.
 - `event: end` with a `reason` comes before the gateway closes the stream: `shutting_down`,
   `usage_access_changed`, or the code a request of the key would get, like `client_key_paused`.
+
+With `requests=1` the stream also sends the single requests, as events named `requests`. The `usage` events stay the
+same. The first one has every request that runs and those that ended in the last 5 minutes, the next ones only what
+started, moved to another account or ended. An entry with an `id` that came before replaces that one:
+
+```json
+{"at": "2026-01-02T12:34:56.789Z", "full": true, "seconds": 300, "requests": [
+  {"id": "9f0c2a7be1d44c03", "started_at": "2026-01-02T12:34:51.120Z", "state": "running", "consumer": "acme-ci",
+   "app": "claude-code", "account_ref": "3f1c...", "account_name": "one@acme.test", "provider": "claude", "model": "acme-large-1"},
+  {"id": "41d7f3305a9be816", "started_at": "2026-01-02T12:33:02.004Z", "ended_at": "2026-01-02T12:33:09.310Z",
+   "state": "failed", "reason": "rate_limited", "status": 429, "consumer": "acme-ci", "account_ref": "3f1c...",
+   "account_name": "one@acme.test", "provider": "claude", "model": "acme-large-1", "input_tokens": 0, "output_tokens": 0,
+   "cache_write_tokens": 0, "cache_read_tokens": 0, "cost_usd": "0"}]}
+```
+
+- `state` is `running`, `ok`, `failed` or `refused`. A refused request reached no account.
+- `reason` is the `kind` of an error as in [Tries](#tries), also `no_account` and `unknown_model`. For a refused client
+  key it is the code of the rule, like `daily_token_limit_reached`. `canceled`, with the state `failed` and without
+  `status`, is for a client that left before the answer was complete.
+- The account is left out until one is chosen. `model` is `(unknown)` until the gateway knows that it has the one the
+  client asked for, and then the model the account is asked for, as in `usage/stats`.
+- `app` is only there for a program that the gateway recognizes or that has a [name](#programs).
+- Tokens come with the end of a request and add up all its tries. The provider can report them a moment later, and
+  then the entry comes again. `cost_usd` is left out without a price or a report.
+- An event with `"full": true` can come again, when names have changed. It replaces the whole list.
+- Events come 4 times a second at most. 2000 requests are kept in memory. Past that the one that ended first goes,
+  and never one that runs. After a restart the list is empty.
+- A key that sees only its own usage gets only its own requests. Names of accounts are neutral as in `usage`, and
+  whoever doesn't see accounts gets no `account_ref` and `account_name`.
+- Each turn on a websocket is a request. A request for several images has an entry for each call it makes. What a
+  plugin asks to make its answer is part of the request it answers.
+- Token counts, Muse Code requests and live voice sessions are not in the list. A token count that a rule of the key
+  refuses is.
+- When the client has left and the provider doesn't react to that, a request ends 5 seconds later.
 
 100 streams can be open, 10 per key and per person of the back office. 20 of them are kept for management,
 so client keys have 80. Beyond that the answer is 429 `too_many_streams`.

@@ -275,7 +275,7 @@ then shows `2 accounts` where it has names for others.
 | `GET /people`, `GET /people/<id>` | `accounts` of someone limited to accounts, and of an invite, has `""` for each. `GET /me` and the session keep one's own list |
 | `GET /usage/stats` | a line of `groups` by account has `""` for `account`, `account_ref` and `account_name` and no `upstream_host`. `provider` and the numbers stay. With `account=` the answer is 403 `no_right` |
 | `GET /usage/limits`, `GET /usage/forecast` | `""` for `account` and `account_name` of each line. With `account=` 403 `no_right` |
-| `GET /usage/live` | the same for each of `accounts`. With `set=` 403 `no_right`. The stream ends with `no_right` when the person gets or loses `accounts` see or `names`, and the page opens it again |
+| `GET /usage/live` | the same for each of `accounts`. With `requests=1` an entry has the `provider` and no account. With `set=` 403 `no_right`. The stream ends with `no_right` when the person gets or loses `accounts` see or `names`, and the page opens it again |
 | `GET /limits/claude`, `GET /limits/copilot` | `""` for `name`, `email` and `auth_index` of each login, and for the name of a Console account and the `name` and `uuid` of its organizations |
 | `GET /tries`, `GET /logs/requests` | `""` for `account` of each of `tries`, so a request says how many accounts it tried and what each answered. With `account=` 403 `no_right` |
 | `GET /logs` | no `account` in `failed`. In `entries`, and in `route` and `error` of `failed`, `(an account)` stands where the text has the id, name, email or label of an account of the gateway |
