@@ -204,6 +204,9 @@ func (l *liveLog) Usage(e *LiveEvent) error {
 	l.mu.Unlock()
 	return l.add(fmt.Sprintf("full=%v today=%d recent=%d", e.Full, e.Totals.Today.Requests, e.Totals.Recent.Requests))
 }
+func (l *liveLog) Requests(e *LiveRequests) error {
+	return l.add(fmt.Sprintf("requests full=%v %s", e.Full, requestLines(e)))
+}
 func (l *liveLog) KeepAlive() error        { return l.add("alive") }
 func (l *liveLog) End(reason string) error { return l.add("end " + reason) }
 func (l *liveLog) take() string {
@@ -540,9 +543,10 @@ func TestSpeedOfCountingAndLive(t *testing.T) {
 
 type timedSink struct{ got chan int64 }
 
-func (s *timedSink) Usage(e *LiveEvent) error { s.got <- e.Totals.Today.Requests; return nil }
-func (s *timedSink) KeepAlive() error         { return nil }
-func (s *timedSink) End(string) error         { return nil }
+func (s *timedSink) Usage(e *LiveEvent) error   { s.got <- e.Totals.Today.Requests; return nil }
+func (*timedSink) Requests(*LiveRequests) error { return nil }
+func (s *timedSink) KeepAlive() error           { return nil }
+func (s *timedSink) End(string) error           { return nil }
 
 func (s *timedSink) settle(last int64) int64 {
 	for {

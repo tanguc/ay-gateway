@@ -26,6 +26,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/clientapp"
 	"github.com/tanguc/ay-gateway/internal/consumers"
 	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/livereq"
 	internallogging "github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/usageprices"
 	coreusage "github.com/tanguc/ay-gateway/sdk/ay/usage"
@@ -159,6 +160,8 @@ type event struct {
 	// at is when it began, end when it was counted
 	at, end time.Time
 	cell    cell
+	// request is the live one it belongs to, 0 without
+	request uint64
 }
 
 // batch is what waits for the store, by slot. What it holds is in the store
@@ -187,10 +190,12 @@ type Recorder struct {
 	replaceMu sync.Mutex
 	replacing *replacement
 
-	inMu   sync.Mutex
-	inbox  []event
-	wake   chan struct{}
-	worker sync.Once
+	inMu  sync.Mutex
+	inbox []event
+	// inRequests are taken in before the inbox: a request began before its usage
+	inRequests []requestChange
+	wake       chan struct{}
+	worker     sync.Once
 
 	mu        sync.Mutex
 	names     map[string]string
@@ -232,6 +237,7 @@ func SetDefault(r *Recorder) *Recorder {
 	before := defaultRecorder.Swap(r)
 	coreusage.RegisterNamedPlugin("consumer-usage", r)
 	coreusage.SetRefusedHook(r.HandleRefused)
+	livereq.SetSink(r)
 	return before
 }
 
@@ -277,7 +283,8 @@ func (r *Recorder) HandleUsage(ctx context.Context, record coreusage.Record) {
 	if account == "" {
 		account = UnknownName
 	}
-	r.count(event{apiKey: record.APIKey, native: record.IsNativeKey, id: rowID{account: account, model: modelName(record.Model)}, app: clientapp.From(ctx), at: at, cell: add})
+	r.count(event{apiKey: record.APIKey, native: record.IsNativeKey, id: rowID{account: account, model: modelName(record.Model)}, app: clientapp.From(ctx), at: at, cell: add,
+		request: livereq.From(ctx).ID()})
 }
 
 // attempt prices one attempt. A side model belongs to an attempt that is
@@ -334,11 +341,19 @@ func (r *Recorder) HandleRefused(refused coreusage.Refused) {
 	if !refused.KnownModel {
 		// the client chose this text, and any text can come
 		model = UnknownName
-	} else if i := strings.LastIndexByte(model, '('); i > 0 && strings.HasSuffix(model, ")") {
-		model = model[:i] // the thinking suffix
+	} else {
+		model = withoutThinking(model)
 	}
 	r.count(event{apiKey: refused.APIKey, native: refused.IsNativeKey, id: rowID{account: NoAccount, model: modelName(model)}, app: refused.App, at: at,
 		cell: cell{Totals: Totals{Refused: 1, LastAt: at.UTC().Truncate(time.Second)}}})
+}
+
+// withoutThinking cuts the thinking suffix off a model name.
+func withoutThinking(model string) string {
+	if i := strings.LastIndexByte(model, '('); i > 0 && strings.HasSuffix(model, ")") {
+		return model[:i]
+	}
+	return model
 }
 
 func modelName(model string) string {
@@ -358,6 +373,10 @@ func (r *Recorder) count(e event) {
 	r.inMu.Lock()
 	r.inbox = append(r.inbox, e)
 	r.inMu.Unlock()
+	r.wakeWorker()
+}
+
+func (r *Recorder) wakeWorker() {
 	if r.after == nil {
 		return // whoever looks at the totals takes them in
 	}
@@ -380,9 +399,12 @@ func (r *Recorder) work() {
 // them calls it first.
 func (r *Recorder) drainLocked() {
 	r.inMu.Lock()
-	events := r.inbox
-	r.inbox = nil
+	events, requests := r.inbox, r.inRequests
+	r.inbox, r.inRequests = nil, nil
 	r.inMu.Unlock()
+	for i := range requests {
+		r.followLocked(&requests[i])
+	}
 	for i := range events {
 		r.applyLocked(&events[i])
 	}
@@ -398,6 +420,7 @@ func (r *Recorder) applyLocked(e *event) {
 	r.meta.begun(e.at)
 	r.minutes.count(id, e)
 	r.live.count(rowID{id.consumer, id.account, id.model, ""}, e)
+	r.live.requests.count(e)
 	r.usedLocked(id.consumer, e.cell.LastAt)
 	r.scheduleLocked(flushDelay)
 }

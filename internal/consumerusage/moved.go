@@ -83,4 +83,5 @@ func (s *liveState) restart() {
 		v.day = ""
 	}
 	s.changes++
+	s.requests.restart()
 }

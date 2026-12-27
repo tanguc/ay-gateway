@@ -54,7 +54,8 @@ func ServeUsageLive(c *gin.Context, view UsageView, key string, check func() str
 	if !ok {
 		return
 	}
-	q := consumerusage.LiveQuery{Zone: zone, Own: view.Own != "", Consumer: view.Own, Key: consumers.Sum(key), Manages: !view.Public, Check: check}
+	q := consumerusage.LiveQuery{Zone: zone, Own: view.Own != "", Consumer: view.Own, Key: consumers.Sum(key), Manages: !view.Public, Check: check,
+		Requests: c.Query("requests") == "1"}
 	for _, raw := range c.QueryArray("set") {
 		set, valid := liveSet(raw)
 		if !valid || len(q.Sets) == consumerusage.MaxLiveSets || slices.ContainsFunc(q.Sets, func(s consumerusage.LiveSet) bool { return s.Name == set.Name }) {
@@ -151,6 +152,33 @@ func (s *liveSink) Usage(e *consumerusage.LiveEvent) error {
 		return err
 	}
 	return s.write("event: usage\ndata: " + string(raw) + "\n\n")
+}
+
+type requestsEvent struct {
+	At       string                      `json:"at"`
+	Full     bool                        `json:"full,omitempty"`
+	Seconds  int                         `json:"seconds,omitempty"`
+	Requests []consumerusage.LiveRequest `json:"requests"`
+}
+
+func (s *liveSink) Requests(e *consumerusage.LiveRequests) error {
+	out := requestsEvent{At: e.At.Format("2006-01-02T15:04:05.000Z07:00"), Full: e.Full, Requests: e.Requests}
+	if e.Full {
+		out.Seconds = consumerusage.RecentSeconds
+	}
+	for i := range e.Requests {
+		one := &e.Requests[i]
+		if one.Account == "" {
+			continue // none is chosen yet
+		}
+		var host string
+		s.view.account(&one.Account, &one.AccountRef, &one.AccountName, &host, one.Provider)
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return err
+	}
+	return s.write("event: requests\ndata: " + string(raw) + "\n\n")
 }
 
 func (s *liveSink) KeepAlive() error { return s.write(": alive\n\n") }

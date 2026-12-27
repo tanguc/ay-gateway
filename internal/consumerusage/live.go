@@ -6,6 +6,8 @@ package consumerusage
 import (
 	"context"
 	"errors"
+	"iter"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -49,6 +51,8 @@ type LiveQuery struct {
 	Own      bool
 	Consumer string
 	Sets     []LiveSet
+	// Requests asks for the single requests as well
+	Requests bool
 	// Key is what the streams are counted by
 	Key string
 	// Manages is a viewer with management rights, not a client key
@@ -140,6 +144,8 @@ type liveState struct {
 	namesAt time.Time
 	refs    map[string]string
 	moved   map[string]movedAccount
+
+	requests requestList
 }
 
 type liveKey struct {
@@ -429,6 +435,10 @@ type LiveStream struct {
 	version  uint64
 	unknown  []string // of each set, as text
 	released bool
+
+	// what was sent of the requests
+	listed            bool
+	changed, restarts uint64
 }
 
 // OpenLive starts a stream. Close it.
@@ -469,6 +479,12 @@ func (r *Recorder) OpenLive(ctx context.Context, q LiveQuery) (*LiveStream, erro
 		l.views[key] = s.view
 	}
 	s.view.streams[s] = struct{}{}
+	if q.Requests {
+		if l.requests.watchers == nil {
+			l.requests.watchers = map[*LiveStream]struct{}{}
+		}
+		l.requests.watchers[s] = struct{}{}
+	}
 	r.mu.Unlock()
 	r.loadLive(ctx)
 	return s, nil
@@ -495,6 +511,7 @@ func (s *LiveStream) Close() {
 	if l.perKey[s.q.Key]--; l.perKey[s.q.Key] == 0 {
 		delete(l.perKey, s.q.Key)
 	}
+	delete(l.requests.watchers, s)
 	delete(s.view.streams, s)
 	if len(s.view.streams) == 0 {
 		delete(l.views, s.view.liveKey)
@@ -545,6 +562,8 @@ func (r *Recorder) eachStream(f func(*LiveStream)) {
 // needs: nothing waits for it, and the next event has the state of then.
 type LiveSink interface {
 	Usage(*LiveEvent) error
+	// Requests is only for a stream that asked for them
+	Requests(*LiveRequests) error
 	KeepAlive() error
 	End(reason string) error
 }
@@ -555,18 +574,30 @@ func (s *LiveStream) Run(ctx context.Context, sink LiveSink) error {
 	defer check.Stop()
 	defer alive.Stop()
 	var due <-chan time.Time
-	send := func() (bool, error) {
+	// requests is only set when the delay is over: they come 4 times a second at
+	// most
+	send := func(requests bool) (bool, error) {
 		if s.q.Check != nil {
 			if reason := s.q.Check(); reason != "" {
 				return true, sink.End(reason)
 			}
 		}
-		if e := s.Next(ctx); e != nil {
-			return false, sink.Usage(e)
+		e := s.Next(ctx)
+		var list *LiveRequests
+		if requests && s.q.Requests {
+			list = s.NextRequests(ctx) // before a slow write: the check was for now
+		}
+		if e != nil {
+			if err := sink.Usage(e); err != nil {
+				return false, err
+			}
+		}
+		if list != nil {
+			return false, sink.Requests(list)
 		}
 		return false, nil
 	}
-	ended, err := send()
+	ended, err := send(true)
 	for !ended && err == nil {
 		// an ending goes before anything else
 		select {
@@ -586,11 +617,11 @@ func (s *LiveStream) Run(ctx context.Context, sink LiveSink) error {
 			}
 		case <-due:
 			due = nil
-			ended, err = send()
+			ended, err = send(true)
 		case <-check.C:
-			ended, err = send()
+			ended, err = send(false)
 		case <-s.recheck:
-			ended, err = send()
+			ended, err = send(false)
 		case <-alive.C:
 			err = sink.KeepAlive()
 		}
@@ -626,7 +657,7 @@ func (c *liveCell) copyInto(out *rawPart) {
 func (s *LiveStream) Next(ctx context.Context) *LiveEvent {
 	r := s.r
 	r.loadLive(ctx) // when that did not work before
-	names := r.liveNames(ctx, s.view)
+	names := r.liveNames(ctx, func(yield func(string) bool) { maps.Keys(s.view.account)(yield) })
 	now := r.now()
 	r.mu.Lock()
 	r.drainLocked()
@@ -732,14 +763,15 @@ func (l *liveState) ref(id string) string {
 	return ref
 }
 
-// liveNames knows the accounts. All streams share it for a moment.
-func (r *Recorder) liveNames(ctx context.Context, v *liveView) *snapshot {
+// liveNames knows the accounts, those of ids for sure. All streams share it for
+// a moment. ids is read with the lock.
+func (r *Recorder) liveNames(ctx context.Context, ids iter.Seq[string]) *snapshot {
 	now := r.now()
 	r.mu.Lock()
 	names := r.live.names
 	fresh := names != nil && now.Sub(r.live.namesAt) < liveNamesAge && !now.Before(r.live.namesAt)
 	if fresh {
-		for id := range v.account {
+		for id := range ids {
 			if _, ok := names.accounts[id]; !ok && !Placeholder(id) {
 				fresh = false
 			}
