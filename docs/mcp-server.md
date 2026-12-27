@@ -120,7 +120,11 @@ Any other client works that speaks streamable HTTP and sends the key as `Authori
 ### Tools
 
 `list_models` lists the models the key can use, one line each: context size, longest answer, whether it takes images,
-and the list price. `search` keeps the names with all of its words in them.
+and the price. `search` keeps the names with all of its words in them. When several sellers have a model, the price is
+that of the cheapest one.
+
+`compare_prices` finds the cheapest seller of a model, see [Compare prices](#compare-prices). Here it has only the models
+this key can use, and says nothing of the accounts behind them.
 
 `ask_model` asks one of them.
 
@@ -312,6 +316,7 @@ with a web page it reads.
 | `consumer_usage` | read | `GET /v8/management/observability/usage/consumers` |
 | `usage_stats` | read | `GET /v8/management/observability/usage/stats` |
 | `usage_prices` | read | `GET /v8/management/observability/usage/prices` |
+| `compare_prices` | read | `GET /v8/management/observability/usage/prices/compare` |
 | `usage_apps` | read | `GET /v8/management/observability/usage/apps` |
 | `app_name_set` | write | `PUT /v8/management/observability/usage/apps/:fingerprint` |
 | `app_name_remove` | write | `DELETE /v8/management/observability/usage/apps/:fingerprint` |
@@ -326,6 +331,29 @@ plugin store.
 
 Resources: `ay-gateway://config` (the config file as masked YAML) and
 `ay-gateway://guide` (a short usage guide for agents).
+
+## Compare prices
+
+`compare_prices` answers "who sells an uncensored DeepSeek for the least". Both MCP servers have it. It lists every seller
+and model whose name has all words of `query`, the cheapest long session first:
+
+```
+A session of 1000000 new, 40000000 re-read and 300000 written tokens, the cheapest first. Prices are USD per million tokens, whatever the plan of an account.
+seller | model to ask for | id at the seller | input, cached input, output | session USD | price from | context tokens | notes
+acme-ai | acme/ds | deepseek-v4.1-uncensored | 0.1, 0.015, 0.2 | 0.76 | list of the seller, 5 h old | 1000000 | 
+other-ai (api.example.com) | ds | ds-v4.1-uncensored | 0.33, 0.33, 1.32 | 13.926 | list of the seller, 5 h old | 1000000 | no price for re-read tokens, they count as new
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `query` | Words of the model's name, in any order. Case, dots and dashes don't matter. Required |
+| `new`, `reread`, `written` | Tokens of the session. Default 1000000, 40000000 and 300000 |
+| `limit` | Number of lines. Default 50 |
+
+The words are only compared. Sellers also call a model without censorship abliterated, heretic or unrestricted, so ask once
+for each. For prices that keep themselves up to date switch on
+[`fetch-usage-prices`](management-api-v8.md#price-lists-of-sellers). The other fields and the rules are those of
+[the route behind it](management-api-v8.md#compare-sellers).
 
 ## Account usage and plan tools
 

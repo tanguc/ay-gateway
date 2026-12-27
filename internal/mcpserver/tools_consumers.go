@@ -10,10 +10,12 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/tanguc/ay-gateway/internal/clientapp"
+	"github.com/tanguc/ay-gateway/internal/pricecompare"
 )
 
 func init() { tools = append(tools, consumerTools...) }
@@ -460,10 +462,34 @@ var consumerTools = []toolSpec{
 	},
 	{
 		name: "usage_prices", title: "Model prices", effect: read,
-		description: "What each model used in the last 30 days costs in USD per million tokens, whether that comes from the built-in list or from usage-prices in the config, and which models have no price.",
+		description: "What each model used in the last 30 days costs in USD per million tokens, where the price comes from (source: config is usage-prices, fetched is the seller's own list, read at fetched_at, built-in is the list of the model's maker that came with this version), and which models have no price. To find the cheapest seller of a model use compare_prices.",
 		routes:      []string{"GET /v8/management/observability/usage/prices"},
 		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
 			return call(ctx, c, http.MethodGet, v8+"/observability/usage/prices", nil, nil)
+		},
+	},
+	{
+		name: "compare_prices", title: "Compare sellers", effect: read,
+		description: "Find who sells a model for the least: every seller and model of this gateway whose name has all of the words, with prices in USD per million tokens and what a long agent session costs there, the cheapest first. Says where each price is from and how old it is, and when a seller has no price for re-read tokens, rests or is switched off. Models without a known price come last and are not free. The words are only compared: for uncensored also try abliterated, heretic or unrestricted.",
+		routes:      []string{"GET /v8/management/observability/usage/prices/compare"},
+		props: props(
+			"query", pStr("Words that must all be in the names of the model, like \"deepseek uncensored\". Order, case, dots and dashes don't matter."),
+			"new", pInt("New input tokens of the session. Default 1000000."),
+			"reread", pInt("Input tokens read again from the cache. Default 40000000, as an agent sends the whole conversation with every step."),
+			"written", pInt("Tokens the model writes. Default 300000."),
+			"limit", pInt("Number of lines. Default 50."),
+		),
+		req: []string{"query"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			res, err := c.do(ctx, http.MethodGet, v8+"/observability/usage/prices/compare", a.query("query", "new", "reread", "written", "limit"), nil, "")
+			if err != nil {
+				return errResult(err)
+			}
+			var out pricecompare.Answer
+			if res.ok() && json.Unmarshal(res.body, &out) == nil {
+				res.contentType, res.body = "text/plain", []byte(out.Text(time.Now()))
+			}
+			return render(ctx, c, res, false), nil
 		},
 	},
 	{

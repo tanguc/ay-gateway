@@ -43,6 +43,7 @@ func (p *Page) registerObserve(api *gin.RouterGroup) {
 	unnamed("/usage/stats", usage+"/stats", "groups", "group_by", "from", "to", "bucket", "activity", "tz", "consumer", "account", "model", "provider", "app", "app_kind", "order", "top")
 	read("/usage/apps", usage+"/apps", "consumer", "from", "to")
 	read("/usage/prices", usage+"/prices")
+	unnamed("/usage/prices/compare", usage+"/prices/compare", "offers", "query", "new", "reread", "written", "limit")
 	unnamed("/usage/limits", usage+"/limits", "limits", "from", "to", "account")
 	unnamed("/usage/forecast", usage+"/forecast", "forecasts")
 	api.GET("/usage/live", p.signedIn(p.liveUsage))

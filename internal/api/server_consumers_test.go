@@ -1094,13 +1094,13 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 		if strings.Contains(route, "/admin/api/") {
 			continue
 		}
-		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.Contains(route, v8t) || strings.HasSuffix(route, "/v8/management/accounts") || strings.HasSuffix(route, "/bought-keys") || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/usage/prices") || strings.HasSuffix(route, "/observability/audit") {
+		if strings.Contains(route, v8c) || strings.Contains(route, "/unnamed-keys/") || strings.Contains(route, v8t) || strings.HasSuffix(route, "/v8/management/accounts") || strings.HasSuffix(route, "/bought-keys") || strings.HasSuffix(route, "/usage/consumers") || strings.HasSuffix(route, "/usage/stats") || strings.HasSuffix(route, "/usage/limits") || strings.HasSuffix(route, "/usage/prices") || strings.HasSuffix(route, "/usage/prices/compare") || strings.HasSuffix(route, "/observability/audit") {
 			if n++; !covered[route] {
 				t.Errorf("no tool for %s", route)
 			}
 		}
 	}
-	if n != 31 {
-		t.Errorf("%d consumer routes, want 31", n)
+	if n != 32 {
+		t.Errorf("%d consumer routes, want 32", n)
 	}
 }

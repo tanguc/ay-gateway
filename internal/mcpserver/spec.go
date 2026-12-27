@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/MoeForge/moego/json"
@@ -97,6 +98,8 @@ func (a args) str(k string) string {
 		return strings.TrimSpace(v)
 	case nil:
 		return ""
+	case float64: // Sprint writes a million as 1e+06
+		return strconv.FormatFloat(v, 'f', -1, 64)
 	default:
 		return strings.TrimSpace(fmt.Sprint(v))
 	}

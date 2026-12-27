@@ -332,7 +332,7 @@ Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /ga
 | `POST /keys/pause-all`, `POST /keys/resume-all` | `keys` change | [refuse every client key](management-api-v8.md#state-of-the-gateway), and end that. The first asks each time. Not for people limited to accounts |
 | `POST /rules/start` | `settings` change | switches `account-scope` on, without a restart |
 | `GET /gateway` | everyone | the [state of the gateway](management-api-v8.md#state-of-the-gateway) with its `address`. `rules`, `paused` and `keys` with `keys` see, `accounts` with `accounts` see |
-| `GET /usage/stats`, `/usage/apps`, `/usage/prices`, `/usage/limits`, `/usage/forecast` | `usage` see | as in the management API. Not for people limited to accounts |
+| `GET /usage/stats`, `/usage/apps`, `/usage/prices`, `/usage/prices/compare`, `/usage/limits`, `/usage/forecast` | `usage` see | as in the management API. `/usage/prices/compare` has `upstream_host` only with `accounts` see. Not for people limited to accounts |
 | `GET /usage/live` | `usage` see | the [event stream](management-api-v8.md#live-usage). It ends with `signed_out` or `no_right` when the session or the right does, and doesn't count as use of the session |
 | `GET /models` | `accounts` see | the [models](management-api-v8.md#models-a-key-can-use), with `keys` and `consumer` only with `keys` see |
 | `GET /routing/answers?consumer=&model=` | `routing` and `keys` see | the same as `/consumers/<name>/answers` |

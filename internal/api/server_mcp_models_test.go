@@ -300,9 +300,9 @@ func TestAskModelsNeedsAClientKey(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Header().Get("Access-Control-Allow-Origin") != "" {
 			t.Fatalf("%s from another machine = %d %v %s", header, rec.Code, rec.Header(), rec.Body)
 		}
-		has(t, rec.Body.String(), `"ask_model"`, `"list_models"`)
-		if strings.Count(rec.Body.String(), `"inputSchema"`) != 2 {
-			t.Errorf("more tools than the two: %s", rec.Body)
+		has(t, rec.Body.String(), `"ask_model"`, `"list_models"`, `"compare_prices"`)
+		if strings.Count(rec.Body.String(), `"inputSchema"`) != 3 {
+			t.Errorf("more tools than the three: %s", rec.Body)
 		}
 	}
 	if rec := do("GET", "X-Api-Key", acmeKey); rec.Code != http.StatusMethodNotAllowed {

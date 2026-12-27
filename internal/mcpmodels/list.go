@@ -15,8 +15,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/tanguc/ay-gateway/internal/chatstream"
 	"github.com/tanguc/ay-gateway/internal/clientapp"
+	"github.com/tanguc/ay-gateway/internal/pricecompare"
 	"github.com/tanguc/ay-gateway/internal/registry"
-	"github.com/tanguc/ay-gateway/internal/usageprices"
 )
 
 func text(about string) map[string]any { return map[string]any{"type": "string", "description": about} }
@@ -27,7 +27,7 @@ func schema(props map[string]any) map[string]any {
 
 var listTool = &mcp.Tool{
 	Name: "list_models", Title: "List models",
-	Description: "List the models ask_model can ask with this client key: name, context size, longest answer, whether it takes images, and the list price in USD per million tokens. Only names from here work.",
+	Description: "List the models ask_model can ask with this client key: name, context size, longest answer, whether it takes images, and the price in USD per million tokens. Only names from here work.",
 	InputSchema: schema(map[string]any{"search": text("Only models with all of these words in the name, like \"claude opus\".")}),
 	Annotations: &mcp.ToolAnnotations{Title: "List models", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(bool)},
 }
@@ -55,12 +55,13 @@ func (c *caller) listModels(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 	if json.Unmarshal(res.Plain.Bytes(), &list) != nil {
 		return failed("The gateway could not list the models."), nil
 	}
+	prices := c.prices(ctx)
 	words := strings.Fields(strings.ToLower(args.Search))
 	lines := []string{}
 	for _, one := range list.Data {
 		name := strings.ToLower(one.ID)
 		if one.ID != "" && !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(name, word) }) {
-			lines = append(lines, aboutModel(one.ID))
+			lines = append(lines, aboutModel(one.ID, prices))
 		}
 	}
 	slices.Sort(lines)
@@ -75,9 +76,8 @@ func (c *caller) listModels(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 
 // aboutModel is one line of the list. It says nothing of the accounts behind a
 // model, not even whose they are.
-func aboutModel(id string) string {
+func aboutModel(id string, prices map[string][]pricecompare.Offer) string {
 	size, answer, images, price := "?", "?", "?", "?"
-	names := []string{id}
 	if info := registry.LookupModelInfo(id); info != nil {
 		if n := max(info.ContextLength, info.InputTokenLimit); n > 0 {
 			size = strconv.Itoa(n)
@@ -91,17 +91,16 @@ func aboutModel(id string) string {
 				images = "yes"
 			}
 		}
-		names = append(names, info.MetadataModelID, info.SourceModelID)
 	}
-	provider := ""
-	if providers := registry.GetGlobalRegistry().GetModelProviders(id); len(providers) > 0 {
-		provider = providers[0]
+	offers := prices[id]
+	if len(offers) > 0 && offers[0].ContextTokens > 0 && size == "?" {
+		size = strconv.FormatInt(offers[0].ContextTokens, 10)
 	}
-	for _, name := range names {
-		if found := usageprices.Find(provider, "", name); name != "" && found != nil {
-			rates, _ := found.Effective()
-			price = rates.Input + ", " + rates.CacheRead + ", " + rates.Output
-			break
+	if len(offers) > 0 && offers[0].Source != "" {
+		rates := func(o pricecompare.Offer) string { return o.Input + ", " + o.CacheRead + ", " + o.Output }
+		price = rates(offers[0])
+		if slices.ContainsFunc(offers, func(o pricecompare.Offer) bool { return rates(o) != price }) {
+			price += " (cheapest of " + strconv.Itoa(len(offers)) + " offers, see compare_prices)"
 		}
 	}
 	return strings.Join([]string{id, size, answer, images, price}, " | ")

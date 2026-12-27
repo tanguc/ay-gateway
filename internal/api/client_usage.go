@@ -30,6 +30,18 @@ func (s *Server) usagePrices(c *gin.Context) {
 	}
 }
 
+const comparePath = "/usage/prices/compare"
+
+// comparePrices answers any client key: it is about the models the key can use,
+// like /v1/models, and not about usage.
+func (s *Server) comparePrices(c *gin.Context) {
+	view := management.OfferView{Manager: s.handlers.AuthManager, Config: s.getConfig(), Allows: clientkeys.Default().ModelFilter(c.GetString("userApiKey")), Public: true}
+	if serves, all := s.accountsForClient(c); !all {
+		view.Reaches = serves
+	}
+	management.ServePriceComparison(c, view)
+}
+
 func (s *Server) usageApps(c *gin.Context) {
 	if key, view, ok := s.usageView(c); ok && key != "" {
 		management.ServeUsageApps(c, view)

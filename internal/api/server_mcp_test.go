@@ -158,10 +158,15 @@ func (e *mcpTestEnv) client(t *testing.T) *mcp.ClientSession {
 	t.Helper()
 	srv := httptest.NewServer(e.server.engine)
 	t.Cleanup(srv.Close)
+	return mcpSession(t, srv.URL+"/mcp", mcpTestKey)
+}
+
+func mcpSession(t *testing.T, address, key string) *mcp.ClientSession {
+	t.Helper()
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	transport := &mcp.StreamableClientTransport{
-		Endpoint:   srv.URL + "/mcp",
-		HTTPClient: &http.Client{Transport: headerTransport{key: mcpTestKey, base: http.DefaultTransport}},
+		Endpoint:   address,
+		HTTPClient: &http.Client{Transport: headerTransport{key: key, base: http.DefaultTransport}},
 		MaxRetries: -1,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -19,6 +19,7 @@ func TestModelRequestsWaitForTheFirstLogins(t *testing.T) {
 	e.server.HoldModelRequests(ready)
 	e.server.engine.POST("/v1/held", AuthMiddleware(e.server.accessManager), e.server.holdAtStart, func(c *gin.Context) { c.Status(204) })
 	e.server.engine.GET("/v1/usage/held", AuthMiddleware(e.server.accessManager), e.server.holdAtStart, func(c *gin.Context) { c.Status(204) })
+	e.server.engine.GET("/v1"+comparePath, AuthMiddleware(e.server.accessManager), e.server.holdAtStart, func(c *gin.Context) { c.Status(204) })
 	send := func(ctx context.Context, method, path, key string) int {
 		req := httptest.NewRequestWithContext(ctx, method, path, nil)
 		req.Header.Set("Authorization", "Bearer "+key)
@@ -34,6 +35,9 @@ func TestModelRequestsWaitForTheFirstLogins(t *testing.T) {
 	cancel(errors.New("the client left"))
 	if got := send(gone, "POST", "/v1/held", acmeKey); got != 499 {
 		t.Errorf("a client that left = %d", got)
+	}
+	if got := send(gone, "GET", "/v1"+comparePath, acmeKey); got != 499 {
+		t.Errorf("a comparison without the logins = %d", got)
 	}
 	done := make(chan int, 1)
 	go func() { done <- send(ctx, "POST", "/v1/held", acmeKey) }()

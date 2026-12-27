@@ -48,6 +48,7 @@ func TestWhoMayUseTheNewRoutes(t *testing.T) {
 		"GET /usage/stats":                   {0, 0, 0},
 		"GET /usage/apps":                    {0, 0, 0},
 		"GET /usage/prices":                  {0, 0, 0},
+		"GET /usage/prices/compare":          {0, 0, 0},
 		"GET /usage/limits":                  {0, 0, 0},
 		"GET /usage/forecast":                {0, 0, 0},
 		"GET /gateway":                       {0, 0, 0},

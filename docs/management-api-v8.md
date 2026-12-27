@@ -279,10 +279,11 @@ is replaced before that is not kept.
   A version is for owners as well when it differs in what the gateway fetches on its own or sends with every request:
   the sources of the model lists (`models.catalog`, `models.codex-catalog`, `models.devin-catalog`), the plugin store
   (`plugins.store-sources`, `plugins.store-auth`), `server.github-token`, `server.remote-lookups`,
+  `observability.usage.fetch-usage-prices`,
   `requests.passthrough-headers`, the `header-defaults` of a provider, the address Codex Live gives out
   (`oauth.providers.codex.live-media-relay.public-ip`), `openapi-location` of a Vertex key, and `session-key` or
   `organization-uuid` of a `claude-console` account. In a config with the layout from before `config-version: 8`
-  these are `github-token`, `remote-lookups`, `passthrough-headers`, `codex-header-defaults`,
+  these are `github-token`, `remote-lookups`, `fetch-usage-prices`, `passthrough-headers`, `codex-header-defaults`,
   `claude-header-defaults`, `codex.live-media-relay.public-ip` and `vertex-api-key[].openapi-location`. A switch
   that is off counts like one that is not set.
   The same holds for a version that changes a bought account the key of [Ask AI](ask-ai.md) reaches, in any setting
@@ -1008,14 +1009,17 @@ An answer has 10000 points at most, counting buckets times groups. Beyond that i
 
 ### Cost
 
-`cost_usd` is what the requests cost at the price list of the model's maker, whatever the plan of the
-account. `cache_savings_usd` is how much less that is than without cache reads. Both are decimal text
+`cost_usd` is what the requests cost at list prices, whatever the plan of the account: those of the seller
+or of the model's maker, see below. `cache_savings_usd` is how much less that is than without cache reads. Both are decimal text
 with up to 6 places. The cost is set when a request is counted, so a later price change leaves it as it is.
 Requests of a model without a price are in `unpriced_requests` and not in the cost, like
 usage that versions up to 0.8 counted.
 
-The gateway has a built-in price list that comes with each version. Entries under
-`observability.usage.usage-prices` in the config win over it:
+A price comes from the first of these that has one:
+
+1. `config`: entries under `observability.usage.usage-prices`
+2. `fetched`: the seller's own [price list](#price-lists-of-sellers), when that is switched on
+3. `built-in`: the list of the models' makers that comes with each version
 
 ```yaml
 observability:
@@ -1048,7 +1052,64 @@ Fees for tools, audio and faster service levels are not part of the cost.
  "unpriced": ["acme-new-1"]}
 ```
 
-`source` is `built-in` or `config`. `provider` is there only when providers of a model differ in price.
+`source` is `config`, `fetched` or `built-in`, and a fetched price has `fetched_at`. `provider` is there only when
+providers of a model differ in price. A model with prices for more than one length of prompt has the other ones
+in `more_above`.
+
+### Price lists of sellers
+
+```yaml
+observability:
+  usage:
+    fetch-usage-prices: true
+```
+
+With this the gateway reads the public price list of each seller in the config once a day. It knows OpenRouter,
+NanoGPT, Venice and OpenUncensored, by the host of the `base-url` of an entry that is not disabled. The request is a
+plain GET of a fixed address: no key, and nothing about the gateway or who runs it. It goes through `requests.proxy-url`
+if there is one. This is a switch of its own, like an address under `models`: `server.remote-lookups` can stay
+`false`. It is off by default, applies without a restart, and does nothing in Home mode.
+
+The last list is kept in the local store and counts after a restart too. The first one comes about a minute after the
+start. When an answer fails, is empty or has a price that is negative, no number or above 10000 USD per million tokens, the
+whole answer is left out, the list before stays, and the log has one line about it. The next try is an hour later,
+then after longer and longer, up to a day.
+
+A model has the fetched price only under the id the seller uses. Routers that pick a model themselves and models paid
+by request have no price. OpenRouter lists cheaper hours for a few models: the price of the other hours counts.
+A price of 0 for writing to a cache is read as none, so that these tokens cost what input does.
+
+### Compare sellers
+
+`GET /observability/usage/prices/compare?query=deepseek%20uncensored` lists every seller and model that matches, the
+cheapest first:
+
+```json
+{"currency": "USD", "per_tokens": 1000000, "query": "deepseek uncensored", "built_in_date": "2026-01-01",
+ "session": {"new": 1000000, "reread": 40000000, "written": 300000}, "total": 1,
+ "offers": [{"seller": "acme-ai", "upstream_host": "api.example.com", "model": "acme/ds", "other_names": ["ds"],
+             "seller_model": "deepseek-v4.1-uncensored", "input": "0.1", "cache_read": "0.015", "output": "0.2",
+             "session_usd": "0.76", "source": "fetched", "fetched_at": "2026-01-02T08:00:00Z",
+             "context_tokens": 1000000, "state": "active"}]}
+```
+
+| Parameter | Meaning |
+|---|---|
+| `query` | Words that must all be in the names of a model: what clients ask for, the id at the seller, or the display name. Order, case, dots and dashes don't matter. Without it all models are listed |
+| `new`, `reread`, `written` | Tokens of the session to compare: new input, input read again from the cache, and output. The default is a long agent session, 1000000, 40000000 and 300000 |
+| `limit` | Number of offers, 50 by default. `total` counts all that match |
+
+- `seller` is the name of the provider entry, or the provider of a login. `upstream_host` is there when the host is not
+  the usual one of that provider.
+- `model` is the name to ask for. `shared` says that requests for it can go to another offer as well, because several have
+  the same name. A `prefix` on the provider entry gives each a name of its own.
+- `cache_read_as_input` is set when the seller has no price for cached input. All input then counts at the full price.
+- An offer without a known price comes last and has no `session_usd`. `free` is a real price of 0.
+- `above` has the prices of longer prompts. `session_usd` doesn't use them, and new input counts at the input price also
+  where writing to a cache costs more.
+- `state` is that of the [account](#accounts) that answers soonest: `active`, `resting`, `limit_reached`, `needs_sign_in`,
+  `error` or `off`, with `until` when it is known. An entry with `disabled: true` is listed as `off`. A login that is
+  switched off has no models and is not listed.
 
 ### Programs
 
@@ -1231,6 +1292,7 @@ A client key can ask for usage without the management key:
 |---|---|
 | `GET /v1/usage/stats` | Like `/observability/usage/stats`. |
 | `GET /v1/usage/prices` | Like `/observability/usage/prices`. |
+| `GET /v1/usage/prices/compare` | Like `/observability/usage/prices/compare`, with the models this key can use. |
 | `GET /v1/usage/apps` | Like `/observability/usage/apps`. |
 | `GET /v1/usage/live` | Like `/observability/usage/live`. |
 
@@ -1238,6 +1300,10 @@ A key sees only its own usage and `access` is `own`. A filter for another consum
 `upstream_host` is 403 `usage_not_allowed`. Accounts then have a neutral `account_name`, like
 `claude 3f1c0a2b`, and no `upstream_host`. A key that a scope lists has no usage of its own, because the
 keys of a scope are counted together, and gets a 403.
+
+`/v1/usage/prices/compare` is about models and not about usage, so every key gets an answer. It has only the accounts
+that answer the key and the model names its rules allow, no `upstream_host`, and nothing that is `off`. A `state` other than
+`active` is `unavailable`.
 
 `PUT /consumers/<name>/usage-access` with `{"access": "all"}` lets a consumer see everything, and
 `{"access": "own"}` takes that back. For a key without a name it is

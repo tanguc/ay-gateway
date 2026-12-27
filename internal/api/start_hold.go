@@ -18,7 +18,7 @@ func (s *Server) HoldModelRequests(ready <-chan struct{}) { s.ready = ready }
 // Without that the first ones after a restart fail, because no account is there
 // yet. It comes after the check of the key, so that only clients can wait.
 func (s *Server) holdAtStart(c *gin.Context) {
-	if s.ready == nil || strings.HasPrefix(c.FullPath(), "/v1/usage/") {
+	if s.ready == nil || strings.HasPrefix(c.FullPath(), "/v1/usage/") && c.FullPath() != "/v1"+comparePath {
 		return
 	}
 	select {

@@ -57,6 +57,7 @@ func (s *Server) registerManagementV8Routes() {
 	v8.GET("/observability/usage/forecast", s.mgmt.GetUsageForecast)
 	v8.GET("/observability/usage/live", s.mgmt.GetUsageLive)
 	v8.GET("/observability/usage/prices", s.mgmt.GetUsagePrices)
+	v8.GET("/observability/usage/prices/compare", s.mgmt.CompareUsagePrices)
 	v8.POST("/observability/usage/import", s.mgmt.ImportUsage)
 	v8.GET("/observability/usage/apps", s.mgmt.GetUsageApps)
 	v8.PUT("/observability/usage/apps/:fingerprint", s.mgmt.PutAppName)
