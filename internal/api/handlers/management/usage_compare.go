@@ -23,7 +23,8 @@ import (
 // OfferView is who compares prices, and what they can use.
 type OfferView struct {
 	Manager *coreauth.Manager
-	Config  *config.Config
+	// Compatible are the entries of the compatible services in the config
+	Compatible []config.OpenAICompatibility
 	// Reaches and Allows are the rules of a client key: its accounts, and the
 	// models by the names it asks for. nil is no limit
 	Reaches func(account string) bool
@@ -37,7 +38,11 @@ type OfferView struct {
 // cheapest first.
 func (h *Handler) CompareUsagePrices(c *gin.Context) {
 	h.mu.Lock()
-	view := OfferView{Manager: h.authManager, Config: h.cfg}
+	view := OfferView{Manager: h.authManager}
+	if h.cfg != nil {
+		// a change of an entry replaces it in the list
+		view.Compatible = slices.Clone(h.cfg.OpenAICompatibility)
+	}
 	h.mu.Unlock()
 	ServePriceComparison(c, view)
 }
@@ -92,7 +97,7 @@ func (v OfferView) offers(now time.Time) []pricecompare.Offer {
 	for _, auth := range auths {
 		seller, base := cmp.Or(strings.TrimSpace(auth.Attributes["compat_name"]), auth.Provider), baseURLOf(auth)
 		state, until := accountState(auth, now)
-		entry := compatEntry(v.Config, auth)
+		entry := compatEntry(v.Compatible, auth)
 		for _, info := range registry.GetGlobalRegistry().GetModelsForClient(auth.ID) {
 			for _, id := range sellerIDs(info, entry, auth.Prefix) {
 				state, until := state, until
@@ -107,17 +112,19 @@ func (v OfferView) offers(now time.Time) []pricecompare.Offer {
 			}
 		}
 	}
-	if v.Config != nil && !v.Public {
+	if !v.Public {
 		// an entry that is off has no account, and only the config knows its models
-		for _, entry := range v.Config.OpenAICompatibility {
+		for _, entry := range v.Compatible {
 			if !entry.Disabled {
 				continue
 			}
 			for _, model := range entry.Models {
-				if name := cmp.Or(strings.TrimSpace(model.Alias), strings.TrimSpace(model.Name)); !model.Disabled {
-					take(offerKey{entry.Name, hostOf(entry.BaseURL), strings.TrimSpace(model.Name)}, util.OpenAICompatibleProviderKey(entry.Name), entry.BaseURL, name, model.DisplayName,
-						int64(model.MaxContextLength), accountOff, nil)
+				key := offerKey{entry.Name, hostOf(entry.BaseURL), strings.TrimSpace(model.Name)}
+				if on := found[key]; model.Disabled || on != nil && on.State != accountOff {
+					continue
 				}
+				take(key, util.OpenAICompatibleProviderKey(entry.Name), entry.BaseURL, cmp.Or(strings.TrimSpace(model.Alias), key.id), model.DisplayName,
+					int64(model.MaxContextLength), accountOff, nil)
 			}
 		}
 	}
@@ -190,12 +197,12 @@ func modelState(auth *coreauth.Auth, now time.Time, names ...string) (string, *t
 }
 
 // compatEntry is the config entry of an account at a compatible service.
-func compatEntry(cfg *config.Config, auth *coreauth.Auth) *config.OpenAICompatibility {
+func compatEntry(entries []config.OpenAICompatibility, auth *coreauth.Auth) *config.OpenAICompatibility {
 	at, err := strconv.Atoi(auth.Attributes["config_index"])
-	if cfg == nil || err != nil || auth.Attributes["compat_name"] == "" || at < 0 || at >= len(cfg.OpenAICompatibility) {
+	if err != nil || auth.Attributes["compat_name"] == "" || at < 0 || at >= len(entries) {
 		return nil
 	}
-	if one := &cfg.OpenAICompatibility[at]; one.Name == auth.Attributes["compat_name"] {
+	if one := &entries[at]; one.Name == auth.Attributes["compat_name"] {
 		return one
 	}
 	return nil

@@ -35,7 +35,7 @@ const comparePath = "/usage/prices/compare"
 // comparePrices answers any client key: it is about the models the key can use,
 // like /v1/models, and not about usage.
 func (s *Server) comparePrices(c *gin.Context) {
-	view := management.OfferView{Manager: s.handlers.AuthManager, Config: s.getConfig(), Allows: clientkeys.Default().ModelFilter(c.GetString("userApiKey")), Public: true}
+	view := management.OfferView{Manager: s.handlers.AuthManager, Compatible: s.getConfig().OpenAICompatibility, Allows: clientkeys.Default().ModelFilter(c.GetString("userApiKey")), Public: true}
 	if serves, all := s.accountsForClient(c); !all {
 		view.Reaches = serves
 	}
