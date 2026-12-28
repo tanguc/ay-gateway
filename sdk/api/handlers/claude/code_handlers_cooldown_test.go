@@ -293,9 +293,7 @@ func TestClaudeCooldownMessagesRoute_PassthroughUnifiedRateLimitHeaders(t *testi
 				}
 
 				if !passthrough {
-					if got := recorder.Header().Get("Anthropic-Ratelimit-Unified-Status"); got != "" {
-						t.Fatalf("passthrough=false leaked Anthropic-Ratelimit-Unified-Status = %q", got)
-					}
+					wantLimit(t, recorder, "five_hour", 7823*time.Second, "You've hit your 5-hour limit · resets in 2h 11m")
 					return
 				}
 

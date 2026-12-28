@@ -3493,10 +3493,39 @@ func (m *Manager) earliestPoolCooldownForModelAt(ctx context.Context, providers 
 		return time.Time{}, false, false
 	}
 	ctx = askResting(ctx)
-	eligibility := m.eligibility(ctx, opts)
-	excludeZeroWeight := selectorExcludesZeroWeight(selectorOf(eligibility.order, m.Selector()))
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	candidates := m.poolCandidatesLocked(ctx, providers, model, opts)
+	cooling := 0
+	for _, candidate := range candidates {
+		checkModel := m.selectionModelForAuth(candidate, model)
+		blocked, reason, next := isAuthBlockedForModelForRequest(ctx, candidate, checkModel, now, opts.Headers)
+		if !blocked {
+			return time.Time{}, true, false
+		}
+		if reason == blockReasonCooldown {
+			cooling++
+		}
+		// Count every timed auto-recovery toward the pool's earliest reset,
+		// including transient non-cooldown blocks (e.g. a short capacity 429),
+		// matching how selection computes the earliest availability.
+		if reason != blockReasonDisabled && !next.IsZero() && next.After(now) {
+			if earliest.IsZero() || next.Before(earliest) {
+				earliest = next
+			}
+		}
+	}
+	if len(candidates) > 0 && cooling > 0 && !earliest.IsZero() {
+		return earliest, false, true
+	}
+	return time.Time{}, false, false
+}
+
+// poolCandidatesLocked returns the accounts that could take a request for the
+// model if none of them were blocked. The caller holds m.mu.
+func (m *Manager) poolCandidatesLocked(ctx context.Context, providers []string, model string, opts ayexecutor.Options) []*Auth {
+	eligibility := m.eligibility(ctx, opts)
+	excludeZeroWeight := selectorExcludesZeroWeight(selectorOf(eligibility.order, m.selector))
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 	providerSet := make(map[string]struct{}, len(providers))
 	for _, p := range providers {
@@ -3507,8 +3536,7 @@ func (m *Manager) earliestPoolCooldownForModelAt(ctx context.Context, providers 
 	registryRef := registry.GetGlobalRegistry()
 	trimmedModel := strings.TrimSpace(model)
 
-	totalCandidates := 0
-	cooling := 0
+	var candidates []*Auth
 	for _, candidate := range m.auths {
 		if isAuthDisabled(candidate) {
 			continue
@@ -3540,28 +3568,9 @@ func (m *Manager) earliestPoolCooldownForModelAt(ctx context.Context, providers 
 		if trimmedModel != "" && !m.authSupportsRouteModel(registryRef, candidate, model) {
 			continue
 		}
-		totalCandidates++
-		checkModel := m.selectionModelForAuth(candidate, model)
-		blocked, reason, next := isAuthBlockedForModelForRequest(ctx, candidate, checkModel, now, opts.Headers)
-		if !blocked {
-			return time.Time{}, true, false
-		}
-		if reason == blockReasonCooldown {
-			cooling++
-		}
-		// Count every timed auto-recovery toward the pool's earliest reset,
-		// including transient non-cooldown blocks (e.g. a short capacity 429),
-		// matching how selection computes the earliest availability.
-		if reason != blockReasonDisabled && !next.IsZero() && next.After(now) {
-			if earliest.IsZero() || next.Before(earliest) {
-				earliest = next
-			}
-		}
+		candidates = append(candidates, candidate)
 	}
-	if totalCandidates > 0 && cooling > 0 && !earliest.IsZero() {
-		return earliest, false, true
-	}
-	return time.Time{}, false, false
+	return candidates
 }
 
 func observeSelectionCooldownDeadline(dst *time.Time, err error, now time.Time) {
@@ -3579,7 +3588,9 @@ func observeSelectionCooldownDeadline(dst *time.Time, err error, now time.Time) 
 }
 
 func (m *Manager) annotatePoolCooldownTerminalError(ctx context.Context, providers []string, model string, opts ayexecutor.Options, lastErr error, selectionCooldownDeadline time.Time) error {
-	return m.annotatePoolCooldownTerminalErrorAt(ctx, providers, model, opts, lastErr, selectionCooldownDeadline, time.Now())
+	now := time.Now()
+	lastErr = m.annotatePoolCooldownTerminalErrorAt(ctx, providers, model, opts, lastErr, selectionCooldownDeadline, now)
+	return m.withClaudeLimit(ctx, providers, model, opts, lastErr, now)
 }
 
 func (m *Manager) annotatePoolCooldownTerminalErrorAt(ctx context.Context, providers []string, model string, opts ayexecutor.Options, lastErr error, selectionCooldownDeadline time.Time, now time.Time) error {

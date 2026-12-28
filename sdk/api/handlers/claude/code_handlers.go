@@ -576,6 +576,9 @@ func (h *ClaudeCodeAPIHandler) toClaudeError(msg *interfaces.ErrorMessage) claud
 }
 
 func (h *ClaudeCodeAPIHandler) toClaudeErrorWithRetryAfter(msg *interfaces.ErrorMessage, retryAfter string) claudeErrorResponse {
+	if limit, limited := claudeLimitOf(msg); limited {
+		return claudeErrorResponse{Type: "error", Error: claudeErrorDetail{Type: "rate_limit_error", Message: limit.Text(time.Now())}}
+	}
 	status := http.StatusInternalServerError
 	errText := http.StatusText(status)
 	if msg != nil {
@@ -613,6 +616,14 @@ func (h *ClaudeCodeAPIHandler) toClaudeErrorWithRetryAfter(msg *interfaces.Error
 		response.Error.Details = &claudeErrorDetails{ErrorCode: "thread_not_found"}
 	}
 	return response
+}
+
+// claudeLimitOf returns the limit of a Claude plan that a request failed because of.
+func claudeLimitOf(msg *interfaces.ErrorMessage) (coreauth.ClaudeLimit, bool) {
+	if msg == nil {
+		return coreauth.ClaudeLimit{}, false
+	}
+	return coreauth.ClaudeLimitOf(msg.Error)
 }
 
 func (h *ClaudeCodeAPIHandler) WriteErrorResponse(c *gin.Context, msg *interfaces.ErrorMessage) {
@@ -669,6 +680,13 @@ func (h *ClaudeCodeAPIHandler) WriteErrorResponse(c *gin.Context, msg *interface
 			for _, value := range values {
 				c.Writer.Header().Add(key, value)
 			}
+		}
+	}
+	if limit, limited := claudeLimitOf(msg); limited {
+		// also when the last account was refused for another reason
+		status = http.StatusTooManyRequests
+		for key, values := range limit.Headers(time.Now()) {
+			c.Writer.Header()[key] = values
 		}
 	}
 
