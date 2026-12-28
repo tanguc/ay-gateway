@@ -89,7 +89,7 @@ api-keys:
 		}
 		t.Fatalf("never says %s: %s", want, got)
 	}
-	waitFor(`"input":"1","cache_read":"1","output":"2","cache_read_as_input":true,"session_usd":"41.6","source":"fetched"`)
+	waitFor(`"input":"1","cache_read":"1","output":"2","cache_read_as_input":true,"session_usd":"41.6","session_parts":{"new":"1","reread":"40","written":"0.6"},"source":"fetched"`)
 	write(false)
 	waitFor(`"seller_model":"acme-large","state":"active"`)
 }
