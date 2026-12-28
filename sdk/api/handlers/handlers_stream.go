@@ -169,8 +169,9 @@ func (h *BaseAPIHandler) streamWithPluginExecutor(ctx context.Context, entryProt
 	streamInterceptorsActive := streamInterceptorsEnabled(interceptorHost)
 	rawStreamHeaders := cloneHeader(streamResult.Headers)
 	baseStreamHeaders := cloneHeader(streamResult.Headers)
-	// Request headers and request bodies are stream-invariant. Keep a private snapshot
-	// and clone into each interceptor call so plugins cannot mutate shared storage.
+	// Request headers and request bodies are stream-invariant. The bodies are kept by
+	// reference, a copy here would live as long as the stream. Each interceptor call
+	// gets its own clone, so plugins cannot mutate shared storage.
 	// Schema v3+ payload chunks omit these bodies (host also strips per plugin).
 	var streamRequestHeaders http.Header
 	var streamOriginalRequest []byte
@@ -180,8 +181,9 @@ func (h *BaseAPIHandler) streamWithPluginExecutor(ctx context.Context, entryProt
 	}
 	if streamInterceptorsActive {
 		streamRequestHeaders = cloneHeader(opts.Headers)
-		streamOriginalRequest = cloneBytes(opts.OriginalRequest)
-		streamRequestBody = cloneBytes(req.Payload)
+		streamOriginalRequest = opts.OriginalRequest
+		streamRequestBody = req.Payload
+		initOriginal, initBody := streamHeaderInitBodies(interceptorHost, streamOriginalRequest, streamRequestBody)
 		intercepted := interceptStreamChunk(ctx, interceptorHost, pluginapi.StreamChunkInterceptRequest{
 			RequestID:       lifecycle.requestID(),
 			SourceFormat:    responseProtocol,
@@ -189,8 +191,8 @@ func (h *BaseAPIHandler) streamWithPluginExecutor(ctx context.Context, entryProt
 			RequestedModel:  originalRequestedModel,
 			RequestHeaders:  cloneHeader(streamRequestHeaders),
 			ResponseHeaders: cloneHeader(rawStreamHeaders),
-			OriginalRequest: cloneBytes(streamOriginalRequest),
-			RequestBody:     cloneBytes(streamRequestBody),
+			OriginalRequest: initOriginal,
+			RequestBody:     initBody,
 			ChunkIndex:      pluginapi.StreamChunkHeaderInitIndex,
 			Metadata:        opts.Metadata,
 		}, execOptions.SkipInterceptorPluginID)
@@ -529,8 +531,9 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 	streamClosedBeforeRead := false
 	streamCanceledBeforeRead := false
 	streamHeaderInitialized := false
-	// Request headers/bodies are stream-invariant after after-auth capture. Keep a private
-	// snapshot and clone into each interceptor call so plugins cannot mutate shared storage.
+	// Request headers/bodies are stream-invariant after after-auth capture. The bodies are
+	// kept by reference, a copy here would live as long as the stream. Each interceptor call
+	// gets its own clone, so plugins cannot mutate shared storage.
 	// Schema v3+ payload chunks omit these bodies (host also strips per plugin).
 	var streamRequestHeaders http.Header
 	var streamOriginalRequest []byte
@@ -546,8 +549,9 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 		}
 		executedReq, executedOpts := executedRequest()
 		streamRequestHeaders = cloneHeader(executedOpts.Headers)
-		streamOriginalRequest = cloneBytes(executedOpts.OriginalRequest)
-		streamRequestBody = cloneBytes(executedReq.Payload)
+		streamOriginalRequest = executedOpts.OriginalRequest
+		streamRequestBody = executedReq.Payload
+		initOriginal, initBody := streamHeaderInitBodies(interceptorHost, streamOriginalRequest, streamRequestBody)
 		intercepted := interceptStreamChunk(ctx, interceptorHost, pluginapi.StreamChunkInterceptRequest{
 			RequestID:       lifecycle.requestID(),
 			SourceFormat:    responseProtocol,
@@ -555,8 +559,8 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 			RequestedModel:  originalRequestedModel,
 			RequestHeaders:  cloneHeader(streamRequestHeaders),
 			ResponseHeaders: cloneHeader(rawStreamHeaders),
-			OriginalRequest: cloneBytes(streamOriginalRequest),
-			RequestBody:     cloneBytes(streamRequestBody),
+			OriginalRequest: initOriginal,
+			RequestBody:     initBody,
 			ChunkIndex:      pluginapi.StreamChunkHeaderInitIndex,
 			Metadata:        executedOpts.Metadata,
 		}, execOptions.SkipInterceptorPluginID)

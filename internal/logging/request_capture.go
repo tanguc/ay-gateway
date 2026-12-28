@@ -197,7 +197,13 @@ func (c *DeferredAPICapture) IsClosed() bool {
 // RecordRequest stores a deferred upstream request builder within MaxDeferredAPIRequestBodyBytes
 // and opens the paired upstream response attempt slot.
 func (c *DeferredAPICapture) RecordRequest(body []byte, build func(index int, capturedAt time.Time, capturedBody []byte, bodyEmpty, bodyTruncated bool) DeferredAPIRequest) (DeferredAPIRequest, int, bool) {
-	return c.recordRequest(body, false, build)
+	return c.recordRequest(body, false, false, build)
+}
+
+// RecordSharedRequest is RecordRequest without the copy: the capture keeps body itself for as long
+// as the request runs. Only for a body that nothing changes after this call.
+func (c *DeferredAPICapture) RecordSharedRequest(body []byte, build func(index int, capturedAt time.Time, capturedBody []byte, bodyEmpty, bodyTruncated bool) DeferredAPIRequest) (DeferredAPIRequest, int, bool) {
+	return c.recordRequest(body, false, true, build)
 }
 
 // RecordOrReplacePendingRequest replaces the trailing request builder when its paired
@@ -205,16 +211,16 @@ func (c *DeferredAPICapture) RecordRequest(body []byte, build func(index int, ca
 // request is immediately rejected during its HTTP upgrade handshake), or appends a new
 // request attempt otherwise.
 func (c *DeferredAPICapture) RecordOrReplacePendingRequest(body []byte, build func(index int, capturedAt time.Time, capturedBody []byte, bodyEmpty, bodyTruncated bool) DeferredAPIRequest) (DeferredAPIRequest, int, bool, bool) {
-	fn, bytesUsed, replaced, ok := c.recordRequestWithReplace(body, true, build)
+	fn, bytesUsed, replaced, ok := c.recordRequestWithReplace(body, true, false, build)
 	return fn, bytesUsed, replaced, ok
 }
 
-func (c *DeferredAPICapture) recordRequest(body []byte, replacePending bool, build func(index int, capturedAt time.Time, capturedBody []byte, bodyEmpty, bodyTruncated bool) DeferredAPIRequest) (DeferredAPIRequest, int, bool) {
-	fn, bytesUsed, _, ok := c.recordRequestWithReplace(body, replacePending, build)
+func (c *DeferredAPICapture) recordRequest(body []byte, replacePending, shared bool, build func(index int, capturedAt time.Time, capturedBody []byte, bodyEmpty, bodyTruncated bool) DeferredAPIRequest) (DeferredAPIRequest, int, bool) {
+	fn, bytesUsed, _, ok := c.recordRequestWithReplace(body, replacePending, shared, build)
 	return fn, bytesUsed, ok
 }
 
-func (c *DeferredAPICapture) recordRequestWithReplace(body []byte, replacePending bool, build func(index int, capturedAt time.Time, capturedBody []byte, bodyEmpty, bodyTruncated bool) DeferredAPIRequest) (DeferredAPIRequest, int, bool, bool) {
+func (c *DeferredAPICapture) recordRequestWithReplace(body []byte, replacePending, shared bool, build func(index int, capturedAt time.Time, capturedBody []byte, bodyEmpty, bodyTruncated bool) DeferredAPIRequest) (DeferredAPIRequest, int, bool, bool) {
 	if c == nil || build == nil {
 		return nil, 0, false, false
 	}
@@ -239,7 +245,7 @@ func (c *DeferredAPICapture) recordRequestWithReplace(body []byte, replacePendin
 			if captureLength > remaining {
 				captureLength = remaining
 			}
-			capturedBody := bytes.Clone(body[:captureLength])
+			capturedBody := captureRequestBody(body, captureLength, shared)
 			bodyEmpty := len(body) == 0
 			bodyTruncated := captureLength < len(body)
 			c.requestBytes += captureLength
@@ -263,7 +269,7 @@ func (c *DeferredAPICapture) recordRequestWithReplace(body []byte, replacePendin
 	if captureLength > remaining {
 		captureLength = remaining
 	}
-	capturedBody := bytes.Clone(body[:captureLength])
+	capturedBody := captureRequestBody(body, captureLength, shared)
 	bodyEmpty := len(body) == 0
 	bodyTruncated := captureLength < len(body)
 	c.requestBytes += captureLength
@@ -271,6 +277,13 @@ func (c *DeferredAPICapture) recordRequestWithReplace(body []byte, replacePendin
 	c.requests = append(c.requests, fn)
 	c.startAttemptLocked(index, captureLength)
 	return fn, c.requestBytes, false, true
+}
+
+func captureRequestBody(body []byte, length int, shared bool) []byte {
+	if shared {
+		return body[:length:length]
+	}
+	return bytes.Clone(body[:length])
 }
 
 // HasRequests reports whether any deferred upstream requests were captured.

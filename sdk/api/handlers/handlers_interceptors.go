@@ -56,6 +56,19 @@ func streamChunkPayloadIncludesRequestBody(host PluginInterceptorHost) bool {
 	return true
 }
 
+type streamChunkHeaderInitBodyPolicy interface {
+	StreamChunkHeaderInitIncludesRequestBody() bool
+}
+
+// streamHeaderInitBodies returns the request bodies for the header-init call, cloned so
+// plugins cannot mutate shared storage, or nothing when no plugin wants them.
+func streamHeaderInitBodies(host PluginInterceptorHost, original, body []byte) ([]byte, []byte) {
+	if policy, ok := host.(streamChunkHeaderInitBodyPolicy); ok && !policy.StreamChunkHeaderInitIncludesRequestBody() {
+		return nil, nil
+	}
+	return cloneBytes(original), cloneBytes(body)
+}
+
 // streamChunkHistoryPolicy reports whether payload stream-chunk interceptors
 // still require HistoryChunks (legacy schema_version < 5).
 type streamChunkHistoryPolicy interface {

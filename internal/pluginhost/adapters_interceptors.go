@@ -377,7 +377,9 @@ func (h *Host) InterceptStreamChunkExcept(ctx context.Context, req pluginapi.Str
 		nextReq.ResponseHeaders = cloneHeader(current.Headers)
 		// Schema v3+ omits request bodies on payload chunks to avoid re-sending multi-MB
 		// prompts across cgo/JSON for every frame. Legacy plugins still receive them.
-		if req.ChunkIndex != pluginapi.StreamChunkHeaderInitIndex && streamChunkOmitsRequestBodies(record.plugin.SchemaVersion) {
+		// The header-init call carries them unless the plugin opted out.
+		if record.plugin.Capabilities.StreamChunkInterceptorOmitRequestBody ||
+			req.ChunkIndex != pluginapi.StreamChunkHeaderInitIndex && streamChunkOmitsRequestBodies(record.plugin.SchemaVersion) {
 			nextReq.OriginalRequest = nil
 			nextReq.RequestBody = nil
 		} else {
@@ -432,7 +434,24 @@ func (h *Host) StreamChunkPayloadIncludesRequestBody() bool {
 		if h.isPluginFused(record.id) || record.plugin.Capabilities.StreamChunkInterceptor == nil {
 			continue
 		}
-		if !streamChunkOmitsRequestBodies(record.plugin.SchemaVersion) {
+		if !record.plugin.Capabilities.StreamChunkInterceptorOmitRequestBody && !streamChunkOmitsRequestBodies(record.plugin.SchemaVersion) {
+			return true
+		}
+	}
+	return false
+}
+
+// StreamChunkHeaderInitIncludesRequestBody reports whether any active stream chunk
+// interceptor wants OriginalRequest/RequestBody in the header-init call.
+func (h *Host) StreamChunkHeaderInitIncludesRequestBody() bool {
+	if h == nil {
+		return false
+	}
+	for _, record := range h.activeRecords() {
+		if h.isPluginFused(record.id) || record.plugin.Capabilities.StreamChunkInterceptor == nil {
+			continue
+		}
+		if !record.plugin.Capabilities.StreamChunkInterceptorOmitRequestBody {
 			return true
 		}
 	}

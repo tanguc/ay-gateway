@@ -166,6 +166,10 @@ type Capabilities struct {
 	ResponseInterceptor ResponseInterceptor
 	// StreamChunkInterceptor rewrites successful HTTP stream chunks before downstream delivery.
 	StreamChunkInterceptor StreamChunkInterceptor
+	// StreamChunkInterceptorOmitRequestBody opts out of receiving OriginalRequest and
+	// RequestBody in the header-init call too, so a stream never sends the request to the
+	// plugin again. Payload chunks omit both on schema version 3+ without it.
+	StreamChunkInterceptorOmitRequestBody bool
 	// WebSocketResponseObserver receives upstream WebSocket response events during execution.
 	WebSocketResponseObserver WebSocketResponseObserver
 	// ThinkingApplier applies validated thinking configuration to provider payloads.

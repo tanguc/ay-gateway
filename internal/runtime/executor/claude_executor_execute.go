@@ -301,15 +301,16 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req aye
 	fastRequest := isAnthropicUpstreamBase(baseURL) && claudeRequestIsFast(httpReq, bodyForUpstream)
 	authID, authLabel, authType, authValue := claudeAuthLogIdentity(auth)
 	helps.RecordAPIRequest(ctx, e.cfg, helps.UpstreamRequestLog{
-		URL:       url,
-		Method:    http.MethodPost,
-		Headers:   httpReq.Header.Clone(),
-		Body:      bodyForUpstream,
-		Provider:  e.upstreamRequestLogProvider(),
-		AuthID:    authID,
-		AuthLabel: authLabel,
-		AuthType:  authType,
-		AuthValue: authValue,
+		URL:        url,
+		Method:     http.MethodPost,
+		Headers:    httpReq.Header.Clone(),
+		Body:       bodyForUpstream,
+		BodyShared: true,
+		Provider:   e.upstreamRequestLogProvider(),
+		AuthID:     authID,
+		AuthLabel:  authLabel,
+		AuthType:   authType,
+		AuthValue:  authValue,
 	})
 
 	httpClient := helps.NewUtlsHTTPClient(ctx, e.cfg, auth, 0)

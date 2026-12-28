@@ -5475,3 +5475,42 @@ func TestRegisterModelsStaticModelsRegistrationsMergeAndSharedProviderUnload(t *
 		t.Fatalf("alpha-only models after unloading alpha = %#v, want empty", alphaOnlyAfterUnload)
 	}
 }
+
+func TestStreamChunkInterceptorOmitRequestBodyCoversHeaderInit(t *testing.T) {
+	for _, omit := range []bool{false, true} {
+		var calls []pluginapi.StreamChunkInterceptRequest
+		host := newHostWithRecords(capabilityRecord{
+			id: "stream",
+			plugin: pluginapi.Plugin{
+				SchemaVersion: pluginabi.SchemaVersion,
+				Capabilities: pluginapi.Capabilities{
+					StreamChunkInterceptorOmitRequestBody: omit,
+					StreamChunkInterceptor: responseInterceptorFunc{
+						interceptStreamChunk: func(ctx context.Context, req pluginapi.StreamChunkInterceptRequest) (pluginapi.StreamChunkInterceptResponse, error) {
+							calls = append(calls, req)
+							return pluginapi.StreamChunkInterceptResponse{}, nil
+						},
+					},
+				},
+			},
+		})
+		if got := host.StreamChunkHeaderInitIncludesRequestBody(); got == omit {
+			t.Fatalf("omit %v: StreamChunkHeaderInitIncludesRequestBody() = %v", omit, got)
+		}
+		for _, index := range []int{pluginapi.StreamChunkHeaderInitIndex, 0} {
+			host.InterceptStreamChunk(context.Background(), pluginapi.StreamChunkInterceptRequest{
+				OriginalRequest: []byte("original"), RequestBody: []byte("request"), Body: []byte("chunk"), ChunkIndex: index,
+			})
+		}
+		wantOriginal, wantBody := "original", "request"
+		if omit {
+			wantOriginal, wantBody = "", ""
+		}
+		if len(calls) != 2 || string(calls[0].OriginalRequest) != wantOriginal || string(calls[0].RequestBody) != wantBody {
+			t.Fatalf("omit %v: header-init call = %+v", omit, calls)
+		}
+		if len(calls[1].OriginalRequest) != 0 || len(calls[1].RequestBody) != 0 || string(calls[1].Body) != "chunk" {
+			t.Fatalf("omit %v: payload call = %+v", omit, calls[1])
+		}
+	}
+}

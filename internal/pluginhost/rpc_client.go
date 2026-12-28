@@ -261,6 +261,7 @@ func registerRPCPluginWithOutcome(ctx context.Context, host *Host, id string, cl
 	}
 	if resp.Capabilities.StreamChunkInterceptor {
 		plugin.Capabilities.StreamChunkInterceptor = adapter
+		plugin.Capabilities.StreamChunkInterceptorOmitRequestBody = resp.Capabilities.StreamChunkInterceptorOmitRequestBody
 	}
 	if resp.Capabilities.WebSocketResponseObserver {
 		plugin.Capabilities.WebSocketResponseObserver = adapter

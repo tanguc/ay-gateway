@@ -1240,3 +1240,29 @@ func TestRPCRequestBodyPatchRawCABIAndSchemaVersionGate(t *testing.T) {
 		t.Fatalf("schema v7 kept patch capability: %+v", pluginV7.Capabilities)
 	}
 }
+
+func TestRPCStreamChunkInterceptorOmitRequestBodySurvivesRegistration(t *testing.T) {
+	for _, omit := range []bool{false, true} {
+		plugin := validTestPlugin("omit-stream")
+		plugin.Capabilities.StreamChunkInterceptor = responseInterceptorFunc{
+			interceptStreamChunk: func(context.Context, pluginapi.StreamChunkInterceptRequest) (pluginapi.StreamChunkInterceptResponse, error) {
+				return pluginapi.StreamChunkInterceptResponse{}, nil
+			},
+		}
+		plugin.Capabilities.StreamChunkInterceptorOmitRequestBody = omit
+		raw, errMarshal := json.Marshal(rpcCapabilitiesFromPlugin(plugin))
+		if errMarshal != nil {
+			t.Fatal(errMarshal)
+		}
+		if got := bytes.Contains(raw, []byte(`"response_stream_interceptor_omit_request_body":true`)); got != omit {
+			t.Fatalf("omit %v on the wire: %s", omit, raw)
+		}
+		registered, errRegister := registerRPCPlugin(context.Background(), nil, "omit-stream", newTestSymbolLookup(&testPlugin{registerResult: plugin}), pluginabi.MethodPluginRegister, nil)
+		if errRegister != nil {
+			t.Fatalf("registerRPCPlugin() error = %v", errRegister)
+		}
+		if registered.Capabilities.StreamChunkInterceptorOmitRequestBody != omit {
+			t.Fatalf("registered = %v, want %v", registered.Capabilities.StreamChunkInterceptorOmitRequestBody, omit)
+		}
+	}
+}
