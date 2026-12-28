@@ -218,7 +218,7 @@ function Find({ icon, text, keys, onClick, open, className }: FindProps) {
 
 function AccountsMark() {
   const { data } = useAccounts();
-  const n = data?.filter((one) => one.state === "needs_sign_in" || one.state === "error").length ?? 0;
+  const n = data?.filter((one) => ["needs_sign_in", "plan_ended", "error"].includes(one.state)).length ?? 0;
   if (!n) return null;
   return (
     <span className="st">

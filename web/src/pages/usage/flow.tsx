@@ -258,12 +258,12 @@ function useFullness(on: boolean) {
   const history = useQuery({ ...limitsQuery(today && addDays(today, -7)), enabled: on && times.ready, refetchInterval: 60_000 });
   const accounts = useAccounts(useCan()("accounts") && on, 30_000);
   const find = fullness(history.data, now);
-  const fullOf = (one?: { name?: string; provider?: string }) => find(one?.provider, one?.name);
+  type Named = { name?: string; provider?: string };
+  const seen = (one?: Named) => find(one?.provider, one?.name);
+  const account = (one?: Named) => accountOf(accounts.data, seen(one)?.id, one?.provider, one?.name);
   return {
-    fullOf,
-    sayOf: (one?: { name?: string; provider?: string }) => {
-      const full = fullOf(one);
-      return sayFull(full, accountOf(accounts.data, full?.id, one?.provider, one?.name), times, now);
-    },
+    // the history still has the limits of a plan that ended
+    fullOf: (one?: Named) => (account(one)?.state === "plan_ended" ? null : seen(one)),
+    sayOf: (one?: Named) => sayFull(seen(one), account(one), times, now),
   };
 }

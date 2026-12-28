@@ -64,6 +64,7 @@ const askFor = (question: string, until: string, then?: (page: Page) => Promise<
 const row = (text: string) => (page: Page) => page.locator("button.lgr", { hasText: text }).first().click();
 
 const client = "/accounts/one?id=claude-client.json";
+const work = "/accounts/one?id=claude-work.json";
 const bought = "/accounts/one?id=openai-compatibility%2F0";
 const signIn = (what: string) => async (page: Page) => {
   await page.getByRole("radio", { name: new RegExp(`^${what}`) }).click();
@@ -947,6 +948,21 @@ export const shots: Shot[] = [
   { name: "account-detail-gone", path: "/accounts/one?id=nobody.json", sizes: ["wide", "phone"] },
   { name: "account-odd", path: "/accounts/one?id=many-1.json", mock: "many" },
   { name: "account-out", path: "/accounts/one?id=copilot-work.json&signin" },
+  { name: "accounts-plan-ended", path: "/accounts", mock: "ended" },
+  { name: "account-plan-ended", path: work, mock: "ended" },
+  {
+    name: "account-plan-ended-test",
+    path: work,
+    mock: "ended",
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await button("Test")(page);
+      await page.getByText("It does not answer: plan ended").waitFor();
+    },
+  },
+  { name: "overview-plan-ended", path: "/", mock: "ended" },
+  { name: "key-plan-ended", path: "/keys/acme-ci", mock: "ended" },
+  { name: "routing-plan-ended", path: "/routing?key=acme-ci&model=claude-sonnet-5-6", mock: "ended" },
   { name: "account-key", path: bought },
   { name: "account-is-off", path: "/accounts/one?id=claude%2F0", sizes: ["wide", "phone"] },
   { name: "account-add", path: "/accounts?add" },

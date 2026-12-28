@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Account } from "@/api/accounts";
 import type { KeyList } from "@/api/keys";
 import { timesIn } from "@/lib/format";
-import { type Answer, headline, lengthOptions, namer, rankName, rankOptions, seconds, steps, wrongNumber } from "./logic";
+import { type Answer, headline, lengthOptions, namer, rankName, rankOptions, seconds, standing, steps, wrongNumber } from "./logic";
 
 const account = (id: string, more: Partial<Account> = {}): Account => ({ id, kind: "plan", name: id, account_ids: [id], priority: 0, enabled: true, state: "active", limits: [], ...more }) as Account;
 const line = (id: string, reasons: string[] = [], more = {}) => ({ id, name: id, provider: "x", answers: !reasons.length, reachable: true, reasons: reasons.map((reason) => ({ reason })), ...more });
@@ -51,6 +51,12 @@ test("tells the next one, the ones in trouble and the ones without access apart"
   });
   const all = way(a, [account("a"), account("b"), account("c", { priority: -10 })]);
   expect(all.map((one) => one.text).slice(1)).toEqual(["Answers", "Next, when a is full", "Next, lower rank", "Needs a sign-in", "Does not offer Luna", "No access: f"]);
+});
+
+test("a plan that ended", () => {
+  expect(standing(account("a", { state: "plan_ended" }))).toEqual({ text: "Plan ended", tone: "bad" });
+  const says = (until: string | null) => way(answer({ accounts: [{ ...line("a"), reasons: [{ reason: "plan_ended", until }] }] }), [account("a")]).find((one) => one.title === "a")!.text;
+  expect([says("2026-12-24T12:30:00Z"), says(null)]).toEqual(["Plan ended, next try 12:30", "Plan ended"]);
 });
 
 test("the order of a key goes before the rule for all", () => {

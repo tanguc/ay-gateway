@@ -62,6 +62,7 @@ export function wrongNumber(text: string, min: number, max: number) {
 export function standing(a: Account): { text: string; tone: string } {
   if (!a.enabled) return { text: "Switched off", tone: "sec" };
   if (a.state === "needs_sign_in") return { text: "Needs a sign-in", tone: "bad" };
+  if (a.state === "plan_ended") return { text: "Plan ended", tone: "bad" };
   if (a.state === "error") return { text: "Does not work", tone: "bad" };
   const [week, five] = [leftOf(a, "week"), leftOf(a, "5h")];
   if (week === null && five === null) return { text: a.limits.length ? "Limits not known yet" : "No limits", tone: "sec" };
@@ -216,6 +217,8 @@ function reasonText(why: Reason | undefined, model: string, times: Times, now: D
       return "Switched off";
     case "needs_sign_in":
       return "Needs a sign-in";
+    case "plan_ended":
+      return `Plan ended${until.replace(" until ", ", next try ")}`;
     case "token_expired":
       return "Its sign-in has expired";
     case "resting":

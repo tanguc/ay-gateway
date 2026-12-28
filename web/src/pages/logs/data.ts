@@ -91,6 +91,7 @@ const steps: Record<string, string> = {
   limit_reached: "It is at its limit",
   rate_limited: "Asked to slow down",
   sign_in: "Signed out",
+  plan_ended: "Its plan has ended",
   payment: "Asked for a payment",
   forbidden: "Did not allow it",
   timeout: "Gave no answer in time",
@@ -182,7 +183,13 @@ export function tell(one: Entry, name: Names, key: Key | undefined, accounts: Ac
     if (one.error?.kind === "no_account") {
       const mine = accounts.filter((a) => key?.accounts.some((b) => a.account_ids.includes(b.id)));
       const out = mine.filter((a) => a.state === "needs_sign_in");
-      const now = out.length ? ` ${list(out.map((a) => a.name))} ${out.length === 1 ? "is" : "are"} signed out now.` : "";
+      const ended = mine.filter((a) => a.state === "plan_ended");
+      const now = [
+        out.length > 0 && ` ${list(out.map((a) => a.name))} ${out.length === 1 ? "is" : "are"} signed out now.`,
+        ended.length > 0 && ` The ${ended.length === 1 ? "plan" : "plans"} of ${list(ended.map((a) => a.name))} ${ended.length === 1 ? "has" : "have"} ended.`,
+      ]
+        .filter(Boolean)
+        .join("");
       return {
         text: `No account ${who} can use was free to take it.${now}`,
         fix: out.length === 1 ? { text: `Sign ${out[0]!.name} in again`, to: `${accountPage(out[0]!.id)}&signin` } : open,
@@ -219,6 +226,8 @@ export function tell(one: Entry, name: Names, key: Key | undefined, accounts: Ac
       return account?.state === "needs_sign_in"
         ? { text: `${at} is signed out.${alone}`, fix: { text: `Sign ${at} in again`, to: `${accountPage(account.id)}&signin` } }
         : { text: `The provider did not accept the sign-in of ${at}.${tried}${alone}`, fix: look };
+    case "plan_ended":
+      return { text: `The provider refuses ${at}: its plan has ended or a payment is due.${alone}`, fix: look };
     case "payment":
       return { text: `The provider wants a payment for ${at} first.${alone}`, fix: look };
     case "forbidden":

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { niceTop } from "@/components/ui/charts";
 import { timesIn } from "@/lib/format";
 import { accountList, keyList } from "../../../mock/data";
+import { all } from "../../../mock/routes/accounts";
 import { needsYou } from "./attention";
 import { byHour, hourText } from "./today";
 
@@ -11,6 +12,13 @@ test("what needs someone, the worst first", () => {
   expect(all.map((one) => one.tone)).toEqual(["out", "full", "soon", "look"]);
   expect(all[0]!.text).toBe("photo-tagger has no other account.");
   expect(needsYou(input)).toEqual([]);
+});
+
+test("a plan that ended needs someone", () => {
+  const accounts = all(new Set(["ended"])).filter((a) => a.name === "claude-work");
+  const [need] = needsYou({ accounts: accounts as never, refused: [{ consumer: "acme-ci", refused: 4 }] as never, times: timesIn("+01:00"), now: new Date() });
+  expect(need).toMatchObject({ tone: "out", title: "Plan ended: claude-work", button: "Look at it" });
+  expect(need!.text).toContain("have no other account, so 4 requests were refused today.");
 });
 
 test("hours in UTC land on the clock of the gateway", () => {

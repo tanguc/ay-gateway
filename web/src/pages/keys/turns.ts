@@ -33,6 +33,7 @@ export function whyNot(t: Turn): string {
   if (t.gone) return "is gone";
   const state = t.account?.state;
   if (state === "needs_sign_in") return "is signed out";
+  if (state === "plan_ended") return "has an ended plan";
   if (t.off || state === "off") return "is turned off";
   if (state === "error") return "does not work";
   if (state === "limit_reached") return "is at its limit";
@@ -47,7 +48,10 @@ export function sentence(turns: Turn[], order: Order, goesOn = false): string {
   const part = order === "by-share" ? turns.filter((t) => t.share) : turns;
   const able = part.filter((t) => !whyNot(t));
   const out = part.filter((t) => whyNot(t));
-  if (!able.length) return `Nobody can answer now: ${list(part.map((t) => `${t.name} ${whyNot(t)}`), 4)}.`;
+  if (!able.length) {
+    const refused = part.some((t) => t.account?.state === "plan_ended") ? " Requests are refused." : "";
+    return `Nobody can answer now: ${list(part.map((t) => `${t.name} ${whyNot(t)}`), 4)}.${refused}`;
+  }
   const [first, second] = able;
   const mixed = (some: Turn[]) => new Set(some.map((t) => t.kind)).size > 1;
   if (able.length === 1) {

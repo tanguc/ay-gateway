@@ -38,6 +38,10 @@ test("reasons", () => {
   expect(why(refused)).toBe("Limit reached");
   expect(why({ ...failed, error: { kind: "constructor" } })).toBe("Another fault");
   expect(tell(failed, namesOf([acme]), key, [acme]).text).toBe("acme-ai had a fault of its own. The gateway tried 2 times, then gave up. bot has no other account to go to.");
+  const ended = { ...acme, state: "plan_ended" } as Account;
+  expect(why({ ...failed, error: { kind: "plan_ended" } })).toBe("Plan ended");
+  expect(tell({ ...failed, error: { kind: "plan_ended" } }, namesOf([ended]), key, [ended])).toMatchObject({ text: "The provider refuses acme-ai: its plan has ended or a payment is due. bot has no other account to go to.", fix: { text: "Open acme-ai" } });
+  expect(tell({ ...refused, error: { kind: "no_account" } }, namesOf([ended]), key, [ended]).text).toBe("No account bot can use was free to take it. The plan of acme-ai has ended.");
   expect(tell(refused, namesOf(), key).text).toContain("the 2M tokens it may use in a day");
   // without the right to see keys there is no number and no button
   expect(tell(refused, namesOf(), undefined)).toEqual({ text: "bot has used all tokens it may use in a day. It starts again the next day, or when somebody raises the limit.", fix: undefined });

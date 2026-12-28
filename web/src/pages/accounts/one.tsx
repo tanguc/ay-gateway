@@ -42,6 +42,7 @@ import { SignInSteps } from "./flow";
 import { refusals } from "./form";
 import {
   type After,
+  billing,
   boughtModels,
   goesOn,
   historyOf,
@@ -49,6 +50,7 @@ import {
   type ModelRow,
   modelNote,
   nowOf,
+  planEnded,
   planModels,
   rankName,
   rankOf,
@@ -265,7 +267,7 @@ function Warning({ a, after, forecasts }: { a: Account; after: After[]; forecast
   const now = useNow();
   const times = useTimes();
   const known = !!a.used_by;
-  const note = (tone: "paused" | "out" | "full" | "soon", title: string, text?: string) => (
+  const note = (tone: "paused" | "out" | "full" | "soon", title: string, text?: ReactNode) => (
     <Note tone={tone} title={title} onPage>
       {text}
     </Note>
@@ -273,6 +275,18 @@ function Warning({ a, after, forecasts }: { a: Account; after: After[]; forecast
   if (!a.enabled) return note("paused", "Turned off. The gateway does not spend it.", a.kind === "plan" ? "It stays signed in." : "The keys you bought stay saved.");
   const until = a.until ? times.moment(a.until, now) : "";
   if (a.state === "needs_sign_in") return note("out", "Signed out", known ? `${thenWhat(after, "")} Only you can sign in.` : "Only a person can sign in again.");
+  if (a.state === "plan_ended") {
+    return note(
+      "out",
+      "Plan ended",
+      <>
+        {planEnded(a, times, now)}{" "}
+        <a className="lnk b" href={billing} target="_blank" rel="noopener noreferrer">
+          Open billing at Claude
+        </a>
+      </>,
+    );
+  }
   if (a.state === "error") return note("out", "It does not work", known ? thenWhat(after, "") : "Test it to see what the provider says.");
   if (a.state === "limit_reached") return note("full", until ? `It is full until ${until}` : "It reached its limit", known ? thenWhat(after, " until then") : undefined);
   if (a.state === "resting") return note("soon", until ? `It rests until ${until}` : "It rests for a moment", "The provider asked for a break. The gateway takes other accounts until then.");
@@ -301,7 +315,9 @@ function Limits({ a, forecasts }: { a: Account; forecasts?: Forecast[] }) {
     return (
       <Card title="Limits" pad>
         <p className="sec">
-          {a.provider === "claude" || a.provider === "codex" || a.provider === "devin"
+          {a.state === "plan_ended"
+            ? "The plan of this account has ended, so it has no limits now."
+            : a.provider === "claude" || a.provider === "codex" || a.provider === "devin"
             ? "The gateway learns the limits from the answers. There was none yet."
             : `${provider(a.provider)} sends no limits, so the gateway can't say what is left.`}
         </p>

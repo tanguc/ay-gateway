@@ -73,6 +73,11 @@ describe("state", () => {
   test("low", () => expect(of({ rules: { tokens_per_day: 2_000_000 }, use: use(1_700_000) })).toBe("15% left today"));
   test("used up", () => expect(of({ rules: { tokens_per_month: 5 }, use: use(9) })).toBe("Limit reached"));
   test("no account that works", () => expect(of({}, [account("a.json", { state: "needs_sign_in" })])).toBe("No working account"));
+  test("the only account has an ended plan", () => {
+    const r = row({}, [account("a.json", { state: "plan_ended" })]);
+    expect(stateOf(r, now).text).toBe("No working account");
+    expect(warningOf(r, stateOf(r, now), times)).toBe("Its only account, a, has an ended plan. Every request is refused.");
+  });
   test("paused goes first", () => expect(of({ state: "paused", rules: { paused: true, tokens_per_day: 1 }, use: use(9) })).toBe("Paused"));
   test("an account the page may not see still counts as working", () => expect(of({}, [])).toBe("Works"));
   test("the smaller limit counts", () => expect(limitLeft(key({ rules: { tokens_per_day: 100, tokens_per_month: 100 }, use: { ...use(20), month: { period: "", tokens: 90, cache_read_tokens: 0 } } }))?.per).toBe("this month"));

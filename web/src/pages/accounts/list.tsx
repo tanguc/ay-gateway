@@ -197,7 +197,7 @@ function Accounts({ all }: { all: Account[] }) {
 }
 
 function LeftOrWhy({ a, window }: { a: Account; window: "5h" | "week" }) {
-  const left = a.state === "needs_sign_in" ? null : leftOf(a, window);
+  const left = a.state === "needs_sign_in" || a.state === "plan_ended" ? null : leftOf(a, window);
   if (left === null) return <span className="sm dim">{noLimit(a)}</span>;
   return (
     <>

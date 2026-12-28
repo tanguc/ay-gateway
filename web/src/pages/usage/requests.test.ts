@@ -172,6 +172,7 @@ test("what stands below the limits", () => {
   expect(say(window(20, 2), undefined, "resting", iso(240))).toEqual({ text: "Rests until 16:04", tone: "warn" });
   expect(say(window(20, 2), undefined, "resting", iso(-5)).text).toBe("Rests for a moment");
   expect(say(undefined, undefined, "needs_sign_in").text).toBe("Signed out");
+  expect(say(window(100, 2), undefined, "plan_ended", iso(1800))).toEqual({ text: "Plan ended", tone: "bad" });
   expect(sayFull(null, undefined, times, now).text).toBe("No limit known");
 });
 

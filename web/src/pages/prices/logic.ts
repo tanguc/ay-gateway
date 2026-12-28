@@ -80,6 +80,7 @@ const states: Record<string, { tone: Tone; text: string; until?: string }> = {
   resting: { tone: "soon", text: "Rests", until: "Rests until" },
   limit_reached: { tone: "full", text: "Limit reached", until: "Limit until" },
   needs_sign_in: { tone: "out", text: "Signed out" },
+  plan_ended: { tone: "out", text: "Plan ended" },
   error: { tone: "out", text: "Gives errors" },
   off: { tone: "paused", text: "Off" },
 };

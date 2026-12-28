@@ -217,6 +217,7 @@ export function keyRows(keys: KeyList): KeyRow[] {
 
 const broken: Partial<Record<Reachable["state"], string>> = {
   needs_sign_in: "signed out",
+  plan_ended: "plan ended",
   off: "switched off",
   error: "not working",
   gone: "gone",
@@ -270,7 +271,7 @@ export function whyOf(row: KeyRow, account: Reachable, accounts: Reachable[], sc
       : { title: "Picked by hand", text: "For this key alone" };
   const models = row.rules?.models;
   return {
-    title: bad ? `It may, but ${account.name} is ${bad}` : `Yes, it reaches ${account.name}`,
+    title: bad ? `It may, but ${account.state === "plan_ended" ? `the plan of ${account.name} has ended` : `${account.name} is ${bad}`}` : `Yes, it reaches ${account.name}`,
     bad: !!bad,
     steps: [
       start,

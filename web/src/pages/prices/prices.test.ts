@@ -46,6 +46,7 @@ describe("the list", () => {
   });
   test("says a state it does not know as one that can't answer", () => {
     expect(stateOf(offer({ state: "limit_reached", until: "x" }), () => "21:40")).toEqual({ tone: "full", text: "Limit until 21:40" });
+    expect(stateOf(offer({ state: "plan_ended", until: "x" }), () => "21:40")).toEqual({ tone: "out", text: "Plan ended" });
     expect(stateOf(offer({ state: "constructor" }), String).text).toBe("Can't answer now");
   });
 });

@@ -41,6 +41,9 @@ describe("the sentence", () => {
     expect(says("by-share", [main, second], [100, 0])).toBe("acme-main answers. When it is at its limit, requests are refused.");
     expect(sentence([], "gateway")).toBe("No account. Every request is refused.");
     expect(says("in-turn", [out("acme-main"), account("acme-second", { state: "limit_reached" })])).toBe("Nobody can answer now: acme-main is signed out and acme-second is at its limit.");
+    const ended = account("acme-main", { state: "plan_ended" });
+    expect(says("gateway", [ended])).toBe("Nobody can answer now: acme-main has an ended plan. Requests are refused.");
+    expect(says("fill-first", [ended, second])).toBe("acme-second answers, because acme-main has an ended plan. When it is at its limit, requests are refused.");
   });
   test("another kind of account goes on only for the models it has", () => {
     expect(says("fill-first", [main, account("other", { provider: "codex" })])).toBe("acme-main answers. When it is at its limit, other goes on, for the models it has.");

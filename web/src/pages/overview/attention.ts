@@ -22,14 +22,15 @@ export function needsYou({ accounts = [], keys, refused = [], forecasts, times, 
     if (!a.enabled) continue;
     const users = a.used_by?.consumers ?? [];
     const uses = users.length ? `${list(users)} ${users.length === 1 ? "uses" : "use"} it.` : "";
-    if (a.state === "needs_sign_in") {
+    if (a.state === "needs_sign_in" || a.state === "plan_ended") {
       // keys with nothing else to go to
       const alone = users.filter((name) => accounts.filter((b) => b.used_by?.consumers.includes(name)).length === 1);
       const lost = refusedOf(alone).reduce((n, g) => n + g.refused, 0);
       const text = alone.length
         ? `${list(alone)} ${alone.length === 1 ? "has" : "have"} no other account${lost ? `, so ${plural(lost, "request was", "requests were")} refused today` : ""}.`
         : uses || "No key uses it.";
-      out.push({ id: `in:${a.id}`, tone: "out", title: `${a.name} is signed out`, text, button: "Sign in again", to: `${accountPage(a.id)}&signin`, main: true });
+      if (a.state === "plan_ended") out.push({ id: `plan:${a.id}`, tone: "out", title: `Plan ended: ${a.name}`, text, button: "Look at it", to: accountPage(a.id) });
+      else out.push({ id: `in:${a.id}`, tone: "out", title: `${a.name} is signed out`, text, button: "Sign in again", to: `${accountPage(a.id)}&signin`, main: true });
     } else if (a.state === "error") {
       out.push({ id: `err:${a.id}`, tone: "out", title: `${a.name} does not work`, text: uses, button: "Look at it", to: accountPage(a.id) });
     } else {

@@ -22,6 +22,7 @@ export function nowOf(a: Account, forecasts: Forecast[] | undefined, times: Time
   if (!a.enabled || a.state === "off") return { tone: "paused", text: "Turned off", look: false };
   const until = a.until ? ` until ${times.moment(a.until, now)}` : "";
   if (a.state === "needs_sign_in") return { tone: "out", text: "Signed out", look: true };
+  if (a.state === "plan_ended") return { tone: "out", text: "Plan ended", look: true };
   if (a.state === "error") return { tone: "out", text: "Does not work", look: true };
   if (a.state === "limit_reached") return { tone: "full", text: `Full${until}`, look: true };
   if (a.state === "resting") return { tone: "soon", text: `Rests${until}`, look: false };
@@ -33,7 +34,13 @@ export function nowOf(a: Account, forecasts: Forecast[] | undefined, times: Time
 /** In place of a limit that isn't there */
 export function noLimit(a: Account) {
   if (a.kind === "bought_key") return "Pay by use";
-  return a.state === "needs_sign_in" ? "Signed out" : "No limits";
+  return a.state === "needs_sign_in" ? "Signed out" : a.state === "plan_ended" ? "Plan ended" : "No limits";
+}
+
+export const billing = "https://claude.ai/settings/billing";
+
+export function planEnded(a: Pick<Account, "until">, times: Times, now: Date) {
+  return `Anthropic refuses this login: its Claude plan has ended or a payment is due.${a.until ? ` It is tried again at ${times.moment(a.until, now)}.` : ""}`;
 }
 
 /** Signed out, then bad, then the least left. Without limits, then turned off, last */
@@ -48,7 +55,7 @@ export function inOrder(accounts: Account[], state: (a: Account) => Now) {
   return accounts.map((a) => ({ a, rank: rank(a) })).sort((x, y) => x.rank - y.rank || x.a.name.localeCompare(y.a.name, "en", { numeric: true })).map((x) => x.a);
 }
 
-const canAnswer = (a: Account) => a.enabled && a.state !== "off" && a.state !== "needs_sign_in" && a.state !== "error";
+const canAnswer = (a: Account) => a.enabled && !["off", "needs_sign_in", "plan_ended", "error"].includes(a.state);
 
 export type After = { key: string; others: Account[] };
 

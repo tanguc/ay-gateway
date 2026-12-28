@@ -358,8 +358,8 @@ export const routes: Routes = {
     at: ago(0),
     forecasts: flags.has("empty")
       ? []
-      : accountList().flatMap((a) =>
-          a.limits.map((l) => ({
+      : accounts(flags).flatMap((a) =>
+          a.limits.map((l: Record<string, any>) => ({
             account: a.id,
             account_name: a.name,
             provider: a.provider,

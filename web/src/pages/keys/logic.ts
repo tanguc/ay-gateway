@@ -32,6 +32,7 @@ export function choicesOf(keys: KeyList | undefined, accounts: Account[] = []): 
 export function howFull(c: Choice): { text: string; tone: "sec" | "low" | "bad" } {
   const state = c.account?.state;
   if (state === "needs_sign_in") return { text: "Signed out", tone: "bad" };
+  if (state === "plan_ended") return { text: "Plan ended", tone: "bad" };
   if (c.off || state === "off") return { text: "Turned off", tone: "bad" };
   if (state === "error") return { text: "Does not work", tone: "bad" };
   if (state === "limit_reached") return { text: "Limit reached", tone: "low" };
@@ -42,7 +43,7 @@ export function howFull(c: Choice): { text: string; tone: "sec" | "low" | "bad" 
   return { text: "No limit known", tone: "sec" };
 }
 
-export const works = (c: Choice) => !c.off && !["needs_sign_in", "off", "error"].includes(c.account?.state ?? "active");
+export const works = (c: Choice) => !c.off && !["needs_sign_in", "plan_ended", "off", "error"].includes(c.account?.state ?? "active");
 
 /** Why an account can't come on top of the picked ones, "" when it can */
 export function notWith(c: Choice, picked: Choice[], main: string): string {
@@ -306,7 +307,8 @@ export function warningOf(row: Row, state: State, times: Times, refused?: number
   if (state.tone === "out") {
     const only = row.accounts.length === 1 && row.accounts[0]!;
     if (!row.accounts.length) return "It has no account. Every request is refused.";
-    return only ? `Its only account${only.name && `, ${only.name},`} ${howFull(only).text === "Signed out" ? "is signed out" : howFull(only).text === "Turned off" ? "is turned off" : "does not work"}. Every request is refused.` : "None of its accounts works. Every request is refused.";
+    const why: Record<string, string> = { "Signed out": "is signed out", "Plan ended": "has an ended plan", "Turned off": "is turned off" };
+    return only ? `Its only account${only.name && `, ${only.name},`} ${why[howFull(only).text] ?? "does not work"}. Every request is refused.` : "None of its accounts works. Every request is refused.";
   }
   if (state.tone === "soon") return `It expires on ${times.longDate(key?.rules?.expires_at)}. Renew it before then, and the old key can keep working while you change it.`;
   if (state.tone === "low") {

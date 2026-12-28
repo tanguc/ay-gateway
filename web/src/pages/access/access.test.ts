@@ -64,6 +64,13 @@ const three = reachables([
   }),
 ]);
 
+test("a plan that ended", () => {
+  const ended = reachables([account({ id: "one.json", name: "one", account_ids: ["one.json"], state: "plan_ended" })]);
+  const said = whyOf(keyRows(list([key({ accounts: uses("one.json") })]))[0]!, ended[0]!, ended, new Map([["one.json", "main"]]), "main", "Never used");
+  expect(said).toMatchObject({ title: "It may, but the plan of one has ended", bad: true });
+  expect(said.steps.at(-1)!.text).toBe("Plan ended, so requests are refused");
+});
+
 test("each bought key can be given on its own", () => {
   expect(three.map((one) => one.name)).toEqual(["one", "out", "acme, key 1", "acme, key 2"]);
   expect(three[0]!.week).toBe(70);

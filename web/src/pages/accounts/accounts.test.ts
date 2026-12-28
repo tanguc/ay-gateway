@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type Account, accountsOf } from "@/api/accounts";
 import { timesIn } from "@/lib/format";
 import type { Forecast } from "@/api/usage";
-import { changeWords, moveLocked, goesOn, historyOf, inOrder, nowOf, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, wantsKey, without } from "./logic";
+import { changeWords, moveLocked, goesOn, historyOf, inOrder, noLimit, nowOf, planEnded, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, wantsKey, without } from "./logic";
 
 const now = new Date("2026-01-10T12:00:00Z");
 const times = timesIn("UTC");
@@ -40,6 +40,15 @@ describe("the list", () => {
     expect(nowOf(account("a"), [{ ...f, runs_out_at: "2026-01-10T11:00:00Z" }], times, now).text).toBe("Works");
   });
 
+  test("a plan that ended", () => {
+    const ended = account("a", { ...week(25), state: "plan_ended", until: "2026-01-10T12:30:00Z" });
+    const f: Forecast = { account: "a.json", window: "7d", used_percent: 95, state: "runs_out", runs_out_at: "2026-01-10T14:20:00Z" };
+    expect(nowOf(ended, [f], times, now)).toEqual({ tone: "out", text: "Plan ended", look: true });
+    expect(noLimit(ended)).toBe("Plan ended");
+    expect(planEnded(ended, times, now)).toBe("Anthropic refuses this login: its Claude plan has ended or a payment is due. It is tried again at 12:30.");
+    expect(planEnded({ until: null }, times, now)).toBe("Anthropic refuses this login: its Claude plan has ended or a payment is due.");
+  });
+
   test("an older gateway has the sign-ins in accounts and the rows in list", () => {
     const row = account("a");
     expect(accountsOf({ accounts: [{ id: "a.json", name: "a.json", auth_index: "7", email: "a@example.com", can_sign_in: true }], list: [row] })).toEqual([
@@ -58,6 +67,7 @@ describe("what happens to the keys", () => {
     expect(without(a, [a, b]).map((k) => goesOn(k.others))).toEqual(["Stops, it has no other", "Goes on with b"]);
     const out = account("b", { ...uses("ci"), state: "needs_sign_in" });
     expect(without(a, [a, out]).every((k) => !k.others.length)).toBe(true);
+    expect(without(a, [a, { ...out, state: "plan_ended" }]).every((k) => !k.others.length)).toBe(true);
   });
 
   test("the words before a change", () => {

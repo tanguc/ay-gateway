@@ -3,7 +3,7 @@ import { ahead, asks, asksIfSet, noOwner, refuse, type Routes } from "../lib";
 
 // Besides the flags of the server: `many` for 500 accounts with odd names,
 // `one` for a gateway with one group, `close` for one account near its limit,
-// one at it and one that rests
+// one at it and one that rests, `ended` for a login whose Claude plan has ended
 
 const names = ["claude-<b>bold</b>", "ein-sehr-langer-name-ohne-ende-fuer-ein-konto-das-niemand-kuerzen-wollte", "konto mit Leerzeichen & Zeichen", "アカウント", "\u202eclaude-turned", "\u{1F642}-account", "one.of.the.team@a-company-with-a-long-name.example.com"];
 
@@ -26,6 +26,7 @@ export function all(flags: Set<string>) {
     set("claude-client", [22, 95], { state: "resting", until: ahead(4) });
     set("codex-personal", [34, 86]);
   }
+  if (flags.has("ended")) Object.assign(list.find((one) => one.name === "claude-work")!, { state: "plan_ended", until: ahead(24), limits: [], plan: undefined });
   // askon: Ask AI answers with family-app
   if (flags.has("askon")) for (const a of list) if (keys.find((k) => k.name === "family-app")!.accounts.some((id) => a.account_ids.includes(id))) a.ask_ai = true;
   if (flags.has("fine")) return list.filter((a) => !["copilot-work", "claude-client"].includes(a.name));
@@ -91,6 +92,7 @@ export const routes: Routes = {
     await Bun.sleep(300);
     const a = all(flags).find((one) => one.account_ids.includes(body.id) || one.id === body.id);
     if (a?.state === "needs_sign_in") return { verified: false, error: "the provider ended this sign-in", status: 401, ms: 210 };
+    if (a?.state === "plan_ended") return { verified: false, error: "OAuth authentication is currently not allowed for this organization.", status: 403, ms: 190 };
     return { verified: true, error: "", status: 200, ms: 1400 };
   },
   "POST /accounts/remove": asks(({ body, flags }) => {

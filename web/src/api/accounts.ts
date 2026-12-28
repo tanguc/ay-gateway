@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Forecast } from "./usage";
 import { api } from "./client";
 
-export type AccountState = "active" | "off" | "needs_sign_in" | "limit_reached" | "resting" | "error";
+export type AccountState = "active" | "off" | "needs_sign_in" | "plan_ended" | "limit_reached" | "resting" | "error";
 
 export type Limit = { window: string; used_percent: number; resets_at?: string };
 

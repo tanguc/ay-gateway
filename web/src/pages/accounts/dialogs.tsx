@@ -165,7 +165,7 @@ export function Test({ a, onClose }: { a: Account; onClose: () => void }) {
     sent.current = true;
     void go();
   });
-  const why = a.state === "needs_sign_in" ? "signed out" : a.enabled ? "" : "turned off";
+  const why = a.state === "needs_sign_in" ? "signed out" : a.state === "plan_ended" ? "plan ended" : a.enabled ? "" : "turned off";
   return (
     <Dialog title={`Test ${a.name}`} onClose={onClose}>
       <DialogBody>
