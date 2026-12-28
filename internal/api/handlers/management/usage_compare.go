@@ -102,7 +102,7 @@ func (v OfferView) offers(now time.Time) []pricecompare.Offer {
 	slices.SortFunc(auths, func(a, b *coreauth.Auth) int { return strings.Compare(a.ID, b.ID) })
 	for _, auth := range auths {
 		seller, base := cmp.Or(strings.TrimSpace(auth.Attributes["compat_name"]), auth.Provider), baseURLOf(auth)
-		state, until := accountState(auth, now)
+		state, until := AccountState(auth, now)
 		entry := compatEntry(v.Compatible, auth)
 		for _, info := range registry.GetGlobalRegistry().GetModelsForClient(auth.ID) {
 			for _, id := range sellerIDs(info, entry, auth.Prefix) {
@@ -167,7 +167,7 @@ func better(a string, aUntil *time.Time, b string, bUntil *time.Time) bool {
 		switch {
 		case state == accountActive:
 			return 0
-		case until != nil && state != accountEnded:
+		case until != nil && state != AccountEnded:
 			return 1
 		case state != accountOff:
 			return 2

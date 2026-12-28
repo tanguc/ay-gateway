@@ -38,8 +38,8 @@ const (
 	accountLimit   = "limit_reached"
 	accountResting = "resting"
 	accountError   = "error"
-	// accountEnded is a login its provider refuses because the plan is over
-	accountEnded = "plan_ended"
+	// AccountEnded is a login its provider refuses because the plan is over
+	AccountEnded = "plan_ended"
 
 	// accountNotesKey holds the notes of bought keys in the local store. In the
 	// config an older gateway would not start with them
@@ -117,8 +117,10 @@ type accountRow struct {
 	AskAI bool `json:"ask_ai,omitempty"`
 }
 
-// accountState says in one word how an account is, and until when if known.
-func accountState(auth *coreauth.Auth, now time.Time) (string, *time.Time) {
+// AccountState says in one word how an account is, and until when if known. All that
+// tells about an account asks here, so a login that is signed out and has no plan
+// any more says everywhere that it needs a sign-in.
+func AccountState(auth *coreauth.Auth, now time.Time) (string, *time.Time) {
 	if auth.Disabled || auth.Status == coreauth.StatusDisabled {
 		return accountOff, nil
 	}
@@ -130,9 +132,9 @@ func accountState(auth *coreauth.Auth, now time.Time) (string, *time.Time) {
 	}
 	if until, ended := auth.PlanEnded(now); ended {
 		if until.IsZero() {
-			return accountEnded, nil
+			return AccountEnded, nil
 		}
-		return accountEnded, &until
+		return AccountEnded, &until
 	}
 	unavailable, status, _, next := reconcileAuthFileCooldownState(auth, now)
 	var until *time.Time
@@ -213,7 +215,7 @@ func (h *Handler) accountRows() ([]accountRow, *consumers.State, error) {
 		for _, key := range group.Keys {
 			one := accountKeyRow{Key: key.Index, Fingerprint: key.Fingerprint, ID: key.ID, Rank: key.Rank, Weight: key.Weight, Enabled: !key.Off, State: accountOff}
 			if auth := live[key.ID]; auth != nil && !key.Off {
-				one.State, one.Until = accountState(auth, now)
+				one.State, one.Until = AccountState(auth, now)
 				one.Enabled = one.State != accountOff
 			} else if !key.Off {
 				one.State = accountError // the running gateway does not have it
@@ -261,9 +263,9 @@ func (h *Handler) accountRows() ([]accountRow, *consumers.State, error) {
 		}
 		row.Scope = scopeOfAll(state, row.AccountIDs)
 		row.AskAI = ask != nil && ask(auth.ID)
-		row.State, row.Until = accountState(auth, now)
+		row.State, row.Until = AccountState(auth, now)
 		row.Enabled = row.State != accountOff
-		if row.State == accountEnded {
+		if row.State == AccountEnded {
 			row.Limits = []consumerusage.Window{} // an answer from before the refusal can come in late
 		}
 		plans = append(plans, row)

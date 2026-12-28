@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
@@ -27,7 +28,8 @@ var planEnded = &coreauth.Error{Code: coreauth.ErrorCodePlanEnded, Message: "OAu
 func markClaude(manager *coreauth.Manager, id, model string, err *coreauth.Error) {
 	ctx := logging.WithResponseHeadersHolder(coreauth.WithSkipPersist(context.Background()))
 	logging.SetResponseHeaders(ctx, http.Header{"Anthropic-Ratelimit-Unified-7d-Utilization": {"0.25"}})
-	manager.MarkResult(ctx, coreauth.Result{AuthID: id, Provider: "claude", Model: model, Success: err == nil, Error: err})
+	auth, _ := manager.GetByID(id)
+	manager.MarkResult(ctx, coreauth.Result{AuthID: id, Provider: "claude", Model: model, Success: err == nil, Error: err, CredentialVersion: auth.CredentialVersion})
 }
 
 func TestClaudeUsageOfAnEndedPlan(t *testing.T) {
@@ -99,6 +101,54 @@ func TestClaudeUsageOfAnEndedPlanAfterItsRest(t *testing.T) {
 	}
 	fake.status.Store(http.StatusOK)
 	has(t, get(http.StatusOK), `"five_hour"`)
+}
+
+// Who has to sign in again has to know, also when the plan of the login has ended.
+func TestASignedOutLoginWithAnEndedPlan(t *testing.T) {
+	for name, signOut := range map[string]func(*coreauth.Auth){
+		"the provider ended the sign-in": func(auth *coreauth.Auth) { auth.RequiresSignIn = true },
+		"its token was refused":          func(auth *coreauth.Auth) { auth.RejectedAccessToken = "old-token" },
+		"its token has expired":          func(auth *coreauth.Auth) { auth.Metadata["expired"] = "2026-01-02T03:04:05Z" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeAnthropic(t)
+			login := claudeLogin(usageAuthID, usageAccountUUID, "old-token")
+			login.Metadata["refresh_token"] = "old-refresh"
+			signOut(login)
+			server := newClaudeUsageServer(t, login)
+			manager := server.handlers.AuthManager
+			// the list of accounts and the usage have to say the same
+			wants := func(when, state string, status int, body string) {
+				t.Helper()
+				auth, _ := manager.GetByID(usageAuthID)
+				if got, _ := management.AccountState(auth, time.Now()); got != state {
+					t.Errorf("%s the account is %q, want %q", when, got, state)
+				}
+				if rr := getClaudeUsage(t, server, "?auth="+sha256Hex(usageAuthID), "test-key"); rr.Code != status || !strings.Contains(rr.Body.String(), body) {
+					t.Errorf("%s usage = %d %s, want %d with %s", when, rr.Code, rr.Body, status, body)
+				}
+			}
+			markClaude(manager, usageAuthID, "claude-x", planEnded)
+			auth, _ := manager.GetByID(usageAuthID)
+			if until, ended := auth.PlanEnded(time.Now()); !ended || until.IsZero() {
+				t.Fatal("the plan has not ended")
+			}
+			fake.status.Store(http.StatusUnauthorized)
+			wants("signed out", "needs_sign_in", http.StatusUnauthorized, `"type":"error"`)
+
+			fake.status.Store(http.StatusOK)
+			again := claudeLogin(usageAuthID, usageAccountUUID, "new-token")
+			again.Metadata["refresh_token"] = "new-refresh"
+			if _, err := manager.Update(coreauth.WithSkipPersist(context.Background()), again); err != nil {
+				t.Fatal(err)
+			}
+			wants("signed in again", "active", http.StatusOK, `"five_hour"`)
+
+			// nobody paid
+			markClaude(manager, usageAuthID, "claude-x", planEnded)
+			wants("refused again", "plan_ended", http.StatusForbidden, `"retry_at"`)
+		})
+	}
 }
 
 func TestAnEndedPlanInTheListsOfAccounts(t *testing.T) {

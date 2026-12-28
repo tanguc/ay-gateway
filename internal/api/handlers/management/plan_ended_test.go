@@ -31,7 +31,7 @@ func TestForecastsLeaveOutWhatWasSeenBeforeAPlanEnded(t *testing.T) {
 
 func TestAnEndedPlanIsNoSoonerAnswer(t *testing.T) {
 	soon, late := time.Now().Add(time.Minute), time.Now().Add(time.Hour)
-	if better(accountEnded, &soon, accountLimit, &late) || !better(accountLimit, &late, accountEnded, &soon) {
+	if better(AccountEnded, &soon, accountLimit, &late) || !better(accountLimit, &late, AccountEnded, &soon) {
 		t.Error("an account whose plan ended comes before one that is back later")
 	}
 }

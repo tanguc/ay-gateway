@@ -1337,6 +1337,9 @@ without `retry_at`:
            "retry_at": "2026-01-02T03:34:05Z"}}
 ```
 
+A login that also needs a new sign-in is `needs_sign_in` in the list of accounts. Here Anthropic is asked for it as
+always, so its 401 comes through.
+
 In a shell:
 
 ```sh

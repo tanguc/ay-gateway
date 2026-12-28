@@ -17,6 +17,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
+	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
 	"github.com/tanguc/ay-gateway/internal/runtime/executor/helps"
 	"github.com/tanguc/ay-gateway/sdk/api/handlers"
 	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
@@ -34,7 +35,8 @@ import (
 //
 // A login whose plan ended answers 403 plan_ended with the time of the next try,
 // and Anthropic is not asked before then. After that its numbers count again, but
-// a refusal does not hide what is known: 403 plan_ended without a time.
+// a refusal does not hide what is known: 403 plan_ended without a time. A login that
+// also needs a new sign-in is asked for as always, so its 401 comes through.
 
 const (
 	claudeUsageTimeout     = 15 * time.Second
@@ -112,8 +114,9 @@ type claudeUsageResult struct {
 // claudeUsageFor reads the usage of one Claude login with the gateway's own
 // token, from the cache while it is fresh. The URLs are fixed in this file.
 func (s *Server) claudeUsageFor(ctx context.Context, auth *ayauth.Auth) claudeUsageResult {
-	until, ended := auth.PlanEnded(time.Now())
-	if !until.IsZero() {
+	state, until := management.AccountState(auth, time.Now())
+	ended := state == management.AccountEnded
+	if ended && until != nil {
 		return claudePlanEnded(until)
 	}
 	token := claudeAccessToken(auth)
@@ -141,9 +144,9 @@ func (s *Server) claudeUsageFor(ctx context.Context, auth *ayauth.Auth) claudeUs
 	return claudeUsageResult{status: answer.status, body: body, retryAfter: answer.retryAfter}
 }
 
-func claudePlanEnded(until time.Time) claudeUsageResult {
+func claudePlanEnded(until *time.Time) claudeUsageResult {
 	refusal := gin.H{"type": ayauth.ErrorCodePlanEnded, "message": claudePlanEndedText}
-	if !until.IsZero() {
+	if until != nil {
 		refusal["retry_at"] = until.UTC().Format(time.RFC3339)
 	}
 	body, _ := json.Marshal(gin.H{"error": refusal})
