@@ -165,6 +165,8 @@ type Auth struct {
 	nonAuthCredentialLastError  *Error    `json:"-"`
 	nonQuotaCooldownUntil       time.Time `json:"-"`
 	forceCooldownSeeded         bool      `json:"-"`
+	planEnded                   bool
+	planRefusedAt               time.Time
 	rest                        transientRest
 	// asksResting marks the copy a request got because nobody else could answer
 	asksResting bool

@@ -501,6 +501,9 @@ func (m *Manager) restoreCooldownRecordLocked(record CooldownStateRecord, now ti
 			} else if auth.nonAuthCredentialLastError == nil && recordNonAuthErr != nil {
 				auth.nonAuthCredentialLastError = cloneError(recordNonAuthErr)
 			}
+			if isPlanEndedResultError(recordNonAuthErr) && updatedAt.After(auth.planRefusedAt) {
+				auth.planEnded, auth.planRefusedAt = true, updatedAt
+			}
 		}
 		if record.NonQuotaCooldownUntil.After(now) && record.NonQuotaCooldownUntil.After(auth.nonQuotaCooldownUntil) {
 			auth.nonQuotaCooldownUntil = record.NonQuotaCooldownUntil
@@ -1085,6 +1088,7 @@ func clearCooldownStateForAuth(auth *Auth, now time.Time) bool {
 	auth.credentialRetryAfter = time.Time{}
 	auth.nonAuthCredentialRetryAfter = time.Time{}
 	auth.nonAuthCredentialLastError = nil
+	auth.planEnded = false
 	auth.nonQuotaCooldownUntil = time.Time{}
 	auth.cooldownRecordedSeq = 0
 	if isDisabled {
@@ -1711,6 +1715,10 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 		}
 	}
 	modelKey := canonicalModelKey(result.Model)
+	planEnded := !result.Success && isPlanEndedResultError(result.Error)
+	if planEnded {
+		result.CredentialScope = true
+	}
 
 	var authSnapshot *Auth
 	cooldownStateChanged := false
@@ -1836,6 +1844,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 				auth.credentialRetryAfter = time.Time{}
 				auth.nonAuthCredentialRetryAfter = time.Time{}
 				auth.nonAuthCredentialLastError = nil
+				clearPlanEnded(auth, now)
 				updateAggregatedAvailability(auth, now)
 				if !auth.Disabled && auth.Status != StatusDisabled && !hasModelError(auth, now) && !effectiveAuthForceUntil(auth).After(now) {
 					auth.LastError = nil
@@ -2456,7 +2465,9 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 		auth.Generation++
 		auth.UpdatedAt = now
 
-		if !result.SkipQuotaObservation {
+		if planEnded {
+			notePlanEnded(auth, result.Error, now)
+		} else if _, ended := auth.PlanEnded(now); !ended && !result.SkipQuotaObservation {
 			auth.Quota.ObserveResponseHeadersForProvider(result.Provider, responseHeaders, now)
 			if modelState != nil {
 				modelState.Quota.ObserveResponseHeadersForProvider(result.Provider, responseHeaders, now)
@@ -3209,6 +3220,7 @@ func clearAuthStateOnSuccess(auth *Auth, now time.Time) {
 			}
 		}
 	}
+	clearPlanEnded(auth, now)
 	auth.Unavailable = false
 	auth.Status = StatusActive
 	auth.StatusMessage = ""
@@ -3935,7 +3947,8 @@ func isCredentialScopedError(err error) bool {
 	if errors.As(err, &csp) && csp != nil && csp.IsCredentialScoped() {
 		return true
 	}
-	return strings.EqualFold(errorCodeFromError(err), credentialQuotaErrorCode)
+	code := errorCodeFromError(err)
+	return strings.EqualFold(code, credentialQuotaErrorCode) || code == ErrorCodePlanEnded
 }
 
 func statusCodeFromResult(err *Error) int {
@@ -4591,6 +4604,9 @@ func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Durati
 			}
 		case 402, 403:
 			auth.StatusMessage = "payment_required"
+			if isPlanEndedResultError(resultErr) {
+				auth.StatusMessage = ErrorCodePlanEnded
+			}
 			if disableCooling {
 				auth.NextRetryAfter = time.Time{}
 			} else {

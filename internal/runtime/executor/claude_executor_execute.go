@@ -349,10 +349,10 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req aye
 		if errClose := errBody.Close(); errClose != nil {
 			log.Errorf("response body close error: %v", errClose)
 		}
-		if fastRequest {
+		if fastRequest && !claudePlanEnded(auth, httpResp.StatusCode, b) {
 			return resp, newClaudeFastDirectResponseError(httpResp, b)
 		}
-		return resp, classifyClaudeUpstreamErrorWithCooling(httpResp.StatusCode, httpResp.Header, b, e.modelLevelCooling())
+		return resp, e.refusalOf(auth, httpResp.StatusCode, httpResp.Header, b)
 	}
 	decodedBody, err := decodeResponseBody(httpResp.Body, claudeResponseContentEncoding(httpResp.Header))
 	if err != nil {

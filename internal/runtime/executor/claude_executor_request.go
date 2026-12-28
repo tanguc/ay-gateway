@@ -882,6 +882,32 @@ func (e claudeRateLimitError) IsRequestScoped() bool {
 	return false
 }
 
+// claudePlanEndedError is Anthropic's refusal of a login whose plan ended or whose
+// payment is due. The account manager rests the whole login for it.
+type claudePlanEndedError struct{ statusErr }
+
+func (claudePlanEndedError) ErrorCode() string { return ayauth.ErrorCodePlanEnded }
+
+// claudePlanEnded recognises that refusal. Only sign-ins have a plan, and other
+// refusals with a 403 say something else.
+func claudePlanEnded(auth *ayauth.Auth, status int, body []byte) bool {
+	if status != http.StatusForbidden || auth == nil || !strings.EqualFold(strings.TrimSpace(auth.Provider), "claude") || auth.AuthKind() == ayauth.AuthKindAPIKey {
+		return false
+	}
+	if code := ojson.GetBytesNoCopy(body, "error.details.error_code").String(); code != "" {
+		return code == "oauth_not_allowed_for_organization"
+	}
+	message := ojson.GetBytesNoCopy(body, "error.message").String()
+	return strings.Contains(strings.ToLower(message), "oauth authentication is currently not allowed for this organization")
+}
+
+func (e *ClaudeExecutor) refusalOf(auth *ayauth.Auth, status int, headers http.Header, body []byte) error {
+	if claudePlanEnded(auth, status, body) {
+		return claudePlanEndedError{statusErr{code: status, msg: string(body)}}
+	}
+	return classifyClaudeUpstreamErrorWithCooling(status, headers, body, e.modelLevelCooling())
+}
+
 // classifyClaudeUpstreamError promotes upstream refusals that no other credential
 // can satisfy into request-scoped errors.
 //

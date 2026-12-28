@@ -54,6 +54,10 @@ const ErrorCodeCredentialQuota = "credential_quota"
 
 const credentialQuotaErrorCode = ErrorCodeCredentialQuota
 
+// ErrorCodePlanEnded marks a login its provider refuses because the plan behind it
+// ended or a payment is due. It holds for all models of the login.
+const ErrorCodePlanEnded = "plan_ended"
+
 // ErrorCodeHomeExecutorPluginUnavailable identifies a local Home executor selection failure.
 const ErrorCodeHomeExecutorPluginUnavailable = "home_executor_plugin_unavailable"
 

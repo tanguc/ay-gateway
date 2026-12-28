@@ -70,6 +70,8 @@ func tryError(err error) tries.Error {
 func errorKind(err error, e tries.Error) string {
 	var timeout net.Error
 	switch {
+	case e.Code == ErrorCodePlanEnded:
+		return ErrorCodePlanEnded
 	case isCredentialScopedError(err):
 		return "limit_reached"
 	case e.Status == http.StatusUnauthorized || e.Status == 0 && isUnauthorizedError(err):

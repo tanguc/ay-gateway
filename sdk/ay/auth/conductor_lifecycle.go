@@ -565,6 +565,7 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 	auth.Failed = existing.Failed
 	auth.recentRequests = existing.recentRequests
 	auth.rest, auth.asksResting = existing.rest, false
+	auth.planEnded, auth.planRefusedAt = existing.planEnded, existing.planRefusedAt
 	auth.antigravityEnumRegistration = existing.antigravityEnumRegistration
 	if existing.CopilotCatalog != nil || auth.CopilotCatalog != nil {
 		// An unversioned file reload or stale clone cannot replace newer discovery.
@@ -589,6 +590,9 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 		existingVersion = 1
 	}
 	credChanged := CredentialsChanged(existing, auth)
+	if credChanged && mode == updateModeReplace && (authRefreshToken(auth) == "" || authRefreshToken(auth) != authRefreshToken(existing)) {
+		auth.planEnded = false // somebody signed in again
+	}
 	if credChanged {
 		auth.CredentialVersion = max(auth.CredentialVersion, existingVersion) + 1
 	} else {
