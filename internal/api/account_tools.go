@@ -143,6 +143,9 @@ func (s *Server) accountUsage(c *gin.Context) {
 			case result.status/100 == 2 && json.Valid(result.body):
 				entry.HTTPStatus = result.status
 				entry.Usage = result.body
+			case result.planEnded:
+				entry.HTTPStatus = result.status
+				entry.Error = claudePlanEndedText
 			default:
 				entry.HTTPStatus = result.status
 				entry.Error = "anthropic answered HTTP " + http.StatusText(result.status)

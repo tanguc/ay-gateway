@@ -167,7 +167,7 @@ func better(a string, aUntil *time.Time, b string, bUntil *time.Time) bool {
 		switch {
 		case state == accountActive:
 			return 0
-		case until != nil:
+		case until != nil && state != accountEnded:
 			return 1
 		case state != accountOff:
 			return 2

@@ -595,7 +595,7 @@ var tools = []toolSpec{
 	},
 	{
 		name: "account_usage", title: "Claude plan usage", effect: read, openWorld: true,
-		description: "Plan usage and limits (5-hour and weekly windows, plan tier) of the Claude logins this gateway holds, read from Anthropic with the gateway's own token. With no argument, all Claude logins; with auth_index or name (from credentials_list), one. The upstream address is fixed in the gateway, you only choose the login. Tokens are never returned.",
+		description: "Plan usage and limits (5-hour and weekly windows, plan tier) of the Claude logins this gateway holds, read from Anthropic with the gateway's own token. A login whose plan ended has an error and no numbers. With no argument, all Claude logins; with auth_index or name (from credentials_list), one. The upstream address is fixed in the gateway, you only choose the login. Tokens are never returned.",
 		routes:      []string{"GET /v0/management/account-usage"},
 		props:       props("auth_index", pStr("Credential auth index."), "name", pStr("Credential file name.")),
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {

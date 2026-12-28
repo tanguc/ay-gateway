@@ -365,7 +365,8 @@ refused.
 
 - `account_usage`: the 5-hour and weekly usage windows and the plan tier of each
   Claude login, read from Anthropic with the gateway's own token. It shares its
-  code and one-minute cache with `GET /v1/claude/usage`. API key entries are not
+  code and one-minute cache with `GET /v1/claude/usage`. A login whose plan ended
+  has `http_status` 403 and an `error` that says so. API key entries are not
   logins and are skipped.
 - `account_info`: per login, from fixed sources. GitHub Copilot: plan and seat
   from `https://api.github.com/copilot_internal/user` (or the tenant's

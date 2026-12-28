@@ -37,7 +37,7 @@ func pList(desc string) map[string]any {
 var accountTools = []toolSpec{
 	{
 		name: "accounts_list", title: "List all accounts", effect: read,
-		description: "Plans and bought keys in one list: provider, name, kind, state, limits or pay by use, priority, note, and which consumers use each. A bought key account comes with its address, its keys with their ranks and its models with on or off. Keys are never shown, only a fingerprint.",
+		description: "Plans and bought keys in one list: provider, name, kind, state (active, off, needs_sign_in, plan_ended, limit_reached, resting or error, with until), limits or pay by use, priority, note, and which consumers use each. A bought key account comes with its address, its keys with their ranks and its models with on or off. Keys are never shown, only a fingerprint.",
 		routes:      []string{"GET /v8/management/accounts"},
 		run: func(ctx context.Context, c *caller, _ args) (*mcp.CallToolResult, error) {
 			return call(ctx, c, http.MethodGet, v8+"/accounts", nil, nil)

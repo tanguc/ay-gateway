@@ -18,6 +18,7 @@ import (
 	"github.com/tanguc/ay-gateway/internal/registry"
 	"github.com/tanguc/ay-gateway/internal/ruleswatch"
 	"github.com/tanguc/ay-gateway/internal/usageprices"
+	coreauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
 type modelAccount struct {
@@ -212,6 +213,20 @@ func modelsOf(account string) map[string][]string {
 // GetUsageForecast says when each limit runs out if it is used on like now.
 func (h *Handler) GetUsageForecast(c *gin.Context) {
 	list, unreadable := consumerusage.Default().Forecasts(c.Request.Context())
+	list = withoutEndedPlans(list, h.accountAuths())
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"at": time.Now().UTC().Format(time.RFC3339), "forecasts": list, "unreadable": append([]string{}, unreadable...)})
+}
+
+// withoutEndedPlans leaves out what was seen before a plan ended. It has no limits
+// to run out of, and those of the next one start over.
+func withoutEndedPlans(list []consumerusage.Forecast, auths []*coreauth.Auth) []consumerusage.Forecast {
+	refused := map[string]time.Time{}
+	for _, auth := range auths {
+		refused[auth.ID] = auth.PlanRefusedAt()
+	}
+	return slices.DeleteFunc(list, func(f consumerusage.Forecast) bool {
+		at := refused[f.Account]
+		return !at.IsZero() && !f.SeenAt.After(at)
+	})
 }

@@ -714,8 +714,13 @@ form for every format:
 ]}
 ```
 
-- `state` is `active`, `off`, `needs_sign_in`, `limit_reached`, `resting` or `error`. `account_ids` are the ids that
-  consumers take. Keys are never shown.
+- `state` is `active`, `off`, `needs_sign_in`, `plan_ended`, `limit_reached`, `resting` or `error`. `account_ids` are the
+  ids that consumers take. Keys are never shown.
+- `plan_ended` is a Claude login that Anthropic refuses with a 403 `oauth_not_allowed_for_organization`, because its plan
+  ended or a payment is due. All its models rest and requests go to the next account. It is tried again after 30 minutes,
+  at `until`, which is `null` once it may be tried. The state stays until an answer or a new sign-in. It has no
+  `limits` and no `plan`: what was known from before is dropped, also from
+  [`/usage/forecast`](#when-a-limit-runs-out). `GET /credentials` marks it with `plan_ended: true`.
 - `used_by.consumers` are the consumers that can reach the account. Keys nothing limits aren't in it.
 - Not in the example: `email` (who is signed in), `plan` (`Max 20x`, missing until it is known), `scope` (the group of
   account-scope), `since` (the first sign-in, for logins from this version on), `proxy` of a bought key and `weight`.
@@ -861,8 +866,8 @@ the answer says which accounts the key reaches.
   have several, for example `not_in_accounts` and `limit_reached`. Without a reason and without `answers`, only
   the refusal of the key stands in the way.
 - About the key: `not_in_accounts`, `other_group` (the account is in another scope).
-- About the account: `off`, `needs_sign_in`, `token_expired`, `resting` and `limit_reached` (with `until` when it
-  is known), `model_left_out`, `model_not_offered`, `provider_not_running`, `weight_zero`, `lower_priority`.
+- About the account: `off`, `needs_sign_in`, `token_expired`, `plan_ended`, `resting` and `limit_reached` (with `until`
+  when it is known), `model_left_out`, `model_not_offered`, `provider_not_running`, `weight_zero`, `lower_priority`.
 - `conversations_stay` is true with session affinity: a conversation goes on with the account it has, so
   the answer is for a new one.
 - `goes_on_with` is the model the consumer goes on with when nobody can serve the asked
@@ -904,7 +909,7 @@ gateway's messages have it. `total` counts all that match. When there are more, 
 - `result` is `failed`, `worked`, `canceled` (the client left after a failed try) or `refused`.
 - `went_on_with` is the model that answered when the consumer [went on](#going-on-with-another-model) with another one. `model` is
   the one the client asked for, and each try has its own.
-- `kind` of an error is `limit_reached`, `rate_limited`, `sign_in`, `payment`, `forbidden`, `timeout`,
+- `kind` of an error is `limit_reached`, `rate_limited`, `sign_in`, `plan_ended`, `payment`, `forbidden`, `timeout`,
   `overloaded`, `server_error`, `network`, `invalid_request` or `other`. The text of an error isn't kept,
   since it can quote the request.
 - A refused request reached no account: `key_rule` with the rule in `code`, `no_account` when none could
@@ -1109,8 +1114,8 @@ cheapest first:
   where writing to a cache costs more.
 - `session_parts` is what `session_usd` is made of. `price_lists` says whether the lists of the sellers are read. A client
   key does not get it.
-- `state` is that of the [account](#accounts) that answers soonest: `active`, `resting`, `limit_reached`, `needs_sign_in`,
-  `error` or `off`, with `until` when it is known. An entry with `disabled: true` is listed as `off`. A login that is
+- `state` is that of the [account](#accounts) that answers soonest: `active`, `resting`, `limit_reached`, `plan_ended`,
+  `needs_sign_in`, `error` or `off`, with `until` when it is known. An entry with `disabled: true` is listed as `off`. A login that is
   switched off has no models and is not listed.
 
 ### Programs
@@ -1321,7 +1326,18 @@ A consumer with `all` also reads the limits and the credit of every account: `GE
 `GET /v1/claude/credits` answer its key for all logins and `claude-console` accounts, those of other scopes too. That
 is for a program that shows the state of the gateway, like a menu bar app. It reads numbers only: the key still sends
 no request to an account outside its reach and does not see its models. Every other key reads the limits of the
-accounts it reaches, and one of others answers 404 like one that is not there. In a shell:
+accounts it reaches, and one of others answers 404 like one that is not there.
+
+`GET /v1/claude/usage` of a login whose [plan ended](#accounts) answers 403 without asking Anthropic, until a request
+works again or `retry_at` has passed. After that Anthropic is asked, and when it gives no numbers the answer stays the same
+without `retry_at`:
+
+```json
+{"error": {"type": "plan_ended", "message": "Anthropic refuses this login: its Claude plan has ended or a payment is due",
+           "retry_at": "2026-01-02T03:34:05Z"}}
+```
+
+In a shell:
 
 ```sh
 ay-gateway usage access acme all
@@ -1408,7 +1424,7 @@ points at most, fewer with more than 20 windows; the lowest and highest of each 
 The speed is what was used in the last fifth of the window (1 hour of `5h`, 34 hours of `7d`), but not from before the window
 began. It is carried on evenly. `state` is `runs_out` (before the reset), `lasts`, `used_up` or `unknown` with a `reason`:
 `too_little_data` (fewer than 3 values, or over less than a third of that time), `window_over`, `no_reset_time` or
-`unknown_window`.
+`unknown_window`. A limit that was last seen before the [plan ended](#accounts) is left out.
 
 ## State of the gateway
 

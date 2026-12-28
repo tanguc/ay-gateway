@@ -750,6 +750,9 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 	if !nextRetryAfter.IsZero() {
 		entry["next_retry_after"] = nextRetryAfter
 	}
+	if _, ended := auth.PlanEnded(time.Now()); ended && quota.v8 {
+		entry["plan_ended"] = true
+	}
 	if path != "" {
 		entry["path"] = path
 		entry["source"] = "file"

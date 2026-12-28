@@ -21,6 +21,9 @@ func knownPlan(auth *ayauth.Auth) string {
 	case "claude":
 		cached, _ := claudeProfileCache.Load(auth.ID)
 		entry, _ := cached.(claudeProfileAnswer)
+		if entry.at.Before(auth.PlanRefusedAt()) {
+			return ""
+		}
 		plan := planWords(strings.TrimPrefix(entry.profile["organization_type"], "claude_"))
 		if size := claudeTier.FindStringSubmatch(entry.profile["rate_limit_tier"]); size != nil && plan != "" {
 			plan += " " + size[1]

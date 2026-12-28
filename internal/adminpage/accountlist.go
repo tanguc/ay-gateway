@@ -59,6 +59,8 @@ func withoutConfig(a account) gin.H {
 		state = "off"
 	case a.RequiresSignIn:
 		state = "needs_sign_in"
+	case a.PlanEnded:
+		state = "plan_ended"
 	case a.QuotaBlocked:
 		state = "limit_reached"
 	case a.Unavailable:

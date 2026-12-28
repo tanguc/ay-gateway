@@ -31,6 +31,10 @@ import (
 // The answer is Anthropic's body as is, plus "profile" with the plan
 // (organization_type, rate_limit_tier) from /api/oauth/profile. Anthropic's
 // status comes back unchanged, so a 401 or a 429 reads as it would direct.
+//
+// A login whose plan ended answers 403 plan_ended with the time of the next try,
+// and Anthropic is not asked before then. After that its numbers count again, but
+// a refusal does not hide what is known: 403 plan_ended without a time.
 
 const (
 	claudeUsageTimeout     = 15 * time.Second
@@ -38,6 +42,8 @@ const (
 	claudeProfileCacheTTL  = time.Hour
 	claudeUsageRateLimited = 5 * time.Minute
 	claudeUsageMaxBody     = 1 << 20
+
+	claudePlanEndedText = "Anthropic refuses this login: its Claude plan has ended or a payment is due"
 )
 
 // overridden in tests
@@ -100,30 +106,48 @@ type claudeUsageResult struct {
 	body       []byte
 	retryAfter string
 	errMsg     string
+	planEnded  bool
 }
 
 // claudeUsageFor reads the usage of one Claude login with the gateway's own
 // token, from the cache while it is fresh. The URLs are fixed in this file.
 func (s *Server) claudeUsageFor(ctx context.Context, auth *ayauth.Auth) claudeUsageResult {
+	until, ended := auth.PlanEnded(time.Now())
+	if !until.IsZero() {
+		return claudePlanEnded(until)
+	}
 	token := claudeAccessToken(auth)
 	if token == "" {
 		return claudeUsageResult{status: http.StatusServiceUnavailable, errMsg: "the gateway holds no access token for this login"}
 	}
-	answer, ok := claudeUsageCached(auth.ID)
+	answer, ok := claudeUsageCached(auth)
 	if !ok {
 		answer = s.fetchClaudeUsage(ctx, auth, token)
-		if answer.status == 0 {
-			return claudeUsageResult{status: http.StatusBadGateway, errMsg: string(answer.body)}
-		}
 		if answer.status/100 == 2 || answer.status == http.StatusTooManyRequests {
 			claudeUsageCache.Store(auth.ID, answer)
 		}
+	}
+	switch {
+	case ended && answer.status/100 != 2:
+		// a rate limit or the like says nothing new about the plan
+		return claudePlanEnded(until)
+	case answer.status == 0:
+		return claudeUsageResult{status: http.StatusBadGateway, errMsg: string(answer.body)}
 	}
 	body := answer.body
 	if answer.status/100 == 2 {
 		body = withClaudeProfile(body, s.claudeProfile(ctx, auth, token))
 	}
 	return claudeUsageResult{status: answer.status, body: body, retryAfter: answer.retryAfter}
+}
+
+func claudePlanEnded(until time.Time) claudeUsageResult {
+	refusal := gin.H{"type": ayauth.ErrorCodePlanEnded, "message": claudePlanEndedText}
+	if !until.IsZero() {
+		refusal["retry_at"] = until.UTC().Format(time.RFC3339)
+	}
+	body, _ := json.Marshal(gin.H{"error": refusal})
+	return claudeUsageResult{status: http.StatusForbidden, body: body, planEnded: true}
 }
 
 // the login by the sha256 of its auth id (what the usage ledger calls
@@ -157,8 +181,8 @@ func claudeAccessToken(auth *ayauth.Auth) string {
 	return ""
 }
 
-func claudeUsageCached(id string) (claudeUsageAnswer, bool) {
-	cached, ok := claudeUsageCache.Load(id)
+func claudeUsageCached(auth *ayauth.Auth) (claudeUsageAnswer, bool) {
+	cached, ok := claudeUsageCache.Load(auth.ID)
 	if !ok {
 		return claudeUsageAnswer{}, false
 	}
@@ -167,25 +191,27 @@ func claudeUsageCached(id string) (claudeUsageAnswer, bool) {
 	if answer.status == http.StatusTooManyRequests {
 		ttl = claudeUsageRateLimited
 	}
-	return answer, time.Since(answer.at) < ttl
+	return answer, time.Since(answer.at) < ttl && !answer.at.Before(auth.PlanRefusedAt())
 }
 
 // a status of 0 means Anthropic was not reached; the body then says why
 func (s *Server) fetchClaudeUsage(ctx context.Context, auth *ayauth.Auth, token string) claudeUsageAnswer {
+	asked := time.Now() // a refusal can come while Anthropic answers this
 	status, header, body, err := s.claudeOAuthGet(ctx, auth, token, "/api/oauth/usage")
 	if err != nil {
 		return claudeUsageAnswer{body: []byte(err.Error())}
 	}
-	return claudeUsageAnswer{at: time.Now(), status: status, body: body, retryAfter: header.Get("Retry-After")}
+	return claudeUsageAnswer{at: asked, status: status, body: body, retryAfter: header.Get("Retry-After")}
 }
 
 // the plan of the login, kept an hour; nil when Anthropic doesn't say
 func (s *Server) claudeProfile(ctx context.Context, auth *ayauth.Auth, token string) map[string]string {
 	if cached, ok := claudeProfileCache.Load(auth.ID); ok {
-		if entry := cached.(claudeProfileAnswer); time.Since(entry.at) < claudeProfileCacheTTL {
+		if entry := cached.(claudeProfileAnswer); time.Since(entry.at) < claudeProfileCacheTTL && !entry.at.Before(auth.PlanRefusedAt()) {
 			return entry.profile
 		}
 	}
+	asked := time.Now()
 	status, _, body, err := s.claudeOAuthGet(ctx, auth, token, "/api/oauth/profile")
 	if err != nil || status/100 != 2 {
 		return nil
@@ -206,7 +232,7 @@ func (s *Server) claudeProfile(ctx context.Context, auth *ayauth.Auth, token str
 	if v := strings.TrimSpace(answer.Organization.RateLimitTier); v != "" {
 		profile["rate_limit_tier"] = v
 	}
-	claudeProfileCache.Store(auth.ID, claudeProfileAnswer{at: time.Now(), profile: profile})
+	claudeProfileCache.Store(auth.ID, claudeProfileAnswer{at: asked, profile: profile})
 	return profile
 }
 
