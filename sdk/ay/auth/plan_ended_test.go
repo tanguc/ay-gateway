@@ -217,3 +217,99 @@ func TestAnEndedPlanOutlastsARestartAndANewToken(t *testing.T) {
 		t.Error("still ended after a new sign-in")
 	}
 }
+
+func TestANewSignInBringsBackTheRefusedModels(t *testing.T) {
+	for name, wait := range map[string]time.Duration{"while it rests": 0, "after its rest": 31 * time.Minute} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := newPlanSetup(t, "rest-a")
+				s.fails["rest-a"] = errPlanEnded
+				_, _ = s.of(restModel)
+				delete(s.fails, "rest-a")
+				time.Sleep(wait)
+				auth, _ := s.GetByID("rest-a")
+				auth.Metadata = map[string]any{"access_token": "made-up", "refresh_token": "signed-in-again"}
+				if _, err := s.Update(WithSkipPersist(context.Background()), auth); err != nil {
+					t.Fatal(err)
+				}
+				if auth, _ = s.GetByID("rest-a"); auth.Status != StatusActive || auth.Unavailable || auth.LastError != nil {
+					t.Errorf("status %s, unavailable %v, last error %v", auth.Status, auth.Unavailable, auth.LastError)
+				}
+				for _, model := range []string{restModel, otherRestModel} {
+					asked, err := s.of(model)
+					s.wants(model, asked, err, []string{"rest-a"}, 0)
+				}
+			})
+		})
+	}
+}
+
+// a plan has to be there to be used up
+func TestALimitMeansThePlanIsBack(t *testing.T) {
+	limits := http.Header{"Anthropic-Ratelimit-Unified-7d-Status": {"rejected"}, "Anthropic-Ratelimit-Unified-7d-Utilization": {"1"}}
+	for name, c := range map[string]struct {
+		scoped  bool
+		headers http.Header
+		ended   bool
+	}{
+		"the login is at its limit":            {true, limits, false},
+		"with limits kept per model":           {false, limits, false},
+		"a rate limit that is not of the plan": {false, nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := newPlanSetup(t, "rest-a")
+				ctx := internallogging.WithResponseHeadersHolder(context.Background())
+				internallogging.SetResponseHeaders(ctx, c.headers)
+				mark := func(seq uint64, err *Error, scoped bool) *Auth {
+					wait := 72 * time.Hour
+					s.MarkResult(ctx, Result{AuthID: "rest-a", Provider: "claude", Model: restModel, Error: err, RetryAfter: &wait, CredentialScope: scoped, ExecutionSeq: seq})
+					auth, _ := s.GetByID("rest-a")
+					return auth
+				}
+				full := &Error{Message: "limit reached", HTTPStatus: http.StatusTooManyRequests}
+				before := s.nextExecutionSeq()
+				mark(s.nextExecutionSeq(), errPlanEnded, false)
+				if _, ended := mark(before, full, c.scoped).PlanEnded(time.Now()); !ended {
+					t.Fatal("a limit from before the refusal ended it")
+				}
+
+				s = newPlanSetup(t, "rest-a")
+				mark(s.nextExecutionSeq(), errPlanEnded, false)
+				time.Sleep(31 * time.Minute)
+				auth := mark(s.nextExecutionSeq(), full, c.scoped)
+				if _, ended := auth.PlanEnded(time.Now()); ended != c.ended {
+					t.Errorf("ended = %v, want %v", ended, c.ended)
+				}
+				if !c.ended && len(auth.Quota.Signals) == 0 {
+					t.Error("the limits of the new plan are not shown")
+				}
+			})
+		})
+	}
+}
+
+// "Test" in the back office asks a login that rests
+func TestATestThatWorksEndsTheRestOfAPlan(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newPlanSetup(t, "rest-a")
+		mark := func(result Result) {
+			result.AuthID, result.Provider, result.Model, result.ExecutionSeq = "rest-a", "claude", restModel, s.nextExecutionSeq()
+			s.MarkResult(context.Background(), result)
+		}
+		wait := 72 * time.Hour
+		mark(Result{Error: &Error{Code: ErrorCodeCredentialQuota, HTTPStatus: http.StatusTooManyRequests}, RetryAfter: &wait, CredentialScope: true})
+		mark(Result{Error: errPlanEnded})
+		if until, ended := s.ended("rest-a"); !ended || !until.Equal(time.Now().Add(wait)) {
+			t.Fatalf("ended = %v until %v, want the time of the limit, which is later", ended, until)
+		}
+		mark(Result{Success: true, OperatorVerify: true, CompletedResponse: true})
+		if until, ended := s.ended("rest-a"); ended {
+			t.Errorf("still ended until %v", until)
+		}
+		for _, model := range []string{restModel, otherRestModel} {
+			asked, err := s.of(model)
+			s.wants(model, asked, err, []string{"rest-a"}, 0)
+		}
+	})
+}

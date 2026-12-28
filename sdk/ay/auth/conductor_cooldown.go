@@ -1724,6 +1724,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 	cooldownStateChanged := false
 	scheduleUnauthorizedRefresh := false
 	releasedCredentialQuota := false
+	planIsBack := false
 	appliedVerification := false
 	now := time.Now()
 	// A 401 condemns the access token, except one a -and-cooldown rule matched: that only cools the credential.
@@ -1799,6 +1800,10 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 			auth.Quota.Reason == "credential_quota" && auth.Quota.NextRecoverAt.After(now) &&
 			auth.cooldownRecordedSeq > 0 && result.ExecutionSeq <= auth.cooldownRecordedSeq
 
+		if auth.planEnded && !retainCredentialRetry && atPlanLimit(result, responseHeaders) {
+			planIsBack = clearPlanEnded(auth, now)
+		}
+
 		isDisabled := auth.Disabled || auth.Status == StatusDisabled
 		if result.Success {
 			if result.OperatorVerify && result.CompletedResponse && !result.SkipQuotaObservation &&
@@ -1830,6 +1835,9 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 				// releaseCredentialQuota already cleared the credential_quota layer and
 				// reinstated any independent per-model shadow or auth-level cooldowns;
 				// skip the generic success reset so those independent timers survive.
+				if clearPlanEnded(auth, now) {
+					updateAggregatedAvailability(auth, now)
+				}
 				if modelKey != "" {
 					modelState = existingModelState(auth, modelKey)
 				}
@@ -1844,7 +1852,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 				auth.credentialRetryAfter = time.Time{}
 				auth.nonAuthCredentialRetryAfter = time.Time{}
 				auth.nonAuthCredentialLastError = nil
-				clearPlanEnded(auth, now)
+				planIsBack = clearPlanEnded(auth, now)
 				updateAggregatedAvailability(auth, now)
 				if !auth.Disabled && auth.Status != StatusDisabled && !hasModelError(auth, now) && !effectiveAuthForceUntil(auth).After(now) {
 					auth.LastError = nil
@@ -2484,7 +2492,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 	m.mu.Unlock()
 	releaseMutation()
 	if m.scheduler != nil && authSnapshot != nil {
-		credentialScopedResult := result.CredentialScope || scheduleUnauthorizedRefresh || releasedCredentialQuota
+		credentialScopedResult := result.CredentialScope || scheduleUnauthorizedRefresh || releasedCredentialQuota || planIsBack
 		var targetModels []string
 		if !credentialScopedResult && modelKey != "" {
 			targetModels = append(targetModels, modelKey)

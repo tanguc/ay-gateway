@@ -590,8 +590,9 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 		existingVersion = 1
 	}
 	credChanged := CredentialsChanged(existing, auth)
-	if credChanged && mode == updateModeReplace && (authRefreshToken(auth) == "" || authRefreshToken(auth) != authRefreshToken(existing)) {
-		auth.planEnded = false // somebody signed in again
+	signedInAgain := credChanged && mode == updateModeReplace && (authRefreshToken(auth) == "" || authRefreshToken(auth) != authRefreshToken(existing))
+	if signedInAgain {
+		auth.planEnded = false
 	}
 	if credChanged {
 		auth.CredentialVersion = max(auth.CredentialVersion, existingVersion) + 1
@@ -636,6 +637,9 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 			auth.nonAuthCredentialLastError = cloneError(existing.nonAuthCredentialLastError)
 			auth.nonQuotaCooldownUntil = existing.nonQuotaCooldownUntil
 			auth.forceCooldownSeeded = existing.forceCooldownSeeded
+		}
+		if signedInAgain && clearPlanEnded(auth, now) {
+			cooldownStateChanged = true
 		}
 		clearedAuthGrantRetry := false
 		if credChanged || mode == updateModeRefresh {

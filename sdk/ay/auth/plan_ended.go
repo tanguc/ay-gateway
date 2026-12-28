@@ -3,7 +3,10 @@
 
 package auth
 
-import "time"
+import (
+	"net/http"
+	"time"
+)
 
 func isPlanEndedResultError(err *Error) bool {
 	return err != nil && err.Code == ErrorCodePlanEnded
@@ -11,8 +14,8 @@ func isPlanEndedResultError(err *Error) bool {
 
 // PlanEnded reports whether the last the provider said about the login is that its
 // plan ended. until is from when it is tried again, zero when it already may be.
-// Only an answer or a new sign-in ends it, so a login nobody uses does not look
-// as if it worked again.
+// Only an answer, a limit of the plan or a new sign-in ends it, so a login nobody
+// uses does not look as if it worked again.
 func (a *Auth) PlanEnded(now time.Time) (until time.Time, ended bool) {
 	if a == nil || !a.planEnded || a.Disabled || a.Status == StatusDisabled {
 		return time.Time{}, false
@@ -51,13 +54,29 @@ func notePlanEnded(auth *Auth, err *Error, now time.Time) {
 	}
 }
 
-// clearPlanEnded is for an answer: the plan works, and for all models that were
-// refused with the login.
-func clearPlanEnded(auth *Auth, now time.Time) {
+// atPlanLimit reports whether the provider refused a request because a window of the
+// plan is used up. A plan that ended has none, so the login has one again.
+func atPlanLimit(result Result, headers http.Header) bool {
+	return !result.Success && statusCodeFromResult(result.Error) == http.StatusTooManyRequests &&
+		(result.CredentialScope || len(rejectedClaudeSignalsForCooldown(result.Provider, headers)) > 0)
+}
+
+// clearPlanEnded is for when the plan works again: it ends the rest of the login and
+// of all models that were refused with it, and reports whether there was one.
+func clearPlanEnded(auth *Auth, now time.Time) bool {
+	cleared := auth.planEnded
 	auth.planEnded = false
+	if isPlanEndedResultError(auth.nonAuthCredentialLastError) {
+		auth.credentialRetryAfter = time.Time{}
+		auth.nonAuthCredentialRetryAfter = time.Time{}
+		auth.nonAuthCredentialLastError = nil
+		cleared = true
+	}
 	for _, state := range auth.ModelStates {
 		if state != nil && isPlanEndedResultError(state.LastError) {
 			resetModelState(state, now)
+			cleared = true
 		}
 	}
+	return cleared
 }
