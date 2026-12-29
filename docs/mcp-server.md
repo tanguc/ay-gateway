@@ -355,6 +355,12 @@ for each. For prices that keep themselves up to date switch on
 [`fetch-usage-prices`](management-api-v8.md#price-lists-of-sellers). The other fields and the rules are those of
 [the route behind it](management-api-v8.md#compare-sellers).
 
+## Who answers a key
+
+`consumer_who_answers` lists only the accounts the key can use, and
+`unreachable_left_out` counts the others. `all: true` lists those too, and
+`account` asks about a single one. The route behind it always lists all.
+
 ## Account usage and plan tools
 
 `account_usage` and `account_info` answer "how much of the plan is left" without
@@ -368,6 +374,7 @@ refused.
   code and one-minute cache with `GET /v1/claude/usage`. A login whose plan ended
   has `http_status` 403 and an `error` that says so. API key entries are not
   logins and are skipped.
+  Fields without a value are left out, the route itself still has them.
 - `account_info`: per login, from fixed sources. GitHub Copilot: plan and seat
   from `https://api.github.com/copilot_internal/user` (or the tenant's
   `api.<tenant>.ghe.com`), with the login's GitHub token. Codex: the ChatGPT plan

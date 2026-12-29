@@ -602,7 +602,7 @@ var tools = []toolSpec{
 			if k := a.unknown("auth_index", "name"); k != "" {
 				return textResult(fmt.Sprintf("unknown argument %q: this tool only chooses a login, the upstream address is fixed", k), true), nil
 			}
-			return call(ctx, c, http.MethodGet, v0+"/account-usage", a.query("auth_index", "name"), nil)
+			return callShort(ctx, c, v0+"/account-usage", a.query("auth_index", "name"), dropNulls)
 		},
 	},
 	{

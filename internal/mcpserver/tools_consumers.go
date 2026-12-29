@@ -248,10 +248,14 @@ var consumerTools = []toolSpec{
 		description: "Dry run: which account would answer a request of a consumer for a model, or one of which with round robin, and for every other account why not: off, needs_sign_in, plan_ended, resting, limit_reached (with until), model_left_out, model_not_offered, not_in_accounts, other_group and more. goes_on_with is the next model it goes on with when nobody can serve the asked one. Nothing is sent and nothing changes. Leave model out to only see which accounts the consumer reaches.",
 		routes:      []string{"GET /v8/management/consumers/:name/answers"},
 		props: props("name", pStr("Name of the consumer."), "model", pStr("The model, by the name a client sends."),
-			"account", pStr("Only show this account: an id, file name or auth index from consumers_list.")),
+			"account", pStr("Only show this account: an id, file name or auth index from consumers_list."),
+			"all", pBool("Also list the accounts the consumer can't use. Without it unreachable_left_out says how many there are.")),
 		req: []string{"name"},
 		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
-			return call(ctx, c, http.MethodGet, consumerPath(a, "/answers"), a.query("model", "account"), nil)
+			if all, _ := a.boolean("all"); all || a.str("account") != "" {
+				return call(ctx, c, http.MethodGet, consumerPath(a, "/answers"), a.query("model", "account"), nil)
+			}
+			return callShort(ctx, c, consumerPath(a, "/answers"), a.query("model"), onlyReachable)
 		},
 	},
 	{
