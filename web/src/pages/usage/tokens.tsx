@@ -38,8 +38,10 @@ import {
   unpriced,
   valueOf,
   type View,
+  writeZoom,
 } from "./logic";
 import { PeriodPick } from "./period";
+import { barsName, type Stretch, stretchName, zoomInto } from "./zoom";
 
 const colors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"];
 const restColor = "var(--chart-5)";
@@ -52,13 +54,14 @@ export function Tokens({ view, change }: { view: View; change: Change }) {
   const now = useNow();
   const today = times.dayKey(now);
   const asked = questions(view, today);
-  const options = { enabled: times.ready, keep: true, ...(!view.day && { every: 60_000 }) };
+  const options = { enabled: times.ready, keep: true, ...(!view.day && !view.zoom.length && { every: 60_000 }) };
   const chart = useStats(asked.chart, options);
   const table = useStats(asked.table, options);
   const filtered = Object.keys(view.filters).length > 0;
   const named = useReadsNames();
   const clear = () => change({ key: "", account: "", model: "", app: "", provider: "" });
-  const gone = isCode(chart.error, "hours_gone");
+  const gone = isCode(chart.error, "hours_gone") || isCode(chart.error, "minutes_gone");
+  const back = () => change({ zoom: writeZoom(view.zoom.slice(0, -1)) });
   const nothing = chart.data && !isUsed(chart.data.totals) && table.data && !table.data.groups.some(isUsed);
 
   return (
@@ -75,13 +78,19 @@ export function Tokens({ view, change }: { view: View; change: Change }) {
       </div>
       {gone ? (
         <Card label="Chart">
-          <State icon="clock" title="The hours of this day are gone" action={<Button onClick={() => change({ day: "" })}>All days</Button>}>
-            The gateway keeps the hours of the last 8 days. The day itself is still there.
-          </State>
+          {view.zoom.length ? (
+            <State icon="clock" title="This is too long ago for such small steps" action={<Button onClick={() => change({ zoom: "" })}>Zoom out</Button>}>
+              The gateway keeps minutes for 3 hours and hours for 8 days.
+            </State>
+          ) : (
+            <State icon="clock" title="The hours of this day are gone" action={<Button onClick={() => change({ day: "" })}>All days</Button>}>
+              The gateway keeps the hours of the last 8 days. The day itself is still there.
+            </State>
+          )}
         </Card>
       ) : nothing ? (
         <Card label="Chart">
-          <State icon="use" title="No usage here" action={filtered ? <Button onClick={clear}>Clear the filters</Button> : view.day ? <Button onClick={() => change({ day: "" })}>All days</Button> : undefined}>
+          <State icon="use" title="No usage here" action={filtered ? <Button onClick={clear}>Clear the filters</Button> : view.zoom.length ? <Button onClick={back}>Back</Button> : view.day ? <Button onClick={() => change({ day: "" })}>All days</Button> : undefined}>
             {filtered ? "Nothing matches these filters in this period." : "No request came in this period."}
           </State>
         </Card>
@@ -160,42 +169,51 @@ function Chart({ stats, table, view, today, change }: ChartProps) {
   const now = useNow();
   const { totals, buckets = [] } = stats;
   const what = view.metric;
-  const hourly = stats.bucket === "hour";
+  const daily = stats.bucket === "day";
+  const zoom = view.zoom.at(-1);
+  const into = (to: Stretch | null) => to && change({ zoom: writeZoom([...view.zoom, to]) });
+  /** the bars are of more than one day, so their names need it */
+  const wide = !daily && new Set(buckets.map((b) => times.dayKey(b))).size > 1;
   const parts = partsOf(stats, table, view);
   const series = parts.map((one) => seriesOf(one.series, what));
   const all = seriesOf(stats.series, what);
 
   const bars: Bucket[] = buckets.map((bucket, i) => {
-    const name = hourly ? `${times.clock(bucket)} to ${times.clock(Date.parse(bucket) + 3600_000)}` : dayName(bucket);
-    const open = !hourly && hasHours(bucket, stats, times, now);
+    const name = daily ? dayName(bucket) : wide ? barsName(stats, i, i, times) : barsName(stats, i, i, times).replace(/^.*, /, "");
+    const day = daily && !zoom && hasHours(bucket, stats, times, now);
+    const closer = daily && !zoom ? null : zoomInto(stats, i, i, times, now);
     return {
       key: bucket,
       label: `${name}, ${say(all[i] ?? 0, what)} ${units[what]}`,
       values: series.map((s) => s[i] ?? 0),
-      ...(open && { onOpen: () => change({ day: bucket }) }),
+      ...(day ? { onOpen: () => change({ day: bucket }) } : closer && { onOpen: () => into(closer) }),
     };
   });
   const highest = Math.max(0, ...bars.map((b) => b.values.reduce((a, n) => a + n, 0)));
-  const ticks = hourly ? hourTicks(buckets.map((b) => times.clock(b))) : ticksOf(buckets.map((b) => dayName(b)));
-  const passed = hourly ? buckets.filter((b) => Date.parse(b) <= now.getTime()).length : buckets.length;
+  const ticks = daily ? ticksOf(buckets.map((b) => dayName(b))) : wide ? ticksOf(buckets.map((b) => `${dayName(times.dayKey(b))} ${times.clock(b)}`), 3) : hourTicks(buckets.map((b) => times.clock(b)));
+  const passed = daily ? buckets.length : buckets.filter((b) => Date.parse(b) <= now.getTime()).length;
   const clickable = bars.filter((b) => b.onOpen).length;
   const shown = at !== null && at < buckets.length ? at : null;
-  const title = view.day ? `${view.day === today ? "Today" : dayName(view.day)}, by hour` : view.days === 1 ? "Today, by hour" : `Last ${view.days} days, by day`;
+  const title = zoom ? stretchName(zoom, times) : view.day ? `${view.day === today ? "Today" : dayName(view.day)}, by hour` : view.days === 1 ? "Today, by hour" : `Last ${view.days} days, by day`;
   const pick = (to: What) => change({ show: to === "tokens" ? "" : to });
 
   return (
     <>
       <Metrics>
         <Metric name="Tokens" value={tokens(tokensOf(totals))} note={`plus ${tokens(totals.cache_read_tokens)} read from the cache`} on={what === "tokens"} onPick={() => pick("tokens")} />
-        <Metric name="Requests" value={count(totals.requests)} note={`${count(totals.requests / Math.max(1, passed))} ${hourly ? "an hour" : "a day"}`} on={what === "requests"} onPick={() => pick("requests")} />
+        <Metric name="Requests" value={count(totals.requests)} note={`${count(totals.requests / Math.max(1, passed))} ${daily ? "a day" : stats.bucket === "hour" ? "an hour" : "a minute"}`} on={what === "requests"} onPick={() => pick("requests")} />
         <Metric name="Failed" value={count(totals.failed)} note={`${share(totals.failed, totals.requests)} of all requests`} on={what === "failed"} onPick={() => pick("failed")} />
         <Metric name="Refused" value={count(totals.refused)} note="no account could take them" tone={totals.refused ? "bad" : undefined} on={what === "refused"} onPick={() => pick("refused")} />
       </Metrics>
-      <div className={cn("px-card pb-4", view.day ? "pt-3.5" : "pt-5")}>
+      <div className={cn("px-card pb-4", view.day || zoom ? "pt-3.5" : "pt-5")}>
         <StackedBars
           title={title}
           lead={
-            view.day && (
+            zoom ? (
+              <Button small icon="left" onClick={() => change({ zoom: writeZoom(view.zoom.slice(0, -1)) })}>
+                Back
+              </Button>
+            ) : view.day && (
               <Button small icon="left" onClick={() => change({ day: "" })}>
                 All days
               </Button>
@@ -207,6 +225,8 @@ function Chart({ stats, table, view, today, change }: ChartProps) {
           top={what === "tokens" ? niceTop(highest) : countTop(highest)}
           colors={parts.map((one) => one.color)}
           onPoint={setAt}
+          onRange={(a, b) => into(zoomInto(stats, a, b, times, now))}
+          rangeName={(a, b) => barsName(stats, a, b, times)}
         />
         <div className="sm sec mt-3 flex flex-wrap gap-x-[18px] gap-y-1.5">
           {parts.map((one, i) => (
@@ -216,7 +236,8 @@ function Chart({ stats, table, view, today, change }: ChartProps) {
             </span>
           ))}
           <span className="hm grow" />
-          {clickable > 1 && <span className="dim">Click one of the last {clickable} days to see its hours.</span>}
+          <span className="dim hm">Drag over the bars to zoom in.</span>
+          {daily && !zoom && clickable > 1 && <span className="dim mo">Tap one of the last {clickable} days to see its hours.</span>}
         </div>
         {!stats.recording && <p className="sm warn mt-2">The gateway does not count usage right now, because the access rules are not running.</p>}
         {stats.unreadable.length > 0 && <p className="sm warn mt-2">{plural(stats.unreadable.length, "day")} could not be read from the disk, so these numbers are too low.</p>}

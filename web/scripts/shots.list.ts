@@ -34,18 +34,18 @@ const inKey = (name: string, then?: (page: Page) => Promise<unknown>) => async (
 };
 const report = "/keys/nightly-report";
 
-/** From the 21st to the 23rd over the bars of a key, with the button up at the end or still down */
+/** From the 21st to the 23rd over the bars, with the button up at the end or still down */
 async function dragDays(page: Page, up: boolean) {
   const middle = async (name: RegExp) => {
     const box = (await page.getByRole("button", { name }).boundingBox())!;
     return [box.x + box.width / 2, box.y + box.height / 2] as const;
   };
-  await page.mouse.move(...(await middle(/^21 Dec: /)));
+  await page.mouse.move(...(await middle(/^21 Dec[:,] /)));
   await page.mouse.down();
-  await page.mouse.move(...(await middle(/^23 Dec: /)), { steps: 4 });
+  await page.mouse.move(...(await middle(/^23 Dec[:,] /)), { steps: 4 });
   if (!up) return void (await page.getByText("21 Dec to 23 Dec", { exact: true }).waitFor());
   await page.mouse.up();
-  await page.getByRole("button", { name: /^21 Dec, 00:00 to 01:00: / }).waitFor();
+  await page.getByRole("button", { name: /^21 Dec, 00:00 to 01:00[:,] / }).waitFor();
 }
 
 // the accounts of the mock all have one of these in their name
@@ -342,6 +342,24 @@ export const shots: Shot[] = [
   { name: "usage-hover", path: "/usage", sizes: ["wide"], act: (page) => page.locator(".cbb").nth(20).hover() },
   { name: "usage-drill", path: "/usage", sizes: ["wide", "phone"], act: (page) => page.getByRole("button", { name: "laptop", exact: true }).click() },
   { name: "usage-day", path: "/usage", act: (page) => page.getByRole("button", { name: /^22 Dec/ }).click() },
+  { name: "usage-dragging", path: "/usage?by=model", sizes: ["wide"], act: (page) => dragDays(page, false) },
+  { name: "usage-zoom", path: "/usage?by=model", sizes: ["wide"], act: (page) => dragDays(page, true) },
+  { name: "usage-zoom-minutes", path: "/usage?by=model&zoom=2026-12-24T14:00:00Z_2026-12-24T15:00:00Z_minute", sizes: ["wide", "phone"] },
+  {
+    name: "usage-zoom-back",
+    path: "/usage?by=model",
+    sizes: ["wide"],
+    act: async (page) => {
+      await dragDays(page, true);
+      await page.getByRole("button", { name: /^22 Dec, 10:00 to 11:00, / }).click();
+      await page.getByText("22 Dec, 10:00 to 11:00", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await page.getByRole("button", { name: /^21 Dec, 00:00 to 01:00, / }).waitFor();
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await page.getByText("Last 30 days, by day").waitFor();
+    },
+  },
+  { name: "usage-zoom-gone", path: "/usage?zoom=2026-11-02_2026-11-03_hour", sizes: ["wide"] },
   { name: "usage-today", path: "/usage?days=1", sizes: ["wide", "phone"] },
   { name: "usage-hours-gone", path: "/usage?day=2026-11-02", sizes: ["wide"] },
   { name: "usage-nothing", path: "/usage?key=nobody", sizes: ["wide", "phone"] },

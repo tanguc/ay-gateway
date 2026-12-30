@@ -11,8 +11,9 @@ import { Loaded, State } from "@/components/ui/states";
 import { type Column, Table } from "@/components/ui/table";
 import { addDays, count, dayName, money, ms, plural, tokens, useNow, useTimes } from "@/lib/format";
 import { idOf, isUsed, nameOf, namesOf, ticksOf } from "@/pages/usage/logic";
+import { barsName, type Stretch, stretchName, zoomInto } from "@/pages/usage/zoom";
 import type { Row } from "./logic";
-import { barsName, layers, lineOf, type Stretch, stretchName, zoomInto } from "./used-logic";
+import { layers, lineOf } from "./used-logic";
 
 type Span = "24h" | "7d" | "30d";
 type Split = "model" | "account";

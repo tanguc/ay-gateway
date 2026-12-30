@@ -12,7 +12,7 @@ export function PeriodPick({ value, live, change }: { value: string; live?: bool
       label="Period"
       value={value as Period}
       items={all.map((one) => ({ value: one, label: names[one] }))}
-      onChange={(to) => change({ day: "", ...(to === "live" ? { tab: "live" } : { days: to === "30" ? "" : to, ...(live && { tab: "" }) }) })}
+      onChange={(to) => change({ day: "", zoom: "", ...(to === "live" ? { tab: "live" } : { days: to === "30" ? "" : to, ...(live && { tab: "" }) }) })}
     />
   );
 }

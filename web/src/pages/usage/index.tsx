@@ -35,7 +35,7 @@ export default function UsagePage() {
   const view = readView(query, useReadsNames());
   return (
     <Page title="Usage">
-      <Tabs label="Usage" value={tab} items={[...tabs]} onChange={(to) => change({ tab: to === "tokens" ? "" : to, day: "" })} />
+      <Tabs label="Usage" value={tab} items={[...tabs]} onChange={(to) => change({ tab: to === "tokens" ? "" : to, day: "", zoom: "" })} />
       {live ? <LiveView chart={query.get("chart") === "flow" ? "flow" : "lanes"} change={change} /> : tab === "work" ? <WorkingTime view={view} change={change} /> : tab === "limits" ? <Limits /> : <Tokens view={view} change={change} />}
     </Page>
   );

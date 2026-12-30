@@ -3,6 +3,7 @@ import { tokenSeries, tokensOf, type Series, type StatsQuery, type UsageGroup, t
 import { niceTop } from "@/components/ui/charts";
 import { addDays, count, type Times, tokens } from "@/lib/format";
 import { app, keyName, provider } from "@/lib/words";
+import type { Stretch } from "./zoom";
 
 // What the address of the page says, what is asked for it, and names
 
@@ -14,7 +15,7 @@ export const byWords: Record<By, string> = { key: "Key", account: "Account", mod
 /** What is worth a look after one of these is picked */
 export const next: Record<By, By> = { key: "model", account: "key", model: "key", provider: "account", app: "key" };
 
-export type View = { days: number; by: By; metric: Metric; day: string; filters: Partial<Record<By, string>> };
+export type View = { days: number; by: By; metric: Metric; day: string; /** each step on top of the one before */ zoom: Stretch[]; filters: Partial<Record<By, string>> };
 
 /** Changes the address. An empty value takes a part out */
 export type Change = (patch: Record<string, string>) => void;
@@ -26,6 +27,15 @@ const pick = <T extends string>(value: string | null, from: readonly T[], other:
 /** What the usage is split and filtered by. An account is one only for who reads the names of accounts */
 export const splits = (named: boolean) => all.filter((by) => named || by !== "account");
 
+export const writeZoom = (steps: Stretch[]) => steps.map((s) => `${s.from}_${s.to}_${s.bucket}`).join("~");
+
+function readZoom(raw: string | null): Stretch[] {
+  return (raw ?? "").split("~").flatMap((step) => {
+    const [, from = "", to = "", bucket = ""] = /^(\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\dZ)?)_(\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\dZ)?)_(minute|hour|day)$/.exec(step) ?? [];
+    return from.length === to.length && Date.parse(from) <= Date.parse(to) ? [{ from, to, bucket: bucket as Stretch["bucket"] }] : [];
+  });
+}
+
 /** The address can hold anything, someone may have typed it */
 export function readView(q: URLSearchParams, named = true): View {
   const days = Number(q.get("days"));
@@ -36,6 +46,7 @@ export function readView(q: URLSearchParams, named = true): View {
     by: pick(q.get("by"), all, "key"),
     metric: pick<Metric>(q.get("show"), ["tokens", "requests", "failed", "refused"], "tokens"),
     day: /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day)) ? day : "",
+    zoom: readZoom(q.get("zoom")),
     filters: Object.fromEntries(all.flatMap((by) => (q.get(by) ? [[by, q.get(by)!]] : []))),
   };
 }
@@ -46,6 +57,13 @@ export const filterQuery = (filters: View["filters"]): StatsQuery => Object.from
 export function questions(view: View, today: string): { chart: StatsQuery; table: StatsQuery } {
   const hourly = !!view.day || view.days === 1;
   const to = view.day || today;
+  const zoom = view.zoom.at(-1);
+  if (zoom) {
+    const { bucket, ...when } = zoom;
+    const same = { ...filterQuery(view.filters), group_by: dims[view.by], order: view.metric, ...when };
+    // without minutes the gateway counts whole hours
+    return { chart: { ...same, bucket, top: 4 }, table: bucket === "minute" ? { ...same, bucket, top: 50 } : { ...same, top: 200 } };
+  }
   const same = { ...filterQuery(view.filters), group_by: dims[view.by], order: view.metric, from: hourly ? to : addDays(today, 1 - view.days), to };
   return { chart: { ...same, bucket: hourly ? "hour" : "day", top: 4 }, table: { ...same, top: 200 } };
 }

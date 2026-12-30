@@ -9,7 +9,7 @@ const row = (more: Partial<UsageGroup>): UsageGroup => ({ requests: 1, failed: 0
 const view = (text: string) => readView(new URLSearchParams(text));
 
 test("an address with nonsense in it shows the usual view", () => {
-  expect(view("days=12&by=constructor&show=x&day=2026-99-99")).toEqual({ days: 30, by: "key", metric: "tokens", day: "", filters: {} });
+  expect(view("days=12&by=constructor&show=x&day=2026-99-99")).toEqual({ days: 30, by: "key", metric: "tokens", day: "", zoom: [], filters: {} });
   expect(view("days=7&by=app&key=laptop&account=a%20b").filters).toEqual({ key: "laptop", account: "a b" });
 });
 
