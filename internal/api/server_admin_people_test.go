@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -251,6 +252,19 @@ func TestOtherDevicesNeedAllConditions(t *testing.T) {
 		e := newPeopleEnv(t, setting)
 		e.owner(t)
 		e.at(remoteAddress).no(t, 403, code, "GET", "/entry", nil)
+	}
+}
+
+// the sign-in page says where the admin key is by the system of the gateway,
+// which nobody else needs to know
+func TestEntrySaysTheSystemToItsOwnComputer(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	e.owner(t)
+	here, _ := e.at(localAddress).try(t, "GET", "/entry", nil)
+	has(t, here.Body.String(), `"system":"`+runtime.GOOS+`"`)
+	away, _ := e.at(remoteAddress).try(t, "GET", "/entry", nil)
+	if body := away.Body.String(); away.Code != 200 || strings.Contains(body, "system") {
+		t.Errorf("a device far away got %d %s", away.Code, body)
 	}
 }
 

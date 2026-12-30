@@ -8,6 +8,8 @@ export type Entry = {
   without_password: boolean;
   /** the admin key is taken from this device */
   admin_key: boolean;
+  /** what the gateway runs on, as Go names it. Only its own computer learns it */
+  system?: string;
   places: { origin: string }[];
 };
 

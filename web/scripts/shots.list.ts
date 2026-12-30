@@ -304,6 +304,9 @@ export const shots: Shot[] = [
   },
   { name: "sign-in-forgot", path: "", mock: "out", act: button("I forgot my password") },
   { name: "sign-in-first", path: "", mock: "first" },
+  { name: "sign-in-first-lost", path: "", mock: "first", act: button("The key is not there") },
+  { name: "sign-in-first-server", path: "", mock: "first,linux", sizes: ["wide", "phone"], act: button("The key is not there") },
+  { name: "sign-in-key-away", path: "", mock: "first,away", sizes: ["wide"], act: button("The key is not there") },
   {
     name: "sign-in-owner",
     path: "",

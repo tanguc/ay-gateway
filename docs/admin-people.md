@@ -213,7 +213,7 @@ Without a session:
 
 | Route | |
 |---|---|
-| `GET /entry` | `people`, `damaged`, `places`, `admin_key`: whether the key is taken from here, and `without_password`: whether someone still needs a link after the update from passkeys |
+| `GET /entry` | `people`, `damaged`, `places`, `system`: what the gateway runs on, only for its own computer, `admin_key`: whether the key is taken from here, and `without_password`: whether someone still needs a link after the update from passkeys |
 | `POST /session` | `{"key"}`: sign in with the management key |
 | `POST /sign-in` | `{"name", "password"}`. A wrong one is 403 `wrong_password` |
 | `POST /join` | `{"link"}`: what a link is for. `kind` is `invite` or `password`, with `name`, `role_name`, `expires`. Doesn't use it up |

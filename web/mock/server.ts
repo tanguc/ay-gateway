@@ -14,6 +14,7 @@ import { withoutAccounts } from "./unnamed";
 //   auditor               a role that reads keys, usage, routing, logs and the history, and does not see the accounts
 //   reader                the same role with the names of accounts: usage, logs and the history say which account, keys say how many
 //   out, first            signed out, first start
+//   linux                 the gateway runs on a Linux server
 //   blocked:<code>        /entry refuses with this code
 //   always                every change is confirmed, as with management.confirm-changes: always
 //   host                  the gateway does not know the name in the address: 421 for everything
@@ -81,7 +82,7 @@ async function answer(req: Request, url: URL, flags: Set<string>): Promise<Respo
   switch (name) {
     case "GET /entry":
       if (code) return no(403, code);
-      return json({ people: !flags.has("first"), damaged: flags.has("damaged"), without_password: false, admin_key: !flags.has("away"), places: [{ origin: "http://localhost:8317" }] });
+      return json({ people: !flags.has("first"), damaged: flags.has("damaged"), without_password: false, admin_key: !flags.has("away"), system: flags.has("away") ? undefined : flags.has("linux") ? "linux" : "darwin", places: [{ origin: "http://localhost:8317" }] });
     case "POST /sign-in":
       if (body.password === "locked") return no(429, "locked", "Too many wrong passwords.", { retry_after: 1500 });
       return body.password === password ? signedIn() : no(403, "wrong_password", "The name or the password is wrong.");

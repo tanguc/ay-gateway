@@ -10,6 +10,7 @@ import { TextField } from "@/components/ui/field";
 import { Note } from "@/components/ui/note";
 import { ConfirmHost, useConfirmed } from "@/confirm";
 import { span } from "@/lib/format";
+import { KeyHelp } from "./key-help";
 import "./sign-in.css";
 
 type Props = { link: string; onLinkDone: () => void; ended: boolean };
@@ -65,7 +66,7 @@ function Door({ ended }: { ended: boolean }) {
   }
   if (!entry) return null;
   if (first) return <Owner answer={first} onBack={() => (setFirst(null), setEntry(null), read())} />;
-  if (!entry.people && !entry.damaged) return <FirstStart onKey={setFirst} />;
+  if (!entry.people && !entry.damaged) return <FirstStart system={entry.system} onKey={setFirst} />;
   if (view === "forgot") return <Forgot onBack={() => setView("in")} />;
   return <Form entry={entry} ended={ended} onForgot={() => setView("forgot")} />;
 }
@@ -178,7 +179,7 @@ function Form({ entry, ended, onForgot }: { entry: Entry; ended: boolean; onForg
           ]}
         />
       )}
-      {way === "password" ? <ByPassword entry={entry} onForgot={onForgot} /> : <ByKey />}
+      {way === "password" ? <ByPassword entry={entry} onForgot={onForgot} /> : <ByKey system={entry.system} />}
     </>
   );
 }
@@ -208,11 +209,12 @@ function ByPassword({ entry, onForgot }: { entry: Entry; onForgot: () => void })
   );
 }
 
-function ByKey() {
+function ByKey({ system }: { system?: string }) {
   const [key, setKey] = useState("");
   const { busy, wrong, setWrong, submit } = useSubmit(async () => begin(await signInWithKey(key.trim())));
   return (
     <form className="contents" onSubmit={submit}>
+      <KeyHelp system={system} />
       <Secret label="Admin key" value={key} onChange={(text) => (setKey(text), setWrong(""))} bad={!!wrong} focus />
       <Wrong text={wrong} />
       <Go busy={busy}>Sign in</Go>
@@ -234,14 +236,15 @@ function Forgot({ onBack }: { onBack: () => void }) {
   );
 }
 
-function FirstStart({ onKey }: { onKey: (answer: SignInAnswer) => void }) {
+function FirstStart({ system, onKey }: { system?: string; onKey: (answer: SignInAnswer) => void }) {
   const [key, setKey] = useState("");
   const { busy, wrong, setWrong, submit } = useSubmit(async () => onKey(await signInWithKey(key.trim())));
   return (
     <form className="contents" onSubmit={submit}>
       <Head>Start your gateway</Head>
       <p className="sec">Sign in once with the admin key. Then you choose a user name and a password.</p>
-      <Secret label="Admin key" hint="It was shown when you installed the gateway." value={key} onChange={(text) => (setKey(text), setWrong(""))} bad={!!wrong} focus />
+      <KeyHelp system={system} />
+      <Secret label="Admin key" value={key} onChange={(text) => (setKey(text), setWrong(""))} bad={!!wrong} focus />
       <Wrong text={wrong} />
       <Go busy={busy}>Next</Go>
       <p className="sm dim">Step 1 of 2</p>

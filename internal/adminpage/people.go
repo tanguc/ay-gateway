@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -160,10 +161,15 @@ func (p *Page) entry(c *gin.Context) {
 	some, _, err := p.opts.People.State()
 	allowRemote, _ := p.opts.Gateway.AdminAccess()
 	list, _ := p.places()
-	c.JSON(http.StatusOK, gin.H{
+	answer := gin.H{
 		"people": some, "damaged": errors.Is(err, adminpeople.ErrDamaged), "places": append([]adminpeople.Place{}, list...),
 		"admin_key": localClient(c) || allowRemote, "without_password": p.opts.People.Passwordless(),
-	})
+	}
+	if localClient(c) {
+		// the page says where the admin key is
+		answer["system"] = runtime.GOOS
+	}
+	c.JSON(http.StatusOK, answer)
 }
 
 // slowDown turns an address away that tried too often without proving anything.
