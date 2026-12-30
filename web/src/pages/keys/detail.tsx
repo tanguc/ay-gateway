@@ -1,21 +1,18 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useAccounts } from "@/api/accounts";
 import { isCode, say } from "@/api/errors";
 import { askFollows, type KeyList, useKeys } from "@/api/keys";
 import { useCan, useMe, useNamesAccounts, useNoOwner } from "@/api/session";
-import { type StatsQuery, tokenSeries, tokensOf, type UsageStats, useStats } from "@/api/usage";
+import { tokensOf, type UsageStats, useStats } from "@/api/usage";
 import { Button, TextButton, TextLink } from "@/components/ui/button";
-import { Card, Fact, Facts } from "@/components/ui/card";
-import { LegendItem, seriesColors, StackedBars } from "@/components/ui/charts";
-import { Segmented } from "@/components/ui/choice";
+import { Card } from "@/components/ui/card";
 import { copyText } from "@/components/ui/copy";
 import { LimitBar } from "@/components/ui/limit";
 import { Note } from "@/components/ui/note";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Loaded } from "@/components/ui/states";
 import { Status } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
-import { addDays, count, dayName, money, ms, percent, plural, tokens, useNow, useTimes } from "@/lib/format";
+import { count, money, percent, plural, tokens, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { app as appWord, keyEnd } from "@/lib/words";
 import { useAudit } from "@/api/audit";
@@ -25,6 +22,7 @@ import { OldKey } from "./dialogs";
 import { setupPrompt } from "./setup";
 import { appOf, auditWords, endsIn, mainProgram, noteOf, type Row, stateOf, warningOf } from "./logic";
 import { canFollow, followersOf } from "./turns";
+import { Used } from "./used";
 import { WhoUses } from "./users";
 
 export type Ask = "renew" | "replace" | "pause" | "revoke" | "access" | "same" | "edit" | "sees" | "label" | "name";
@@ -76,102 +74,6 @@ export function KeyDetail({ row, list, onAsk, mayChange, mayKey, locked }: Props
           {row.kind === "named" && !row.own && <Limits row={row} list={list} today={full.data} action={free && !key?.template && <Button small onClick={() => onAsk("edit")}>Change</Button>} />}
           {can("history") && row.kind === "named" && <History row={row} />}
         </div>
-      </div>
-    </>
-  );
-}
-
-type Span = "24h" | "7d" | "30d";
-
-function Used({ row }: { row: Row }) {
-  const now = useNow();
-  const times = useTimes();
-  const [span, setSpan] = useState<Span>("30d");
-  const today = times.dayKey(now);
-  const hour = Math.floor(now.getTime() / 3600_000) * 3600_000;
-  const when: StatsQuery =
-    span === "24h" ? { from: new Date(hour - 23 * 3600_000).toISOString().replace(".000Z", "Z"), to: new Date(hour + 3600_000).toISOString().replace(".000Z", "Z"), bucket: "hour" } : { from: addDays(today || "2026-01-01", span === "7d" ? -6 : -29), to: today, bucket: "day" };
-  const query = useStats({ group_by: "account", consumer: row.id, top: 4, ...when }, { enabled: times.ready, every: 60_000 });
-  const pick = (
-    <Segmented
-      label="Time"
-      value={span}
-      onChange={setSpan}
-      items={[
-        { value: "24h", label: "24 hours" },
-        { value: "7d", label: "7 days" },
-        { value: "30d", label: "30 days" },
-      ]}
-    />
-  );
-  return (
-    <Card title={query.data ? `${tokens(tokensOf(query.data.totals))} tokens` : "Tokens"} label="Usage of this key" action={pick} className="[&>.ch]:flex-wrap">
-      <Loaded what="The usage" query={query} loading={<div className="px-card pb-5"><Skeleton height={230} /></div>}>
-        {(stats) => <Chart stats={stats} />}
-      </Loaded>
-    </Card>
-  );
-}
-
-function Chart({ stats }: { stats: UsageStats }) {
-  const times = useTimes();
-  const { totals } = stats;
-  const groups = stats.groups.filter((g) => tokensOf(g) > 0);
-  const series = groups.map((g) => tokenSeries(g.series));
-  const names = groups.map((g) => g.account_name || g.account || "No account");
-  const sums = groups.map((g) => tokensOf(g));
-  if (stats.rest && tokensOf(stats.rest) > 0) {
-    // the answer has no series for the rest
-    const all = tokenSeries(stats.series);
-    series.push(all.map((n, i) => Math.max(0, n - series.reduce((sum, one) => sum + (one[i] ?? 0), 0))));
-    names.push(plural(stats.rest.groups, "other account"));
-    sums.push(tokensOf(stats.rest));
-  }
-  const at = stats.buckets ?? [];
-  const name = (key: string) => (stats.bucket === "hour" ? times.clock(key) : dayName(key));
-  const step = Math.max(1, Math.ceil((at.length - 1) / 4));
-  const ticks = at.filter((_, i) => i === at.length - 1 || (i % step === 0 && i < at.length - 1 - step / 2)).map(name);
-  return (
-    <>
-      <div className="px-card pb-4">
-        {!totals.requests && !totals.refused ? (
-          <p className="sec py-6">No request with this key in this time.</p>
-        ) : (
-          <>
-            <StackedBars
-              title=""
-              height={150}
-              format={tokens}
-              ticks={ticks}
-              buckets={at.map((key, i) => ({
-                key,
-                label: `${name(key)}: ${names.map((n, k) => `${n} ${tokens(series[k]?.[i])}`).join(", ") || "nothing"}`,
-                values: series.map((one) => one[i] ?? 0),
-              }))}
-            />
-            <div className="sm mt-3 flex flex-wrap gap-x-4 gap-y-1">
-              {names.map((n, i) => (
-                <LegendItem key={n} color={seriesColors[i % seriesColors.length]!}>
-                  <span className="[overflow-wrap:anywhere]">{n}</span> <span className="num">{tokens(sums[i])}</span>
-                </LegendItem>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-      <div className="border-t border-border px-card py-3.5">
-        <Facts className="[&>div]:flex-[1_1_84px]">
-          <Fact name="Cache reads"><span className="num">{tokens(totals.cache_read_tokens)}</span></Fact>
-          <Fact name="Requests"><span className="num">{count(totals.requests)}</span></Fact>
-          <Fact name="Failed"><span className="num">{count(totals.failed)}</span></Fact>
-          <Fact name="Refused"><span className="num">{count(totals.refused)}</span></Fact>
-          <Fact name="First token after"><span className="num">{totals.avg_ttft_ms == null ? "-" : ms(totals.avg_ttft_ms)}</span></Fact>
-          <Fact name="List price"><span className="num">{money(totals.cost_usd)}</span></Fact>
-        </Facts>
-        <p className="sm dim mt-3">
-          List price of the makers, not your bill.
-          {!!totals.unpriced_requests && ` ${plural(totals.unpriced_requests, "request has", "requests have")} no known price and ${totals.unpriced_requests === 1 ? "is" : "are"} not in it.`}
-        </p>
       </div>
     </>
   );

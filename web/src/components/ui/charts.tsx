@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { count } from "@/lib/format";
 
@@ -147,26 +147,67 @@ type StackProps = BarProps & {
   top?: number;
   /** which bucket is pointed at, for a legend outside */
   onPoint?: (at: number | null) => void;
+  /** a mouse was dragged from one bucket to another, the lower one first */
+  onRange?: (from: number, to: number) => void;
+  /** says what a drag covers so far */
+  rangeName?: (from: number, to: number) => string;
 };
 
+type Drag = { from: number; to: number; box: DOMRect };
+
+/** Dragging over buckets. A finger scrolls the page, so only a mouse or a pen does it; everyone else opens one bucket */
+function useDrag(of: number, done?: (from: number, to: number) => void) {
+  const [drag, setDrag] = useState<Drag | null>(null);
+  useEffect(() => {
+    if (!drag) return;
+    const move = (e: globalThis.PointerEvent) => {
+      const to = Math.max(0, Math.min(of - 1, Math.floor(((e.clientX - drag.box.left) / drag.box.width) * of)));
+      if (to !== drag.to) setDrag({ ...drag, to });
+    };
+    const up = () => {
+      setDrag(null);
+      if (drag.from !== drag.to) done?.(Math.min(drag.from, drag.to), Math.max(drag.from, drag.to));
+    };
+    const stop = (e: Event) => (!(e instanceof KeyboardEvent) || e.key === "Escape") && setDrag(null);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("keydown", stop);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", stop);
+      window.removeEventListener("keydown", stop);
+    };
+  }, [drag, of, done]);
+  const start = (i: number) => (e: PointerEvent<HTMLElement>) => {
+    if (done && e.button === 0 && e.pointerType !== "touch") setDrag({ from: i, to: i, box: e.currentTarget.parentElement!.getBoundingClientRect() });
+  };
+  const range = drag && drag.from !== drag.to ? ([Math.min(drag.from, drag.to), Math.max(drag.from, drag.to)] as const) : null;
+  return { range, start };
+}
+
 /** Parts of a whole on top of each other, the first at the bottom. A bucket with onOpen is a button that does something */
-export function StackedBars({ buckets, ticks, format = count, height = 200, colors = seriesColors, title, legend, lead, top: fixed, onPoint }: StackProps) {
+export function StackedBars({ buckets, ticks, format = count, height = 200, colors = seriesColors, title, legend, lead, top: fixed, onPoint, onRange, rangeName }: StackProps) {
   const { at, over, leave } = useHover(onPoint);
+  const { range, start } = useDrag(buckets.length, onRange);
+  const faded = (i: number) => (range ? i < range[0] || i > range[1] : at !== null && at !== i);
   const sum = (b: Bucket) => b.values.reduce((a, n) => a + n, 0);
   const top = fixed ?? niceTop(Math.max(...buckets.map(sum)));
   return (
     <>
       <Heading legend={legend} lead={lead}>
-        {(at !== null && buckets[at]?.label) || title}
+        {(range && rangeName?.(...range)) || (at !== null && buckets[at]?.label) || title}
       </Heading>
       <Frame top={top} format={format} height={height} ticks={ticks} onLeave={leave}>
         {buckets.map((b, i) => (
           <button
             type="button"
             key={b.key}
-            className={cn("cbb", !b.onOpen && "cursor-default", at !== null && at !== i && "opacity-45")}
+            className={cn("cbb", onRange ? "cursor-crosshair select-none" : !b.onOpen && "cursor-default", faded(i) && "opacity-45", range && !faded(i) && "bg-secondary")}
             aria-label={b.label}
             onClick={b.onOpen}
+            onPointerDown={start(i)}
             {...over(i)}
           >
             {b.values.map((n, k) => (

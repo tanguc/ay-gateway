@@ -34,6 +34,20 @@ const inKey = (name: string, then?: (page: Page) => Promise<unknown>) => async (
 };
 const report = "/keys/nightly-report";
 
+/** From the 21st to the 23rd over the bars of a key, with the button up at the end or still down */
+async function dragDays(page: Page, up: boolean) {
+  const middle = async (name: RegExp) => {
+    const box = (await page.getByRole("button", { name }).boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  await page.mouse.move(...(await middle(/^21 Dec: /)));
+  await page.mouse.down();
+  await page.mouse.move(...(await middle(/^23 Dec: /)), { steps: 4 });
+  if (!up) return void (await page.getByText("21 Dec to 23 Dec", { exact: true }).waitFor());
+  await page.mouse.up();
+  await page.getByRole("button", { name: /^21 Dec, 00:00 to 01:00: / }).waitFor();
+}
+
 // the accounts of the mock all have one of these in their name
 async function noNames(page: Page) {
   const text = await page.locator("body").innerText();
@@ -688,6 +702,20 @@ export const shots: Shot[] = [
     },
   },
   { name: "key-detail", path: report },
+  { name: "key-detail-pointed", path: report, sizes: ["wide"], act: async (page) => (await page.getByRole("button", { name: /^23 Dec: / }).hover()) },
+  { name: "key-detail-accounts", path: report, sizes: ["wide", "phone"], act: (page) => page.getByRole("radio", { name: "Account" }).or(page.getByRole("button", { name: "Account", exact: true })).first().click() },
+  { name: "key-detail-dragging", path: report, sizes: ["wide"], act: (page) => dragDays(page, false) },
+  { name: "key-detail-zoom", path: report, sizes: ["wide"], act: (page) => dragDays(page, true) },
+  {
+    name: "key-detail-zoom-twice",
+    path: report,
+    sizes: ["wide", "phone"],
+    act: async (page) => {
+      await page.getByRole("button", { name: /^24 Dec: / }).click();
+      await page.getByRole("button", { name: /^24 Dec, 15:00 to 16:00: / }).click();
+      await page.getByRole("button", { name: /^24 Dec, 15:00 to 15:01: / }).waitFor();
+    },
+  },
   // the key Ask AI answers with is for owners
   { name: "keys-ask-key", path: "/keys", mock: "askon", sizes: ["wide"] },
   { name: "key-ask-owner-only", path: "/keys/family-app", mock: "manager,askon" },

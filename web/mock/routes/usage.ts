@@ -70,6 +70,19 @@ function names(key: number) {
   return { consumer: k.name, app: k.app, app_kind: "sdk", account: account.account_ids[0]!, account_name: account.name, provider: account.provider, model: models[account.provider] ?? "acme-large-1" };
 }
 
+/** Claude keys take the strong model for some hours and the fast one for others */
+const modelAt = (usual: string, key: number, at: Date) => {
+  if (usual !== "claude-sonnet-5-6") return usual;
+  const n = (Math.floor(at.getTime() / 3600_000) + key) % 7;
+  return n < 2 ? "claude-opus-5-6" : n === 5 ? "claude-haiku-5-5" : usual;
+};
+
+/** One minute of an hour, some busier than others */
+function minuteOf(c: Cell, key: number, at: Date): Cell {
+  const part = (rng(key * 977 + Math.floor(at.getTime() / 60_000))() * 2) / 60;
+  return Object.fromEntries(Object.entries(c).map(([f, n]) => [f, f === "cost" ? n! * part : Math.round(n! * part)])) as Cell;
+}
+
 // hours at work and sessions on a busy day, the same at every question
 function work(key: number, day: string) {
   const k = keys[key]!;
@@ -100,16 +113,19 @@ function stats(query: URLSearchParams, many = false) {
   const buckets: string[] = [];
   const all = { sum: empty(), series: [] as Cell[] };
   const groups = new Map<string, { names: ReturnType<typeof names>; sum: Cell; series: Cell[] }>();
-  const asked = keys.map((_, i) => ({ i, names: names(i) })).filter(({ names }) => (["consumer", "app", "account", "model", "provider"] as const).every((f) => !query.has(f) || query.getAll(f).includes(names[f])));
+  const asked = keys.map((_, i) => ({ i, names: names(i) })).filter(({ names }) => (["consumer", "app", "account", "provider"] as const).every((f) => !query.has(f) || query.getAll(f).includes(names[f])));
 
-  for (let at = new Date(Math.floor(from.getTime() / 3600_000) * 3600_000); at < to; at = new Date(at.getTime() + 3600_000)) {
+  const step = bucket === "minute" ? 60_000 : 3600_000;
+  for (let at = new Date(Math.floor(from.getTime() / step) * step); at < to; at = new Date(at.getTime() + step)) {
     if (bucket && buckets.at(-1) !== label(at)) {
       buckets.push(label(at));
       all.series.push(empty());
       for (const g of groups.values()) g.series.push(empty());
     }
-    for (const { i, names } of asked) {
-      const c = cell(i, at);
+    for (const { i, names: usual } of asked) {
+      const names = { ...usual, model: modelAt(usual.model, i, at) };
+      if (query.has("model") && !query.getAll("model").includes(names.model)) continue;
+      const c = bucket === "minute" ? minuteOf(cell(i, new Date(Math.floor(at.getTime() / 3600_000) * 3600_000)), i, at) : cell(i, at);
       add(all.sum, c);
       if (bucket) add(all.series.at(-1)!, c);
       if (!by.length) continue;
