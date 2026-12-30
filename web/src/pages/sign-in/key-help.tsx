@@ -12,7 +12,7 @@ const mac: Place = {
 };
 const server: Place = {
   on: "On a Linux server",
-  say: "It is in a file on the server. Type this there and copy the line it shows:",
+  say: "It is in a file on the server with the gateway. Type this on the server itself, for example over SSH, and copy the line it shows:",
   command: "sudo cat /root/ay-admin-key",
 };
 const own: Place = { on: "", say: "It is the text you wrote after secret-key in the config.yaml of the gateway." };
@@ -22,6 +22,17 @@ export function keyPlaces(system = ""): Place[] {
   if (system === "darwin") return [mac];
   if (system === "linux") return [server];
   return system ? [own] : [mac, server];
+}
+
+const local = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
+
+/**
+ * The web address of a gateway that is open here at a local one, so through a
+ * tunnel. The browser is signed in there, not here.
+ */
+export function usualPlace(places: { origin: string }[], here: string): string | undefined {
+  if (!local(new URL(here).hostname)) return undefined;
+  return places.find((p) => p.origin.startsWith("https://") && !local(new URL(p.origin).hostname))?.origin;
 }
 
 export const newKeyCommand = "curl -fsSL https://ay.sergentanguc.com/download | bash -s -- --new-management-key";

@@ -82,7 +82,7 @@ async function answer(req: Request, url: URL, flags: Set<string>): Promise<Respo
   switch (name) {
     case "GET /entry":
       if (code) return no(403, code);
-      return json({ people: !flags.has("first"), damaged: flags.has("damaged"), without_password: false, admin_key: !flags.has("away"), system: flags.has("away") ? undefined : flags.has("linux") ? "linux" : "darwin", places: [{ origin: "http://localhost:8317" }] });
+      return json({ people: !flags.has("first"), damaged: flags.has("damaged"), without_password: false, admin_key: !flags.has("away"), system: flags.has("away") ? undefined : flags.has("linux") ? "linux" : "darwin", places: [{ origin: "http://localhost:8317" }, ...(flags.has("tunnel") ? [{ origin: "https://ay.example.com" }] : [])] });
     case "POST /sign-in":
       if (body.password === "locked") return no(429, "locked", "Too many wrong passwords.", { retry_after: 1500 });
       return body.password === password ? signedIn() : no(403, "wrong_password", "The name or the password is wrong.");

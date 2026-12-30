@@ -305,6 +305,8 @@ export const shots: Shot[] = [
   { name: "sign-in", path: "", mock: "out" },
   { name: "sign-in-away", path: "", mock: "out,away", sizes: ["phone"] },
   { name: "sign-in-key", path: "", mock: "out", act: button("Admin key") },
+  { name: "sign-in-tunnel", path: "", mock: "out,linux,tunnel", sizes: ["wide", "phone"] },
+  { name: "sign-in-tunnel-key", path: "", mock: "out,linux,tunnel", sizes: ["wide", "phone"], act: button("Admin key") },
   {
     name: "sign-in-wrong",
     path: "",

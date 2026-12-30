@@ -10,7 +10,7 @@ import { TextField } from "@/components/ui/field";
 import { Note } from "@/components/ui/note";
 import { ConfirmHost, useConfirmed } from "@/confirm";
 import { span } from "@/lib/format";
-import { KeyHelp } from "./key-help";
+import { KeyHelp, usualPlace } from "./key-help";
 import "./sign-in.css";
 
 type Props = { link: string; onLinkDone: () => void; ended: boolean };
@@ -149,6 +149,7 @@ function Form({ entry, ended, onForgot }: { entry: Entry; ended: boolean; onForg
   const computer = !!askedCode.use();
   const [way, setWay] = useState<"password" | "key">(entry.damaged || !entry.people ? "key" : "password");
   const both = entry.people && entry.admin_key && !entry.damaged;
+  const usual = usualPlace(entry.places, location.href);
   return (
     <>
       <Head>Sign in</Head>
@@ -160,6 +161,14 @@ function Form({ entry, ended, onForgot }: { entry: Entry; ended: boolean; onForg
       {ended && !computer && (
         <Note tone="soon" role="status">
           Your session has ended. After signing in you come back to this page.
+        </Note>
+      )}
+      {usual && !entry.damaged && (
+        <Note tone="look" title="This gateway has its own address">
+          You may be signed in there already:{" "}
+          <a className="b underline [overflow-wrap:anywhere]" href={usual + location.pathname + location.search + location.hash}>
+            {new URL(usual).host}
+          </a>
         </Note>
       )}
       {entry.damaged && (
