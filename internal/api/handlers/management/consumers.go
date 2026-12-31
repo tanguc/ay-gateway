@@ -534,6 +534,22 @@ func (h *Handler) CreateConsumer(c *gin.Context) {
 	})
 }
 
+func (h *Handler) RenameConsumer(c *gin.Context) {
+	var body struct {
+		Name  string `json:"name"`
+		Force bool   `json:"force"`
+	}
+	if err := readConsumerBody(c, &body); err != nil {
+		refuseConsumer(c, err)
+		return
+	}
+	req := consumerRequest{Name: c.Param("name"), Force: body.Force || c.Query("force") == "true"}
+	setAuditTarget(c, req.Name)
+	h.changeConsumer(c, http.StatusOK, req, func(s *consumers.State) (*consumers.Change, error) {
+		return s.PlanRename(req.Name, body.Name)
+	})
+}
+
 // DeleteConsumer ends a consumer: its key and its pin go in one write.
 func (h *Handler) DeleteConsumer(c *gin.Context) {
 	req, err := namedConsumerRequest(c)
@@ -706,6 +722,12 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 				return err
 			}
 		}
+		if change.RenameFrom != "" {
+			if err = h.canRename(root, before, change); err != nil {
+				return err
+			}
+			c.Set(auditDetailKey, "new name: "+change.Name)
+		}
 		if err = h.keepUsers(c, person, before, req, change); err != nil {
 			return err
 		}
@@ -795,6 +817,26 @@ func (h *Handler) changeConsumer(c *gin.Context, status int, req consumerRequest
 		out["note"] = "the key is shown this once, store it now"
 	}
 	c.JSON(status, out)
+}
+
+func (h *Handler) canRename(root *yaml.Node, before *consumers.State, change *consumers.Change) error {
+	from, to := change.RenameFrom, change.Name
+	if ask := askConsumer(root); ask == from || ask == to {
+		return &updateError{http.StatusConflict, "ask_key_in_use", "Ask AI is configured to use this name"}
+	}
+	assigned, err := adminpeople.Default().HasKeyUsers(from, to, change.Pin.KeySums)
+	if err != nil {
+		return peopleError(err)
+	}
+	if assigned {
+		return &updateError{http.StatusConflict, "assigned_key", "this key has device users; renaming it would change what their devices receive"}
+	}
+	for name, undo := range h.undoRecord().Consumers {
+		if undo.Order != nil && undo.Order.SameAs == to && undo.fits(before.Pins[name]) && !undoOver(undo.At) {
+			return &updateError{http.StatusConflict, "name_in_use", "an earlier routing change still refers to the new name"}
+		}
+	}
+	return nil
 }
 
 // goBack undoes a saved change that account-scope did not take.
@@ -1011,6 +1053,16 @@ func (h *Handler) recordOrigin(change *consumers.Change) {
 		return
 	case change.Pin == nil:
 		delete(origins, change.Name)
+	case change.RenameFrom != "":
+		o, found := origins[change.RenameFrom]
+		if !found && !had {
+			return
+		}
+		delete(origins, change.RenameFrom)
+		delete(origins, change.Name)
+		if found && slices.Contains(change.Pin.KeySums, o.KeySum) {
+			origins[change.Name] = o
+		}
 	case change.New:
 		origins[change.Name] = consumerOrigin{KeySum: change.Pin.KeySums[0], CreatedAt: time.Now().UTC().Truncate(time.Second)}
 	case change.AddKey == "":

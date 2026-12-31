@@ -146,6 +146,21 @@ var consumerTools = []toolSpec{
 		},
 	},
 	{
+		name: "consumer_rename", title: "Rename consumer", effect: write,
+		description: "Rename a consumer without replacing its client key. The reply describes the updated consumer and contains no secret.",
+		routes:      []string{"PATCH /v8/management/consumers/:name"},
+		props: props("name", pStr("Current name of the consumer."),
+			"new_name", pStr("New name of the consumer."), "force", pBool(forceText)),
+		req: []string{"name", "new_name"},
+		run: func(ctx context.Context, c *caller, a args) (*mcp.CallToolResult, error) {
+			body := map[string]any{"name": a.raw("new_name")}
+			if a.has("force") {
+				body["force"] = a.raw("force")
+			}
+			return call(ctx, c, http.MethodPatch, consumerPath(a, ""), nil, body)
+		},
+	},
+	{
 		name: "consumer_replace_key", title: "Replace consumer key", effect: destructive,
 		description: "Give a consumer a new key. The old one stops working at once, or works on for overlap_minutes and then ends by itself. The reply holds the new key in clear, once: give it to the user, it cannot be read again.",
 		routes:      []string{"POST /v8/management/consumers/:name/key"},

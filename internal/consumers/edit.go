@@ -21,7 +21,9 @@ import (
 // on the result that nothing else moved.
 type Change struct {
 	// Name is "" for a change that only drops an unnamed key
-	Name string
+	Name       string
+	RenameFrom string
+	renameWant *State
 	// New is set for a consumer that did not exist
 	New bool
 	Pin *Pin // nil when the pin goes
@@ -370,6 +372,9 @@ func (s *State) first(sum string) bool { return len(s.Plain) > 0 && sum == Sum(s
 
 // Apply writes the change into a config tree in the v8 layout.
 func (c *Change) Apply(root *yaml.Node) error {
+	if c.RenameFrom != "" {
+		return c.applyRename(root)
+	}
 	access := ensure(root, "access", yaml.MappingNode)
 	keys := ensure(access, "api-keys", yaml.SequenceNode)
 	if keys == nil {
@@ -483,6 +488,9 @@ func (c *Change) applyEntry(root *yaml.Node) error {
 // After returns the state with the change in it. The key lists other than
 // Managed are those of before.
 func (c *Change) After(before *State) *State {
+	if c.RenameFrom != "" {
+		return c.afterRename(before)
+	}
 	after := *before
 	after.Managed = c.managedAfter(before.Managed)
 	after.Accounts = c.ordersAfter(before.Accounts)
@@ -537,6 +545,12 @@ func SameEntry(a, b config.ManagedKey) bool {
 func (c *Change) Check(before, after *State) error {
 	broken := func(what string) error {
 		return refuse("unsafe_change", "refused: the saved config would %s", what)
+	}
+	if c.RenameFrom != "" {
+		if !c.renameMatches(after) || !slices.Equal(before.Require, after.Require) {
+			return broken("change more than the consumer's name")
+		}
+		return after.Validate()
 	}
 	var items []*yaml.Node
 	for _, k := range before.Plain {
@@ -625,6 +639,9 @@ func (c *Change) Check(before, after *State) error {
 func (c *Change) Applied(s *State) bool {
 	if s == nil {
 		return false
+	}
+	if c.RenameFrom != "" {
+		return c.renameMatches(s)
 	}
 	if c.AddKey != "" && !slices.Contains(s.Keys, c.AddKey) {
 		return false
