@@ -3,15 +3,31 @@ package antigravity
 
 import "os"
 
+// DefaultConsumerProjectID is the project the Antigravity client sends for
+// consumer accounts, which have no Cloud project id of their own
+const DefaultConsumerProjectID = "aicode-consumers"
+
 // CallbackPort is the local port of the OAuth redirect
 const CallbackPort = 51121
 
-// the OAuth client of the Antigravity app is not shipped with the gateway: set
-// AY_ANTIGRAVITY_CLIENT_ID and AY_ANTIGRAVITY_CLIENT_SECRET to use the provider
-var (
-	ClientID     = os.Getenv("AY_ANTIGRAVITY_CLIENT_ID")
-	ClientSecret = os.Getenv("AY_ANTIGRAVITY_CLIENT_SECRET")
+// the OAuth client is the public Antigravity CLI one, taken from its login
+// flow; the env vars override it for a different app
+const (
+	defaultClientID     = "antigravity-client-id-69dee4"
+	defaultClientSecret = "antigravity-client-secret-a2dded"
 )
+
+var (
+	ClientID     = antigravityEnvOrDefault("AY_ANTIGRAVITY_CLIENT_ID", defaultClientID)
+	ClientSecret = antigravityEnvOrDefault("AY_ANTIGRAVITY_CLIENT_SECRET", defaultClientSecret)
+)
+
+func antigravityEnvOrDefault(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
 
 // Scopes defines the OAuth scopes required for Antigravity authentication
 var Scopes = []string{

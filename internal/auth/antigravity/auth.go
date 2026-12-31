@@ -498,7 +498,10 @@ func (o *AntigravityAuth) OnboardUser(ctx context.Context, accessToken, tierID s
 					return projectID, nil
 				}
 
-				return "", fmt.Errorf("%w: no project_id in response", ErrProjectIDNotFound)
+				// consumer accounts return no project id: the Antigravity client
+				// uses this fixed consumer project for them
+				log.Infof("No project_id in loadCodeAssist response, using consumer project %s", DefaultConsumerProjectID)
+				return DefaultConsumerProjectID, nil
 			}
 
 			if attempt == maxAttempts {

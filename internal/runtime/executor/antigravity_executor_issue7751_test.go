@@ -173,6 +173,15 @@ func TestAntigravityPrepareRequestAuth_EmptyProjectIDFromDiscoveryCoolsAndRotate
 		switch {
 		case strings.HasSuffix(req.URL.Path, ":loadCodeAssist"):
 			loadCodeAssistCalls.Add(1)
+			if strings.Contains(req.Header.Get("Authorization"), "broken-token") {
+				// consumer accounts fall back to the consumer project, so the
+				// credential only stays broken when discovery itself fails
+				return &http.Response{
+					StatusCode: http.StatusServiceUnavailable,
+					Header:     http.Header{"Content-Type": {"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"error":{"code":503,"message":"backend unavailable","status":"UNAVAILABLE"}}`)),
+				}, nil
+			}
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     http.Header{"Content-Type": {"application/json"}},
@@ -282,8 +291,9 @@ func TestAntigravityPrepareRequestAuth_EmptyProjectIDFromDiscoveryCoolsAndRotate
 	if got := loadCodeAssistCalls.Load(); got != 1 {
 		t.Fatalf("loadCodeAssistCalls = %d, want 1 (broken credential must stay cooled)", got)
 	}
-	if got := onboardUserCalls.Load(); got != 1 {
-		t.Fatalf("onboardUserCalls = %d, want 1 (broken credential must stay cooled)", got)
+	// a failed discovery never reaches onboarding
+	if got := onboardUserCalls.Load(); got != 0 {
+		t.Fatalf("onboardUserCalls = %d, want 0 (discovery failed before onboarding)", got)
 	}
 }
 

@@ -203,7 +203,7 @@ func TestFetchProjectIDTooManyRequestsPreservesRetryAfter(t *testing.T) {
 	}
 }
 
-func TestFetchProjectIDEmptyResponseWrapsErrProjectIDNotFound(t *testing.T) {
+func TestFetchProjectIDEmptyResponseFallsBackToConsumerProject(t *testing.T) {
 	auth := NewAntigravityAuth(nil, &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.String() {
 		case "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist":
@@ -216,9 +216,12 @@ func TestFetchProjectIDEmptyResponseWrapsErrProjectIDNotFound(t *testing.T) {
 		}
 	})})
 
-	_, err := auth.FetchProjectID(context.Background(), "access-token")
-	if !errors.Is(err, ErrProjectIDNotFound) {
-		t.Fatalf("FetchProjectID() err = %v, want errors.Is(_, ErrProjectIDNotFound)", err)
+	projectID, err := auth.FetchProjectID(context.Background(), "access-token")
+	if err != nil {
+		t.Fatalf("FetchProjectID() err = %v, want nil", err)
+	}
+	if projectID != DefaultConsumerProjectID {
+		t.Fatalf("FetchProjectID() = %q, want %q", projectID, DefaultConsumerProjectID)
 	}
 }
 

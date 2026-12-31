@@ -922,9 +922,13 @@ func TestIssue7749ProjectDiscoveryFailureStillPersistsRotatedToken(t *testing.T)
 		name           string
 		failStatusCode int
 		failBody       string
+		// failGenerate makes the first generate call fail instead of discovery: an
+		// empty project_id now falls back to the consumer project and is no
+		// longer a discovery failure of its own
+		failGenerate bool
 	}{
 		{name: "loadCodeAssist HTTP 500", failStatusCode: http.StatusInternalServerError, failBody: `{"error":"boom"}`},
-		{name: "loadCodeAssist empty project_id", failStatusCode: http.StatusOK, failBody: `{}`},
+		{name: "loadCodeAssist empty project_id", failGenerate: true},
 	}
 
 	for _, tc := range cases {
@@ -976,7 +980,7 @@ func TestIssue7749ProjectDiscoveryFailureStillPersistsRotatedToken(t *testing.T)
 						Request:    req,
 					}, nil
 				case strings.Contains(req.URL.Path, "loadCodeAssist"):
-					if !allowDiscovery.Load() {
+					if !allowDiscovery.Load() && !tc.failGenerate {
 						return &http.Response{
 							StatusCode: tc.failStatusCode,
 							Header:     http.Header{"Content-Type": {"application/json"}},
@@ -992,6 +996,14 @@ func TestIssue7749ProjectDiscoveryFailureStillPersistsRotatedToken(t *testing.T)
 						Request:    req,
 					}, nil
 				case strings.Contains(req.URL.Path, "generateContent"):
+					if !allowDiscovery.Load() && tc.failGenerate {
+						return &http.Response{
+							StatusCode: http.StatusInternalServerError,
+							Header:     http.Header{"Content-Type": {"application/json"}},
+							Body:       io.NopCloser(strings.NewReader(`{"error":"boom"}`)),
+							Request:    req,
+						}, nil
+					}
 					return &http.Response{
 						StatusCode: http.StatusOK,
 						Header:     http.Header{"Content-Type": {"application/json"}},
