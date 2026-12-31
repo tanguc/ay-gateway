@@ -99,6 +99,7 @@ func (s *Server) setupRoutes() {
 		v1.GET("/live/:call_id", s.codexLiveHandler.HandleSideband)
 		v1.GET("/claude/credits", s.claudeCredits)
 		v1.GET("/claude/usage", s.claudeUsage)
+		v1.GET("/codex/usage", s.codexUsage)
 		v1.GET("/usage/stats", s.usageStats)
 		v1.GET("/usage/prices", s.usagePrices)
 		v1.GET(comparePath, s.comparePrices)

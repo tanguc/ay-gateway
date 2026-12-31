@@ -45,6 +45,8 @@ import (
 // Server represents the main API server.
 // It encapsulates the Gin engine, HTTP server, handlers, and configuration.
 type Server struct {
+	codexUsageCache sync.Map // login id -> codexUsageAnswer
+
 	// askModels stands in for the services of bought keys in tests
 	askModels func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer
 
