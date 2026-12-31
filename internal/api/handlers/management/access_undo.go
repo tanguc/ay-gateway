@@ -141,6 +141,10 @@ func (h *Handler) editUndo(edit func(*undoRecord)) {
 // recordUndo keeps where a consumer was when its accounts, its order or its tie
 // change. Those that follow it get no record: they go back with it.
 func (h *Handler) recordUndo(change *consumers.Change, before *consumers.State) {
+	if change.RenameFrom != "" {
+		h.renameUndo(change, before)
+		return
+	}
 	old, had := before.Pins[change.Name]
 	if change.Name == "" || !had && change.Pin != nil {
 		return
@@ -165,6 +169,31 @@ func (h *Handler) recordUndo(change *consumers.Change, before *consumers.State) 
 			}
 		})
 	}
+}
+
+func (h *Handler) renameUndo(change *consumers.Change, before *consumers.State) {
+	from, to := change.RenameFrom, change.Name
+	h.editUndo(func(r *undoRecord) {
+		old, had := r.Consumers[from]
+		delete(r.Consumers, from)
+		delete(r.Consumers, to)
+		if had && old.fits(*change.Pin) {
+			if old.Order != nil {
+				order := old.Order.Clone()
+				order.Name = to
+				old.Order = &order
+			}
+			r.Consumers[to] = old
+		}
+		for name, u := range r.Consumers {
+			if u.Order != nil && u.Order.SameAs == from && u.fits(before.Pins[name]) {
+				order := u.Order.Clone()
+				order.SameAs = to
+				u.Order = &order
+				r.Consumers[name] = u
+			}
+		}
+	})
 }
 
 var (

@@ -1100,7 +1100,7 @@ func TestEveryConsumerRouteHasATool(t *testing.T) {
 			}
 		}
 	}
-	if n != 32 {
-		t.Errorf("%d consumer routes, want 32", n)
+	if n != 33 {
+		t.Errorf("%d consumer routes, want 33", n)
 	}
 }

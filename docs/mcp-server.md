@@ -283,6 +283,7 @@ with a web page it reads.
 | `request_log_get` | read | `GET /v8/management/observability/logs/requests/:id` |
 | `consumers_list` | read | `GET /v8/management/consumers` |
 | `consumer_create` | write | `POST /v8/management/consumers` |
+| `consumer_rename` | write | `PATCH /v8/management/consumers/:name` |
 | `consumer_set_accounts` | write, destructive | `PUT /v8/management/consumers/:name/accounts` |
 | `consumer_replace_key` | write, destructive | `POST /v8/management/consumers/:name/key` |
 | `consumer_end_overlap` | write, destructive | `DELETE /v8/management/consumers/:name/overlap` |

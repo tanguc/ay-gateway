@@ -56,6 +56,16 @@ func (s *Store) UsersOf(name string, sums []string) []Person {
 	return out
 }
 
+// HasKeyUsers checks grants without treating an unreadable store as empty
+func (s *Store) HasKeyUsers(from, to string, sums []string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil && s.err != ErrOff {
+		return false, s.err
+	}
+	return s.doc.usersOf(from, sums) != nil || s.doc.usersOf(to, sums) != nil, nil
+}
+
 // Find returns a person.
 func (s *Store) Find(id string) (Person, error) {
 	s.mu.Lock()
