@@ -10,6 +10,14 @@ const DefaultConsumerProjectID = "aicode-consumers"
 // CallbackPort is the local port of the OAuth redirect
 const CallbackPort = 51121
 
+// credential metadata describing which OAuth client issued the token; unified
+// tokens (agy 1.6+) need the X-Aicode-Account-Track header upstream
+const (
+	OAuthClientMetadataKey = "oauth_client"
+	OAuthClientConsumer    = "consumer"
+	OAuthClientUnified     = "unified"
+)
+
 // the OAuth client is the public Antigravity CLI one, taken from its login
 // flow; the env vars override it for a different app
 const (

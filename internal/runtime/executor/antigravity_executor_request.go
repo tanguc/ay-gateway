@@ -243,6 +243,7 @@ func (e *AntigravityExecutor) buildRequestForModelDoc(ctx context.Context, auth 
 	if host := resolveHost(base); host != "" {
 		httpReq.Host = host
 	}
+	applyAntigravityAccountTrack(httpReq, auth)
 	var attrs map[string]string
 	if auth != nil {
 		attrs = auth.Attributes

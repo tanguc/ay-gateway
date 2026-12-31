@@ -1146,6 +1146,7 @@ func installAntigravityHTTPRequestRedirectPolicy(client *http.Client, attrs map[
 		if antigravityCrossOriginRedirect(req, via) {
 			stripAntigravityCrossOriginHeaders(req, customNames)
 		}
+		stripAntigravityUntrustedAccountTrack(req)
 		if previous != nil {
 			return previous(req, via)
 		}

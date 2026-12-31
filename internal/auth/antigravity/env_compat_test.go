@@ -32,7 +32,7 @@ func TestAntigravityClientEnv(t *testing.T) {
 	}{
 		{"ay names", []string{"AY_ANTIGRAVITY_CLIENT_ID=new-id", "AY_ANTIGRAVITY_CLIENT_SECRET=new-secret", "TOSUN_ANTIGRAVITY_CLIENT_ID=old-id", "TOSUN_ANTIGRAVITY_CLIENT_SECRET=old-secret"}, "new-id|new-secret"},
 		{"tosun fallback", []string{"TOSUN_ANTIGRAVITY_CLIENT_ID=old-id", "TOSUN_ANTIGRAVITY_CLIENT_SECRET=old-secret"}, "old-id|old-secret"},
-		{"unset", nil, "|"},
+		{"unset", nil, "antigravity-client-id-69dee4|antigravity-client-secret-a2dded"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -367,6 +367,9 @@ func BuildAntigravityAuth(tokenResp *AntigravityTokenResponse, email, projectID 
 	if projectID != "" {
 		metadata["project_id"] = projectID
 	}
+	// the login client is the agy unified one, and unified tokens need the
+	// X-Aicode-Account-Track header upstream; legacy consumer tokens do not
+	metadata[antigravity.OAuthClientMetadataKey] = antigravity.OAuthClientUnified
 
 	fileName := antigravity.CredentialFileName(email)
 	label := email
