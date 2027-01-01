@@ -251,11 +251,11 @@ func (a Answer) Text(now time.Time) string {
 func (o *Offer) notes(now time.Time) []string {
 	out := []string{}
 	if o.State != Active {
-		note := map[string]string{Off: "switched off", Unavailable: "cannot answer", "needs_sign_in": "needs a new sign-in", "plan_ended": "plan ended", "limit_reached": "limit reached", "error": "in error"}[o.State]
+		note := map[string]string{Off: "switched off", Unavailable: "cannot answer", "needs_sign_in": "needs a new sign-in", "plan_ended": "plan ended", "needs_verification": "needs a verification by its owner", "limit_reached": "limit reached", "error": "in error"}[o.State]
 		note = cmp.Or(note, o.State)
 		if o.Until != nil && o.Until.After(now) {
 			word := " until "
-			if o.State == "plan_ended" {
+			if o.State == "plan_ended" || o.State == "needs_verification" {
 				word = ", next try "
 			}
 			note += word + o.Until.UTC().Format("2006-01-02 15:04 UTC")
