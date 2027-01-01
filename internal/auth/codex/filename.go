@@ -6,6 +6,16 @@ import (
 	"unicode"
 )
 
+// NewCredentialFileName is the name for an account that has no file yet. The plan is
+// not in it, because a file outlives the plan. Without an account id it tells two
+// accounts of one address apart, as before.
+func NewCredentialFileName(email, planType, hashAccountID string) string {
+	if strings.TrimSpace(hashAccountID) != "" {
+		planType = ""
+	}
+	return CredentialFileName(email, planType, hashAccountID, true)
+}
+
 // CredentialFileName returns the filename used to persist Codex OAuth credentials.
 // The account hash is included when available to keep accounts with the same email
 // and plan distinct. The legacy email-based format remains the fallback.

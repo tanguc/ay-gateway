@@ -59,8 +59,8 @@ func TestBuildAuthRecord_PlanTypeDefaultsToFreeWhenMissing(t *testing.T) {
 	if storage.PlanType != "free" {
 		t.Errorf("storage.PlanType = %q, want free", storage.PlanType)
 	}
-	if !strings.HasSuffix(auth.FileName, "-free.json") {
-		t.Errorf("auth.FileName = %q, want suffix -free.json", auth.FileName)
+	if !strings.HasSuffix(auth.FileName, "-user@example.com.json") {
+		t.Errorf("auth.FileName = %q, want no plan in it", auth.FileName)
 	}
 }
 
@@ -97,7 +97,7 @@ func TestBuildAuthRecord_PlanTypeExtractedWhenPresent(t *testing.T) {
 	if storage.PlanType != "plus" {
 		t.Errorf("storage.PlanType = %q, want plus", storage.PlanType)
 	}
-	if !strings.HasSuffix(auth.FileName, "-plus.json") {
-		t.Errorf("auth.FileName = %q, want suffix -plus.json", auth.FileName)
+	if !strings.HasSuffix(auth.FileName, "-user@example.com.json") {
+		t.Errorf("auth.FileName = %q, want no plan in it", auth.FileName)
 	}
 }

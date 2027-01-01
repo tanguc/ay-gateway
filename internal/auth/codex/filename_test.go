@@ -86,3 +86,14 @@ func TestCredentialFileName(t *testing.T) {
 		})
 	}
 }
+
+func TestNewCredentialFileName(t *testing.T) {
+	for want, got := range map[string]string{
+		"codex-abc12345-user@example.com.json": NewCredentialFileName("user@example.com", "plus", "abc12345"),
+		"codex-user@example.com-plus.json":     NewCredentialFileName("user@example.com", "plus", ""),
+	} {
+		if got != want {
+			t.Errorf("name = %q, want %q", got, want)
+		}
+	}
+}
