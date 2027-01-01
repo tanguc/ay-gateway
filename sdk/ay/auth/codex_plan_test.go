@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -244,6 +245,26 @@ func TestAPlanThatEndedBeforeTheStart(t *testing.T) {
 			if _, ended := auth.PlanEnded(time.Now()); ended != c.ended {
 				t.Errorf("ended = %v, want %v", ended, c.ended)
 			}
+
+			// the gateway reads the files it finds at the start this way
+			m = NewManager(&loginFiles{auth}, &FillFirstSelector{}, nil)
+			for range 2 {
+				if err := m.Load(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+				loaded, _ := m.GetByID(c.id)
+				if _, ended := loaded.PlanEnded(time.Now()); ended != c.ended {
+					t.Errorf("loaded: ended = %v, want %v", ended, c.ended)
+				}
+			}
 		})
 	}
 }
+
+type loginFiles struct{ auth *Auth }
+
+func (f *loginFiles) List(context.Context) ([]*Auth, error) {
+	return []*Auth{{ID: f.auth.ID, Provider: f.auth.Provider, Status: StatusActive, Metadata: maps.Clone(f.auth.Metadata)}}, nil
+}
+func (*loginFiles) Save(context.Context, *Auth) (string, error) { return "", nil }
+func (*loginFiles) Delete(context.Context, string) error        { return nil }

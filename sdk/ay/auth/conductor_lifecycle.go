@@ -1247,6 +1247,13 @@ func (m *Manager) Load(ctx context.Context) error {
 		m.authEpochs[auth.ID] = max(m.authEpochs[auth.ID], auth.RegistrationEpoch) + 1
 		auth.RegistrationEpoch = m.authEpochs[auth.ID]
 		auth.Generation = 1
+		if prev, exists := previousAuths[auth.ID]; !exists || prev == nil {
+			if endedBeforeTheStart(auth) {
+				auth.planEnded, auth.planRefusedAt = true, now
+			}
+		} else {
+			auth.planEnded, auth.planRefusedAt = prev.planEnded, prev.planRefusedAt
+		}
 		if prev, exists := previousAuths[auth.ID]; exists && prev != nil {
 			auth.antigravityEnumRegistration = prev.antigravityEnumRegistration
 			auth.CredentialVersion = max(auth.CredentialVersion, prev.CredentialVersion)
