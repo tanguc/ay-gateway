@@ -4441,3 +4441,22 @@ func TestConvertClaudeRequestToAntigravity_SkipsEmptyPartsAndMalformedInlineData
 		}
 	})
 }
+
+// a map parameter keeps its own keys on gemini: the placeholder fields are for claude only
+func TestConvertClaudeRequestToAntigravity_PlaceholderFieldsOnlyForClaude(t *testing.T) {
+	input := []byte(`{"messages":[{"role":"user","content":"x"}],"tools":[{"name":"set_labels","input_schema":{"type":"object","required":["labels"],"properties":{"labels":{"type":"object","additionalProperties":{"type":"string"}}}}}]}`)
+	const placeholder = "request.tools.0.functionDeclarations.0.parametersJsonSchema.properties.labels.properties.reason"
+	for model, want := range map[string]bool{
+		"gemini-4-carbon-high":  false,
+		"gemini-3.5-flash-lite": false,
+		"claude-sonnet-4-6":     true,
+	} {
+		out, err := ConvertClaudeRequestToAntigravity(model, input, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ojson.GetBytes(out, placeholder).Exists(); got != want {
+			t.Errorf("%s: placeholder present = %v, want %v\n%s", model, got, want, out)
+		}
+	}
+}

@@ -857,8 +857,8 @@ func convertClaudeRequestToAntigravityWithWebSearchContext(ctx context.Context, 
 			}
 			inputSchemaResult := toolResult.Get("input_schema")
 			if inputSchemaResult.Exists() && inputSchemaResult.IsObject() {
-				// Sanitize the input schema for Antigravity API compatibility
-				inputSchema := util.CleanJSONSchemaForAntigravity(inputSchemaResult.Raw)
+				// only claude needs the placeholder fields; on gemini they end up in the tool's arguments
+				inputSchema := util.CleanJSONSchemaForAntigravityTool(inputSchemaResult.Raw, util.IsClaudeModel(modelName))
 				toolDoc := ojson.NewDocString(toolResult.Raw)
 				_ = toolDoc.Delete("input_schema")
 				_ = toolDoc.SetRaw("parametersJsonSchema", inputSchema)
