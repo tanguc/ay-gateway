@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { setZone } from "@/lib/format";
-import { api } from "./client";
-import { isCode } from "./errors";
+import { api, often } from "./client";
 
 // GET /usage/stats, the same as /v8/management/observability/usage/stats
 
@@ -91,13 +90,13 @@ const alike = (before: unknown, now: StatsQuery) =>
   !!before && (["group_by", "bucket", "from", "to", "activity"] as const).every((f) => (before as StatsQuery)[f] === now[f]);
 
 /** keep: the last answer stays while other filters or another order load. fresh: for how long it is not asked again, in ms */
-export function useStats(query: StatsQuery, options: { enabled?: boolean; every?: number; keep?: boolean; fresh?: number } = {}) {
+export function useStats(query: StatsQuery, options: { enabled?: boolean; every?: boolean; keep?: boolean; fresh?: number } = {}) {
   return useQuery({
     queryKey: ["usage", "stats", query],
     queryFn: ({ signal }) => api.get<UsageStats>("/usage/stats", { query, signal }),
     enabled: options.enabled,
     // an undefined one would take the place of the default
-    ...(options.every && { refetchInterval: (query: { state: { error: Error | null } }) => (isCode(query.state.error, "unreachable") ? 10_000 : options.every) }),
+    ...(options.every && { refetchInterval: often }),
     ...(options.fresh !== undefined && { staleTime: options.fresh }),
     ...(options.keep && { placeholderData: (last: UsageStats | undefined, before?: { queryKey: readonly unknown[] }) => (alike(before?.queryKey[2], query) ? last : undefined) }),
   });
@@ -133,6 +132,6 @@ export function useForecast(enabled: boolean) {
     queryKey: ["forecast"],
     queryFn: ({ signal }) => api.get<{ forecasts: Forecast[] | null }>("/usage/forecast", { signal }).then((a) => a.forecasts ?? []),
     enabled,
-    refetchInterval: 60_000,
+    refetchInterval: often,
   });
 }

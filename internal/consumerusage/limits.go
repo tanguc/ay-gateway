@@ -200,6 +200,28 @@ func (d limitsDay) addAll(o limitsDay) {
 	}
 }
 
+// addNow ends each line with what is known right now: the history takes a value
+// every limitsEvery only.
+func (d limitsDay) addNow(accounts []Account, now time.Time) {
+	for _, a := range accounts {
+		if a.ObservedAt.IsZero() || a.ObservedAt.After(now) {
+			continue
+		}
+		for window, p := range limitWindows(a) {
+			points := d[a.ID][window]
+			last := limitPoint{}
+			for _, one := range points {
+				if one[0] >= last[0] {
+					last = one
+				}
+			}
+			if len(points) == 0 || last[1] != p[1] && last[0] < p[0] {
+				d.add(a.ID, window, p)
+			}
+		}
+	}
+}
+
 // LimitLine is how one window of an account filled up.
 type LimitLine struct {
 	Account  string `json:"account"`
@@ -230,6 +252,12 @@ func (r *Recorder) Limits(ctx context.Context, from, to time.Time, account strin
 		r.mu.Unlock()
 	}
 	r.storeMu.Unlock()
+	r.mu.Lock()
+	list := r.accounts
+	r.mu.Unlock()
+	if now := r.now(); list != nil && to.After(now.Add(-limitsEvery)) {
+		sum.addNow(list(), now)
+	}
 	names := r.about(ctx)
 	lines = []LimitLine{}
 	for id, windows := range sum {

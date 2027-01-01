@@ -2,17 +2,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { Link, type NavigateOptions, Redirect, Route, Router, Switch, useLocation, useRouter } from "wouter";
 import { useAccounts } from "@/api/accounts";
+import { lastHeard, line, watchChanges } from "@/api/events";
 import { useCan, useMe } from "@/api/session";
 import { useZone } from "@/api/usage";
 import { Icon, type IconName } from "@/components/icon";
 import { Logo } from "@/components/drawings";
 import { Button, IconButton } from "@/components/ui/button";
+import { Note } from "@/components/ui/note";
 import { Shape } from "@/components/ui/status";
 import { NotAllowed, State } from "@/components/ui/states";
 import { Toaster } from "@/components/ui/toaster";
 import { ConfirmHost } from "@/confirm";
 import { cn } from "@/lib/cn";
-import { plural } from "@/lib/format";
+import { plural, useSecond, useTimes } from "@/lib/format";
 import { holdNav, lazyPage, loadWhenIdle } from "@/lib/lazy-page";
 import { signOut } from "@/lib/sign-out";
 import { type Place, placeAt, places } from "@/routes";
@@ -62,6 +64,8 @@ function Frame() {
   const scroll = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   useZone(can("usage"));
+  const client = useQueryClient();
+  useEffect(() => watchChanges(client), [client]);
   const mayAsk = can("ask", "use");
 
   useEffect(() => {
@@ -109,6 +113,7 @@ function Frame() {
         <TopBar />
         <div className="scrl" ref={scroll}>
           <main className="main outline-none" id="main" ref={main} tabIndex={-1}>
+            <NotLive />
             <Boundary key={now}>
               <Pages />
             </Boundary>
@@ -127,6 +132,23 @@ function Frame() {
     <ConfirmHost />
     <Toaster />
     </>
+  );
+}
+
+/** Numbers that stand still must not look like those of now */
+function NotLive() {
+  return line.use() === "lost" ? <Since /> : null;
+}
+
+function Since() {
+  const now = useSecond();
+  const times = useTimes();
+  // a moment without an answer is nothing to tell
+  if (now.getTime() - lastHeard() < 5000) return null;
+  return (
+    <Note tone="look" role="status" onPage className="mb-5">
+      The gateway does not answer since {times.moment(lastHeard(), now)}. These are its last numbers.
+    </Note>
   );
 }
 

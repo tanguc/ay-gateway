@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "wouter";
 import type { Account } from "@/api/accounts";
-import { api } from "@/api/client";
+import { api, often } from "@/api/client";
 import { useKeys } from "@/api/keys";
 import { useModels } from "@/api/models";
 import { useCan } from "@/api/session";
@@ -38,8 +38,7 @@ export function WhoAnswers({ accounts, shares, unsaved }: { accounts?: Account[]
     queryKey: ["routing", key, model],
     queryFn: ({ signal }) => api.get<Answer>("/routing/answers", { query: { consumer: key, model }, signal }),
     enabled: !!key && !!model,
-    staleTime: 0,
-    refetchInterval: 60_000,
+    refetchInterval: often,
   });
   const keyOptions = (names.includes(key) || !key ? names : [key, ...names]).map((name) => ({ value: name, label: keyName(name) }));
   const ids = models.data?.map((m) => ({ value: m.id, label: m.name || m.id })) ?? [];

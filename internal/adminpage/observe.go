@@ -125,5 +125,5 @@ func (p *Page) liveUsage(c *gin.Context, s session) {
 		noRight(c)
 		return
 	}
-	management.ServeUsageLive(c, management.UsageView{Unnamed: !named, NoHost: !sees}, viewer, check)
+	management.ServeUsageLive(c, management.UsageView{Unnamed: !named, NoHost: !sees, Alive: eventsBeat}, viewer, check)
 }

@@ -266,11 +266,14 @@ func TestAntigravityLookDue(t *testing.T) {
 	now := time.Now()
 	look := antigravityLook{at: now.Add(-6 * time.Minute), requests: 3}
 	idle, used := &ayauth.Auth{Success: 3}, &ayauth.Auth{Success: 4}
-	if look.due(idle, false, now) || !look.due(used, false, now) || !look.due(idle, true, now) || !(antigravityLook{}).due(idle, false, now) || !look.due(idle, false, now.Add(10*time.Minute)) {
+	if look.due(idle, false, false, now) || !look.due(used, false, false, now) || !look.due(idle, true, false, now) || !(antigravityLook{}).due(idle, false, false, now) || !look.due(idle, false, false, now.Add(10*time.Minute)) {
 		t.Error("looked at the wrong time")
 	}
+	if !look.due(idle, false, true, now) || look.due(idle, false, true, look.at.Add(30*time.Second)) {
+		t.Error("with a page open a login is looked at every minute")
+	}
 	look.limited = true
-	if look.due(idle, true, now) {
+	if look.due(idle, true, false, now) {
 		t.Error("a limit is looked at once when it begins")
 	}
 }

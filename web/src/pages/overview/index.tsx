@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useLocation } from "wouter";
-import { type Account, leftOf, limitOf, runsOut, useAccounts } from "@/api/accounts";
+import { type Account, leftOf, limitOf, noLimit, runsOut, useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
 import { isCode, say } from "@/api/errors";
 import { pauseAllKeys, resumeAllKeys, startRules, useConfigFile, useGateway, useReadAgain, whereBroken } from "@/api/gateway";
@@ -16,7 +16,7 @@ import { Button, ButtonLink, TextButton, TextLink } from "@/components/ui/button
 import { Card, Fact, Facts, Row } from "@/components/ui/card";
 import { Meter } from "@/components/ui/charts";
 import { copyText } from "@/components/ui/copy";
-import { Left } from "@/components/ui/limit";
+import { Left, Seen } from "@/components/ui/limit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Loaded, useSlow } from "@/components/ui/states";
 import { Shape, Status, type Tone } from "@/components/ui/status";
@@ -43,7 +43,7 @@ export default function Overview() {
   const keys = useKeys(can("keys"));
   const accounts = useAccounts(can("accounts"));
   const today = times.dayKey(now);
-  const usage = useStats({ group_by: "consumer", from: today, to: today, bucket: "hour", top: 30 }, { enabled: can("usage") && times.ready, every: 60_000 });
+  const usage = useStats({ group_by: "consumer", from: today, to: today, bucket: "hour", top: 30 }, { enabled: can("usage") && times.ready, every: true });
 
   const asked = [can("keys") && keys, can("accounts") && accounts, can("usage") && times.ready && usage].filter((q) => !!q);
   const down = asked.some((q) => isCode(q.error, "unreachable"));
@@ -400,14 +400,25 @@ function RightNow() {
 }
 
 const lowest = (a: Account) => Math.min(leftOf(a, "5h") ?? 101, leftOf(a, "week") ?? 101);
+// what answers nothing at all comes before what is close to that
+const order = (a: Account) => (a.state === "plan_ended" ? -2 : a.state === "limit_reached" ? -1 : lowest(a));
+
+function LeftNow({ a, window }: { a: Account; window: "5h" | "week" }) {
+  return (
+    <>
+      <Left left={leftOf(a, window)} none={noLimit(a)} />
+      <Seen at={leftOf(a, window) === null ? undefined : limitOf(a, window)?.seen_at} />
+    </>
+  );
+}
 
 function Limits({ accounts }: { accounts: Account[] }) {
   const times = useTimes();
   const now = useNow();
   const forecasts = useForecast(useCan()("usage")).data;
   const rows = accounts
-    .filter((a) => a.enabled && a.limits.length)
-    .sort((a, b) => lowest(a) - lowest(b))
+    .filter((a) => a.enabled && (a.limits.length || order(a) < 0))
+    .sort((a, b) => order(a) - order(b))
     .slice(0, 5);
   if (!rows.length) return <p className="sec px-card pb-5">No account has a limit the gateway knows of yet. It learns them from the first answers.</p>;
   const columns: Column<Account>[] = [
@@ -429,22 +440,37 @@ function Limits({ accounts }: { accounts: Account[] }) {
         </>
       ),
     },
-    { id: "five", head: "5 hours left", width: 18, wide: true, sort: (a) => leftOf(a, "5h") ?? -1, cell: (a) => <Left left={leftOf(a, "5h")} none="None" /> },
-    { id: "week", head: "Week left", width: 18, sort: (a) => leftOf(a, "week") ?? -1, cell: (a) => <Left left={leftOf(a, "week")} none="None" /> },
+    { id: "five", head: "5 hours left", width: 18, wide: true, sort: (a) => leftOf(a, "5h") ?? -1, cell: (a) => <LeftNow a={a} window="5h" /> },
+    { id: "week", head: "Week left", width: 18, sort: (a) => leftOf(a, "week") ?? -1, cell: (a) => <LeftNow a={a} window="week" /> },
     {
       id: "then",
       head: "Then",
       width: 24,
-      sort: (a) => a.state === "limit_reached" ? 0 : runsOut(a, forecasts, now)?.at ?? Infinity,
+      sort: (a) => order(a) < 0 ? order(a) : runsOut(a, forecasts, now)?.at ?? Infinity,
       className: "sm thn",
       cell: (a) => {
+        if (a.state === "plan_ended") return <span className="bad b">Plan ended</span>;
+        if (a.state === "limit_reached") {
+          const again = times.until(a.until, now);
+          return (
+            <span className="low b">
+              Limit reached
+              {again && (
+                <>
+                  <br />
+                  works {again}
+                </>
+              )}
+            </span>
+          );
+        }
         const window = (leftOf(a, "week") ?? 101) <= (leftOf(a, "5h") ?? 101) ? "week" : "5h";
         const end = runsOut(a, forecasts, now);
         const low = !!end || lowest(a) < 10;
         const resets = times.until(limitOf(a, window)?.resets_at, now);
         return (
           <span className={low ? "low b" : "sec"}>
-            {a.state === "limit_reached" ? "Limit reached" : end ? `Out in ${span((end.at - now.getTime()) / 1000)}` : low ? "Running out" : "Lasts"}
+            {end ? `Out in ${span((end.at - now.getTime()) / 1000)}` : low ? "Running out" : "Lasts"}
             {resets && (
               <>
                 <br />
@@ -504,7 +530,7 @@ function Busiest({ stats, keys }: { stats: UsageStats; keys?: KeyList }) {
 }
 
 function Apps({ day }: { day: string }) {
-  const { data } = useStats({ group_by: "app", from: day, to: day, top: 4 }, { every: 300_000 });
+  const { data } = useStats({ group_by: "app", from: day, to: day, top: 4 }, { every: true });
   if (!data?.groups.length) return null;
   const parts = data.groups
     .map((g) => ({ name: app(g.app ?? ""), value: tokensOf(g) }))

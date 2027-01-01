@@ -21,6 +21,13 @@ test("a plan that ended needs someone", () => {
   expect(need!.text).toContain("have no other account, so 4 requests were refused today.");
 });
 
+test("a limit that is reached needs someone, also without a number", () => {
+  const accounts = all(new Set()).filter((a) => a.name === "claude-work").map((a) => ({ ...a, state: "limit_reached", limits: [], until: new Date(Date.now() + 2 * 3600_000 + 5000).toISOString() }));
+  const [need] = needsYou({ accounts: accounts as never, times: timesIn("+01:00"), now: new Date() });
+  expect(need).toMatchObject({ tone: "full", title: "claude-work reached its limit" });
+  expect(need!.text).toStartWith("It answers again in 2h 00m. ");
+});
+
 test("hours in UTC land on the clock of the gateway", () => {
   const stats = { buckets: ["2026-12-23T23:00:00Z", "2026-12-24T00:00:00Z"], series: { requests: [4, 7] } };
   expect(byHour(stats as never, "requests", timesIn("+01:00")).slice(0, 3)).toEqual([4, 7, 0]);

@@ -225,6 +225,35 @@ that shows who reaches an account says what is true at that moment:
 The config file counts as well as the running gateway: what is switched off in the file counts as off,
 also in the moment before the gateway has read it.
 
+## What an open page shows
+
+What the gateway knows is on a visible page within a second: accounts, limits, keys, numbers, logs, history and
+settings. The page keeps one stream open, `GET /admin/api/events`. The gateway looks for changes four times a second and
+sends the marks of the parts that changed, or a line of two bytes each second when nothing did:
+
+```
+event: changes
+data: {"limits": "k3v9x21mz", "usage": "k3v9x2a07"}
+```
+
+A mark only says that the part is another one than before. The page then reads what it shows of that part, at most
+every 0.7 seconds, with the routes it has for it. So rights and hidden names stay with the routes, and a page that was
+away compares marks instead of catching up. The parts are `accounts`, `limits`, `seen` (the age of the limits),
+`config`, `usage`, `people`, `history`, `logs`, `messages`, `models` and `prices`, each only for who may read a route
+that has it, and `me`.
+
+- Without the stream for 3.5 seconds the page asks `GET /admin/api/changes` for the same marks once a second, and says so.
+- A hidden tab has no stream and asks for nothing. It catches up when it is looked at.
+- 200 pages can be open, 20 of one person.
+- Limits come from the providers and are as old as their last answer. The page shows that age. It counts in the browser.
+- Every answer to a request brings the limits of its account. The gateway looks up a Claude or Codex sign-in that
+  answers nothing every 15 minutes, and every 60 to 75 seconds while a page is open, one question at a time per provider
+  and the same few for any number of pages. After an error it waits twice as long each time, up to an hour, after
+  a 429 at least 5 minutes or as long as the provider says. It never looks up an account of a scope other than the default
+  one of `account-scope`: those are kept apart for somebody else.
+- What a page reads successfully is not in the access log, or the log on the page would grow because somebody reads it.
+  Changes and refusals are.
+
 ## Logs
 
 The log needs `observability.logs.logging-to-file`, the failed requests `error-request-logs`. Those files

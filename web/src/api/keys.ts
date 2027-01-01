@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { plural, setZone } from "@/lib/format";
 import { list, rememberKeys } from "@/lib/words";
-import { api, part } from "./client";
+import { api, often, part } from "./client";
 
 // GET /consumers. The design calls a consumer a key
 
@@ -132,6 +132,7 @@ export function useKeys(enabled = true) {
       return list;
     },
     enabled,
+    refetchInterval: often,
   });
 }
 

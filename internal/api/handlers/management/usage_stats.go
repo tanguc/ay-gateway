@@ -36,7 +36,10 @@ func UsageAccounts(manager *coreauth.Manager) []consumerusage.Account {
 	if manager == nil {
 		return nil
 	}
-	auths := manager.List()
+	return usageAccountsOf(manager.List())
+}
+
+func usageAccountsOf(auths []*coreauth.Auth) []consumerusage.Account {
 	sameName := map[string]int{}
 	for _, auth := range auths {
 		if auth != nil {
@@ -178,6 +181,9 @@ type UsageView struct {
 	// NoHost leaves out the host of a bought key, for a person who reads the
 	// names of accounts and does not see them
 	NoHost bool
+	// Alive is how often an open stream says that it is there, for a page that
+	// has to know soon when the line is dead. 0 is as for everybody
+	Alive time.Duration
 }
 
 // RefuseUsage answers a key that asks for more than its own usage. It is the

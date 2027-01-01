@@ -52,7 +52,7 @@ export function useSignIn(start: SignInStart, onDone: Props["onDone"]) {
     const timer = setInterval(() => {
       // a lost connection is not the end of the sign-in
       void looking.current().catch(() => {});
-    }, 3000);
+    }, 1000);
     return () => clearInterval(timer);
   }, [start.state]);
 

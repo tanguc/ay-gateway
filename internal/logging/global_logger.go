@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
@@ -114,8 +115,16 @@ func oneLine(text string) string {
 	return out.String()
 }
 
+var lines atomic.Uint64
+
+// Lines counts what was logged since the start, without debug lines.
+func Lines() uint64 { return lines.Load() }
+
 // Format renders a single log entry with custom formatting.
 func (m *LogFormatter) Format(entry *log.Entry) ([]byte, error) {
+	if entry.Level <= log.InfoLevel {
+		lines.Add(1)
+	}
 	var buffer *bytes.Buffer
 	if entry.Buffer != nil {
 		buffer = entry.Buffer

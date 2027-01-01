@@ -234,8 +234,13 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 		tries.From(ctx).Answer(auth.ID, provider, resultModel)
 	}
 	live := livereq.From(ctx)
+	limits := &answerLimits{manager: m, ctx: ctx}
+	if auth != nil && !ephemeralResult {
+		limits.id = auth.ID
+	}
 	go func() {
 		defer close(out)
+		limits.look()
 		if cancelAttempt != nil {
 			defer cancelAttempt()
 		}
@@ -308,6 +313,7 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 			if chunk.Incomplete {
 				sawIncomplete = true
 			}
+			limits.look()
 			if len(chunk.Payload) == 0 {
 				return true
 			}

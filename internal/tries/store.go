@@ -59,6 +59,13 @@ func (s *Store) SetNames(names map[string]string) {
 	s.mu.Unlock()
 }
 
+// Version is another one after each request that is kept.
+func (s *Store) Version() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return uint64(s.seq)
+}
+
 // Forget drops what is in memory, for tests that share the store.
 func (s *Store) Forget() {
 	s.mu.Lock()

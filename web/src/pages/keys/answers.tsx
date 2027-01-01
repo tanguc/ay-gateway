@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { leftOf } from "@/api/accounts";
+import { leftOf, limitOf, noLimit } from "@/api/accounts";
 import { part } from "@/api/client";
 import { useModels } from "@/api/models";
 import { useCan } from "@/api/session";
@@ -7,7 +7,7 @@ import { type Forecast, useForecast } from "@/api/usage";
 import { Button, TextButton, TextLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogBody, DialogFoot } from "@/components/ui/dialog";
-import { Left } from "@/components/ui/limit";
+import { Left, Seen } from "@/components/ui/limit";
 import { Note } from "@/components/ui/note";
 import { cn } from "@/lib/cn";
 import { useNow, useTimes } from "@/lib/format";
@@ -173,13 +173,11 @@ function Socket({ turn: t, place, waits, forecast, seen }: { turn: Turn; place: 
   // the window that ends first is the one that matters
   const mine = (forecast ?? []).filter((f) => f.account === t.id || f.account === a?.id);
   const out = mine.filter((f) => f.state === "runs_out" && f.runs_out_at).sort((x, y) => x.runs_out_at!.localeCompare(y.runs_out_at!))[0];
-  const done = mine.find((f) => f.state === "used_up");
   const until = a?.until && Date.parse(a.until) > now.getTime() ? ` until ${times.moment(a.until, now)}` : "";
   let then: { text: string; className: string };
   if (t.gone) then = { text: "Gone from the gateway", className: "bad" };
   else if (tone === "no") then = { text: howFull(t).text, className: "bad" };
   else if (a?.state === "resting") then = { text: `Rests${until}`, className: "warn b" };
-  else if (done) then = { text: `Limit reached, resets ${times.until(done.resets_at, now)}`, className: "low b" };
   else if (a?.state === "limit_reached") then = { text: `Limit reached${until}`, className: "low b" };
   else if (out) then = { text: `Out ${times.until(out.runs_out_at, now)}`, className: "low b" };
   else if (resets) then = { text: `${mine.some((f) => f.state === "lasts") ? "Lasts, resets" : "Resets"} ${times.until(resets, now)}`, className: "sec" };
@@ -198,7 +196,8 @@ function Socket({ turn: t, place, waits, forecast, seen }: { turn: Turn; place: 
       </span>
       {seen && !t.gone && (
         <span className="lft">
-          {week !== null || five !== null ? <Left left={week ?? five}>{week !== null ? "of the week left" : "of 5 hours left"}</Left> : <span className="sm dim">{tone === "no" ? "No numbers" : "No limit known"}</span>}
+          {week !== null || five !== null ? <Left left={week ?? five}>{week !== null ? "of the week left" : "of 5 hours left"}</Left> : a && tone !== "no" && <span className="sm dim">{noLimit(a)}</span>}
+          {a && <Seen at={(week !== null ? limitOf(a, "week") : five !== null ? limitOf(a, "5h") : undefined)?.seen_at} />}
         </span>
       )}
       <span className={cn("thn sm", then.className)}>{then.text}</span>

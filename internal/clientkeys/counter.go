@@ -173,6 +173,7 @@ func (p *Policy) count(c *counter, at time.Time, tokens, reads, estimated int64)
 	}
 	c.changedLocked()
 	c.mu.Unlock()
+	p.counted.Add(1)
 	p.schedule(flushDelay)
 }
 
@@ -314,8 +315,12 @@ func (p *Policy) Reset(ctx context.Context, id string) error {
 	c.Day, c.Month, c.recent, c.loaded = Period{}, Period{}, nil, true
 	c.rollLocked(p.now())
 	c.saved = c.changes
+	p.counted.Add(1)
 	return nil
 }
+
+// Version is another one after each change of a count.
+func (p *Policy) Version() uint64 { return p.counted.Load() }
 
 // StoreReady reports whether counts can be saved.
 func (p *Policy) StoreReady() bool {

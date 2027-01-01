@@ -210,6 +210,9 @@ export function timesIn(tz: string) {
   };
 }
 
+/** Today where the gateway is, "" before its zone is known */
+export const dayNow = () => (zone ? timesIn(zone).dayKey() : "");
+
 /** Times in the zone of the gateway. A hook, because the zone comes with the first answer */
 export function useTimes(): Times {
   const tz = useSyncExternalStore(
@@ -222,32 +225,38 @@ export function useTimes(): Times {
   return timesIn(tz);
 }
 
-// one timer for every "3 min ago" on the page
-let tick = Date.now();
-let timer: ReturnType<typeof setInterval> | undefined;
-const tickWatchers = new Set<() => void>();
-
-/** Now, renewed every 20 seconds */
-export function useNow(): Date {
-  const at = useSyncExternalStore(
-    (call) => {
-      tickWatchers.add(call);
-      timer ??= setInterval(() => {
-        tick = Date.now();
-        for (const one of tickWatchers) one();
-      }, 20_000);
-      return () => {
-        tickWatchers.delete(call);
-        if (!tickWatchers.size) {
-          clearInterval(timer);
-          timer = undefined;
-        }
-      };
-    },
-    () => tick,
-  );
-  return new Date(at);
+/** One timer for all that show the time. In a hidden tab it does nothing */
+function clockOf(every: number) {
+  let tick = Date.now();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const watchers = new Set<() => void>();
+  const turn = () => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    tick = Date.now();
+    for (const one of watchers) one();
+  };
+  const watch = (call: () => void) => {
+    watchers.add(call);
+    if (!timer) {
+      tick = Date.now(); // it stood still while nobody looked
+      timer = setInterval(turn, every);
+      document.addEventListener("visibilitychange", turn);
+    }
+    return () => {
+      watchers.delete(call);
+      if (watchers.size) return;
+      clearInterval(timer);
+      timer = undefined;
+      document.removeEventListener("visibilitychange", turn);
+    };
+  };
+  return () => new Date(useSyncExternalStore(watch, () => tick));
 }
+
+/** Now, renewed every 20 seconds, for every "3 min ago" on the page */
+export const useNow = clockOf(20_000);
+/** The same each second, for an age that counts. Only in the smallest part that shows it */
+export const useSecond = clockOf(1000);
 
 /** The day n days after a day of the gateway: addDays("2026-01-02", -1) */
 export function addDays(day: string, n: number) {

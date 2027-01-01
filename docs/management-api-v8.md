@@ -205,6 +205,8 @@ retain the corresponding business operation's fields.
 | `/models` | GET | List every model with its accounts, other names, keys and price, see [Models a key can use](#models-a-key-can-use). |
 | `/observability/requests/tries` | GET | Get the accounts tried for failed requests, and refusals, see [Tries](#tries). |
 | `/observability/audit` | GET | List management changes, see [Audit trail](#audit-trail). |
+| `/accounts/limits` | GET | The limits of every account that has some, as `/accounts` lists them, in `limits` by account id. Small enough to ask for each second. |
+| `/consumer-counts` | GET | `last_used_at` of every client key and `use`, what counts towards its limits, by name, as in `/consumers`. Small enough to ask for each second. |
 | `/consumers` | GET, POST | List client keys, or make one limited to chosen accounts. |
 | `/consumers/<name>` | DELETE | Revoke a consumer. |
 | `/consumers/<name>/answers` | GET | Dry run: which account would answer, see [Who answers](#who-answers). |
@@ -701,7 +703,7 @@ form for every format:
 {"accounts": [
   {"id": "claude-acme.json", "kind": "plan", "provider": "claude", "format": "claude", "name": "dev@example.com",
    "note": "", "enabled": true, "state": "active", "until": null, "billing": "plan",
-   "limits": [{"window": "5h", "used_percent": 41.5, "resets_at": "2026-01-02T08:00:00Z"}],
+   "limits": [{"window": "5h", "used_percent": 41.5, "resets_at": "2026-01-02T08:00:00Z", "seen_at": "2026-01-02T06:12:40Z"}],
    "priority": 0, "account_ids": ["claude-acme.json"], "used_by": {"consumers": ["bot"]}},
   {"id": "openai-compatibility/0", "kind": "bought_key", "provider": "openai-compatibility", "format": "openai",
    "name": "acme", "address": "https://api.example.com/v1", "group": 0, "note": "", "enabled": true, "state": "active",
@@ -719,6 +721,7 @@ form for every format:
 - `needs_verification` is a login that Google refuses until its owner confirms the account, on the page in `verify_url`.
   All its models rest and requests go to the next account. It is tried again after a day, at `until`. An answer, also one
   to a test of the account, or a new sign-in ends it at once. `GET /credentials` marks it with `needs_verification: true`.
+- `seen_at` of a limit is when the provider said so, in an answer or when the gateway asked.
 - `plan_ended` is a Claude login that Anthropic refuses with a 403 `oauth_not_allowed_for_organization`, because its plan
   ended or a payment is due. All its models rest and requests go to the next account. It is tried again after 30 minutes,
   at `until`, which is `null` once it may be tried. The state stays until an answer, a limit of the plan or a new
@@ -1264,6 +1267,7 @@ The first `usage` event has everything, the next ones only the parts that change
 - `today` starts at midnight in `tz`, and then a new event with `"full": true` follows.
 - `recent` is the last 5 minutes, in steps of 5 seconds. It falls to zero without new requests.
 - Changes within 250 ms come as one event. A comment line comes every 15 seconds.
+- The stream is never compressed: an encoder takes up to 2.6 MB of memory for as long as a stream is open.
 - `event: end` with a `reason` comes before the gateway closes the stream: `shutting_down`,
   `usage_access_changed`, or the code a request of the key would get, like `client_key_paused`.
 

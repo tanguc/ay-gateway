@@ -1,6 +1,6 @@
 import { base } from "@/lib/base";
 import { toast } from "@/lib/toast";
-import { ApiError, wordsFor } from "./errors";
+import { ApiError, isCode, wordsFor } from "./errors";
 import { end, token, wrongHost } from "./session";
 
 type Query = Record<string, string | number | boolean | string[] | undefined>;
@@ -66,6 +66,12 @@ export const api = {
   patch: <T>(path: string, body: unknown, options?: Options) => json<T>("PATCH", path, body, options),
   delete: <T>(path: string, options?: Options) => json<T>("DELETE", path, undefined, options),
 };
+
+/**
+ * A net below events.ts, which says what changed within a second: what it does not know of is a minute old
+ * at most. And these requests keep the session of somebody who only looks. TanStack Query stops in a hidden tab
+ */
+export const often = (query: { state: { error: Error | null } }) => (isCode(query.state.error, "unreachable") ? 10_000 : 60_000);
 
 /** A name or an id as one part of a path */
 export const part = encodeURIComponent;

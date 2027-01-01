@@ -267,22 +267,26 @@ type antigravityLook struct {
 	limited  bool
 }
 
-func (l antigravityLook) due(auth *ayauth.Auth, limited bool, now time.Time) bool {
+func (l antigravityLook) due(auth *ayauth.Auth, limited, open bool, now time.Time) bool {
 	wait := antigravityLookIdle
 	if auth.Success+auth.Failed != l.requests {
 		wait = antigravityLookUsed
+	}
+	if open {
+		wait = planLookOpen // as for the other providers, see plan_watch.go
 	}
 	return l.at.IsZero() || limited && !l.limited || now.Sub(l.at) >= wait
 }
 
 func (s *Server) lookAtAntigravity(ctx context.Context, seen map[string]antigravityLook, now time.Time) {
+	open := s.backOffice != nil && s.backOffice.Open()
 	for _, auth := range s.antigravityLogins() {
 		if ctx.Err() != nil {
 			return
 		}
 		state, _ := management.AccountState(auth, now)
 		limited := state == "limit_reached"
-		if !seen[auth.ID].due(auth, limited, now) {
+		if !seen[auth.ID].due(auth, limited, open, now) {
 			continue
 		}
 		seen[auth.ID] = antigravityLook{at: now, requests: auth.Success + auth.Failed, limited: limited}

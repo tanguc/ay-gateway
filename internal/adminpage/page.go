@@ -101,6 +101,9 @@ type Options struct {
 	// SentHeaders are the values of the headers the config sends to providers.
 	// For some accounts they are the key, whatever the header is called
 	SentHeaders func() []string
+	// Marks says how each part of what the pages show is now, by a number that is
+	// another one after a change, see events.go
+	Marks func() map[string]uint64
 	// Hold keeps a request while the accounts load after a start
 	Hold func(*gin.Context)
 	// OwnPort is the port the gateway listens on, see ModelQuestion
@@ -120,6 +123,7 @@ type Page struct {
 	guesses  *guesses
 	checks   *checks
 	lines    *adminaudit.Lines
+	events   *events
 }
 
 // New returns the page. The sessions of the management key live in memory and
@@ -134,6 +138,9 @@ func New(opts Options) *Page {
 	if opts.OwnPort == nil {
 		opts.OwnPort = func() int { return 0 }
 	}
+	if opts.Marks == nil {
+		opts.Marks = func() map[string]uint64 { return nil }
+	}
 	if opts.Hold == nil {
 		opts.Hold = func(*gin.Context) {}
 	}
@@ -146,7 +153,7 @@ func New(opts Options) *Page {
 	if opts.TrustedProxy == nil {
 		opts.TrustedProxy = func(string) bool { return false }
 	}
-	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), connects: newTries(), codes: newTries(), secrets: newTries(), guesses: newGuesses(), checks: newChecks(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople)}
+	return &Page{opts: opts, sessions: newSessions(), tries: newTries(), connects: newTries(), codes: newTries(), secrets: newTries(), guesses: newGuesses(), checks: newChecks(), lines: adminaudit.NewLines(opts.Gateway.RecordPeople), events: newEvents(opts.Marks)}
 }
 
 // Register adds the page's routes. The gateway refuses other websites on its
@@ -165,6 +172,7 @@ func (p *Page) Register(engine *gin.Engine) {
 	p.registerComputers(api)
 	p.registerOpen(api)
 	p.registerRestart(api)
+	p.registerEvents(api)
 	p.registerAsk(api)
 	p.registerDevices(engine)
 }

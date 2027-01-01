@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/MoeForge/moego/json"
@@ -218,8 +219,11 @@ func writeAudit(e adminaudit.Entry) error {
 // the function that writes it once the request is done. The answer is held
 // back until then, so that it can say when the record failed.
 func (h *Handler) AuditUnrouted(c *gin.Context) func() {
-	if !auditedAction(c.Request.Method, c.Request.URL.Path) || !adminaudit.Default().Enabled() {
+	if !auditedAction(c.Request.Method, c.Request.URL.Path) {
 		return func() {}
+	}
+	if !adminaudit.Default().Enabled() {
+		return func() { actions.Add(1) }
 	}
 	target := auditTarget(c)
 	secrets := append(h.clientKeys(), managementKeyFrom(c.Request))
@@ -262,9 +266,15 @@ func (h *Handler) AuditUnrouted(c *gin.Context) func() {
 		if err != nil {
 			held.warn()
 		}
+		actions.Add(1) // before the answer: who gets it can look at once
 		held.send()
 	}
 }
+
+var actions atomic.Uint64
+
+// Actions counts the requests that could change something, after each of them.
+func Actions() uint64 { return actions.Load() }
 
 // heldAnswer keeps an answer in memory until the audit line is written. A
 // handler that flushes or takes over the connection gets it sent at once.

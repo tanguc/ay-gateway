@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { percent } from "@/lib/format";
+import { percent, useSecond, useTimes } from "@/lib/format";
 
 /** White from 25% on, amber below, orange below 10% */
 export function tone(left: number): "w" | "a" | "o" {
@@ -34,4 +34,13 @@ export function Left({ left, children, none = "No limit" }: { left: number | nul
       <LimitBar left={left} />
     </>
   );
+}
+
+/** How old a limit is: the provider says it with an answer, and it can be long since the last one */
+export function Seen({ at }: { at?: string }) {
+  const now = useSecond();
+  const times = useTimes();
+  if (!at) return null;
+  const s = Math.floor((now.getTime() - Date.parse(at)) / 1000);
+  return <span className="sm dim block tabular-nums">seen {s < 1 ? "now" : s < 60 ? `${s} s ago` : times.ago(at, now)}</span>;
 }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { store } from "@/lib/store";
-import { api, part } from "./client";
+import { api, often, part } from "./client";
 import { useMe } from "./session";
 
 // The computers of a person: ay on them gets the keys of that person by itself
@@ -22,8 +22,7 @@ export function useComputers(enabled = true) {
     queryKey: ["computers"],
     queryFn: ({ signal }) => api.get<{ devices: Computer[] | null }>("/me/devices", { signal }).then((a) => a.devices ?? []),
     enabled: enabled && !!me?.person,
-    // what waits goes away by itself, when the computer asks the next time
-    refetchInterval: 30_000,
+    refetchInterval: often,
   });
 }
 

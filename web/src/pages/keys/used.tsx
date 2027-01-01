@@ -37,7 +37,7 @@ export function Used({ row }: { row: Row }) {
     zoom ?? (span === "24h" ? { from: iso(hour - 23 * 3600_000), to: iso(hour + 3600_000), bucket: "hour" } : { from: addDays(today || "2026-01-01", span === "7d" ? -6 : -29), to: today, bucket: "day" });
   const by = named ? split : "model";
   // no key uses that many models, so the list is whole
-  const query = useStats({ group_by: by, consumer: row.id, top: 40, ...when }, { enabled: times.ready, ...(!zoom && { every: 60_000 }) });
+  const query = useStats({ group_by: by, consumer: row.id, top: 40, ...when }, { enabled: times.ready, ...(!zoom && { every: true }) });
   const back = () => setZooms((all) => all.slice(0, -1));
   const pick = (
     <Segmented

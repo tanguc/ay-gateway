@@ -124,6 +124,7 @@ func (s *Server) claudeUsageFor(ctx context.Context, auth *ayauth.Auth) claudeUs
 	if token == "" {
 		return claudeUsageResult{status: http.StatusServiceUnavailable, errMsg: "the gateway holds no access token for this login"}
 	}
+	defer s.oneQuestion(auth.ID)()
 	answer, ok := claudeUsageCached(auth)
 	if !ok {
 		answer = s.fetchClaudeUsage(ctx, auth, token)

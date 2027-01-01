@@ -158,6 +158,7 @@ func (s *Server) codexUsageFor(ctx context.Context, auth *ayauth.Auth) codexUsag
 		return codexUsageAnswer{status: http.StatusServiceUnavailable}
 	}
 	identity := sha256Hex(account + "\x00" + token)
+	defer s.oneQuestion(auth.ID)()
 	if cached, ok := s.codexUsageCache.Load(auth.ID); ok {
 		if answer := cached.(codexUsageAnswer); answer.identity == identity && time.Now().Before(answer.until) {
 			return answer

@@ -102,3 +102,6 @@ export function list(names: string[], most = 3) {
   const shown = names.length > most ? [...names.slice(0, most - 1), `${names.length - most + 1} more`] : names;
   return shown.length < 2 ? (shown[0] ?? "") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
 }
+
+/** For a limit nobody has said yet, the same words everywhere */
+export const limitNotKnown = "Limit not known";

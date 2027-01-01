@@ -2484,9 +2484,13 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 		if planEnded {
 			notePlanEnded(auth, result.Error, now)
 		} else if _, ended := auth.PlanEnded(now); !ended && !result.SkipQuotaObservation {
-			auth.Quota.ObserveResponseHeadersForProvider(result.Provider, responseHeaders, now)
+			came := internallogging.ResponseHeadersAt(ctx)
+			if came.IsZero() {
+				came = now
+			}
+			auth.Quota.observeNewer(result.Provider, responseHeaders, came)
 			if modelState != nil {
-				modelState.Quota.ObserveResponseHeadersForProvider(result.Provider, responseHeaders, now)
+				modelState.Quota.observeNewer(result.Provider, responseHeaders, came)
 			}
 		}
 

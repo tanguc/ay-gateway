@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/clientkeys"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/consumers"
@@ -614,4 +615,45 @@ func TestTheLiveStreamEndsWithTheRight(t *testing.T) {
 	next()
 	admin.ok(t, "DELETE", "/session", nil)
 	ends(next, "signed_out")
+}
+
+// An encoder is 1 to 2.6 MB for as long as a stream is open.
+func TestLiveStreamsAreNotCompressed(t *testing.T) {
+	e := newPeopleEnv(t, peopleSetting)
+	owner := e.owner(t)
+	on := true
+	packs := gin.New()
+	packs.Use(responseCompressionMiddleware(&config.Config{ServerResponseCompression: config.ResponseCompressionConfig{Enabled: &on, MinBytes: 1}}))
+	packs.Any("/*path", func(c *gin.Context) { e.server.engine.ServeHTTP(c.Writer, c.Request) })
+	consumerusage.Default().SetActive(func() bool { return true })
+	t.Cleanup(func() { consumerusage.Default().SetActive(nil) })
+	srv := httptest.NewServer(packs)
+	t.Cleanup(srv.Close)
+	for _, encoding := range []string{"zstd", "gzip", "gzip, deflate, br, zstd"} {
+		for path, encoded := range map[string]bool{"/usage/live": false, "/accounts": true} {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/admin/api"+path, nil)
+			req.Host = "127.0.0.1:8317"
+			req.Header.Set("Accept-Encoding", encoding)
+			req.Header.Set("Sec-Fetch-Site", "same-origin")
+			req.Header.Set("X-Ay-Admin-Token", owner.token)
+			req.AddCookie(owner.cookie)
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			got := res.Header.Get("Content-Encoding")
+			if res.StatusCode != 200 || (got != "identity") != encoded || got == "" {
+				t.Errorf("%s with %q = %d, encoding %q", path, encoding, res.StatusCode, got)
+			}
+			if encoded {
+				continue
+			}
+			if line, err := bufio.NewReader(res.Body).ReadString('\n'); err != nil || line != "event: usage\n" {
+				t.Errorf("%s starts with %q, %v", path, line, err)
+			}
+		}
+	}
 }

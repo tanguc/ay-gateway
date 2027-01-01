@@ -5,6 +5,7 @@ import { Segmented } from "@/components/ui/choice";
 import { Empty, Loaded } from "@/components/ui/states";
 import { Shape } from "@/components/ui/status";
 import { useTimes } from "@/lib/format";
+import { useReading } from "@/lib/reading";
 import { type Level, type Message, useMessages } from "./data";
 import { timeOf } from "./time";
 
@@ -13,6 +14,7 @@ const levels = [
   { value: "warning" as const, label: "Warnings" },
   { value: "error" as const, label: "Errors" },
 ];
+const none: Message[] = [];
 const nothing = { info: "Nothing yet", warning: "No warnings and no errors", error: "No errors" };
 
 /** The gateway's own messages */
@@ -20,6 +22,7 @@ export function Says() {
   const can = useCan();
   const [level, setLevel] = useState<Level>("info");
   const log = useMessages(level);
+  const rows = useReading(log.data?.rows ?? none, (one) => one.id, level);
   return (
     <>
       <div className="flt">
@@ -27,7 +30,7 @@ export function Says() {
       </div>
       <section className="card" aria-label="What the gateway says">
         <Loaded what="The log" query={log}>
-          {({ to_file, rows }) => {
+          {({ to_file }) => {
             if (!to_file) {
               return (
                 <Empty icon="log" title="The gateway keeps no log" action={can("settings", "change") && <ButtonLink to="/settings#logs">Open Settings</ButtonLink>}>
@@ -38,9 +41,8 @@ export function Says() {
             if (!rows.length) return <Empty icon="check" title={nothing[level]} />;
             return (
               <>
-                {rows.map((one, i) => (
-                  // the same line can be there twice
-                  <Line key={`${one.time} ${i}`} one={one} />
+                {rows.map((one) => (
+                  <Line key={one.id} one={one} />
                 ))}
                 {log.hasNextPage && (
                   <div className="flex justify-end border-t border-border px-card py-3">

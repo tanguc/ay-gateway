@@ -1,4 +1,4 @@
-import { type Account, leftOf, limitOf, runsOut } from "@/api/accounts";
+import { type Account, leftOf, limitOf, noLimit, runsOut } from "@/api/accounts";
 import type { AuditEntry } from "@/api/audit";
 import type { Forecast } from "@/api/usage";
 import type { Tone } from "@/components/ui/status";
@@ -6,7 +6,7 @@ import { addDays, dayName, span, type Times } from "@/lib/format";
 import { list, provider } from "@/lib/words";
 import type { LimitHistory, PlanModel, Settings } from "./api";
 
-export { runsOut };
+export { noLimit, runsOut };
 
 const formats: Record<string, string> = { claude: "Claude compatible", gemini: "Gemini compatible", openai: "OpenAI compatible", "openai-responses": "OpenAI compatible" };
 export const speaks = (a: Account) => formats[a.format] ?? provider(a.provider);
@@ -25,23 +25,27 @@ export function nowOf(a: Account, forecasts: Forecast[] | undefined, times: Time
   if (a.state === "needs_verification") return { tone: "out", text: "Verify account", look: true };
   if (a.state === "plan_ended") return { tone: "out", text: "Plan ended", look: true };
   if (a.state === "error") return { tone: "out", text: "Does not work", look: true };
-  if (a.state === "limit_reached") return { tone: "full", text: `Full${until}`, look: true };
+  if (a.state === "limit_reached") return { tone: "full", text: `Limit reached${until}`, look: true };
   if (a.state === "resting") return { tone: "soon", text: `Rests${until}`, look: false };
   const out = runsOut(a, forecasts, now);
   if (out) return { tone: "full", text: `Out in ${span((out.at - now.getTime()) / 1000)}`, look: true };
   return { tone: "ok", text: "Works", look: false };
 }
 
-/** In place of a limit that isn't there */
-export function noLimit(a: Account) {
-  if (a.kind === "bought_key") return "Pay by use";
-  return a.state === "needs_sign_in" ? "Signed out" : a.state === "plan_ended" ? "Plan ended" : "No limits";
+/** Where a plan is paid, null for a provider whose page is not known */
+export function billingOf(a: Pick<Account, "provider">) {
+  if (a.provider === "claude") return { text: "Open billing at Claude", href: "https://claude.ai/settings/billing" };
+  return a.provider === "codex" ? { text: "Open ChatGPT", href: "https://chatgpt.com/" } : null;
 }
 
-export const billing = "https://claude.ai/settings/billing";
-
-export function planEnded(a: Pick<Account, "until">, times: Times, now: Date) {
-  return `Anthropic refuses this login: its Claude plan has ended or a payment is due.${a.until ? ` It is tried again at ${times.moment(a.until, now)}.` : ""}`;
+export function planEnded(a: Pick<Account, "provider" | "until">, times: Times, now: Date) {
+  const why =
+    a.provider === "claude"
+      ? "Anthropic refuses this login: its Claude plan has ended or a payment is due."
+      : a.provider === "codex"
+        ? "The paid ChatGPT plan of this account has ended. It stays so until a model answers here again."
+        : "The plan of this account has ended.";
+  return `${why}${a.until ? ` It is tried again at ${times.moment(a.until, now)}.` : ""}`;
 }
 
 /** Signed out, then bad, then the least left. Without limits, then turned off, last */

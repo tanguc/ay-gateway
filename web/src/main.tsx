@@ -12,6 +12,8 @@ const client = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 10_000,
+      // events.ts compares what changed while the tab was hidden
+      refetchOnWindowFocus: false,
       // a refusal stays a refusal, only a lost connection is worth another try
       retry: (n, e) => n < 1 && e instanceof ApiError && e.code === "unreachable",
       retryDelay: 1000,

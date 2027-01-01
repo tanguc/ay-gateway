@@ -1,4 +1,4 @@
-import { type Account, leftOf } from "@/api/accounts";
+import { type Account, leftOf, noLimit } from "@/api/accounts";
 import { type Key, type KeyList, type KeyRules, reachOf } from "@/api/keys";
 import type { Tone } from "@/components/ui/status";
 import { accountLabel, distinctLabels } from "@/lib/find";
@@ -46,7 +46,7 @@ export function howFull(c: Choice): { text: string; tone: "sec" | "low" | "bad" 
   const [week, five] = [leftOf(c.account, "week"), leftOf(c.account, "5h")];
   if (week !== null) return { text: `${percent(week)} of the week left`, tone: week < 10 ? "low" : "sec" };
   if (five !== null) return { text: `${percent(five)} of 5 hours left`, tone: five < 10 ? "low" : "sec" };
-  return { text: "No limit known", tone: "sec" };
+  return { text: noLimit(c.account), tone: "sec" };
 }
 
 export const works = (c: Choice) => !c.off && !["needs_sign_in", "needs_verification", "plan_ended", "off", "error"].includes(c.account?.state ?? "active");
@@ -158,12 +158,19 @@ export function stateOf(row: Row, now: Date): State {
   const left = limitLeft(key);
   if (left && left.left <= 0) return look("full", "Limit reached");
   // a key without a name reaches its group, and what is in it is not known here
-  if (!(row.blind && row.kind !== "named") && !row.accounts.some(works)) return look("out", "No working account");
+  if (!(row.blind && row.kind !== "named") && !row.accounts.some(works)) return look("out", row.accounts.length && row.accounts.every((a) => a.account?.state === "plan_ended") ? "Plan ended" : "No working account");
+  if (allAtLimit(row)) return look("full", "Accounts at their limit");
   const ends = endsIn(key, now);
   if (ends !== null && ends < 7 * day) return look("soon", ends < day ? "Expires today" : `Expires in ${plural(Math.ceil(ends / day), "day")}`);
   if (left && left.left < 25) return look("low", `${percent(left.left)} left ${left.per}`);
   return { tone: "ok", text: "Works", look: false };
 }
+
+/** Every account that could answer has to wait for its limit */
+const allAtLimit = (row: Row) => {
+  const able = row.accounts.filter(works);
+  return able.length > 0 && able.every((a) => a.account?.state === "limit_reached");
+};
 
 export function endsIn(key: Key | undefined, now: Date): number | null {
   const at = key?.rules?.expires_at ? Date.parse(key.rules.expires_at) : Number.NaN;
@@ -305,6 +312,10 @@ export function warningOf(row: Row, state: State, times: Times, refused?: number
   if (key?.state === "expired") return `It expired on ${times.longDate(key.rules?.expires_at)}. Every request is refused. Renew it, or set a later end date.`;
   if (key?.state === "no_key") return "Its key is not in the gateway any more. Renew it to get a new one.";
   if (key?.state === "no_accounts") return "It has no account. Every request is refused until you give it one.";
+  if (state.tone === "full" && (limitLeft(key)?.left ?? 1) > 0) {
+    const first = row.accounts.filter(works).flatMap((a) => a.account?.until ?? []).sort()[0];
+    return `Every account it can use is at its limit, so its requests are refused.${first ? ` The first one answers again ${times.until(first)}.` : ""}`;
+  }
   if (state.tone === "full") {
     const limit = limitLeft(key);
     const no = refused ? ` ${plural(refused, "request was", "requests were")} refused today.` : "";

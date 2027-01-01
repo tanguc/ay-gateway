@@ -60,6 +60,7 @@ export const routes: Routes = {
     const list = all(flags);
     return { accounts: list, groups: flags.has("one") ? groups.slice(0, 1) : groups, list };
   },
+  "GET /accounts/limits": ({ flags }) => ({ limits: Object.fromEntries(all(flags).filter((a) => a.limits.length).map((a) => [a.id, a.limits])) }),
   "GET /accounts/models": ({ query, flags }) => {
     const a = all(flags).find((one) => one.id === query.get("id") || one.account_ids.includes(query.get("id")));
     if (!a || a.state === "needs_sign_in") return { models: [] };

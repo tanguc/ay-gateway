@@ -177,6 +177,10 @@ export const routes: Routes = {
     const list = mine(ctx);
     return { ...list, consumers: list.consumers.map((k: Body) => ({ ...shown(k, list), ...usersFor(k, ctx.flags) })) };
   },
+  "GET /consumer-counts": (ctx) => {
+    const all = mine(ctx).consumers as Body[];
+    return { last_used_at: Object.fromEntries(all.filter((k) => k.last_used_at).map((k) => [k.name, k.last_used_at])), use: Object.fromEntries(all.filter((k) => k.use).map((k) => [k.name, k.use])) };
+  },
   "POST /consumers": asksIfSet((ctx) => {
     const { body } = ctx;
     if (ctx.flags.has("bad")) return refuse(500, "invalid_config", "The config file is broken.");

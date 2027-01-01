@@ -50,7 +50,7 @@ export function sentence(turns: Turn[], order: Order, goesOn = false): string {
   const able = part.filter((t) => !whyNot(t));
   const out = part.filter((t) => whyNot(t));
   if (!able.length) {
-    const refused = part.some((t) => t.account?.state === "plan_ended") ? " Requests are refused." : "";
+    const refused = part.some((t) => t.account?.state === "plan_ended" || t.account?.state === "limit_reached") ? " Requests are refused." : "";
     return `Nobody can answer now: ${list(part.map((t) => `${t.name} ${whyNot(t)}`), 4)}.${refused}`;
   }
   const [first, second] = able;

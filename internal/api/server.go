@@ -47,6 +47,8 @@ import (
 type Server struct {
 	codexUsageCache  sync.Map // login id -> codexUsageAnswer
 	antigravityUsage antigravityUsageReader
+	planQuestions    sync.Map // login id -> *sync.Mutex, see oneQuestion
+	stopPlans        context.CancelFunc
 
 	// askModels stands in for the services of bought keys in tests
 	askModels func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer
@@ -55,6 +57,10 @@ type Server struct {
 	// whether the account-scope plugin runs, see modelsForClient
 	keyScopes   atomic.Pointer[consumers.State]
 	scopeActive func() bool
+	// applied counts the configs the gateway took over, see marks
+	applied atomic.Uint64
+	// backOffice is the page at /admin, nil without management routes
+	backOffice *adminpage.Page
 	// scope is the host of that plugin, nil without one
 	scope     managementHandlers.AccountScopeHost
 	stopRules context.CancelFunc
@@ -372,6 +378,11 @@ func (s *Server) KeepConfigVersions() {
 		s.keepRulesState()
 	}
 	s.watchAntigravityLimits()
+	if s.stopPlans == nil {
+		ctx, stop := context.WithCancel(context.Background())
+		s.stopPlans = stop
+		go s.watchPlans(ctx)
+	}
 }
 
 // Start begins listening for and serving HTTP or HTTPS requests.
@@ -517,6 +528,9 @@ func (s *Server) Stop(ctx context.Context) error {
 	if s.antigravityUsage.stop != nil {
 		s.antigravityUsage.stop()
 	}
+	if s.stopPlans != nil {
+		s.stopPlans()
+	}
 
 	if s.keepAliveEnabled {
 		select {
@@ -527,6 +541,9 @@ func (s *Server) Stop(ctx context.Context) error {
 
 	// a reader of live usage would keep its connection for good
 	consumerusage.Default().EndLive("shutting_down", 250*time.Millisecond)
+	if s.backOffice != nil {
+		s.backOffice.EndEvents(250 * time.Millisecond)
+	}
 
 	s.listenerMu.Lock()
 	muxHTTP := s.muxHTTPListener

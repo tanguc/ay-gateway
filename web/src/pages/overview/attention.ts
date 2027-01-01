@@ -35,6 +35,9 @@ export function needsYou({ accounts = [], keys, refused = [], forecasts, times, 
       out.push({ id: `verify:${a.id}`, tone: "out", title: `Google wants ${a.name} verified`, text: uses || "No key uses it.", button: "Look at it", to: accountPage(a.id) });
     } else if (a.state === "error") {
       out.push({ id: `err:${a.id}`, tone: "out", title: `${a.name} does not work`, text: uses, button: "Look at it", to: accountPage(a.id) });
+    } else if (a.state === "limit_reached") {
+      const again = times.until(a.until, now);
+      out.push({ id: `low:${a.id}`, tone: "full", title: `${a.name} reached its limit`, text: `${again ? `It answers again ${again}. ` : ""}${uses}`.trim(), button: users.length ? "See its keys" : "Look at it", to: accountPage(a.id) });
     } else {
       const [five, week] = [leftOf(a, "5h"), leftOf(a, "week")];
       const [left, name, window] = week !== null && (five === null || week <= five) ? [week, "week", "week" as const] : [five, "5 hours", "5h" as const];
@@ -45,7 +48,7 @@ export function needsYou({ accounts = [], keys, refused = [], forecasts, times, 
       out.push({
         id: `low:${a.id}`,
         tone: "full",
-        title: left <= 0 ? `${a.name} reached its limit` : end ? `${a.name} runs out in ${span((end.at - now.getTime()) / 1000)}` : `${a.name} is running out`,
+        title: end ? `${a.name} runs out in ${span((end.at - now.getTime()) / 1000)}` : `${a.name} is running out`,
         text: `${Math.round(left)}% of its ${name} is left${resets ? `, and it resets ${resets}` : ""}. ${uses}`.trim(),
         button: users.length ? "See its keys" : "Look at it",
         to: accountPage(a.id),

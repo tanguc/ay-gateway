@@ -136,14 +136,14 @@ export function mergeRequests(now: LiveRequest[] | null, ...patches: RequestPatc
 // reasons after which asking again gives the same answer
 const final = ["usage_access_changed", "no_right", "signed_out", "not_found"];
 
-/** The gateway sends something every 15 seconds. After this long the line is dead, as after the lid was closed */
-const silence = 40_000;
+/** The gateway sends something every second. After this long the line is dead, as after the lid was closed */
+const silence = 3500;
 /** However much happens, a page is drawn four times a second at most */
 const pace = 250;
 
 /**
  * The live numbers of the gateway, connected again by itself when the line drops.
- * With `requests` also each request. Nothing is drawn while nobody sees the tab.
+ * With `requests` also each request. A hidden tab has no line, and starts anew with everything when it is seen again.
  */
 export function useLive(on = true, requests = false): Live {
   const [live, setLive] = useState<Live>({ state: "connecting", usage: null, requests: null, ahead: 0, heard: 0 });
@@ -153,7 +153,8 @@ export function useLive(on = true, requests = false): Live {
     let wait = 1000;
     let again: ReturnType<typeof setTimeout>;
     let drawing: ReturnType<typeof setTimeout> | undefined;
-    let due = false;
+    let asleep = false;
+    let line: AbortController | undefined;
     let usage: LiveUsage | null = null;
     let list: LiveRequest[] | null = null;
     let waiting: Patch[] = [];
@@ -171,29 +172,37 @@ export function useLive(on = true, requests = false): Live {
     const draw = (state: Live["state"], reason?: string) => {
       clearTimeout(drawing);
       drawing = undefined;
-      due = false;
       take();
       if (state === "live" && !sends) list = null;
       setLive({ state, usage, requests: list, ahead, heard: heard + ahead, reason });
     };
     const look = () => {
-      if (!document.hidden && due) draw("live");
+      if (document.hidden) {
+        asleep = true;
+        clearTimeout(again);
+        line?.abort();
+      } else if (asleep) {
+        asleep = false;
+        wait = 1000;
+        clearTimeout(again);
+        void connect();
+      }
     };
     document.addEventListener("visibilitychange", look);
     const connect = async () => {
       let reason = "";
-      const line = new AbortController();
-      let quiet = setTimeout(() => line.abort(), silence);
+      const own = (line = new AbortController());
+      let quiet = setTimeout(() => own.abort(), silence);
       const beat = () => {
         heard = Date.now();
         clearTimeout(quiet);
-        quiet = setTimeout(() => line.abort(), silence);
+        quiet = setTimeout(() => own.abort(), silence);
       };
       let first = true;
       let latest = -Infinity;
       sends = false;
       try {
-        const answer = await send("GET", "/usage/live", undefined, { query: requests ? { requests: 1 } : undefined, signal: AbortSignal.any([stop.signal, line.signal]) });
+        const answer = await send("GET", "/usage/live", undefined, { query: requests ? { requests: 1 } : undefined, signal: AbortSignal.any([stop.signal, own.signal]) });
         await readEvents(
           answer,
           ({ event, data }) => {
@@ -209,14 +218,11 @@ export function useLive(on = true, requests = false): Live {
               changed.push(body);
               sends = true;
             }
-            // in a tab behind others the timer hardly runs
-            if (waiting.length + changed.length >= 1000) take();
             // the requests come right behind the first numbers, and both are drawn together
             if (first && (usage || waiting.length) && (sends || !requests)) {
               first = false;
               draw("live");
-            } else if (document.hidden && !first) due = true;
-            else
+            } else
               drawing ??= setTimeout(() => {
                 first = false;
                 draw("live");
@@ -229,16 +235,18 @@ export function useLive(on = true, requests = false): Live {
         if (e instanceof ApiError && e.status === 404) reason = "not_found";
       } finally {
         clearTimeout(quiet);
-        line.abort();
+        own.abort();
       }
-      if (stop.signal.aborted) return;
+      // another line can be there already, after a short look at another tab
+      if (stop.signal.aborted || asleep || own !== line) return;
       if (reason === "signed_out") return end(true);
       if (final.includes(reason)) return draw("stopped", reason);
       draw("again", reason);
       again = setTimeout(connect, wait);
       wait = Math.min(wait * 2, 30_000);
     };
-    void connect();
+    if (document.hidden) asleep = true;
+    else void connect();
     return () => {
       stop.abort();
       document.removeEventListener("visibilitychange", look);

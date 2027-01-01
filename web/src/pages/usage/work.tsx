@@ -21,7 +21,7 @@ export function WorkingTime({ view, change }: { view: View; change: Change }) {
   const top = Math.min(200, Math.floor(9000 / view.days) - 2);
   const query = useStats(
     { group_by: dims[by], activity: 1, bucket: "day", from: addDays(today || "2026-01-01", 1 - view.days), to: today, order: "requests", top },
-    { enabled: times.ready, every: 300_000 },
+    { enabled: times.ready, every: true },
   );
   return (
     <>

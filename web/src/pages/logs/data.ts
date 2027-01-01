@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type Account, type Names, namesOf } from "@/api/accounts";
-import { api, part } from "@/api/client";
+import { api, often, part } from "@/api/client";
 import type { Key } from "@/api/keys";
 import { count, plural, tokens } from "@/lib/format";
 import { reason } from "@/lib/reasons";
@@ -43,7 +43,7 @@ export function useRequests({ what, key, account }: Filter) {
     getNextPageParam: (last) => last.next || undefined,
     // a new failure moves the pages, so a row can come twice
     select: ({ pages }) => ({ ...pages.at(-1)!, rows: [...new Map(pages.flatMap((page) => page.requests ?? []).map((one) => [idOf(one), one])).values()] }),
-    refetchInterval: 30_000,
+    refetchInterval: often,
   });
 }
 
@@ -59,17 +59,29 @@ export function useOneRequest(id: string, enabled: boolean) {
 
 export type Level = "info" | "warning" | "error";
 /** time is the local one of the gateway, without a zone */
-export type Message = { time: string; level: Level; request?: string; source?: string; text: string };
+export type Message = { id: string; time: string; level: Level; request?: string; source?: string; text: string };
 
 export function useMessages(level: Level) {
   return useInfiniteQuery({
     queryKey: ["logs", "messages", level],
-    queryFn: ({ signal, pageParam }) => api.get<{ messages: Message[] | null; next?: string; to_file: boolean }>("/logs/messages", { query: { level, limit: 100, before: pageParam }, signal }),
+    queryFn: ({ signal, pageParam }) => api.get<{ messages: Omit<Message, "id">[] | null; next?: string; to_file: boolean }>("/logs/messages", { query: { level, limit: 100, before: pageParam }, signal }),
     initialPageParam: "",
     getNextPageParam: (last) => last.next || undefined,
-    select: ({ pages }) => ({ to_file: pages[0]!.to_file, rows: pages.flatMap((page) => page.messages ?? []) }),
-    refetchInterval: 30_000,
+    select: ({ pages }) => ({ to_file: pages[0]!.to_file, rows: named(pages.flatMap((page) => page.messages ?? [])) }),
+    refetchInterval: often,
   });
+}
+
+/** The same line can be there twice. Counted from the oldest, so a new line changes no name */
+function named(rows: Omit<Message, "id">[]): Message[] {
+  const seen = new Map<string, number>();
+  return rows.reduceRight<Message[]>((all, one) => {
+    const line = `${one.time} ${one.request ?? ""} ${one.text}`;
+    const n = (seen.get(line) ?? 0) + 1;
+    seen.set(line, n);
+    all.push({ ...one, id: `${n} ${line}` });
+    return all;
+  }, []).reverse();
 }
 
 /** One name for a row. Refusals have no id, equal ones share a row */

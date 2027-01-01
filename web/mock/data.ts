@@ -5,12 +5,12 @@ import { ago, ahead, perBrowser } from "./lib";
 const h = 60;
 const d = 24 * h;
 
-type Plan = { id: string; name: string; provider: string; email: string; since: number; scope?: string; note?: string; plan?: string; five?: number; week?: number; fiveIn?: number; weekIn?: number; state?: string };
+type Plan = { id: string; name: string; provider: string; email: string; since: number; scope?: string; note?: string; plan?: string; five?: number; week?: number; fiveIn?: number; weekIn?: number; seen?: number; state?: string };
 
 const plans: Plan[] = [
-  { id: "claude-personal.json", name: "claude-personal", provider: "claude", email: "alex@acme.test", since: 116, plan: "Pro", five: 100, week: 97, fiveIn: 4 * h, weekIn: 5 * d + 9 * h },
+  { id: "claude-personal.json", name: "claude-personal", provider: "claude", email: "alex@acme.test", since: 116, plan: "Pro", five: 100, week: 97, fiveIn: 4 * h, weekIn: 5 * d + 9 * h, seen: 95 },
   { id: "codex-work.json", name: "codex-work", provider: "codex", email: "work@acme.test", since: 81, plan: "Pro", five: 94, week: 88, fiveIn: 3 * h, weekIn: 4 * d + 2 * h },
-  { id: "codex-personal.json", name: "codex-personal", provider: "codex", email: "alex@acme.test", since: 35, plan: "Plus", five: 46, week: 31, fiveIn: 2 * h, weekIn: 1 * d + 6 * h },
+  { id: "codex-personal.json", name: "codex-personal", provider: "codex", email: "alex@acme.test", since: 35, plan: "Plus", five: 46, week: 31, fiveIn: 2 * h, weekIn: 1 * d + 6 * h, seen: 3 },
   { id: "copilot-work.json", name: "copilot-work", provider: "copilot", email: "acme-work", since: 34, plan: "Business", state: "needs_sign_in" },
   { id: "claude-work.json", name: "claude-work", provider: "claude", email: "work@acme.test", since: 52, scope: "work", note: "My own machines", plan: "Max 20x", five: 72, week: 64, fiveIn: 2 * h, weekIn: 2 * d + 12 * h },
   { id: "claude-client.json", name: "claude-client", provider: "claude", email: "client@acme.test", since: 88, scope: "client", note: "Only for work billed to the client", plan: "Max 20x", five: 21, week: 5, fiveIn: 1 * h, weekIn: 16 * h + 3 },
@@ -21,7 +21,7 @@ export const main = "main";
 export const scopeOf = (id: string) => plans.find((p) => p.id === id)?.scope ?? main;
 export const scopes = [main, "work", "client"];
 
-const limit = (window: string, left: number | undefined, minutes = 0) => (left === undefined ? [] : [{ window, used_percent: 100 - left, resets_at: ahead(minutes) }]);
+const limit = (window: string, left: number | undefined, minutes = 0, seen = 0) => (left === undefined ? [] : [{ window, used_percent: 100 - left, resets_at: ahead(minutes), seen_at: ago(seen) }]);
 
 export type MockKey = {
   name: string;
@@ -195,7 +195,7 @@ export function accountList(now: Changed = start) {
         state: p.state ?? "active",
         until: null,
         billing: "plan",
-        limits: [...limit("5h", p.five, p.fiveIn), ...limit("7d", p.week, p.weekIn)],
+        limits: [...limit("5h", p.five, p.fiveIn, p.seen), ...limit("7d", p.week, p.weekIn, p.seen)],
         priority: own.priority ?? 0,
         weight: own.weight ?? 1,
         account_ids: [p.id],
