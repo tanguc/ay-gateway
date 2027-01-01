@@ -33,6 +33,7 @@ export function whyNot(t: Turn): string {
   if (t.gone) return "is gone";
   const state = t.account?.state;
   if (state === "needs_sign_in") return "is signed out";
+  if (state === "needs_verification") return "has to be verified";
   if (state === "plan_ended") return "has an ended plan";
   if (t.off || state === "off") return "is turned off";
   if (state === "error") return "does not work";

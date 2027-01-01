@@ -270,6 +270,7 @@ function patch(now: AccountSettings, id: string, want: { add: string[]; remove: 
 function standing(a: Account | undefined, enabled: boolean): Line["status"] {
   if (!enabled || a?.enabled === false) return { tone: "paused", text: "Off" };
   if (a?.state === "needs_sign_in") return { tone: "out", text: "Signed out" };
+  if (a?.state === "needs_verification") return { tone: "out", text: "Verify account" };
   if (a?.state === "plan_ended") return { tone: "out", text: "Plan ended" };
   if (a?.state === "error") return { tone: "out", text: "Does not work" };
   if (a?.state === "limit_reached") return { tone: "full", text: "Limit reached" };

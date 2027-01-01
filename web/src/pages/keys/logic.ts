@@ -37,6 +37,7 @@ export function choicesOf(keys: KeyList | undefined, accounts: Account[] = []): 
 export function howFull(c: Choice): { text: string; tone: "sec" | "low" | "bad" } {
   const state = c.account?.state;
   if (state === "needs_sign_in") return { text: "Signed out", tone: "bad" };
+  if (state === "needs_verification") return { text: "Verify account", tone: "bad" };
   if (state === "plan_ended") return { text: "Plan ended", tone: "bad" };
   if (c.off || state === "off") return { text: "Turned off", tone: "bad" };
   if (state === "error") return { text: "Does not work", tone: "bad" };
@@ -48,7 +49,7 @@ export function howFull(c: Choice): { text: string; tone: "sec" | "low" | "bad" 
   return { text: "No limit known", tone: "sec" };
 }
 
-export const works = (c: Choice) => !c.off && !["needs_sign_in", "plan_ended", "off", "error"].includes(c.account?.state ?? "active");
+export const works = (c: Choice) => !c.off && !["needs_sign_in", "needs_verification", "plan_ended", "off", "error"].includes(c.account?.state ?? "active");
 
 /** Why an account can't come on top of the picked ones, "" when it can */
 export function notWith(c: Choice, picked: Choice[], main: string): string {

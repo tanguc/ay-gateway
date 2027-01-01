@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type Account, accountsOf } from "@/api/accounts";
 import { timesIn } from "@/lib/format";
 import type { Forecast } from "@/api/usage";
-import { changeWords, moveLocked, goesOn, historyOf, inOrder, noLimit, nowOf, planEnded, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, wantsKey, without } from "./logic";
+import { changeWords, moveLocked, goesOn, historyOf, inOrder, noLimit, nowOf, planEnded, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, wantsKey, wantsVerification, without } from "./logic";
 
 const now = new Date("2026-01-10T12:00:00Z");
 const times = timesIn("UTC");
@@ -47,6 +47,14 @@ describe("the list", () => {
     expect(noLimit(ended)).toBe("Plan ended");
     expect(planEnded(ended, times, now)).toBe("Anthropic refuses this login: its Claude plan has ended or a payment is due. It is tried again at 12:30.");
     expect(planEnded({ until: null }, times, now)).toBe("Anthropic refuses this login: its Claude plan has ended or a payment is due.");
+  });
+
+  test("an account Google wants verified", () => {
+    const a = account("a", { provider: "antigravity", state: "needs_verification", until: "2026-01-11T12:30:00Z" });
+    expect(nowOf(a, [], times, now)).toEqual({ tone: "out", text: "Verify account", look: true });
+    expect(wantsVerification({ until: null }, times, now)).toBe("Google refuses this account until you confirm it there. Test it after that, and it works again at once.");
+    expect(wantsVerification(a, times, now)).toContain(" The gateway tries again at ");
+    expect(without(account("b", { used_by: { consumers: ["k"] } }), [{ ...a, used_by: { consumers: ["k"] } }])).toEqual([{ key: "k", others: [] }]);
   });
 
   test("an older gateway has the sign-ins in accounts and the rows in list", () => {

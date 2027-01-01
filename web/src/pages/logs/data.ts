@@ -91,6 +91,7 @@ const steps: Record<string, string> = {
   limit_reached: "It is at its limit",
   rate_limited: "Asked to slow down",
   sign_in: "Signed out",
+  needs_verification: "Google wants the account verified",
   plan_ended: "Its plan has ended",
   payment: "Asked for a payment",
   forbidden: "Did not allow it",
@@ -226,6 +227,8 @@ export function tell(one: Entry, name: Names, key: Key | undefined, accounts: Ac
       return account?.state === "needs_sign_in"
         ? { text: `${at} is signed out.${alone}`, fix: { text: `Sign ${at} in again`, to: `${accountPage(account.id)}&signin` } }
         : { text: `The provider did not accept the sign-in of ${at}.${tried}${alone}`, fix: look };
+    case "needs_verification":
+      return { text: `Google refuses ${at} until its owner verifies the account.${alone}`, fix: look };
     case "plan_ended":
       return { text: `The provider refuses ${at}: its plan has ended or a payment is due.${alone}`, fix: look };
     case "payment":

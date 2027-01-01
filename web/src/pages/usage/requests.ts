@@ -251,6 +251,7 @@ export function sayFull(full: Full | null, account: Pick<Account, "state" | "unt
   const resets = (one: Window | undefined, before: string) => (one?.resets ? `${before}${before && ", "}resets ${times.until(one.resets, now)}` : before);
   const until = account?.until && Date.parse(account.until) > now.getTime() ? account.until : "";
   if (account?.state === "needs_sign_in") return { text: "Signed out", tone: "bad" };
+  if (account?.state === "needs_verification") return { text: "Verify account", tone: "bad" };
   if (account?.state === "plan_ended") return { text: "Plan ended", tone: "bad" };
   if (account?.state === "off") return { text: "Switched off", tone: "" };
   if (account?.state === "error") return { text: "Does not work", tone: "bad" };

@@ -217,6 +217,7 @@ export function keyRows(keys: KeyList): KeyRow[] {
 
 const broken: Partial<Record<Reachable["state"], string>> = {
   needs_sign_in: "signed out",
+  needs_verification: "waiting for a verification",
   plan_ended: "plan ended",
   off: "switched off",
   error: "not working",

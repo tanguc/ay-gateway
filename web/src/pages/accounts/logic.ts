@@ -22,6 +22,7 @@ export function nowOf(a: Account, forecasts: Forecast[] | undefined, times: Time
   if (!a.enabled || a.state === "off") return { tone: "paused", text: "Turned off", look: false };
   const until = a.until ? ` until ${times.moment(a.until, now)}` : "";
   if (a.state === "needs_sign_in") return { tone: "out", text: "Signed out", look: true };
+  if (a.state === "needs_verification") return { tone: "out", text: "Verify account", look: true };
   if (a.state === "plan_ended") return { tone: "out", text: "Plan ended", look: true };
   if (a.state === "error") return { tone: "out", text: "Does not work", look: true };
   if (a.state === "limit_reached") return { tone: "full", text: `Full${until}`, look: true };
@@ -55,7 +56,11 @@ export function inOrder(accounts: Account[], state: (a: Account) => Now) {
   return accounts.map((a) => ({ a, rank: rank(a) })).sort((x, y) => x.rank - y.rank || x.a.name.localeCompare(y.a.name, "en", { numeric: true })).map((x) => x.a);
 }
 
-const canAnswer = (a: Account) => a.enabled && !["off", "needs_sign_in", "plan_ended", "error"].includes(a.state);
+const canAnswer = (a: Account) => a.enabled && !["off", "needs_sign_in", "needs_verification", "plan_ended", "error"].includes(a.state);
+
+export function wantsVerification(a: Pick<Account, "until">, times: Times, now: Date) {
+  return `Google refuses this account until you confirm it there. Test it after that, and it works again at once.${a.until ? ` The gateway tries again at ${times.moment(a.until, now)}.` : ""}`;
+}
 
 export type After = { key: string; others: Account[] };
 
