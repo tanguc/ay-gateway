@@ -582,6 +582,9 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 							_ = functionCallOutputMessageDoc.Set("output", messageContentResult.Get("content").String())
 						}
 
+						if messageContentResult.Get("is_error").Bool() {
+							markCodexToolOutputFailed(functionCallOutputMessageDoc)
+						}
 						inputItems = append(inputItems, functionCallOutputMessageDoc.Bytes())
 						turnSendable++
 					}
@@ -738,6 +741,41 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 	translatorcommon.SetRawArrayItemsDoc(templateDoc, "input", inputItems)
 
 	return templateDoc.Bytes(), drops.Err()
+}
+
+// markCodexToolOutputFailed says in words that a tool failed, because
+// function_call_output has no field for it.
+func markCodexToolOutputFailed(doc *ojson.Doc) {
+	output := doc.Get("output")
+	if !output.IsArray() {
+		_ = doc.Set("output", codexFailedToolText(output.String()))
+		return
+	}
+	for index, part := range output.Array() {
+		if part.Get("type").String() == "input_text" {
+			_ = doc.Set(fmt.Sprintf("output.%d.text", index), codexFailedToolText(part.Get("text").String()))
+			return
+		}
+	}
+	parts := [][]byte{[]byte(`{"type":"input_text","text":""}`)}
+	parts[0], _ = ojson.SetBytes(parts[0], "text", codexFailedToolText(""))
+	for _, part := range output.Array() {
+		parts = append(parts, []byte(part.Raw))
+	}
+	_ = doc.SetRawBytes("output", translatorcommon.JoinRawArray(parts))
+}
+
+func codexFailedToolText(text string) string {
+	start := strings.ToLower(strings.TrimSpace(text))
+	if start == "" {
+		return "Error: the tool call failed"
+	}
+	for _, prefix := range []string{"error", "<tool_use_error>", "exit code"} {
+		if strings.HasPrefix(start, prefix) {
+			return text
+		}
+	}
+	return "Error: " + text
 }
 
 func normalizeCodexServiceTier(result ojson.Result) string {
