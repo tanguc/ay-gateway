@@ -242,6 +242,9 @@ func (o *AntigravityAuth) BuildAuthURL(state, redirectURI string) string {
 // ExchangeCodeForTokens exchanges authorization code for access and refresh tokens
 func (o *AntigravityAuth) ExchangeCodeForTokens(ctx context.Context, code, redirectURI string) (*TokenResponse, error) {
 	client := LoginClient()
+	if client.Missing() {
+		return nil, ErrNoClient
+	}
 	data := url.Values{}
 	data.Set("code", code)
 	data.Set("client_id", client.ID)

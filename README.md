@@ -55,7 +55,7 @@ Sign in with an account by running `~/.local/bin/ay-gateway -config ~/.config/ay
 | Claude subscription | `-claude-login` |
 | ChatGPT / Codex subscription | `-codex-login`, or `-codex-device-login` on a machine without a browser |
 | GitHub Copilot | `-copilot-login`, with `-copilot-host acme.ghe.com` for a GHE.com tenant |
-| Google Antigravity | `-antigravity-login` (`AY_ANTIGRAVITY_CLIENT_ID` and `AY_ANTIGRAVITY_CLIENT_SECRET` set another OAuth client for new logins) |
+| Google Antigravity | `-antigravity-login`, needs the OAuth client of the Antigravity app in `AY_ANTIGRAVITY_CLIENT_ID` and `AY_ANTIGRAVITY_CLIENT_SECRET` (for logins of its CLI from 1.6 on `AY_ANTIGRAVITY_UNIFIED_CLIENT_ID` and `AY_ANTIGRAVITY_UNIFIED_CLIENT_SECRET`) |
 | xAI Grok | `-xai-login` |
 | Kimi | `-kimi-login` (kimi.com) or `-kimi-ai-login` (kimi.ai) |
 | Devin | `-devin-login` |

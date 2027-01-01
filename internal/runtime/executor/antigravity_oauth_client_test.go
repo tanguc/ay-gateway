@@ -5,6 +5,7 @@ package executor
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,8 +18,8 @@ import (
 )
 
 const (
-	appClientID = "antigravity-client-id-bf00c4"
-	cliClientID = "antigravity-client-id-69dee4"
+	appClientID = "app-client.example"
+	cliClientID = "cli-client.example"
 	ownClientID = "own-client.example"
 )
 
@@ -42,8 +43,15 @@ func setAntigravityClient(t *testing.T, id, secret string) {
 	t.Cleanup(func() { antigravity.ClientID, antigravity.ClientSecret = oldID, oldSecret })
 }
 
+func setUnifiedClient(t *testing.T, id, secret string) {
+	t.Helper()
+	oldID, oldSecret := antigravity.UnifiedClientID, antigravity.UnifiedClientSecret
+	antigravity.UnifiedClientID, antigravity.UnifiedClientSecret = id, secret
+	t.Cleanup(func() { antigravity.UnifiedClientID, antigravity.UnifiedClientSecret = oldID, oldSecret })
+}
+
 // A login from before the client was noted must go on working with this version, and
-// also when the client that was set is taken away after that.
+// one of the cli's client also when another client is set after that.
 func TestAnOldLoginIsRenewedWithTheClientItWasMadeWith(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -52,15 +60,15 @@ func TestAnOldLoginIsRenewedWithTheClientItWasMadeWith(t *testing.T) {
 		set      string
 		then     string
 	}{
-		{"old login, the app's client set", nil, appClientID, appClientID, ""},
+		{"old login, the app's client set", nil, appClientID, appClientID, appClientID},
 		{"old login, the cli's client set", nil, cliClientID, cliClientID, ""},
 		{"old login, a client of one's own", nil, ownClientID, ownClientID, ownClientID},
-		{"old login, nothing set", nil, appClientID, "", cliClientID},
 		{"new login, another client set", map[string]any{"oauth_client": "unified"}, cliClientID, appClientID, ownClientID},
 		{"new login, nothing set", map[string]any{"oauth_client": "unified"}, cliClientID, "", ""},
-		{"login of the app's client, by name", map[string]any{"oauth_client": "consumer"}, appClientID, cliClientID, ""},
+		{"login of the app's client, by name", map[string]any{"oauth_client": "consumer"}, appClientID, appClientID, appClientID},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			setUnifiedClient(t, cliClientID, "secret")
 			auth := &ayauth.Auth{ID: "a", Provider: "antigravity", Metadata: map[string]any{"refresh_token": "r-" + t.Name(), "project_id": "p"}}
 			for k, v := range tc.metadata {
 				auth.Metadata[k] = v
@@ -93,8 +101,33 @@ func TestAnOldLoginIsRenewedWithTheClientItWasMadeWith(t *testing.T) {
 	}
 }
 
+// Google answers an empty client like a login that is over, so it is never asked
+func TestARenewalWithoutAClientSaysWhatToSet(t *testing.T) {
+	setUnifiedClient(t, "", "")
+	for name, tc := range map[string]struct {
+		set      string
+		metadata map[string]any
+	}{
+		"nothing set":                          {"", map[string]any{}},
+		"a login of the cli, its client unset": {appClientID, map[string]any{"oauth_client": "unified"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setAntigravityClient(t, tc.set, "secret")
+			tc.metadata["refresh_token"], tc.metadata["project_id"] = "r-"+t.Name(), "p"
+			ctx := context.WithValue(context.Background(), "ay.roundtripper", http.RoundTripper(roundTripperFunc(func(*http.Request) (*http.Response, error) {
+				t.Error("google was asked")
+				return nil, io.EOF
+			})))
+			_, err := NewAntigravityExecutor(&config.Config{}).refreshToken(ctx, &ayauth.Auth{ID: "a", Provider: "antigravity", Metadata: tc.metadata}, ctx)
+			if !errors.Is(err, antigravity.ErrNoClient) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
 func TestARefusedRenewalNotesNoClient(t *testing.T) {
-	setAntigravityClient(t, "", "")
+	setAntigravityClient(t, appClientID, "secret")
 	auth := &ayauth.Auth{ID: "a", Provider: "antigravity", Metadata: map[string]any{"refresh_token": "r-refused", "project_id": "p"}}
 	ctx := googleRenews(ownClientID)
 	if out, err := NewAntigravityExecutor(&config.Config{}).refreshToken(ctx, auth, ctx); err == nil || out.Metadata["client_id"] != nil {

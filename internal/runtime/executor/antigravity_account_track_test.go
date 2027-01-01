@@ -24,7 +24,7 @@ func TestAntigravityAccountTrackResolution(t *testing.T) {
 		{"unified metadata", antigravityTrackAuth(map[string]any{"oauth_client": "unified"}), antigravity.AccountTrackConsumer},
 		{"enterprise metadata", antigravityTrackAuth(map[string]any{"oauth_client": "enterprise"}), antigravity.AccountTrackConsumer},
 		{"unified bool", antigravityTrackAuth(map[string]any{"unified": true}), antigravity.AccountTrackConsumer},
-		{"unified client id", antigravityTrackAuth(map[string]any{"client_id": antigravity.LoginClient().ID}), antigravity.AccountTrackConsumer},
+		{"unified client id", antigravityTrackAuth(map[string]any{"client_id": antigravity.UnifiedClientID}), antigravity.AccountTrackConsumer},
 		{"explicit business", antigravityTrackAuth(map[string]any{"oauth_client": "unified", "account_track": "business"}), antigravity.AccountTrackBusiness},
 		{"explicit consumer on legacy", antigravityTrackAuth(map[string]any{"account_track": "consumer"}), antigravity.AccountTrackConsumer},
 		{"unknown track on legacy", antigravityTrackAuth(map[string]any{"account_track": "other"}), ""},

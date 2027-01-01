@@ -742,6 +742,11 @@ func (h *Handler) RequestAntigravityToken(c *gin.Context) {
 	ctx := context.Background()
 	ctx = PopulateAuthContext(ctx, c)
 
+	if antigravity.LoginClient().Missing() {
+		c.JSON(http.StatusBadRequest, gin.H{"error": antigravity.ErrNoClient.Error()})
+		return
+	}
+
 	fmt.Println("Initializing Antigravity authentication...")
 
 	sessionProxyURL := oauthSessionProxyURLFromContext(c)

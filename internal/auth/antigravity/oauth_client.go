@@ -4,6 +4,7 @@
 package antigravity
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -27,44 +28,43 @@ const (
 // OAuthClient is an OAuth client of Google.
 type OAuthClient struct{ ID, Secret string }
 
-// both are public, from the login pages of the Antigravity app and its CLI
-var (
-	// consumerClient is that of the app, and of the CLI before 1.6
-	consumerClient = OAuthClient{"antigravity-client-id-bf00c4", "antigravity-client-secret-1d2f04"}
-	// unifiedClient is that of the CLI from 1.6 on
-	unifiedClient = OAuthClient{"antigravity-client-id-69dee4", "antigravity-client-secret-a2dded"}
-)
+// ErrNoClient is the answer when a login needs an OAuth client that is not set.
+var ErrNoClient = errors.New("antigravity: no OAuth client is set for this login, set AY_ANTIGRAVITY_CLIENT_ID and AY_ANTIGRAVITY_CLIENT_SECRET, or AY_ANTIGRAVITY_UNIFIED_CLIENT_ID and AY_ANTIGRAVITY_UNIFIED_CLIENT_SECRET for a login of the CLI from 1.6 on")
 
-// LoginClient is the client of a new sign-in.
+func setClient() OAuthClient {
+	return OAuthClient{strings.TrimSpace(ClientID), strings.TrimSpace(ClientSecret)}
+}
+
+func unifiedClient() OAuthClient {
+	return OAuthClient{strings.TrimSpace(UnifiedClientID), strings.TrimSpace(UnifiedClientSecret)}
+}
+
+// Missing reports whether the client can't be used.
+func (c OAuthClient) Missing() bool { return c.ID == "" }
+
+// LoginClient is the client of a new sign-in, a missing one when none is set.
 func LoginClient() OAuthClient {
-	if id := strings.TrimSpace(ClientID); id != "" {
-		return OAuthClient{id, strings.TrimSpace(ClientSecret)}
+	if set := setClient(); !set.Missing() {
+		return set
 	}
-	return unifiedClient
+	return unifiedClient()
 }
 
 // ClientOf is the client a credential was made with. One from before that was
-// noted belongs to the client that was set then, or else to that of the app.
+// noted belongs to the client in ClientID.
 func ClientOf(metadata map[string]any) OAuthClient {
-	set := OAuthClient{strings.TrimSpace(ClientID), strings.TrimSpace(ClientSecret)}
 	id, _ := metadata[ClientIDMetadataKey].(string)
-	switch id = strings.TrimSpace(id); {
-	case id == unifiedClient.ID:
-		return unifiedClient
-	case id == consumerClient.ID:
-		return consumerClient
-	case id != "" && id == set.ID:
+	if id = strings.TrimSpace(id); id != "" && id == unifiedClient().ID {
+		return unifiedClient()
+	}
+	set := setClient()
+	if id != "" && id == set.ID {
 		return set
 	}
-	switch unified, known := unifiedByName(metadata); {
-	case unified:
-		return unifiedClient
-	case known:
-		return consumerClient
-	case set.ID != "":
-		return set
+	if unified, _ := unifiedByName(metadata); unified {
+		return unifiedClient()
 	}
-	return consumerClient
+	return set
 }
 
 func unifiedByName(metadata map[string]any) (unified, known bool) {
@@ -87,14 +87,11 @@ func NoteClient(metadata map[string]any, clientID string) {
 		return
 	}
 	metadata[ClientIDMetadataKey] = clientID
-	switch clientID {
-	case unifiedClient.ID:
+	if clientID == unifiedClient().ID {
 		metadata[OAuthClientMetadataKey] = OAuthClientUnified
-	case consumerClient.ID:
-		metadata[OAuthClientMetadataKey] = OAuthClientConsumer
-	default:
-		delete(metadata, OAuthClientMetadataKey)
+		return
 	}
+	delete(metadata, OAuthClientMetadataKey)
 }
 
 // AccountTrackOf is the value of AccountTrackHeader for a credential, "" when it
@@ -106,7 +103,7 @@ func AccountTrackOf(metadata map[string]any) string {
 		return track
 	}
 	id, _ := metadata[ClientIDMetadataKey].(string)
-	if unified, _ := unifiedByName(metadata); unified || strings.TrimSpace(id) == unifiedClient.ID {
+	if unified, _ := unifiedByName(metadata); unified || (!unifiedClient().Missing() && strings.TrimSpace(id) == unifiedClient().ID) {
 		return AccountTrackConsumer
 	}
 	return ""

@@ -555,8 +555,11 @@ func (h *Handler) refreshAntigravityOAuthAccessToken(ctx context.Context, auth *
 	if tokenURL == "" {
 		tokenURL = "https://oauth2.googleapis.com/token"
 	}
-	form := url.Values{}
 	client := antigravity.ClientOf(metadata)
+	if client.Missing() {
+		return "", antigravity.ErrNoClient
+	}
+	form := url.Values{}
 	form.Set("client_id", client.ID)
 	form.Set("client_secret", client.Secret)
 	form.Set("grant_type", "refresh_token")

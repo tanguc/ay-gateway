@@ -326,10 +326,14 @@ func TestBuildAntigravityAuthNilCheck(t *testing.T) {
 // Google renews a login only for its own client, and a token of the cli's client
 // reaches Cloud Code only with the header.
 func TestAntigravityLoginNotesItsClient(t *testing.T) {
-	const app, cli = "antigravity-client-id-bf00c4", "antigravity-client-id-69dee4"
+	const app, cli = "app-client.example", "cli-client.example"
 	oldID, oldSecret := antigravity.ClientID, antigravity.ClientSecret
-	t.Cleanup(func() { antigravity.ClientID, antigravity.ClientSecret = oldID, oldSecret })
-	for _, tc := range []struct{ set, client, name, track string }{{"", cli, "unified", "consumer"}, {app, app, "consumer", ""}, {"own.example", "own.example", "", ""}} {
+	oldUnified := antigravity.UnifiedClientID
+	antigravity.UnifiedClientID = cli
+	t.Cleanup(func() {
+		antigravity.ClientID, antigravity.ClientSecret, antigravity.UnifiedClientID = oldID, oldSecret, oldUnified
+	})
+	for _, tc := range []struct{ set, client, name, track string }{{"", cli, "unified", "consumer"}, {app, app, "", ""}, {"own.example", "own.example", "", ""}} {
 		antigravity.ClientID, antigravity.ClientSecret = tc.set, "secret"
 		client := &http.Client{Transport: mockRoundTripper(func(req *http.Request) (*http.Response, error) {
 			body := `{"cloudaicompanionProject":"p"}`

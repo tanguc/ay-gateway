@@ -396,6 +396,9 @@ func antigravityMetaFieldMatches(prevMeta, nextMeta map[string]any, key string, 
 
 func (e *AntigravityExecutor) refreshTokenSingleFlight(ctx context.Context, auth *ayauth.Auth, refreshToken string) (*antigravityTokenRefreshData, error) {
 	client := antigravity.ClientOf(auth.Metadata)
+	if client.Missing() {
+		return nil, antigravity.ErrNoClient
+	}
 	form := url.Values{}
 	form.Set("client_id", client.ID)
 	form.Set("client_secret", client.Secret)
