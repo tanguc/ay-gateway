@@ -39,6 +39,9 @@ func (p *Page) registerAPI(api *gin.RouterGroup) {
 		}))
 	}
 	api.GET("/consumers", p.signedIn(p.listConsumers))
+	// what moves with every request, without the lists it is a part of
+	read("/accounts/limits", v8+"/accounts/limits")
+	read("/consumer-counts", v8+"/consumer-counts")
 	read("/usage", v8+"/observability/usage/consumers", "from", "to")
 	// neither has a text of a request or an error
 	api.GET("/tries", p.signedIn(func(c *gin.Context, s session) {

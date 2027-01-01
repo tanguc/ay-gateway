@@ -29,7 +29,8 @@ func (s *Server) registerAdminPage() {
 			}
 		}
 	})
-	adminpage.New(adminpage.Options{
+	s.backOffice = adminpage.New(adminpage.Options{
+		Marks:   s.marks,
 		Gateway: s.mgmt, Router: s.engine, Available: s.managementAvailable, Hold: s.holdAtStart, Version: buildinfo.Version,
 		Mode: func() string {
 			if cfg := s.getConfig(); cfg != nil {
@@ -73,7 +74,8 @@ func (s *Server) registerAdminPage() {
 				return one != nil && one.Identifier() != sdkaccess.DefaultAccessProviderName
 			})
 		},
-	}).Register(s.engine)
+	})
+	s.backOffice.Register(s.engine)
 }
 
 // ownPort is where the listener is: it stays there until a restart.

@@ -25,6 +25,7 @@ const (
 	// messageLines are read from the end of the log. What is older can only be
 	// read on the machine
 	messageLines = 20000
+	firstLines   = 1000
 )
 
 // shown reads the limit parameter.
@@ -209,12 +210,6 @@ func (p *Page) listMessages(c *gin.Context, s session) {
 	if !ok {
 		return
 	}
-	var log struct {
-		Lines []string `json:"lines"`
-	}
-	if !p.read(c, s, v8+"/observability/logs", url.Values{"limit": {strconv.Itoa(messageLines)}}, &log) {
-		return
-	}
 	names, ok := p.hidden(c, s)
 	if !ok {
 		return
@@ -224,26 +219,42 @@ func (p *Page) listMessages(c *gin.Context, s session) {
 		texts = false
 	}
 	list := []message{}
-	for _, one := range slices.Backward(messagesOf(log.Lines)) {
-		if levels[one.Level] < least || request != "" && one.Request != logging.ShortRequestID(request) ||
-			before != "" && (one.Time > before || one.Time == before && one.nth >= nth) {
-			continue
+	// the newest are near the end, and an open page asks again each time there is one
+	for _, lines := range []int{firstLines, messageLines} {
+		var log struct {
+			Lines []string `json:"lines"`
 		}
-		// masked before the search: finding a part of a secret would give it away,
-		// and so would finding the name of an account
-		one.Text = names.hide(hideSecrets(one.Text, who.secrets...))
-		if !texts {
-			one.Text = withoutQuote(one.Text)
+		if !p.read(c, s, v8+"/observability/logs", url.Values{"limit": {strconv.Itoa(lines)}}, &log) {
+			return
 		}
-		one.Text = short(one.Text, maxErrorText*4)
-		if want != "" && !strings.Contains(strings.ToLower(one.Text), want) {
-			continue
+		list = list[:0]
+		delete(answer, "next")
+		read := messagesOf(log.Lines)
+		for _, one := range slices.Backward(read) {
+			if levels[one.Level] < least || request != "" && one.Request != logging.ShortRequestID(request) ||
+				before != "" && (one.Time > before || one.Time == before && one.nth >= nth) {
+				continue
+			}
+			// masked before the search: finding a part of a secret would give it away,
+			// and so would finding the name of an account
+			one.Text = names.hide(hideSecrets(one.Text, who.secrets...))
+			if !texts {
+				one.Text = withoutQuote(one.Text)
+			}
+			one.Text = short(one.Text, maxErrorText*4)
+			if want != "" && !strings.Contains(strings.ToLower(one.Text), want) {
+				continue
+			}
+			if len(list) == limit {
+				answer["next"] = list[limit-1].cursor()
+				break
+			}
+			list = append(list, one)
 		}
-		if len(list) == limit {
-			answer["next"] = list[limit-1].cursor()
+		// the place of a message within its second is only known with all of that second
+		if answer["next"] != nil && list[len(list)-1].Time > read[0].Time || len(log.Lines) < lines {
 			break
 		}
-		list = append(list, one)
 	}
 	answer["messages"] = list
 	c.JSON(http.StatusOK, answer)

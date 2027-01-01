@@ -67,6 +67,7 @@ type Log struct {
 	// missed counts the entries that could not be written since the start
 	missed   int
 	missedAt time.Time
+	version  uint64
 }
 
 // New returns a log. path is the file, "" for none yet. max is the size limit
@@ -109,6 +110,13 @@ func (l *Log) Missed() (int, time.Time) {
 	return l.missed, l.missedAt
 }
 
+// Version is another one after each entry.
+func (l *Log) Version() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.version
+}
+
 // Append adds one entry, and does nothing without a file.
 func (l *Log) Append(e Entry) error {
 	l.mu.Lock()
@@ -117,6 +125,7 @@ func (l *Log) Append(e Entry) error {
 		return nil
 	}
 	err := l.appendLocked(e)
+	l.version++
 	if err != nil {
 		l.missed++
 		l.missedAt = e.Time

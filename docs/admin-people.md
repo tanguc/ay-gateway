@@ -334,6 +334,10 @@ Not changed, since they name no account: `GET /consumers/<name>/setup`, `GET /ga
 | `GET /gateway` | everyone | the [state of the gateway](management-api-v8.md#state-of-the-gateway) with its `address`. `rules`, `paused` and `keys` with `keys` see, `accounts` with `accounts` see |
 | `GET /usage/stats`, `/usage/apps`, `/usage/prices`, `/usage/prices/compare`, `/usage/limits`, `/usage/forecast` | `usage` see | as in the management API. `/usage/prices/compare` has `upstream_host` only with `accounts` see. Not for people limited to accounts |
 | `GET /usage/live` | `usage` see | the [event stream](management-api-v8.md#live-usage). It ends with `signed_out` or `no_right` when the session or the right does, and doesn't count as use of the session |
+| `GET /events` | everyone | says which parts changed, see [what an open page shows](admin-page.md#what-an-open-page-shows). Ends like the stream above, and doesn't count as use of the session either |
+| `GET /changes` | everyone | the same marks once, for a page whose stream doesn't get through |
+| `GET /accounts/limits` | `accounts` see | the limits alone, as in `GET /accounts` |
+| `GET /consumer-counts` | `keys` see | when each key was last used, and what counts towards its limits, as in `GET /consumers`. Somebody limited to accounts gets the own keys only |
 | `GET /models` | `accounts` see | the [models](management-api-v8.md#models-a-key-can-use), with `keys` and `consumer` only with `keys` see |
 | `GET /routing/answers?consumer=&model=` | `routing` and `keys` see | the same as `/consumers/<name>/answers` |
 | `GET /logs/requests` | `logs` see | failed and refused requests: `result`, `consumer`, `account`, `model`, `kind`, `request_id` (whole, or its last 8 characters), `from`, `to`, `limit`, `before`. `has_text` says whether the request can be opened |

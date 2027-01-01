@@ -84,7 +84,7 @@ func GinLogrusLogger() gin.HandlerFunc {
 			return
 		}
 
-		if shouldSkipGinRequestLogging(c) {
+		if shouldSkipGinRequestLogging(c) || c.Writer.Status() < http.StatusBadRequest && accessUnlogged(c.Request.Context()) {
 			return
 		}
 

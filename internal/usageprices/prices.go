@@ -79,6 +79,7 @@ var (
 	current atomic.Pointer[list]
 	// changing is held while a new current is made from the one before
 	changing sync.Mutex
+	versions atomic.Uint64
 )
 
 func init() { current.Store(builtIn) }
@@ -160,7 +161,11 @@ func Set(own config.UsagePrices) {
 		l.own = append(l.own, newPrice(one, SourceConfig, nil))
 	}
 	current.Store(&l)
+	versions.Add(1)
 }
+
+// Version is another one after each change of the prices.
+func Version() uint64 { return versions.Load() }
 
 // Date is the day of the built-in list.
 func Date() string { return builtIn.date }

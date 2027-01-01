@@ -4,6 +4,7 @@
 package consumerusage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"iter"
@@ -57,6 +58,8 @@ type LiveQuery struct {
 	Key string
 	// Manages is a viewer with management rights, not a client key
 	Manages bool
+	// Alive is the longest time without a byte, 15 seconds when it is 0
+	Alive time.Duration
 	// Check is asked before every event. What it returns ends the stream
 	Check func() (reason string)
 }
@@ -246,6 +249,14 @@ func (s *liveState) count(id rowID, e *event) {
 			poke(stream.wake)
 		}
 	}
+}
+
+// Version is another one after each request that is counted.
+func (r *Recorder) Version() uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.drainLocked()
+	return r.live.changes
 }
 
 func poke(c chan struct{}) {
@@ -570,7 +581,7 @@ type LiveSink interface {
 
 // Run writes events until the reader is gone or the stream is ended.
 func (s *LiveStream) Run(ctx context.Context, sink LiveSink) error {
-	check, alive := time.NewTicker(liveCheck), time.NewTicker(liveKeepAlive)
+	check, alive := time.NewTicker(liveCheck), time.NewTicker(cmp.Or(s.q.Alive, liveKeepAlive))
 	defer check.Stop()
 	defer alive.Stop()
 	var due <-chan time.Time

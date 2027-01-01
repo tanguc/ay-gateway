@@ -205,6 +205,8 @@ retain the corresponding business operation's fields.
 | `/models` | GET | List every model with its accounts, other names, keys and price, see [Models a key can use](#models-a-key-can-use). |
 | `/observability/requests/tries` | GET | Get the accounts tried for failed requests, and refusals, see [Tries](#tries). |
 | `/observability/audit` | GET | List management changes, see [Audit trail](#audit-trail). |
+| `/accounts/limits` | GET | The limits of every account that has some, as `/accounts` lists them, in `limits` by account id. Small enough to ask for each second. |
+| `/consumer-counts` | GET | `last_used_at` of every client key and `use`, what counts towards its limits, by name, as in `/consumers`. Small enough to ask for each second. |
 | `/consumers` | GET, POST | List client keys, or make one limited to chosen accounts. |
 | `/consumers/<name>` | DELETE | Revoke a consumer. |
 | `/consumers/<name>/answers` | GET | Dry run: which account would answer, see [Who answers](#who-answers). |

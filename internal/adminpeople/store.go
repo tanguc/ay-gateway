@@ -143,7 +143,9 @@ type Store struct {
 	err    error
 	saved  map[string]time.Time // last use of a session or computer as the file has it
 	checks map[string]Checks
-	asking []*asking
+	// version grows with every change of the document
+	version uint64
+	asking  []*asking
 }
 
 // New returns the people kept in path, "" for none.
@@ -191,6 +193,7 @@ func (s *Store) loadLocked() {
 		return
 	}
 	s.doc = doc
+	s.version++
 	for _, one := range doc.Sessions {
 		s.saved[one.ID] = one.LastSeen
 	}
@@ -315,6 +318,26 @@ func (d *document) copied() (*document, error) {
 	return out, json.Unmarshal(raw, out)
 }
 
+// seenStep is how far the last use of a session or a computer moves before that
+// is a change. People read it in minutes, and a page that asks would change it
+// with every look.
+const seenStep = 30 * time.Second
+
+// Mark is another one after each change of the people, their sessions and their
+// computers.
+func (s *Store) Mark() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	mark := s.version
+	for _, one := range s.doc.Sessions {
+		mark = mark*31 + uint64(one.LastSeen.Unix()/int64(seenStep/time.Second))
+	}
+	for _, one := range s.doc.Computers {
+		mark = mark*31 + uint64(one.LastSeen.Unix()/int64(seenStep/time.Second))
+	}
+	return mark
+}
+
 // change runs fn on a copy and puts the copy in place once it is on the disk.
 // When fn or the write fails, nothing has changed.
 func (s *Store) change(fn func(d *document) error) error {
@@ -348,6 +371,7 @@ func (s *Store) saveLocked(next *document) error {
 		return err
 	}
 	s.doc = next
+	s.version++
 	live := map[string]bool{}
 	for _, one := range next.Sessions {
 		live[one.ID] = true

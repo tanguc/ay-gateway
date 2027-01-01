@@ -113,6 +113,9 @@ type Policy struct {
 	watchers map[*watcher]struct{}
 	timer    *time.Timer
 
+	// counted grows with everything a counter counts
+	counted atomic.Uint64
+
 	// pending are the meters that wait for the report of their request
 	pending sync.Map
 
@@ -503,6 +506,7 @@ func (p *Policy) limits(r *rules, rate, count bool) *Refusal {
 		}
 		c.recent = append(c.recent, now.UnixMilli())
 		c.changedLocked()
+		p.counted.Add(1)
 		p.schedule(flushDelay)
 	}
 	return nil

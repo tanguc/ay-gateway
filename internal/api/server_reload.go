@@ -52,6 +52,7 @@ func (s *Server) applyAccessConfig(oldCfg, newCfg *config.Config) bool {
 	}
 	// a live stream ends when its key is paused, revoked or renamed
 	defer consumerusage.Default().RecheckLive()
+	defer s.applied.Add(1)
 	tries.Default().SetNames(names)
 	tries.Default().SetSecrets(newCfg.ClientKeys(), s.isManagementKey)
 	logging.SetConsumerNames(func(name string) bool {
@@ -267,6 +268,7 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 		s.mgmt.SetPluginHost(s.pluginHost)
 	}
 	s.refreshPluginManagementRoutes()
+	s.applied.Add(1) // the handlers have it only now
 
 	// Count client sources from configuration and auth store.
 	authEntries := 0

@@ -54,7 +54,7 @@ func ServeUsageLive(c *gin.Context, view UsageView, key string, check func() str
 	if !ok {
 		return
 	}
-	q := consumerusage.LiveQuery{Zone: zone, Own: view.Own != "", Consumer: view.Own, Key: consumers.Sum(key), Manages: !view.Public, Check: check,
+	q := consumerusage.LiveQuery{Zone: zone, Own: view.Own != "", Consumer: view.Own, Key: consumers.Sum(key), Manages: !view.Public, Alive: view.Alive, Check: check,
 		Requests: c.Query("requests") == "1"}
 	for _, raw := range c.QueryArray("set") {
 		set, valid := liveSet(raw)

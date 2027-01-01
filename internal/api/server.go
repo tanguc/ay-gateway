@@ -54,6 +54,10 @@ type Server struct {
 	// whether the account-scope plugin runs, see modelsForClient
 	keyScopes   atomic.Pointer[consumers.State]
 	scopeActive func() bool
+	// applied counts the configs the gateway took over, see marks
+	applied atomic.Uint64
+	// backOffice is the page at /admin, nil without management routes
+	backOffice *adminpage.Page
 	// scope is the host of that plugin, nil without one
 	scope     managementHandlers.AccountScopeHost
 	stopRules context.CancelFunc
@@ -521,6 +525,9 @@ func (s *Server) Stop(ctx context.Context) error {
 
 	// a reader of live usage would keep its connection for good
 	consumerusage.Default().EndLive("shutting_down", 250*time.Millisecond)
+	if s.backOffice != nil {
+		s.backOffice.EndEvents(250 * time.Millisecond)
+	}
 
 	s.listenerMu.Lock()
 	muxHTTP := s.muxHTTPListener

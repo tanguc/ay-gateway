@@ -59,6 +59,7 @@ func SetFetched(lists map[string]List) {
 	l := *current.Load()
 	l.sellers = sellers
 	current.Store(&l)
+	versions.Add(1)
 }
 
 // About is what the seller at baseURL says of a model besides its price.

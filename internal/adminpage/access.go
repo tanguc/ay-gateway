@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tanguc/ay-gateway/internal/adminpeople"
 	"github.com/tanguc/ay-gateway/internal/api/handlers/management"
+	"github.com/tanguc/ay-gateway/internal/logging"
 )
 
 // need is one right a route takes.
@@ -134,12 +135,15 @@ var rules = map[string]rule{
 	"GET /usage/prices/compare": right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /usage/limits":         right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /usage/forecast":       right(adminpeople.Usage, adminpeople.See, askNever),
+	"GET /events":               {own: true, quiet: true},
+	"GET /changes":              {own: true, quiet: true},
 	"GET /usage/live":           {any: []need{{adminpeople.Usage, adminpeople.See}}, quiet: true},
 	"GET /limits/claude":        right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /limits/copilot":       right(adminpeople.Usage, adminpeople.See, askNever),
 	"GET /audit":                right(adminpeople.History, adminpeople.See, askNever),
 
 	"GET /consumers":                    right(adminpeople.Keys, adminpeople.See, askNever),
+	"GET /consumer-counts":              right(adminpeople.Keys, adminpeople.See, askNever),
 	"POST /consumers":                   right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
 	"PUT /consumers/:name/accounts":     right(adminpeople.Keys, adminpeople.Change, askSet).naming(),
 	"POST /consumers/:name/key":         right(adminpeople.Keys, adminpeople.Change, askEach), // shows a key, ends another
@@ -165,6 +169,7 @@ var rules = map[string]rule{
 	"POST /keys/:fingerprint/revoke":        right(adminpeople.Keys, adminpeople.Remove, askEach),
 
 	"GET /accounts":                  right(adminpeople.Accounts, adminpeople.See, askNever),
+	"GET /accounts/limits":           right(adminpeople.Accounts, adminpeople.See, askNever),
 	"GET /accounts/models":           right(adminpeople.Accounts, adminpeople.See, askNever),
 	"GET /accounts/settings":         right(adminpeople.Accounts, adminpeople.See, askNever),
 	"POST /accounts/settings":        right(adminpeople.Accounts, adminpeople.Change, askSet),
@@ -304,6 +309,9 @@ func (r rule) allows(who adminpeople.Access) bool {
 func (p *Page) access(c *gin.Context) {
 	if !takeBody(c) {
 		return
+	}
+	if c.Request.Method == http.MethodGet {
+		c.Request = c.Request.WithContext(logging.WithoutAccessLog(c.Request.Context()))
 	}
 	if _, allowed := forAI(c); !allowed {
 		notForAI(c)
