@@ -13,7 +13,8 @@ func isPlanEndedResultError(err *Error) bool {
 }
 
 // PlanEnded reports whether the last the provider said about the login is that its
-// plan ended. until is from when it is tried again, zero when it already may be.
+// plan ended, for Codex that the new token names the free plan. until is from when
+// it is tried again, zero when it already may be.
 // Only an answer, a limit of the plan or a new sign-in ends it, so a login nobody
 // uses does not look as if it worked again.
 func (a *Auth) PlanEnded(now time.Time) (until time.Time, ended bool) {
@@ -46,12 +47,7 @@ func notePlanEnded(auth *Auth, err *Error, now time.Time) {
 		auth.nonAuthCredentialRetryAfter = auth.credentialRetryAfter
 		auth.nonAuthCredentialLastError = cloneError(err)
 	}
-	auth.Quota.ClearObservationSignals()
-	for _, state := range auth.ModelStates {
-		if state != nil {
-			state.Quota.ClearObservationSignals()
-		}
-	}
+	clearLimitSignals(auth)
 }
 
 // atPlanLimit reports whether the provider refused a request because a window of the

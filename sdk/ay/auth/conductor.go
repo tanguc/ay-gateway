@@ -234,7 +234,10 @@ type Manager struct {
 	auths              map[string]*Auth
 	authEpochs         map[string]uint64
 	authChangeWatchers map[string]map[chan struct{}]struct{}
-	scheduler          *authScheduler
+	// planRenewals are the tokens renewed because of their plan, see noteCodexPlan
+	planRenewalsMu sync.Mutex
+	planRenewals   map[string]planRenewal
+	scheduler      *authScheduler
 	// pluginScheduler runs outside m.mu before falling back to native selection.
 	pluginScheduler     PluginScheduler
 	homePluginExecutors HomePluginExecutorResolver
