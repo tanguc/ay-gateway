@@ -42,5 +42,5 @@ export function Seen({ at }: { at?: string }) {
   const times = useTimes();
   if (!at) return null;
   const s = Math.floor((now.getTime() - Date.parse(at)) / 1000);
-  return <span className="sm dim block tabular-nums">seen {s < 1 ? "now" : s < 60 ? `${s} s ago` : times.ago(at, now)}</span>;
+  return <span className="seen sm dim block tabular-nums">seen {s < 1 ? "now" : s < 60 ? `${s} s ago` : times.ago(at, now)}</span>;
 }

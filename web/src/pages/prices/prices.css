@@ -18,7 +18,7 @@
 .offr .l>:first-child{min-width:0;overflow-wrap:anywhere}
 .sum td,.sum th{height:36px!important;background:none!important}
 .own{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-@media (min-width:641px) and (max-width:1100px){.offt th,.offt td{padding-left:7px;padding-right:7px}.offt .pc{grid-template-columns:62px 48px}.offt .pm{display:none}}
+@media (min-width:641px) and (max-width:1100px){.offt th,.offt td{padding-left:7px;padding-right:7px}.offt .sort-col{padding:0}.offt .sort-col:not(:first-child,:last-child) .srt{padding:0 7px}.offt .srt{gap:2px}.offt .pc{grid-template-columns:62px 48px}.offt .pm{display:none}}
 @media (max-width:900px){.w3{display:none}}
 @media (max-width:640px){.flt .q{flex:1 1 100%}.flt label:not(.q):not(.st){flex:1 1 120px}
 .flt label.st{min-height:44px}.flt .btn{flex:0 1 auto;padding:0 11px}}

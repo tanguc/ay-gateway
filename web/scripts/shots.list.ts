@@ -417,7 +417,7 @@ export const shots: Shot[] = [
   { name: "prices-offer-longer", path: "/prices?q=neon", sizes: ["wide"], act: (page) => page.getByRole("button", { name: "Gemini 4 Neon" }).filter({ visible: true }).click() },
   { name: "prices-offer-no-reread", path: "/prices?q=gemma", sizes: ["phone"], act: (page) => page.getByRole("button", { name: /^Gemma/ }).filter({ visible: true }).click() },
   { name: "prices-size", path: "/prices", sizes: ["wide", "phone"], act: async (page) => {
-    await page.getByRole("button", { name: /^Session/ }).click();
+    await page.getByRole("button", { name: /^Session:/ }).click();
     await page.getByRole("radio", { name: /Own numbers/ }).click();
     await page.getByLabel("Re-read", { exact: true }).fill("many");
     await page.getByRole("button", { name: "Use this size" }).click();
@@ -659,7 +659,7 @@ export const shots: Shot[] = [
       // old-laptop follows one itself
       if (await pick.locator("option", { hasText: "old-laptop" }).count()) throw new Error("a key that follows can be followed");
       await pick.selectOption("laptop");
-      await page.getByText("claude-work, then codex-work.").waitFor();
+      await page.getByText("claude-work, Claude, Max 20x, then codex-work, Codex, Pro.").waitFor();
     },
   },
   { name: "key-secret", path: "/keys?new", mock: "always", act: makeKey },
@@ -844,12 +844,12 @@ export const shots: Shot[] = [
       await other.addInitScript(() => sessionStorage.setItem("ay-admin-tab", "mock"));
       await other.goto(page.url());
       await inKey("Change who answers")(other);
-      await other.getByRole("button", { name: "Move codex-work up" }).click();
+      await other.getByRole("button", { name: "Move codex-work, Codex, Pro up" }).click();
       await other.getByRole("button", { name: "Save" }).click();
       await other.getByText("Changed just now").waitFor();
       await other.close();
       await page.getByRole("button", { name: "Save" }).click();
-      await page.getByText("Now it is: codex-work, then claude-work.").waitFor();
+      await page.getByText("Now it is: codex-work, Codex, Pro, then claude-work, Claude, Max 20x.").waitFor();
       if (!(await page.getByRole("radio", { name: /^In turn/ }).isChecked())) throw new Error("the choice is lost");
     }),
   },
@@ -860,7 +860,7 @@ export const shots: Shot[] = [
     path: report,
     act: inKey("Change who answers", async (page) => {
       await page.getByRole("checkbox", { name: /^claude-personal/ }).click();
-      await page.getByText("claude-personal is added.").waitFor();
+      await page.getByText("claude-personal, Claude, Pro is added.").waitFor();
       await page.getByRole("button", { name: "Save" }).click();
       await page.getByText("Changed just now").waitFor();
       await page.getByRole("button", { name: "Undo the last change of who answers" }).waitFor();
@@ -876,13 +876,13 @@ export const shots: Shot[] = [
         const now = (await page.getByRole("list", { name: "Order" }).getByRole("listitem").allInnerTexts()).map((text) => text.replace(/\s*\d+\s*/, "").trim()).join(" ");
         if (now !== want) throw new Error(`the order is ${now}, not ${want}`);
       };
-      await order("claude-work codex-work");
-      await page.getByRole("button", { name: "Move codex-work up" }).click();
-      await order("codex-work claude-work");
+      await order("claude-work, Claude, Max 20x codex-work, Codex, Pro");
+      await page.getByRole("button", { name: "Move codex-work, Codex, Pro up" }).click();
+      await order("codex-work, Codex, Pro claude-work, Claude, Max 20x");
       await page.keyboard.press("ArrowDown");
-      await order("claude-work codex-work");
+      await order("claude-work, Claude, Max 20x codex-work, Codex, Pro");
       await page.keyboard.press("ArrowUp");
-      await order("codex-work claude-work");
+      await order("codex-work, Codex, Pro claude-work, Claude, Max 20x");
       await page.getByText("old-laptop follows this key").scrollIntoViewIfNeeded();
     }),
   },

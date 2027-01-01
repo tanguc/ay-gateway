@@ -152,7 +152,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
         return who ? <span className="[overflow-wrap:anywhere]">{who}</span> : l.kind === "named" && !l.own && <span className="dim">No command</span>;
       },
     },
-    ...(seesUsage ? [{ id: "today", head: "Tokens today", width: 10, right: true, sort: (l: Line) => l.today, cell: (l: Line) => (day.data ? tokens(l.today) : "") }] : []),
+    ...(seesUsage ? [{ id: "today", head: "Tokens today", width: 11.5, right: true, sort: (l: Line) => l.today, cell: (l: Line) => (day.data ? tokens(l.today) : "") }] : []),
     {
       id: "left",
       head: "Limit left",
@@ -164,7 +164,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
       },
     },
     { id: "last", head: "Last use", width: 9, sort: (l) => (l.lastUsed ? Date.parse(l.lastUsed) : 0), cell: (l) => <span className="sec">{times.ago(l.lastUsed, now)}</span> },
-    { id: "state", head: "Status", width: 14, sort: (l) => l.state.text, cell: (l) => <Status tone={l.state.tone} className="whitespace-normal">{l.state.text}</Status> },
+    { id: "state", head: "Status", width: 12.5, sort: (l) => l.state.text, cell: (l) => <Status tone={l.state.tone} className="whitespace-normal">{l.state.text}</Status> },
   ];
 
   return (

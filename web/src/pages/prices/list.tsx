@@ -33,9 +33,9 @@ export function Offers({ offers, data, size, onOpen }: Props) {
   const columns: SortColumn<Offer>[] = [
     { id: "model", head: "Model", width: 26, sort: nameOf },
     { id: "seller", head: "Seller", width: 15, sort: (o) => sellerOf(o).name },
-    { id: "cost", head: scale.many ? `Session cost, and times ${money(scale.least)}` : "Session cost", width: 23, sort: (o) => costOf(o) ?? -1 },
+    { id: "cost", head: scale.many ? `Session cost, and times ${money(scale.least)}` : "Session cost", width: 21, sort: (o) => costOf(o) ?? -1 },
     { id: "new", head: "New", width: 7, right: true, sort: (o) => o.free ? 0 : Number(o.input ?? -1) },
-    { id: "read", head: "Re-read", width: 7, right: true, sort: (o) => o.free ? 0 : noReread(o) ? -1 : Number(o.cache_read ?? -1) },
+    { id: "read", head: "Re-read", width: 9, right: true, sort: (o) => o.free ? 0 : noReread(o) ? -1 : Number(o.cache_read ?? -1) },
     { id: "written", head: "Written", width: 7, right: true, sort: (o) => o.free ? 0 : Number(o.output ?? -1) },
     { id: "now", head: "Now", sort: (o) => stateOf(o, at.moment).text },
   ];

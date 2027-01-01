@@ -233,6 +233,15 @@
       padding-left: 6px;
       padding-right: 6px;
     }
+    .ut .sort-col {
+      padding: 0;
+    }
+    .ut .sort-col:not(:first-child, :last-child) .srt {
+      padding: 0 6px;
+    }
+    .ut .srt {
+      gap: 2px;
+    }
   }
   @media (max-width: 640px) {
     .lg {

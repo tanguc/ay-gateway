@@ -911,6 +911,11 @@ select.inp {
 .t td .bl {
   margin-top: 5px;
 }
+/* three lines need room to the rows above and below */
+.t td:has(.seen) {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
 .kd {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
