@@ -1129,6 +1129,7 @@ func (e *AntigravityExecutor) HttpRequest(ctx context.Context, auth *ayauth.Auth
 	if auth != nil {
 		attrs = auth.Attributes
 	}
+	applyAntigravityAccountTrack(httpReq, auth)
 	util.ApplyCustomHeadersFromAttrs(httpReq, attrs)
 
 	httpClient := helps.WithAntigravityHTTPClientTrace(newAntigravityHTTPClient(ctx, e.cfg, auth, 0), auth, "http_request")

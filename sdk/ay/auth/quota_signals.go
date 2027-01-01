@@ -14,10 +14,11 @@ const (
 )
 
 // ProviderSupportsQuotaObservation reports whether the named provider emits a
-// passive credential-level quota snapshot understood by collectQuotaSignals.
+// passive credential-level quota snapshot understood by collectQuotaSignals, or has
+// one the gateway reads by itself.
 func ProviderSupportsQuotaObservation(provider string) bool {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "claude", "codex", "devin":
+	case "claude", "codex", "devin", "antigravity":
 		return true
 	default:
 		return false

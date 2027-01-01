@@ -45,7 +45,8 @@ import (
 // Server represents the main API server.
 // It encapsulates the Gin engine, HTTP server, handlers, and configuration.
 type Server struct {
-	codexUsageCache sync.Map // login id -> codexUsageAnswer
+	codexUsageCache  sync.Map // login id -> codexUsageAnswer
+	antigravityUsage antigravityUsageReader
 
 	// askModels stands in for the services of bought keys in tests
 	askModels func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer
@@ -369,6 +370,7 @@ func (s *Server) KeepConfigVersions() {
 	if s.scope != nil {
 		s.keepRulesState()
 	}
+	s.watchAntigravityLimits()
 }
 
 // Start begins listening for and serving HTTP or HTTPS requests.
@@ -510,6 +512,9 @@ func (s *Server) Stop(ctx context.Context) error {
 	if s.stopRules != nil {
 		s.stopRules()
 		ruleswatch.Default().Save()
+	}
+	if s.antigravityUsage.stop != nil {
+		s.antigravityUsage.stop()
 	}
 
 	if s.keepAliveEnabled {

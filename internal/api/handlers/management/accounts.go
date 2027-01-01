@@ -40,6 +40,8 @@ const (
 	accountError   = "error"
 	// AccountEnded is a login its provider refuses because the plan is over
 	AccountEnded = "plan_ended"
+	// AccountVerify is a login Google refuses until its owner confirms the account
+	AccountVerify = coreauth.ErrorKindNeedsVerification
 
 	// accountNotesKey holds the notes of bought keys in the local store. In the
 	// config an older gateway would not start with them
@@ -97,15 +99,17 @@ type accountRow struct {
 	Scope string     `json:"scope,omitempty"`
 	Since *time.Time `json:"since,omitempty"`
 	// Address and what follows it are those of a bought key of the config
-	Address  string                 `json:"address,omitempty"`
-	Proxy    string                 `json:"proxy,omitempty"`
-	Group    *int                   `json:"group,omitempty"`
-	Enabled  bool                   `json:"enabled"`
-	State    string                 `json:"state"`
-	Until    *time.Time             `json:"until"`
-	Billing  string                 `json:"billing"`
-	Limits   []consumerusage.Window `json:"limits"`
-	Priority int                    `json:"priority"`
+	Address string     `json:"address,omitempty"`
+	Proxy   string     `json:"proxy,omitempty"`
+	Group   *int       `json:"group,omitempty"`
+	Enabled bool       `json:"enabled"`
+	State   string     `json:"state"`
+	Until   *time.Time `json:"until"`
+	// VerifyURL is where the owner confirms an account that needs_verification
+	VerifyURL string                 `json:"verify_url,omitempty"`
+	Billing   string                 `json:"billing"`
+	Limits    []consumerusage.Window `json:"limits"`
+	Priority  int                    `json:"priority"`
 	// Weight is missing when the keys of the account have different ones
 	Weight *int `json:"weight,omitempty"`
 	// AccountIDs are the ids keys name it by
@@ -130,6 +134,12 @@ func AccountState(auth *coreauth.Auth, now time.Time) (string, *time.Time) {
 		}
 		return accountSignIn, nil
 	}
+	if _, until, needed := auth.NeedsVerification(now); needed {
+		if until.IsZero() {
+			return AccountVerify, nil
+		}
+		return AccountVerify, &until
+	}
 	if until, ended := auth.PlanEnded(now); ended {
 		if until.IsZero() {
 			return AccountEnded, nil
@@ -151,6 +161,12 @@ func AccountState(auth *coreauth.Auth, now time.Time) (string, *time.Time) {
 		return accountResting, until
 	case status == coreauth.StatusError:
 		return accountError, nil
+	}
+	if until, reached := auth.AntigravityLimitReached(now); reached {
+		if until.IsZero() {
+			return accountLimit, nil
+		}
+		return accountLimit, &until
 	}
 	return accountActive, nil
 }
@@ -265,6 +281,9 @@ func (h *Handler) accountRows() ([]accountRow, *consumers.State, error) {
 		row.AskAI = ask != nil && ask(auth.ID)
 		row.State, row.Until = AccountState(auth, now)
 		row.Enabled = row.State != accountOff
+		if row.State == AccountVerify {
+			row.VerifyURL, _, _ = auth.NeedsVerification(now)
+		}
 		if row.State == AccountEnded {
 			row.Limits = []consumerusage.Window{} // an answer from before the refusal can come in late
 		}
