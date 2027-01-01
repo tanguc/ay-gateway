@@ -196,6 +196,18 @@ const sourceOf = (a: Account) => provider(a.provider);
 
 function LeftOrWhy({ a, window }: { a: Account; window: "5h" | "week" }) {
   const left = leftOf(a, window);
+  // the free plan of ChatGPT has no other limit
+  const month = window === "week" && left === null && a.state !== "plan_ended" && a.state !== "needs_sign_in" ? a.limits.find((one) => one.window === "30d") : undefined;
+  if (month) {
+    const of = Math.max(0, 100 - month.used_percent);
+    return (
+      <>
+        <span className="b">{percent(of)}</span> <span className="sm dim">of 30 days</span>
+        <LimitBar left={of} />
+        <Seen at={month.seen_at} />
+      </>
+    );
+  }
   if (left === null) return <span className="sm dim">{noLimit(a)}</span>;
   return (
     <>

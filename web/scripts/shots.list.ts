@@ -341,6 +341,17 @@ export const shots: Shot[] = [
   { name: "usage-days", path: "/usage" },
   { name: "usage-apps", path: "/usage?by=app", sizes: ["wide", "phone"] },
   { name: "usage-account", path: "/usage?by=account&days=90&show=requests", sizes: ["wide"] },
+  { name: "usage-filter", path: "/usage", act: (page) => page.getByRole("combobox", { name: /^Account/ }).click() },
+  { name: "usage-filter-find", path: "/usage", sizes: ["wide"], act: async (page) => {
+    await page.getByRole("combobox", { name: /^Account/ }).click();
+    await page.getByPlaceholder("Name, email or provider").fill("codex");
+  } },
+  { name: "usage-filter-picked", path: "/usage", sizes: ["wide", "phone"], act: async (page) => {
+    await page.getByRole("combobox", { name: /^Account/ }).click();
+    await page.getByRole("option", { name: /^All Claude/ }).click();
+    await page.getByRole("button", { name: "Clear" }).waitFor();
+  } },
+  { name: "usage-filter-no-accounts", path: "/usage", mock: "auditor", sizes: ["wide"], act: (page) => page.getByRole("combobox", { name: /^Provider/ }).click() },
   { name: "usage-hover", path: "/usage", sizes: ["wide"], act: (page) => page.locator(".cbb").nth(20).hover() },
   { name: "usage-drill", path: "/usage", sizes: ["wide", "phone"], act: (page) => page.getByRole("button", { name: "laptop", exact: true }).click() },
   { name: "usage-day", path: "/usage", act: (page) => page.getByRole("button", { name: /^22 Dec/ }).click() },

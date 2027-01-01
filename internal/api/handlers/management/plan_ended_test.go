@@ -5,6 +5,8 @@ package management
 
 import (
 	"net/http"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -33,5 +35,24 @@ func TestAnEndedPlanIsNoSoonerAnswer(t *testing.T) {
 	soon, late := time.Now().Add(time.Minute), time.Now().Add(time.Hour)
 	if better(AccountEnded, &soon, accountLimit, &late) || !better(accountLimit, &late, AccountEnded, &soon) {
 		t.Error("an account whose plan ended comes before one that is back later")
+	}
+}
+
+func TestForecastsLeaveOutTheLimitsOfAnotherCodexPlan(t *testing.T) {
+	now := time.Now()
+	usage := map[string]consumerusage.Account{}
+	for _, id := range []string{"codex.json", "claude.json"} {
+		usage[id] = consumerusage.Account{ID: id, ObservedAt: now, Signals: map[string]string{
+			"X-Codex-Primary-Used-Percent": "3", "X-Codex-Primary-Window-Minutes": "43200", "X-Codex-Primary-Reset-At": strconv.FormatInt(now.Add(600*time.Hour).Unix(), 10)}}
+	}
+	auths := []*coreauth.Auth{{ID: "codex.json", Provider: "codex"}, {ID: "claude.json", Provider: "claude"}, {ID: "new.json", Provider: "codex"}}
+	var got []string
+	for _, f := range withoutOldWindows([]consumerusage.Forecast{
+		{Account: "codex.json", Window: "7d"}, {Account: "codex.json", Window: "30d"}, {Account: "claude.json", Window: "7d"}, {Account: "new.json", Window: "7d"},
+	}, auths, usage, now) {
+		got = append(got, f.Account+" "+f.Window)
+	}
+	if want := []string{"codex.json 30d", "claude.json 7d", "new.json 7d"}; !slices.Equal(got, want) {
+		t.Errorf("forecasts = %q, want %q", got, want)
 	}
 }

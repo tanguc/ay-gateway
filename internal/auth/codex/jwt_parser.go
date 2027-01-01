@@ -107,6 +107,9 @@ func (c *JWTClaims) GetAccountID() string {
 // DefaultPlanType defines the default subscription plan type when not present in claims.
 const DefaultPlanType = "free"
 
+// PaidPlans are the other plans, as they stand in the name of a credential file.
+var PaidPlans = []string{"go", "plus", "pro", "prolite", "team", "business", "enterprise", "edu"}
+
 // GetPlanType extracts the ChatGPT plan type from the JWT claims.
 // If the claim is missing or empty, it defaults to "free".
 func (c *JWTClaims) GetPlanType() string {

@@ -250,6 +250,9 @@ func (m *Manager) registerLocked(ctx context.Context, auth *Auth, releaseMutatio
 		auth.AdoptedGrantHash = AuthGrantFingerprint(auth)
 	}
 	auth.UpdatedAt = now
+	if endedBeforeTheStart(auth) {
+		auth.planEnded, auth.planRefusedAt = true, now
+	}
 	cooldownStateChanged := normalizeModelStates(auth)
 	seedInitialForceCooldownDeadlines(auth)
 	if auth.Disabled || auth.Status == StatusDisabled {

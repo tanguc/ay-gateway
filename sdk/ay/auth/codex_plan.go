@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -81,6 +83,17 @@ func applyCodexPlanChange(auth, existing *Auth, now time.Time) bool {
 		releaseCredentialQuota(auth, existing, now, false)
 	}
 	return true
+}
+
+// endedBeforeTheStart reports whether a login just read from its file had a paid plan
+// that ended. A file is named after the plan at its sign-in, and that it became free
+// was only known in memory.
+func endedBeforeTheStart(auth *Auth) bool {
+	if !isCodexLogin(auth) || !samePlan(codexTokenPlan(auth), codex.DefaultPlanType) {
+		return false
+	}
+	name := strings.ToLower(strings.TrimSuffix(filepath.Base(auth.ID), ".json"))
+	return slices.ContainsFunc(codex.PaidPlans, func(plan string) bool { return strings.HasSuffix(name, "-"+plan) })
 }
 
 func clearLimitSignals(auth *Auth) {

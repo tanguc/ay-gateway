@@ -52,7 +52,7 @@ export function readView(q: URLSearchParams, named = true): View {
   };
 }
 
-export const filterQuery = (filters: View["filters"]): StatsQuery => Object.fromEntries(Object.entries(filters).map(([by, value]) => [dims[by as By], value]));
+export const filterQuery = (filters: View["filters"]): StatsQuery => Object.fromEntries(Object.entries(filters).map(([by, value]) => [dims[by as By], by === "account" && value.includes("|") ? value.split("|") : value]));
 
 /** Two questions: a few groups over time for the chart, and all groups without it, or the answer gets too large */
 export function questions(view: View, today: string): { chart: StatsQuery; table: StatsQuery } {

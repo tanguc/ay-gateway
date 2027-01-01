@@ -221,3 +221,29 @@ func TestARefusedCodexTokenIsRenewed(t *testing.T) {
 		}
 	})
 }
+
+// A restart must not turn a plan that ended into an account that works.
+func TestAPlanThatEndedBeforeTheStart(t *testing.T) {
+	for name, c := range map[string]struct {
+		id, plan string
+		ended    bool
+	}{
+		"signed in with a paid plan, free now": {"codex-db73c35e-me@example.com-prolite.json", "free", true},
+		"still paid":                           {"codex-db73c35e-me@example.com-prolite.json", "prolite", false},
+		"another paid plan now":                {"codex-db73c35e-me@example.com-plus.json", "pro", false},
+		"always free":                          {"codex-db73c35e-me@example.com-free.json", "free", false},
+		"a file without a plan":                {"codex-me@my-pro.com.json", "free", false},
+		"a token that names no plan":           {"codex-db73c35e-me@example.com-plus.json", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := NewManager(nil, &FillFirstSelector{}, nil)
+			auth, err := m.Register(WithSkipPersist(context.Background()), &Auth{ID: c.id, Provider: "codex", Status: StatusActive, Metadata: map[string]any{"id_token": idToken(c.plan), "refresh_token": "r"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ended := auth.PlanEnded(time.Now()); ended != c.ended {
+				t.Errorf("ended = %v, want %v", ended, c.ended)
+			}
+		})
+	}
+}

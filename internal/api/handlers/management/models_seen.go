@@ -213,7 +213,14 @@ func modelsOf(account string) map[string][]string {
 // GetUsageForecast says when each limit runs out if it is used on like now.
 func (h *Handler) GetUsageForecast(c *gin.Context) {
 	list, unreadable := consumerusage.Default().Forecasts(c.Request.Context())
-	list = withoutEndedPlans(list, h.accountAuths())
+	auths, usage := h.accountAuths(), map[string]consumerusage.Account{}
+	h.mu.Lock()
+	manager := h.authManager
+	h.mu.Unlock()
+	for _, a := range UsageAccounts(manager) {
+		usage[a.ID] = a
+	}
+	list = withoutOldWindows(withoutEndedPlans(list, auths), auths, usage, time.Now())
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"at": time.Now().UTC().Format(time.RFC3339), "forecasts": list, "unreadable": append([]string{}, unreadable...)})
 }
@@ -228,5 +235,22 @@ func withoutEndedPlans(list []consumerusage.Forecast, auths []*coreauth.Auth) []
 	return slices.DeleteFunc(list, func(f consumerusage.Forecast) bool {
 		at := refused[f.Account]
 		return !at.IsZero() && !f.SeenAt.After(at)
+	})
+}
+
+// withoutOldWindows leaves out the limits a Codex login no longer has. Each answer
+// names all of them, and another plan has others.
+func withoutOldWindows(list []consumerusage.Forecast, auths []*coreauth.Auth, usage map[string]consumerusage.Account, now time.Time) []consumerusage.Forecast {
+	has := map[string][]string{}
+	for _, auth := range auths {
+		if !strings.EqualFold(auth.Provider, "codex") {
+			continue
+		}
+		for _, window := range consumerusage.Windows(usage[auth.ID], now) {
+			has[auth.ID] = append(has[auth.ID], window.Window)
+		}
+	}
+	return slices.DeleteFunc(list, func(f consumerusage.Forecast) bool {
+		return len(has[f.Account]) > 0 && !slices.Contains(has[f.Account], f.Window)
 	})
 }

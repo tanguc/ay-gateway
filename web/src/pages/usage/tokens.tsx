@@ -15,9 +15,8 @@ import { SearchSelect } from "@/components/ui/search-select";
 import { Loaded, State } from "@/components/ui/states";
 import { type Column, Table } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
-import { accountLabel, distinctLabels } from "@/lib/find";
 import { addDays, count, dayName, money, ms, plural, share, tokens, useNow, useTimes } from "@/lib/format";
-import { provider } from "@/lib/words";
+import { accountFilter } from "./account-filter";
 import {
   type By,
   byWords,
@@ -150,40 +149,24 @@ function Filters({ view, change, from, to, ready }: FilterProps) {
     const groups = (used[by]?.groups ?? []).filter((g) => idOf(g, by) !== "(other)");
     const picked = view.filters[by];
     const every = { value: "", label: `Every ${byWords[by].toLowerCase()}` };
-    if (by === "account") {
-      const entries = new Map<string, { name: string; source?: string; plan?: string | null; email?: string | null }>();
-      for (const g of groups) {
-        const id = idOf(g, by);
-        entries.set(id, id === "(none)" || id === "(unknown)" ? { name: nameOf(g, by) } : { name: g.account_name || id, source: g.provider ? provider(g.provider) : undefined });
-      }
-      for (const a of accounts.data ?? []) for (const id of a.account_ids) {
-        entries.set(id, { name: a.name, source: a.provider ? provider(a.provider) : undefined, plan: a.plan, email: a.email });
-      }
-      if (picked && !entries.has(picked)) entries.set(picked, { name: nameOf({ account: picked }, by) });
-      const labels = new Map([...entries].map(([id, a]) => [id, accountLabel(a.name, a.source, a.plan)]));
-      const unique = distinctLabels(labels);
-      const items = [...entries].map(([value, a]) => ({
-        value, label: a.name + unique.get(value)!.slice(labels.get(value)!.length),
-        badge: a.source, detail: [a.source, a.plan].filter(Boolean).join(" · "), search: a.email ?? undefined,
-      }));
-      return [every, ...items.sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }) || (a.badge ?? "").localeCompare(b.badge ?? ""))];
-    }
     const names = namesOf(groups, by);
     if (by === "key") for (const k of keys.data?.consumers ?? []) names.has(k.name) || names.set(k.name, k.name);
     if (picked && !names.has(picked)) names.set(picked, nameOf({ [dims[by]]: picked }, by));
     const items = [...names].map(([value, label]) => ({ value, label }));
-    if (by === "provider") items.sort((a, b) => a.label.localeCompare(b.label));
     return [every, ...items];
   };
-  return [...others.filter((by) => named || by !== "account"), "provider" as const].map((by) => {
-    const label = byWords[by];
-    const props = { label, value: view.filters[by] ?? "", options: choices(by), onChange: (value: string) => change({ [by]: value }) };
-    return by === "account" ? (
-      <div key={by} className="account-filter min-w-0"><SearchSelect {...props} /></div>
+  const which = accountFilter((named ? used.account : used.provider)?.groups ?? [], accounts.data ?? [], view.filters, named);
+  return others.map((by) =>
+    by === "account" ? (
+      <div key={by} className="account-filter min-w-0">
+        <SearchSelect label={named ? "Account" : "Provider"} value={which.value} options={which.options} onChange={(value) => change(which.pick(value))} />
+      </div>
     ) : (
-      <label key={by} className="block min-w-0"><Select {...props} /></label>
-    );
-  });
+      <label key={by} className="block min-w-0">
+        <Select label={byWords[by]} value={view.filters[by] ?? ""} options={choices(by)} onChange={(value) => change({ [by]: value })} />
+      </label>
+    ),
+  );
 }
 
 const units: Record<What, string> = { tokens: "tokens", requests: "requests", failed: "failed", refused: "refused" };

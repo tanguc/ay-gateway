@@ -1,1 +1,0 @@
-import{U as e,Vt as t,W as n}from"./index-Cfy5VK8w.js";var r=(t=``)=>({queryKey:[`models`,t],queryFn:({signal:n})=>e.get(`/models`,{query:{consumer:t},signal:n}).then(e=>e.models)});function i(e=``,i=!0){return t({...r(e),enabled:i,refetchInterval:n})}var a=(t,n)=>e.get(`/accounts/settings`,{query:{name:t},signal:n});export{a as n,i as r,r as t};
