@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 type endpointKey struct{}
@@ -32,6 +33,9 @@ type responseStatusHolder struct {
 type responseHeadersHolder struct {
 	mu      sync.RWMutex
 	headers http.Header
+	// at is when they came, version how often some did
+	at      time.Time
+	version atomic.Uint32
 }
 
 func WithEndpoint(ctx context.Context, endpoint string) context.Context {
@@ -122,7 +126,8 @@ func SetResponseHeaders(ctx context.Context, headers http.Header) {
 	}
 	holder.mu.Lock()
 	defer holder.mu.Unlock()
-	holder.headers = cloneHTTPHeader(headers)
+	holder.headers, holder.at = cloneHTTPHeader(headers), time.Now()
+	holder.version.Add(1)
 }
 
 // MergeResponseHeaders adds headers observed after the initial HTTP response,
@@ -147,6 +152,33 @@ func MergeResponseHeaders(ctx context.Context, headers http.Header) {
 		}
 		holder.headers[canonicalKey] = append([]string(nil), values...)
 	}
+	holder.at = time.Now()
+	holder.version.Add(1)
+}
+
+// ResponseHeadersVersion is another one each time headers came, 0 for none yet.
+func ResponseHeadersVersion(ctx context.Context) uint32 {
+	if ctx == nil {
+		return 0
+	}
+	if holder, ok := ctx.Value(responseHeadersKey{}).(*responseHeadersHolder); ok && holder != nil {
+		return holder.version.Load()
+	}
+	return 0
+}
+
+// ResponseHeadersAt is when the headers came, zero for none.
+func ResponseHeadersAt(ctx context.Context) time.Time {
+	if ctx == nil {
+		return time.Time{}
+	}
+	holder, ok := ctx.Value(responseHeadersKey{}).(*responseHeadersHolder)
+	if !ok || holder == nil {
+		return time.Time{}
+	}
+	holder.mu.RLock()
+	defer holder.mu.RUnlock()
+	return holder.at
 }
 
 func GetResponseStatus(ctx context.Context) int {
