@@ -818,7 +818,12 @@ func (e *AntigravityExecutor) applyAntigravityUpstreamError(
 	case http.StatusUnauthorized:
 		closeAntigravityAuthIdleTransports(auth)
 	}
-	return newAntigravityStatusErrWithHeaders(statusCode, headers, body)
+	err := newAntigravityStatusErrWithHeaders(statusCode, headers, body)
+	if antigravityPassing404(statusCode, headers, body) {
+		rest := antigravityNotFound.next(notFoundKey(auth, upstreamModel), time.Now())
+		err.retryAfter = &rest
+	}
+	return err
 }
 func (e *AntigravityExecutor) maybeRefreshAntigravityCreditsHint(ctx context.Context, auth *ayauth.Auth, accessToken string) {
 	if e == nil || isAntigravityAuthDisabled(auth) || !antigravityCreditsRetryEnabled(e.cfg) || antigravityCoolingDisabled(auth, e.cfg) {
