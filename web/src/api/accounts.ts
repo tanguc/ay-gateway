@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Forecast } from "./usage";
-import { api } from "./client";
+import { limitNotKnown } from "@/lib/words";
+import { api, often } from "./client";
 
 export type AccountState = "active" | "off" | "needs_sign_in" | "plan_ended" | "limit_reached" | "resting" | "error";
 
-export type Limit = { window: string; used_percent: number; resets_at?: string };
+/** seen_at: when the provider said so. Missing from an older gateway */
+export type Limit = { window: string; used_percent: number; resets_at?: string; seen_at?: string };
 
 /** One line of the list with plans and bought keys, see "Accounts" in docs/management-api-v8.md */
 export type Account = {
@@ -77,9 +79,8 @@ const accountsQuery = {
   queryFn: ({ signal }: { signal: AbortSignal }) => api.get<AccountsAnswer>("/accounts", { signal }),
 };
 
-/** every: asks again after so many ms, for a page that shows how accounts are right now */
-export function useAccounts(enabled = true, every?: number) {
-  return useQuery({ ...accountsQuery, select: accountsOf, enabled, ...(every && { refetchInterval: every }) });
+export function useAccounts(enabled = true) {
+  return useQuery({ ...accountsQuery, select: accountsOf, enabled, refetchInterval: often });
 }
 
 const partOf = (answer: AccountsAnswer) => !!answer.list_error;
@@ -102,10 +103,16 @@ export function limitOf(account: Account, window: keyof typeof windows) {
   return account.limits.find((one) => windows[window].includes(one.window));
 }
 
-/** What is left of a window in percent, null when the account has none */
+/** What is left of a window in percent, null when that is not known, or is worth nothing now */
 export function leftOf(account: Account, window: keyof typeof windows): number | null {
-  const limit = limitOf(account, window);
+  const limit = account.state === "needs_sign_in" || account.state === "plan_ended" ? undefined : limitOf(account, window);
   return limit ? Math.max(0, 100 - limit.used_percent) : null;
+}
+
+/** In place of a limit that isn't there */
+export function noLimit(a: Account) {
+  if (a.kind === "bought_key") return "Pay by use";
+  return a.state === "needs_sign_in" ? "Signed out" : a.state === "plan_ended" ? "Plan ended" : limitNotKnown;
 }
 
 export type Names = (id: string) => string;

@@ -379,6 +379,8 @@ type Window struct {
 	Window      string     `json:"window"`
 	UsedPercent float64    `json:"used_percent"`
 	ResetsAt    *time.Time `json:"resets_at"`
+	// SeenAt is when the provider said so
+	SeenAt *time.Time `json:"seen_at,omitempty"`
 }
 
 // Windows returns the limits of an account now. One that started anew since it
@@ -388,6 +390,10 @@ func Windows(a Account, now time.Time) []Window {
 	windows := limitWindows(a)
 	for _, name := range slices.Sorted(maps.Keys(windows)) {
 		w := Window{Window: name, UsedPercent: windows[name][1]}
+		if !a.ObservedAt.IsZero() {
+			at := a.ObservedAt.UTC().Truncate(time.Second)
+			w.SeenAt = &at
+		}
 		if reset := windows[name][2]; reset > 0 {
 			at := time.Unix(int64(reset), 0).UTC()
 			if !at.After(now) {

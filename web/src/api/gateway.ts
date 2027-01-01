@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCan } from "./session";
-import { api } from "./client";
+import { api, often } from "./client";
 
 export type ConfigProblem = { line?: number; field?: string; reason?: string };
 export type ConfigFile = {
@@ -68,7 +68,7 @@ export function useGateway() {
   return useQuery({
     queryKey: ["gateway"],
     queryFn: ({ signal }) => api.get<GatewayState>("/gateway", { signal }),
-    staleTime: 60_000,
+    refetchInterval: often,
     retry: false,
   });
 }

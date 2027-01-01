@@ -256,7 +256,7 @@ function useFullness(on: boolean) {
   const today = times.dayKey(now);
   // a value stays noted while it does not change, and a week starts again after 7 days
   const history = useQuery({ ...limitsQuery(today && addDays(today, -7)), enabled: on && times.ready, refetchInterval: 60_000 });
-  const accounts = useAccounts(useCan()("accounts") && on, 30_000);
+  const accounts = useAccounts(useCan()("accounts") && on);
   const find = fullness(history.data, now);
   type Named = { name?: string; provider?: string };
   const seen = (one?: Named) => find(one?.provider, one?.name);

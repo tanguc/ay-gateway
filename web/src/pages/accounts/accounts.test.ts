@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Account, accountsOf } from "@/api/accounts";
+import { type Account, accountsOf, leftOf } from "@/api/accounts";
 import { timesIn } from "@/lib/format";
 import type { Forecast } from "@/api/usage";
 import { changeWords, moveLocked, goesOn, historyOf, inOrder, noLimit, nowOf, planEnded, planModels, rankOf, safeLink, thenWhat, weekBars, whatStops, wantsKey, without } from "./logic";
@@ -46,7 +46,22 @@ describe("the list", () => {
     expect(nowOf(ended, [f], times, now)).toEqual({ tone: "out", text: "Plan ended", look: true });
     expect(noLimit(ended)).toBe("Plan ended");
     expect(planEnded(ended, times, now)).toBe("Anthropic refuses this login: its Claude plan has ended or a payment is due. It is tried again at 12:30.");
-    expect(planEnded({ until: null }, times, now)).toBe("Anthropic refuses this login: its Claude plan has ended or a payment is due.");
+    expect(planEnded({ provider: "claude", until: null }, times, now)).toBe("Anthropic refuses this login: its Claude plan has ended or a payment is due.");
+    expect(planEnded({ provider: "codex", until: null }, times, now)).toBe("The paid ChatGPT plan of this account has ended. It stays so until a model answers here again.");
+  });
+
+  test("a limit that is reached, as the gateway says it", () => {
+    expect(nowOf(account("a", { ...week(40), state: "limit_reached", until: "2026-01-10T12:30:00Z" }), [], times, now)).toEqual({ tone: "full", text: "Limit reached until 12:30", look: true });
+    // the page does not work it out from the number
+    expect(nowOf(account("a", week(100)), [], times, now).text).toBe("Works");
+  });
+
+  test("the same words for a limit nobody has said", () => {
+    expect(noLimit(account("a"))).toBe("Limit not known");
+    expect(noLimit(account("a", { provider: "copilot" }))).toBe("Limit not known");
+    expect(noLimit(account("a", { kind: "bought_key" }))).toBe("Pay by use");
+    // what was left of a plan that ended says nothing
+    expect(leftOf(account("a", { ...week(25), state: "plan_ended" }), "week")).toBeNull();
   });
 
   test("an older gateway has the sign-ins in accounts and the rows in list", () => {

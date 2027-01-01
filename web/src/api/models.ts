@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, often } from "./client";
 
 export type ModelAccount = { id: string; name: string; provider: string; asked_as?: string[]; enabled: boolean };
 export type Model = {
@@ -23,7 +23,7 @@ export const modelsQuery = (consumer = "") => ({
 });
 
 export function useModels(consumer = "", enabled = true) {
-  return useQuery({ ...modelsQuery(consumer), enabled });
+  return useQuery({ ...modelsQuery(consumer), enabled, refetchInterval: often });
 }
 
 /** What a login file holds next to the login, as GET /accounts/settings gives it */

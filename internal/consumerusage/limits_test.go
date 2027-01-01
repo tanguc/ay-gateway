@@ -6,6 +6,7 @@ package consumerusage
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -141,5 +142,18 @@ func TestThinningKeepsPeaks(t *testing.T) {
 	}
 	if len(got) > maxLimitPoints || !peak {
 		t.Fatalf("%d points, peak %v", len(got), peak)
+	}
+}
+
+func TestWindowsSayHowOldTheyAre(t *testing.T) {
+	seen := time.Date(2026, 1, 2, 6, 12, 40, 5e8, time.UTC)
+	reset := strconv.FormatInt(seen.Add(time.Hour).Unix(), 10)
+	a := Account{ObservedAt: seen, Signals: map[string]string{"Anthropic-Ratelimit-Unified-5h-Utilization": "0.415", "Anthropic-Ratelimit-Unified-5h-Reset": reset}}
+	got := Windows(a, seen.Add(10*time.Minute))
+	if len(got) != 1 || got[0].SeenAt == nil || !got[0].SeenAt.Equal(seen.Truncate(time.Second)) {
+		t.Fatalf("windows = %+v", got)
+	}
+	if got = Windows(a, seen.Add(2*time.Hour)); len(got) != 0 {
+		t.Fatalf("a window that started anew is still there: %+v", got)
 	}
 }

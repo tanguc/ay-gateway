@@ -1,5 +1,5 @@
 import type { Account } from "@/api/accounts";
-import { leftOf, namesOf } from "@/api/accounts";
+import { leftOf, namesOf, noLimit } from "@/api/accounts";
 import type { KeyList } from "@/api/keys";
 import { count, percent, plural, type Times } from "@/lib/format";
 import { keyName } from "@/lib/words";
@@ -64,8 +64,9 @@ export function standing(a: Account): { text: string; tone: string } {
   if (a.state === "needs_sign_in") return { text: "Needs a sign-in", tone: "bad" };
   if (a.state === "plan_ended") return { text: "Plan ended", tone: "bad" };
   if (a.state === "error") return { text: "Does not work", tone: "bad" };
+  if (a.state === "limit_reached") return { text: "Limit reached", tone: "low b" };
   const [week, five] = [leftOf(a, "week"), leftOf(a, "5h")];
-  if (week === null && five === null) return { text: a.limits.length ? "Limits not known yet" : "No limits", tone: "sec" };
+  if (week === null && five === null) return { text: noLimit(a), tone: "sec" };
   const [left, what] = week === null || (five !== null && five < 10 && five < week) ? [five!, "5 hours"] : [week, "week"];
   return { text: `${percent(left)} of the ${what} left`, tone: left < 10 ? "low b" : "sec" };
 }

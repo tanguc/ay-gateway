@@ -67,5 +67,8 @@ export const api = {
   delete: <T>(path: string, options?: Options) => json<T>("DELETE", path, undefined, options),
 };
 
+/** How often an open page asks again for what changes by itself, in ms. TanStack Query stops in a hidden tab */
+export const often = 10_000;
+
 /** A name or an id as one part of a path */
 export const part = encodeURIComponent;

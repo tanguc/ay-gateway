@@ -701,7 +701,7 @@ form for every format:
 {"accounts": [
   {"id": "claude-acme.json", "kind": "plan", "provider": "claude", "format": "claude", "name": "dev@example.com",
    "note": "", "enabled": true, "state": "active", "until": null, "billing": "plan",
-   "limits": [{"window": "5h", "used_percent": 41.5, "resets_at": "2026-01-02T08:00:00Z"}],
+   "limits": [{"window": "5h", "used_percent": 41.5, "resets_at": "2026-01-02T08:00:00Z", "seen_at": "2026-01-02T06:12:40Z"}],
    "priority": 0, "account_ids": ["claude-acme.json"], "used_by": {"consumers": ["bot"]}},
   {"id": "openai-compatibility/0", "kind": "bought_key", "provider": "openai-compatibility", "format": "openai",
    "name": "acme", "address": "https://api.example.com/v1", "group": 0, "note": "", "enabled": true, "state": "active",
@@ -716,6 +716,7 @@ form for every format:
 
 - `state` is `active`, `off`, `needs_sign_in`, `plan_ended`, `limit_reached`, `resting` or `error`. `account_ids` are the
   ids that consumers take. Keys are never shown.
+- `seen_at` of a limit is when the provider said so, in an answer or when the gateway asked.
 - `plan_ended` is a Claude login that Anthropic refuses with a 403 `oauth_not_allowed_for_organization`, because its plan
   ended or a payment is due. All its models rest and requests go to the next account. It is tried again after 30 minutes,
   at `until`, which is `null` once it may be tried. The state stays until an answer, a limit of the plan or a new

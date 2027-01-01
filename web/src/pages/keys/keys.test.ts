@@ -75,8 +75,17 @@ describe("state", () => {
   test("no account that works", () => expect(of({}, [account("a.json", { state: "needs_sign_in" })])).toBe("No working account"));
   test("the only account has an ended plan", () => {
     const r = row({}, [account("a.json", { state: "plan_ended" })]);
-    expect(stateOf(r, now).text).toBe("No working account");
+    expect(stateOf(r, now).text).toBe("Plan ended");
     expect(warningOf(r, stateOf(r, now), times)).toBe("Its only account, a, has an ended plan. Every request is refused.");
+  });
+  test("every account at its limit", () => {
+    const full = (id: string, until?: string) => account(id, { state: "limit_reached", until: until ?? null });
+    expect(of({}, [full("a.json")])).toBe("Accounts at their limit");
+    const both = { accounts: ["a.json", "b.json"].map((id) => ({ id, provider: "claude", disabled: false })) };
+    expect(of(both, [full("a.json"), account("b.json")])).toBe("Works");
+    expect(of(both, [full("a.json"), account("b.json", { state: "needs_sign_in" })])).toBe("Accounts at their limit");
+    const r = row({}, [full("a.json")]);
+    expect(warningOf(r, stateOf(r, now), times)).toBe("Every account it can use is at its limit, so its requests are refused.");
   });
   test("paused goes first", () => expect(of({ state: "paused", rules: { paused: true, tokens_per_day: 1 }, use: use(9) })).toBe("Paused"));
   test("an account the page may not see still counts as working", () => expect(of({}, [])).toBe("Works"));

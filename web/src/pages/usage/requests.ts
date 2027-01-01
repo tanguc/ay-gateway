@@ -3,7 +3,7 @@ import type { LiveRequest, LiveUsage } from "@/api/live";
 import { tokensOf } from "@/api/usage";
 import { money, ms, type Times, tokens } from "@/lib/format";
 import { reasonOf } from "@/lib/reasons";
-import { app, keyName } from "@/lib/words";
+import { app, keyName, limitNotKnown } from "@/lib/words";
 import { type LimitHistory, type LimitLine, usedNow, windows } from "./limits-logic";
 import { clockSeconds, isUsed, nameOf } from "./logic";
 
@@ -262,7 +262,7 @@ export function sayFull(full: Full | null, account: Pick<Account, "state" | "unt
   if (five && isClose(five)) return { text: resets(five, "Close"), tone: "warn" };
   if (week && isClose(week)) return { text: resets(week, "Week close"), tone: "warn" };
   const next = five?.resets ? five : week;
-  if (!five && !week) return { text: "No limit known", tone: "" };
+  if (!five && !week) return { text: limitNotKnown, tone: "" };
   return { text: next?.resets ? `Resets ${times.until(next.resets, now)}` : "", tone: "" };
 }
 

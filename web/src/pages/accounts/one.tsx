@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { useLocation, useSearch } from "wouter";
-import { type Account, leftOf, useAccounts } from "@/api/accounts";
+import { type Account, leftOf, limitOf, useAccounts } from "@/api/accounts";
 import { part } from "@/api/client";
 import { say } from "@/api/errors";
 import { useReadAgain } from "@/api/gateway";
@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/choice";
 import { Dialog } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/field";
-import { LimitBar, tone } from "@/components/ui/limit";
+import { LimitBar, Seen, tone } from "@/components/ui/limit";
 import { Note } from "@/components/ui/note";
 import { Failed, Loaded, NotAllowed, State } from "@/components/ui/states";
 import { Status } from "@/components/ui/status";
@@ -21,7 +21,7 @@ import { useConfirmed } from "@/confirm";
 import { cn } from "@/lib/cn";
 import { ms, percent, plural, span, tokens, useNow, useTimes } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { list as wordList, provider } from "@/lib/words";
+import { limitNotKnown, list as wordList, provider } from "@/lib/words";
 import { Page, useLocked } from "@/shell/page";
 import { useAudit } from "@/api/audit";
 import { type Forecast, useForecast } from "@/api/usage";
@@ -42,7 +42,7 @@ import { SignInSteps } from "./flow";
 import { refusals } from "./form";
 import {
   type After,
-  billing,
+  billingOf,
   boughtModels,
   goesOn,
   historyOf,
@@ -276,19 +276,22 @@ function Warning({ a, after, forecasts }: { a: Account; after: After[]; forecast
   const until = a.until ? times.moment(a.until, now) : "";
   if (a.state === "needs_sign_in") return note("out", "Signed out", known ? `${thenWhat(after, "")} Only you can sign in.` : "Only a person can sign in again.");
   if (a.state === "plan_ended") {
+    const bill = billingOf(a);
     return note(
       "out",
       "Plan ended",
       <>
         {planEnded(a, times, now)}{" "}
-        <a className="lnk b" href={billing} target="_blank" rel="noopener noreferrer">
-          Open billing at Claude
-        </a>
+        {bill && (
+          <a className="lnk b" href={bill.href} target="_blank" rel="noopener noreferrer">
+            {bill.text}
+          </a>
+        )}
       </>,
     );
   }
   if (a.state === "error") return note("out", "It does not work", known ? thenWhat(after, "") : "Test it to see what the provider says.");
-  if (a.state === "limit_reached") return note("full", until ? `It is full until ${until}` : "It reached its limit", known ? thenWhat(after, " until then") : undefined);
+  if (a.state === "limit_reached") return note("full", until ? `Limit reached until ${until}` : "Limit reached", known ? thenWhat(after, " until then") : undefined);
   if (a.state === "resting") return note("soon", until ? `It rests until ${until}` : "It rests for a moment", "The provider asked for a break. The gateway takes other accounts until then.");
   const end = runsOut(a, forecasts, now);
   if (!end) return null;
@@ -318,7 +321,7 @@ function Limits({ a, forecasts }: { a: Account; forecasts?: Forecast[] }) {
           {a.state === "plan_ended"
             ? "The plan of this account has ended, so it has no limits now."
             : a.provider === "claude" || a.provider === "codex" || a.provider === "devin"
-            ? "The gateway learns the limits from the answers. There was none yet."
+            ? `${limitNotKnown} yet. ${provider(a.provider)} says it with an answer.`
             : `${provider(a.provider)} sends no limits, so the gateway can't say what is left.`}
         </p>
       </Card>
@@ -333,6 +336,7 @@ function Limits({ a, forecasts }: { a: Account; forecasts?: Forecast[] }) {
             <p className="big">{percent(left)} left</p>
             <LimitBar left={left!} of={16} className="my-2" />
             <p className="sm sec">{startsAgain(a, window, times, now) || "Starts with the next request"}</p>
+            <Seen at={limitOf(a, window)?.seen_at} />
           </div>
         ))}
       </div>

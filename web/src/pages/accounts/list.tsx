@@ -1,16 +1,15 @@
 import { useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { Note } from "@/components/ui/note";
-import { type Account, leftOf, useAccounts, useAccountsPartly } from "@/api/accounts";
+import { type Account, leftOf, limitOf, useAccounts, useAccountsPartly } from "@/api/accounts";
 import { part } from "@/api/client";
-import { useReadAgain } from "@/api/gateway";
 import { useCan } from "@/api/session";
 import { tokensOf, useStats } from "@/api/usage";
 import { Button, TextLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/choice";
 import { SearchInput, Select } from "@/components/ui/field";
-import { LimitBar } from "@/components/ui/limit";
+import { LimitBar, Seen } from "@/components/ui/limit";
 import { Empty, Loaded, NothingFound, NotAllowed } from "@/components/ui/states";
 import { Status } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
@@ -80,7 +79,6 @@ function Accounts({ all }: { all: Account[] }) {
   const can = useCan();
   const now = useNow();
   const times = useTimes();
-  const readAgain = useReadAgain();
   const [show, setShow] = useState<Show>("all");
   const [find, setFind] = useState("");
   const [from, setFrom] = useState("");
@@ -142,14 +140,13 @@ function Accounts({ all }: { all: Account[] }) {
         );
       },
     },
-    { id: "five", head: "5 hours left", width: 12, wide: true, sort: (a) => quotaLeft(a, "5h") ?? -1, cell: (a) => <LeftOrWhy a={a} window="5h" /> },
-    { id: "week", head: "Week left", width: 14, sort: (a) => quotaLeft(a, "week") ?? -1, cell: (a) => <LeftOrWhy a={a} window="week" /> },
+    { id: "five", head: "5 hours left", width: 12, wide: true, sort: (a) => leftOf(a, "5h") ?? -1, cell: (a) => <LeftOrWhy a={a} window="5h" /> },
+    { id: "week", head: "Week left", width: 14, sort: (a) => leftOf(a, "week") ?? -1, cell: (a) => <LeftOrWhy a={a} window="week" /> },
   ];
   if (usage.data) columns.push({ id: "tokens", head: "Tokens today", width: 11, right: true, wide: true, sort: (a) => tokensToday(a) ?? -1, cell: (a) => { const n = tokensToday(a); return n === null ? "-" : tokens(n); } });
   if (all.some((a) => a.used_by)) columns.push({ id: "keys", head: "Keys", width: 6, right: true, wide: true, sort: (a) => a.used_by?.consumers.length ?? -1, cell: (a) => (a.used_by ? count(a.used_by.consumers.length) : "") });
   if (all.some((a) => a.scope)) columns.push({ id: "group", head: "Group", wide: true, sort: (a) => a.scope ?? "", className: "sec [overflow-wrap:anywhere]", cell: (a) => a.scope ?? "" });
 
-  const seen = Math.max(0, ...(forecast.data ?? []).map((f) => Date.parse(f.seen_at ?? "") || 0));
   return (
     <>
       <div className="ch flex-wrap">
@@ -167,12 +164,6 @@ function Accounts({ all }: { all: Account[] }) {
         />
         <SearchInput label="Find an account" placeholder="Find by name or provider" value={find} onChange={setFind} />
         <Select label="Provider" className="w-auto max-w-full" value={from} onChange={setFrom} options={[{ value: "", label: "Every provider" }, ...providers.map((value) => ({ value, label: value }))]} />
-        <span className="grow" />
-        {seen > 0 && (
-          <button type="button" className="lnk sm dim hm font-normal" title="Read them again" onClick={() => void readAgain("accounts", "forecast")}>
-            Limits seen at {times.moment(seen, now)}
-          </button>
-        )}
       </div>
       {rows.length ? (
         <>
@@ -202,15 +193,15 @@ function Accounts({ all }: { all: Account[] }) {
 }
 
 const sourceOf = (a: Account) => provider(a.provider);
-const quotaLeft = (a: Account, window: "5h" | "week") => a.state === "needs_sign_in" || a.state === "plan_ended" ? null : leftOf(a, window);
 
 function LeftOrWhy({ a, window }: { a: Account; window: "5h" | "week" }) {
-  const left = quotaLeft(a, window);
+  const left = leftOf(a, window);
   if (left === null) return <span className="sm dim">{noLimit(a)}</span>;
   return (
     <>
       <span className="b">{percent(left)}</span>
       <LimitBar left={left} />
+      <Seen at={limitOf(a, window)?.seen_at} />
     </>
   );
 }

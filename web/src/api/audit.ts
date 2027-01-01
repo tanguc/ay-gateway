@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, often } from "./client";
 
 export type AuditEntry = {
   time: string;
@@ -20,7 +20,7 @@ export function useAudit<T = AuditEntry[]>(enabled: boolean, select?: (all: Audi
     queryKey: ["audit"],
     queryFn: ({ signal }) => api.get<{ entries: AuditEntry[] | null }>("/audit", { query: { limit: 1000 }, signal }).then((a) => a.entries ?? []),
     enabled,
-    staleTime: 60_000,
+    refetchInterval: often,
     select,
   });
 }
