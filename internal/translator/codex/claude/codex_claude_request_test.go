@@ -98,7 +98,7 @@ func TestConvertClaudeRequestToCodex_SystemMessageScenarios(t *testing.T) {
 			wantTexts:        []string{"Be helpful"},
 		},
 		{
-			name: "Message system role does not become developer",
+			name: "Message system role becomes developer",
 			inputJSON: `{
 				"model": "claude-3-opus",
 				"messages": [
@@ -106,7 +106,8 @@ func TestConvertClaudeRequestToCodex_SystemMessageScenarios(t *testing.T) {
 					{"role": "user", "content": "hello"}
 				]
 			}`,
-			wantHasDeveloper: false,
+			wantHasDeveloper: true,
+			wantTexts:        []string{"<system-reminder>\nFollow the project instructions\n</system-reminder>"},
 		},
 		{
 			name: "Array system field with filtered billing header",
@@ -156,7 +157,7 @@ func TestConvertClaudeRequestToCodex_SystemMessageScenarios(t *testing.T) {
 	}
 }
 
-func TestConvertClaudeRequestToCodex_MessageSystemRoleWrapsAsUserReminder(t *testing.T) {
+func TestConvertClaudeRequestToCodex_MessageSystemRoleWrapsAsDeveloperReminder(t *testing.T) {
 	inputJSON := `{
 		"model": "claude-3-opus",
 		"system": [{"type": "text", "text": "Top-level rules"}],
@@ -177,14 +178,14 @@ func TestConvertClaudeRequestToCodex_MessageSystemRoleWrapsAsUserReminder(t *tes
 	if got := inputs[0].Get("role").String(); got != "developer" {
 		t.Fatalf("top-level system role = %q, want developer", got)
 	}
-	if got := inputs[2].Get("role").String(); got != "user" {
-		t.Fatalf("message-level system role = %q, want user", got)
+	if got := inputs[2].Get("role").String(); got != "developer" {
+		t.Fatalf("message-level system role = %q, want developer", got)
 	}
 	if got := inputs[2].Get("content.0.text").String(); got != "<system-reminder>\nFollow the project instructions\n</system-reminder>" {
 		t.Fatalf("unexpected first reminder text: %q", got)
 	}
-	if got := inputs[4].Get("role").String(); got != "user" {
-		t.Fatalf("array message-level system role = %q, want user", got)
+	if got := inputs[4].Get("role").String(); got != "developer" {
+		t.Fatalf("array message-level system role = %q, want developer", got)
 	}
 	if got := inputs[4].Get("content.0.text").String(); got != "<system-reminder>\nUse the current repo\n</system-reminder>" {
 		t.Fatalf("unexpected second reminder text: %q", got)
@@ -224,7 +225,7 @@ func TestConvertClaudeRequestToCodex_PreservesToolAdjacencyWithInterveningSystem
 	// 2: function_call (call_id: call_2)
 	// 3: function_call_output (call_id: call_1)
 	// 4: function_call_output (call_id: call_2)
-	// 5: message (role: user, text: <system-reminder>...)
+	// 5: message (role: developer, text: <system-reminder>...)
 	// 6: message (role: user, text: Now summarize)
 	types := make([]string, 0, len(inputs))
 	for _, item := range inputs {
@@ -1558,7 +1559,7 @@ func TestConvertClaudeRequestToCodex_MidConversationToolAdditions(t *testing.T) 
 
 	// Expected input items:
 	// 0: message (user: "Start task")
-	// 1: message (user: "<system-reminder>...")
+	// 1: message (developer: "<system-reminder>...")
 	// 2: additional_tools (developer: SubagentHandback, deferred_lookup)
 	// 3: function_call (call_1)
 	// 4: function_call_output (call_1)

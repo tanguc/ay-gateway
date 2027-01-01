@@ -205,6 +205,11 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 				if reminderText, ok := translatorcommon.ClaudeMessageSystemReminderText(systemContent); ok {
 					message := []byte(`{"type":"message","role":"user","content":[{"type":"input_text","text":""}]}`)
 					message, _ = ojson.SetBytes(message, "content.0.text", reminderText)
+					if codex {
+						// Same place, or the prompt cache would lose its prefix, but not as
+						// something the user typed.
+						message, _ = ojson.SetBytes(message, "role", "developer")
+					}
 					if len(pendingToolUseIDs) > 0 {
 						pendingSystemReminders = append(pendingSystemReminders, message)
 					} else {
