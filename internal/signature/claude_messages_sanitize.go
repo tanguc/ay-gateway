@@ -34,13 +34,27 @@ func IsCodexCommentarySignatureMarker(rawSignature string) bool {
 	return strings.TrimSpace(rawSignature) == CodexCommentarySignatureMarker
 }
 
+// codexCommentaryIsCopied reports whether the text block after the marker block at
+// messages[i].content[j] repeats its text, which visible commentary used to store.
+func codexCommentaryIsCopied(messages []ojson.Result, i, j int, text string) bool {
+	content := messages[i].Get("content").Array()
+	var next ojson.Result
+	if j+1 < len(content) {
+		next = content[j+1]
+	} else if i+1 < len(messages) && messages[i+1].Get("role").String() == "assistant" {
+		next = messages[i+1].Get("content.0")
+	}
+	return next.Get("type").String() == "text" && strings.TrimSpace(next.Get("text").String()) == strings.TrimSpace(text)
+}
+
 // RestoreCodexCommentaryMarkers rewrites every assistant thinking block that
 // carries the internal commentary marker as a plain assistant text block and
 // reports how many blocks were restored. It is deliberately independent of
 // provider signature compatibility policy: the marker must never reach any
 // upstream, including Claude-compatible endpoints whose model name maps to a
 // non-Claude family and therefore skips full signature sanitization. Blocks
-// with empty thinking text are dropped because they carry no history. When no
+// with empty thinking text, or whose text the next block repeats, are dropped
+// because they carry no history of their own. When no
 // marker is present the payload is returned unchanged.
 func RestoreCodexCommentaryMarkers(payload []byte) ([]byte, int) {
 	messages := ojson.GetBytesNoCopy(payload, "messages")
@@ -81,7 +95,7 @@ func RestoreCodexCommentaryMarkersDoc(doc *ojson.Doc) int {
 			}
 			restored++
 			partPath := fmt.Sprintf("messages.%d.content.%d", i, j)
-			if text := part.Get("thinking").String(); text != "" {
+			if text := part.Get("thinking").String(); text != "" && !codexCommentaryIsCopied(messageResults, i, j, text) {
 				_ = doc.Set(partPath+".type", "text")
 				_ = doc.Delete(partPath + ".thinking")
 				_ = doc.Delete(partPath + ".signature")
@@ -213,7 +227,7 @@ func SanitizeClaudeMessagesSignaturesForTarget(payload []byte, opts ClaudeMessag
 				// The internal commentary marker is not a provider signature:
 				// restore its text as a plain assistant text block so neither
 				// the marker nor a fake signature reaches the upstream.
-				if text := part.Get("thinking").String(); text != "" {
+				if text := part.Get("thinking").String(); text != "" && !codexCommentaryIsCopied(messageResults, i, j, text) {
 					_ = doc.Set(partPath+".type", "text")
 					_ = doc.Delete(partPath + ".thinking")
 					_ = doc.Delete(partPath + ".signature")

@@ -26,18 +26,16 @@ The display policy is captured for each request; reloading the configuration
 does not change the representation halfway through an existing stream.
 
 This works with streaming and non-streaming Codex-to-Claude responses. It does
-not turn genuine reasoning summaries into public text. A commentary block keeps
-its existing `cpa:commentary:v1` replay marker and gains a visible text copy when
-the public block finishes. Final-answer text continues to stream normally.
-Both forms are stored in the client's history. With the option enabled, request
-translation consumes the exact adjacent visible copy, preserving one upstream
-`commentary` item. Other final-answer text, tool calls, and user messages remain.
-This display operation does not issue an additional generation or increase the
-upstream-reported output token count.
+not turn genuine reasoning summaries into public text. Progress text streams as
+a normal text block, right behind an empty `thinking` block that carries the
+`cpa:commentary:v1` marker. The marker tells the next request that this text goes
+back to the provider as a `commentary` item, so nothing is shown or sent twice.
 
-Existing history is not rewritten. Use the setting consistently within a
-conversation: disabling it leaves previously recorded copies in history and
-restores the original replay behavior rather than modifying stored messages.
+Older history stays valid, whatever the setting is now: a marker block that holds
+the text itself, alone or followed by a visible copy, is replayed as one
+`commentary` item. Other providers get the text once, without the marker. Text
+without a marker gets its phase from its place: `commentary` when the turn goes on
+after it, `final_answer` when it ends the turn.
 
 ## The Auto Mode classifier has its own model
 

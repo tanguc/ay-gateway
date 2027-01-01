@@ -54,19 +54,33 @@ func ConvertClaudeRequestToCodexWithCompat(modelName string, inputRawJSON []byte
 }
 
 func ConvertClaudeRequestToCodexContext(ctx context.Context, modelName string, inputRawJSON []byte, stream bool) ([]byte, error) {
-	return convertClaudeRequestToCodex(modelName, inputRawJSON, stream, true, false, translatorcommon.VisibleCodexCommentary(ctx))
+	return convertClaudeRequestToCodex(modelName, inputRawJSON, stream, true, false)
 }
 
 func ConvertClaudeRequestToCodexWithCompatContext(ctx context.Context, modelName string, inputRawJSON []byte, stream bool) ([]byte, error) {
-	return convertClaudeRequestToCodex(modelName, inputRawJSON, stream, true, true, translatorcommon.VisibleCodexCommentary(ctx))
+	return convertClaudeRequestToCodex(modelName, inputRawJSON, stream, true, true)
 }
 
 // ConvertClaudeRequestToResponses uses the common Responses message and tool shapes without Codex wire defaults.
 func ConvertClaudeRequestToResponses(modelName string, inputRawJSON []byte, stream bool) ([]byte, error) {
-	return convertClaudeRequestToCodex(modelName, inputRawJSON, stream, false, false, false)
+	return convertClaudeRequestToCodex(modelName, inputRawJSON, stream, false, false)
 }
 
-func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, codex, preserveEmptyThinkingBlocks, visibleCommentary bool) ([]byte, error) {
+// infersCodexAssistantPhase reports whether the target reads the phase of an
+// assistant message. Unknown models count only on the Codex path itself: another
+// Responses endpoint may refuse a field it does not know.
+func infersCodexAssistantPhase(targetModel string, codex bool) bool {
+	switch sigcompat.SignatureProviderFromModelName(thinking.ParseSuffix(targetModel).ModelName) {
+	case sigcompat.SignatureProviderGPT:
+		return true
+	case sigcompat.SignatureProviderUnknown:
+		return codex
+	default:
+		return false
+	}
+}
+
+func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, codex, preserveEmptyThinkingBlocks bool) ([]byte, error) {
 	rawJSON := inputRawJSON
 	var drops translatorcommon.UserTurnDrops
 
@@ -76,6 +90,7 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 	mayHaveToolAddition := claudePayloadMayContainToolAddition(rawJSON)
 	toolNameMap := buildReverseMapFromClaudeOriginalToShortFromResult(rootResult, mayHaveToolAddition)
 	signatureTargetModel := translatorcommon.ResolveCodexReplayTargetModel(modelName, rawJSON)
+	inferPhase := infersCodexAssistantPhase(signatureTargetModel, codex && !preserveEmptyThinkingBlocks)
 	_ = templateDoc.Set("model", modelName)
 	maxOutputTokens := rootResult.Get("max_tokens")
 	if !maxOutputTokens.Exists() {
@@ -143,13 +158,47 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 		messageResults := messagesResult.Array()
 		var pendingToolUseIDs []string
 		var pendingSystemReminders [][]byte
-		var pendingCommentaryMirror string
+		// What a commentary marker says about the next text: a copy to skip, or the
+		// commentary itself. Transcripts hold both forms, so the setting does not matter.
+		commentaryCopy := ""
+		commentaryFollows := false
+		// Assistant text without a phase is only an answer if its turn goes no further.
+		openAssistantText := -1
+		turnHasToolCall := false
+		closeAssistantText := func(phase string) {
+			if openAssistantText < 0 {
+				return
+			}
+			inputItems[openAssistantText], _ = ojson.SetBytes(inputItems[openAssistantText], "phase", phase)
+			openAssistantText = -1
+		}
+		endAssistantTurn := func() {
+			if turnHasToolCall {
+				closeAssistantText("commentary")
+			} else {
+				closeAssistantText("final_answer")
+			}
+			turnHasToolCall = false
+		}
+		clearCommentaryMarker := func() {
+			commentaryCopy = ""
+			commentaryFollows = false
+		}
+		appendCommentaryMessage := func(text string) {
+			closeAssistantText("commentary")
+			content := []byte(`{"type":"output_text","text":""}`)
+			content, _ = ojson.SetBytes(content, "text", text)
+			message := []byte(`{"type":"message","role":"assistant","phase":"commentary"}`)
+			message, _ = ojson.SetRawBytes(message, "content", translatorcommon.JoinRawArray([][]byte{content}))
+			inputItems = append(inputItems, message)
+		}
 
 		for i := 0; i < len(messageResults); i++ {
 			messageResult := messageResults[i]
 			messageRole := messageResult.Get("role").String()
 			if messageRole != "assistant" {
-				pendingCommentaryMirror = ""
+				endAssistantTurn()
+				clearCommentaryMarker()
 			}
 			if messageRole == "system" {
 				systemContent := messageResult.Get("content")
@@ -228,16 +277,26 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 					messageDoc := ojson.NewDocString(`{"type":"message","role":""}`)
 					_ = messageDoc.Set("role", messageRole)
 					_ = messageDoc.SetRawBytes("content", translatorcommon.JoinRawArray(contentItems))
+					if messageRole == "assistant" && inferPhase {
+						closeAssistantText("commentary")
+						openAssistantText = len(inputItems)
+					}
 					inputItems = append(inputItems, messageDoc.Bytes())
 					contentItems = contentItems[:0]
 				}
 			}
 
 			appendTextContent := func(text string) {
-				if messageRole == "assistant" && pendingCommentaryMirror != "" {
-					expected := pendingCommentaryMirror
-					pendingCommentaryMirror = ""
-					if text == expected {
+				if messageRole == "assistant" && strings.TrimSpace(text) != "" {
+					copied, follows := commentaryCopy, commentaryFollows
+					clearCommentaryMarker()
+					// clients may trim the text they store
+					if copied != "" && strings.TrimSpace(text) == copied {
+						return
+					}
+					if follows {
+						flushMessage()
+						appendCommentaryMessage(text)
 						return
 					}
 				}
@@ -255,35 +314,15 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 			}
 
 			appendImageContent := func(content []byte) {
-				pendingCommentaryMirror = ""
+				clearCommentaryMarker()
 				contentItems = append(contentItems, content)
 				bufferedSendable++
 			}
 
 			appendDocumentContent := func(content []byte) {
-				pendingCommentaryMirror = ""
+				clearCommentaryMarker()
 				contentItems = append(contentItems, content)
 				bufferedSendable++
-			}
-
-			appendCommentaryContent := func(part ojson.Result) {
-				if messageRole != "assistant" {
-					return
-				}
-				text := part.Get("thinking").String()
-				if text == "" {
-					return
-				}
-				// A relayed commentary block becomes its own assistant message item
-				// carrying phase "commentary", mirroring the Codex output item it
-				// came from. The internal marker is consumed here and never
-				// forwarded upstream.
-				flushMessage()
-				content := []byte(`{"type":"output_text","text":""}`)
-				content, _ = ojson.SetBytes(content, "text", text)
-				message := []byte(`{"type":"message","role":"assistant","phase":"commentary"}`)
-				message, _ = ojson.SetRawBytes(message, "content", translatorcommon.JoinRawArray([][]byte{content}))
-				inputItems = append(inputItems, message)
 			}
 
 			appendReasoningContent := func(part ojson.Result) {
@@ -291,13 +330,18 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 					return
 				}
 
-				pendingCommentaryMirror = ""
+				clearCommentaryMarker()
 				rawSignature := part.Get("signature").String()
 				if sigcompat.IsCodexCommentarySignatureMarker(rawSignature) {
-					appendCommentaryContent(part)
-					if visibleCommentary {
-						pendingCommentaryMirror = part.Get("thinking").String()
+					// The marker is consumed here and never forwarded upstream.
+					flushMessage()
+					text := part.Get("thinking").String()
+					if text == "" {
+						commentaryFollows = true
+						return
 					}
+					appendCommentaryMessage(text)
+					commentaryCopy = strings.TrimSpace(text)
 					return
 				}
 				signature, ok := translatorcommon.CodexReplaySignatureForTarget(signatureTargetModel, rawSignature)
@@ -315,6 +359,7 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 				}
 
 				flushMessage()
+				closeAssistantText("commentary")
 				reasoningItem := []byte(`{"type":"reasoning","summary":[],"content":null}`)
 				reasoningItem, _ = ojson.SetBytes(reasoningItem, "encrypted_content", signature)
 				inputItems = append(inputItems, reasoningItem)
@@ -326,7 +371,7 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 					messageContentResult := messageContentResults[j]
 					contentType := messageContentResult.Get("type").String()
 					if contentType != "text" && contentType != "thinking" {
-						pendingCommentaryMirror = ""
+						clearCommentaryMarker()
 					}
 
 					switch contentType {
@@ -385,8 +430,10 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 						}
 					case "tool_use":
 						flushTurnDiscoveredTools()
-						pendingCommentaryMirror = ""
+						clearCommentaryMarker()
 						flushMessage()
+						closeAssistantText("commentary")
+						turnHasToolCall = messageRole == "assistant"
 						if id := messageContentResult.Get("id").String(); id != "" {
 							pendingToolUseIDs = append(pendingToolUseIDs, id)
 						}
@@ -552,6 +599,8 @@ func convertClaudeRequestToCodex(modelName string, inputRawJSON []byte, stream, 
 				drops.EndTurn(turnSendable)
 			}
 		}
+
+		endAssistantTurn()
 
 		if len(pendingSystemReminders) > 0 {
 			inputItems = append(inputItems, pendingSystemReminders...)

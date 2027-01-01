@@ -91,15 +91,17 @@ func TestVisibleCommentaryNonStreamContext(t *testing.T) {
 	}
 }
 
-func TestVisibleCommentaryReplayDefaultPreservesRepeatedFinal(t *testing.T) {
+// A stored copy can't be told from an answer that repeats the progress text, and the
+// setting may have changed since, so both replay as one.
+func TestVisibleCommentaryCopyIsSkippedWithTheSettingOff(t *testing.T) {
 	t.Setenv("CPA_VISIBLE_CODEX_COMMENTARY", "")
 	input := []byte(`{"model":"m","messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"same","signature":"cpa:commentary:v1"},{"type":"text","text":"same"}]}]}`)
 	out, err := ConvertClaudeRequestToCodex("gpt-6.1-sol", input, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ojson.GetBytesNoCopy(out, "input").Array()) != 2 {
-		t.Fatalf("default mode changed existing replay semantics: %s", out)
+	if len(ojson.GetBytesNoCopy(out, "input").Array()) != 1 {
+		t.Fatalf("stored copy reached the model twice: %s", out)
 	}
 }
 

@@ -31,6 +31,9 @@ func TestCodexExecutorCommentaryConfigStreamAndNonStream(t *testing.T) {
 						return
 					}
 					requestItems.Store(int64(len(ojson.GetBytes(body, "input").Array())))
+					if phase := ojson.GetBytes(body, "input.0.phase").String(); phase != "commentary" {
+						t.Errorf("progress reached the provider with phase %q: %s", phase, body)
+					}
 					w.Header().Set("Content-Type", "text/event-stream")
 					_, errWrite := io.WriteString(w, `data: {"type":"response.created","response":{"id":"r","model":"gpt-6.1-sol"}}
 
@@ -97,11 +100,8 @@ data: {"type":"response.completed","response":{"id":"r","model":"gpt-6.1-sol","s
 				if strings.Contains(text.String(), "Public progress") != enabled || !strings.Contains(text.String(), "Final answer") {
 					t.Fatalf("visible=%t: unexpected text %q", enabled, text.String())
 				}
-				wantItems := 3
-				if enabled {
-					wantItems = 2
-				}
-				if gotItems := requestItems.Load(); gotItems != int64(wantItems) {
+				const wantItems = 2
+				if gotItems := requestItems.Load(); gotItems != wantItems {
 					t.Fatalf("request replay items=%d, want %d", gotItems, wantItems)
 				}
 			})

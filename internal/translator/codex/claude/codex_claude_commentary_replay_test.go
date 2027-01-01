@@ -93,8 +93,8 @@ func TestConvertClaudeRequestToCodex_CommentaryMarkerRestoresCommentaryMessage(t
 			t.Fatalf("stream=%v: commentary text = %q, want COMMENTARY_SENTINEL", stream, got)
 		}
 		final := inputs[2]
-		if final.Get("type").String() != "message" || final.Get("role").String() != "assistant" || final.Get("phase").Exists() {
-			t.Fatalf("stream=%v: third input should be a plain assistant message, got %s", stream, final.Raw)
+		if final.Get("type").String() != "message" || final.Get("role").String() != "assistant" || final.Get("phase").String() != "final_answer" {
+			t.Fatalf("stream=%v: third input should be the final answer, got %s", stream, final.Raw)
 		}
 		if got := final.Get("content.0.text").String(); got != "FINAL_SENTINEL" {
 			t.Fatalf("stream=%v: final text = %q, want FINAL_SENTINEL", stream, got)

@@ -48,8 +48,10 @@ type ConvertCodexResponseToClaudeParams struct {
 	// phase "commentary": a preamble GPT-5.x emits before its final_answer item.
 	// Its text goes into a thinking block, so clients that render or speak text
 	// blocks get the answer once instead of the preamble followed by the answer.
+	// With VisiblePublicCommentary it is a text block behind an empty thinking block
+	// that carries the marker.
 	CommentaryMessageOpen   bool
-	PublicCommentaryText    strings.Builder
+	PendingCommentaryBlank  string
 	VisiblePublicCommentary bool
 	ThinkingBlockOpen       bool
 	ThinkingSignature       string
@@ -155,9 +157,9 @@ func ConvertCodexResponseToClaude(ctx context.Context, _ string, originalRequest
 		// output_item.done delivers the reasoning item's final encrypted_content.
 	case "response.content_part.added":
 		if pt := rootResult.Get("part.type").String(); pt == "output_text" || pt == "refusal" {
-			if params.CommentaryMessageOpen {
-				output = append(output, startCodexThinkingBlock(params)...)
-			} else {
+			// Commentary opens its block with the first text: an empty one would read as
+			// the marker of visible commentary on replay.
+			if !params.CommentaryMessageOpen {
 				output = append(output, finalizeCodexThinkingBlock(params)...)
 				output = append(output, startCodexTextBlock(params)...)
 			}
@@ -170,25 +172,16 @@ func ConvertCodexResponseToClaude(ctx context.Context, _ string, originalRequest
 			params.HasTextDelta = true
 		}
 		if params.CommentaryMessageOpen {
-			output = append(output, startCodexThinkingBlock(params)...)
-			output = append(output, appendCodexThinkingDelta(params, deltaText)...)
+			output = append(output, appendCodexCommentaryDelta(params, deltaText)...)
 			break
 		}
 		output = append(output, finalizeCodexThinkingBlock(params)...)
 		output = append(output, startCodexTextBlock(params)...)
-		templateDoc := ojson.NewDocString(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":""}}`)
-		_ = templateDoc.Set("index", params.BlockIndex)
-		_ = templateDoc.Set("delta.text", deltaText)
-		template = templateDoc.Bytes()
-
-		output = translatorcommon.AppendSSEEventBytes(output, "content_block_delta", template, 2)
+		output = append(output, appendCodexTextDelta(params, deltaText)...)
 	case "response.content_part.done":
 		if pt := rootResult.Get("part.type").String(); pt == "output_text" || pt == "refusal" {
-			if params.CommentaryMessageOpen {
-				output = append(output, finalizeCodexCommentaryBlock(params)...)
-			} else {
-				output = append(output, stopCodexTextBlock(params)...)
-			}
+			output = append(output, finalizeCodexCommentaryBlock(params)...)
+			output = append(output, stopCodexTextBlock(params)...)
 		}
 	case "response.web_search_call.searching", "response.web_search_call.completed", "response.web_search_call.in_progress":
 		// Wait for populated web_search_call items on output_item.done.
@@ -227,6 +220,7 @@ func ConvertCodexResponseToClaude(ctx context.Context, _ string, originalRequest
 			output = append(output, finalizeCodexThinkingBlock(params)...)
 			output = append(output, stopCodexTextBlock(params)...)
 			params.HasTextDelta = false
+			params.PendingCommentaryBlank = ""
 			params.CommentaryMessageOpen = itemResult.Get("phase").String() == "commentary"
 		case "function_call":
 			output = append(output, finalizeCodexThinkingBlock(params)...)
@@ -265,6 +259,7 @@ func ConvertCodexResponseToClaude(ctx context.Context, _ string, originalRequest
 			if params.HasTextDelta {
 				if commentary {
 					output = append(output, finalizeCodexCommentaryBlock(params)...)
+					output = append(output, stopCodexTextBlock(params)...)
 				}
 				return [][]byte{output}
 			}
@@ -291,25 +286,20 @@ func ConvertCodexResponseToClaude(ctx context.Context, _ string, originalRequest
 				return [][]byte{output}
 			}
 			if commentary {
-				// Whole on done, nothing streamed: emit it as thinking.
+				// Whole on done, nothing streamed.
 				output = append(output, finalizeCodexThinkingBlock(params)...)
 				output = append(output, stopCodexTextBlock(params)...)
 				params.CommentaryMessageOpen = true
-				output = append(output, startCodexThinkingBlock(params)...)
-				output = append(output, appendCodexThinkingDelta(params, text)...)
+				params.PendingCommentaryBlank = ""
+				output = append(output, appendCodexCommentaryDelta(params, text)...)
 				output = append(output, finalizeCodexCommentaryBlock(params)...)
+				output = append(output, stopCodexTextBlock(params)...)
 				return [][]byte{output}
 			}
 
 			output = append(output, finalizeCodexThinkingBlock(params)...)
 			output = append(output, startCodexTextBlock(params)...)
-
-			templateDoc := ojson.NewDocString(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":""}}`)
-			_ = templateDoc.Set("index", params.BlockIndex)
-			_ = templateDoc.Set("delta.text", text)
-			template = templateDoc.Bytes()
-			output = translatorcommon.AppendSSEEventBytes(output, "content_block_delta", template, 2)
-
+			output = append(output, appendCodexTextDelta(params, text)...)
 			output = append(output, stopCodexTextBlock(params)...)
 		case "function_call":
 			output = append(output, finalizeCodexThinkingBlock(params)...)
@@ -500,9 +490,17 @@ func ConvertCodexResponseToClaudeNonStream(ctx context.Context, _ string, origin
 			case "message":
 				// A "commentary" phase message is the model's preamble, not its answer:
 				// relay it as thinking so text consumers see the final_answer alone.
-				blockType := "text"
+				appendText := func(text string) {
+					contentBlocks = append(contentBlocks, codexMessageTextBlock("text", text))
+				}
 				if item.Get("phase").String() == "commentary" {
-					blockType = "thinking"
+					appendText = func(text string) {
+						if !translatorcommon.VisibleCodexCommentary(ctx) {
+							contentBlocks = append(contentBlocks, codexMessageTextBlock("thinking", text))
+						} else if strings.TrimSpace(text) != "" {
+							contentBlocks = append(contentBlocks, codexMessageTextBlock("thinking", ""), codexMessageTextBlock("text", text))
+						}
+					}
 				}
 				if content := item.Get("content"); content.Exists() {
 					if content.IsArray() {
@@ -518,20 +516,14 @@ func ConvertCodexResponseToClaudeNonStream(ctx context.Context, _ string, origin
 								}
 							}
 							if text != "" {
-								contentBlocks = append(contentBlocks, codexMessageTextBlock(blockType, text))
-								if blockType == "thinking" && translatorcommon.VisibleCodexCommentary(ctx) {
-									contentBlocks = append(contentBlocks, codexMessageTextBlock("text", text))
-								}
+								appendText(text)
 							}
 							return true
 						})
 					} else {
 						text := content.String()
 						if text != "" {
-							contentBlocks = append(contentBlocks, codexMessageTextBlock(blockType, text))
-							if blockType == "thinking" && translatorcommon.VisibleCodexCommentary(ctx) {
-								contentBlocks = append(contentBlocks, codexMessageTextBlock("text", text))
-							}
+							appendText(text)
 						}
 					}
 				}
@@ -1079,15 +1071,44 @@ func appendCodexThinkingDelta(params *ConvertCodexResponseToClaudeParams, text s
 	if text == "" {
 		return nil
 	}
-	if params.CommentaryMessageOpen && params.VisiblePublicCommentary {
-		params.PublicCommentaryText.WriteString(text)
-	}
-
 	templateDoc := ojson.NewDocString(`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}`)
 	_ = templateDoc.Set("index", params.BlockIndex)
 	_ = templateDoc.Set("delta.thinking", text)
 
 	return translatorcommon.AppendSSEEventBytes(nil, "content_block_delta", templateDoc.Bytes(), 2)
+}
+
+func appendCodexTextDelta(params *ConvertCodexResponseToClaudeParams, text string) []byte {
+	templateDoc := ojson.NewDocString(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":""}}`)
+	_ = templateDoc.Set("index", params.BlockIndex)
+	_ = templateDoc.Set("delta.text", text)
+	return translatorcommon.AppendSSEEventBytes(nil, "content_block_delta", templateDoc.Bytes(), 2)
+}
+
+// appendCodexCommentaryDelta streams commentary as thinking, or as text behind an
+// empty thinking block with the marker, which gives the text its phase back on replay.
+func appendCodexCommentaryDelta(params *ConvertCodexResponseToClaudeParams, text string) []byte {
+	if text == "" {
+		return nil
+	}
+	if !params.VisiblePublicCommentary {
+		output := startCodexThinkingBlock(params)
+		return append(output, appendCodexThinkingDelta(params, text)...)
+	}
+	if params.TextBlockOpen {
+		return appendCodexTextDelta(params, text)
+	}
+	// Clients drop blank text blocks, and the marker would then claim the next text.
+	text = params.PendingCommentaryBlank + text
+	if strings.TrimSpace(text) == "" {
+		params.PendingCommentaryBlank = text
+		return nil
+	}
+	params.PendingCommentaryBlank = ""
+	output := startCodexThinkingBlock(params)
+	output = append(output, finalizeCodexThinkingBlock(params)...)
+	output = append(output, startCodexTextBlock(params)...)
+	return append(output, appendCodexTextDelta(params, text)...)
 }
 
 func finalizeCodexSignatureOnlyThinkingBlock(params *ConvertCodexResponseToClaudeParams) []byte {
@@ -1126,20 +1147,6 @@ func finalizeCodexThinkingBlock(params *ConvertCodexResponseToClaudeParams) []by
 
 	params.BlockIndex++
 	params.ThinkingBlockOpen = false
-	// Preserve the phase marker for lossless replay and mirror public commentary
-	// into visible text. Genuine reasoning is never mirrored.
-	if signatureToEmit == codexCommentarySignatureMarker && params.PublicCommentaryText.Len() > 0 {
-		text := params.PublicCommentaryText.String()
-		params.PublicCommentaryText.Reset()
-		output = append(output, startCodexTextBlock(params)...)
-		deltaDoc := ojson.NewDocString(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":""}}`)
-		_ = deltaDoc.Set("index", params.BlockIndex)
-		_ = deltaDoc.Set("delta.text", text)
-		output = translatorcommon.AppendSSEEventBytes(output, "content_block_delta", deltaDoc.Bytes(), 2)
-		output = append(output, stopCodexTextBlock(params)...)
-	} else {
-		params.PublicCommentaryText.Reset()
-	}
 
 	return output
 }
