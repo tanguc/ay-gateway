@@ -306,6 +306,12 @@ func firstCodexQuotaResultString(object ojson.Result, paths ...string) string {
 	return ""
 }
 
+// CodexLimitHeaderName is the part of a header name that stands for an additional
+// limit, "" when its name cannot be one.
+func CodexLimitHeaderName(limit string) string {
+	return normalizeCodexQuotaHeaderIdentifier(limit)
+}
+
 func normalizeCodexQuotaHeaderIdentifier(value string) string {
 	value = strings.TrimSpace(value)
 	if value == "" || len(value) > 128 {

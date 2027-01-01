@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -126,6 +127,9 @@ func (s *Server) claudeUsageFor(ctx context.Context, auth *ayauth.Auth) claudeUs
 	answer, ok := claudeUsageCached(auth)
 	if !ok {
 		answer = s.fetchClaudeUsage(ctx, auth, token)
+		if answer.status/100 == 2 {
+			s.handlers.AuthManager.ObserveLimits(auth, claudeUsageHeaders(answer.body), answer.at)
+		}
 		if answer.status/100 == 2 || answer.status == http.StatusTooManyRequests {
 			claudeUsageCache.Store(auth.ID, answer)
 		}
@@ -142,6 +146,77 @@ func (s *Server) claudeUsageFor(ctx context.Context, auth *ayauth.Auth) claudeUs
 		body = withClaudeProfile(body, s.claudeProfile(ctx, auth, token))
 	}
 	return claudeUsageResult{status: answer.status, body: body, retryAfter: answer.retryAfter}
+}
+
+// claudeUsageHeaders says the same as the headers of an answer do, which is how the
+// gateway keeps the limits of an account.
+func claudeUsageHeaders(body []byte) http.Header {
+	type window struct {
+		Utilization *float64 `json:"utilization"`
+		Precise     *float64 `json:"utilization_precise"`
+		ResetsAt    string   `json:"resets_at"`
+	}
+	var usage struct {
+		FiveHour *window `json:"five_hour"`
+		Week     *window `json:"seven_day"`
+		Opus     *window `json:"seven_day_opus"`
+		Sonnet   *window `json:"seven_day_sonnet"`
+		Limits   []struct {
+			Kind     string   `json:"kind"`
+			Percent  *float64 `json:"percent"`
+			Precise  *float64 `json:"percent_precise"`
+			ResetsAt string   `json:"resets_at"`
+			Scope    string   `json:"scope_key"`
+		} `json:"limits"`
+		Extra struct {
+			Enabled      bool   `json:"is_enabled"`
+			CanPay       string `json:"credits_can_pay"`
+			LimitReached bool   `json:"spend_limit_reached"`
+		} `json:"extra_usage"`
+	}
+	if json.Unmarshal(body, &usage) != nil {
+		return nil
+	}
+	const prefix = "Anthropic-Ratelimit-Unified-"
+	goesOn := usage.Extra.Enabled && usage.Extra.CanPay != "no" && !usage.Extra.LimitReached
+	out := http.Header{}
+	put := func(name string, percent, precise *float64, resets string) {
+		if precise != nil {
+			percent = precise
+		}
+		if percent == nil {
+			return
+		}
+		out.Set(prefix+name+"-Utilization", strconv.FormatFloat(*percent/100, 'f', -1, 64))
+		if at, err := time.Parse(time.RFC3339, resets); err == nil {
+			out.Set(prefix+name+"-Reset", strconv.FormatInt(at.Unix(), 10))
+		}
+		// a limit of some models only is no reason to refuse the others
+		if shared := name == "5h" || name == "7d"; shared && *percent >= 100 && !goesOn {
+			out.Set(prefix+name+"-Status", "rejected")
+		}
+	}
+	for name, w := range map[string]*window{"5h": usage.FiveHour, "7d": usage.Week, "7d_opus": usage.Opus, "7d_sonnet": usage.Sonnet} {
+		if w != nil {
+			put(name, w.Utilization, w.Precise, w.ResetsAt)
+		}
+	}
+	for _, limit := range usage.Limits {
+		name := map[string]string{"session": "5h", "weekly_all": "7d"}[limit.Kind]
+		if scope := strings.ToLower(limit.Scope); limit.Kind == "weekly_scoped" && scope != "" {
+			name = "7d_" + scope
+			if scope == "fable" {
+				name = "7d_oi" // as the headers call it
+			}
+		}
+		if name != "" {
+			put(name, limit.Percent, limit.Precise, limit.ResetsAt)
+		}
+	}
+	if len(out) > 0 {
+		out.Set(prefix+"Overage-Status", map[bool]string{true: "allowed", false: "rejected"}[goesOn])
+	}
+	return out
 }
 
 func claudePlanEnded(until *time.Time) claudeUsageResult {

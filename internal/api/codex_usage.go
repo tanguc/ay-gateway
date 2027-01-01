@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -66,6 +67,39 @@ type codexUsageReport struct {
 	} `json:"credits,omitempty"`
 }
 
+// headers says the same as the headers of an answer do, which is how the gateway
+// keeps the limits of an account.
+func (r *codexUsageReport) headers() http.Header {
+	out := http.Header{"X-Codex-Plan-Type": {r.Plan}}
+	put := func(prefix string, limits codexWindows) (any bool) {
+		for name, w := range map[string]*codexWindow{"Primary": limits.Primary, "Secondary": limits.Secondary} {
+			if w == nil || w.Used == nil || w.Reset <= 0 {
+				continue
+			}
+			any = true
+			out.Set(prefix+name+"-Used-Percent", strconv.FormatFloat(*w.Used, 'f', -1, 64))
+			out.Set(prefix+name+"-Window-Minutes", strconv.FormatInt(w.Seconds/60, 10))
+			out.Set(prefix+name+"-Reset-At", strconv.FormatInt(w.Reset, 10))
+		}
+		return any
+	}
+	put("X-Codex-", r.Limits)
+	for _, extra := range r.Extra {
+		id := helps.CodexLimitHeaderName(extra.Name)
+		if id != "" && put("X-Codex-Additional-"+id+"-", extra.Limits) {
+			out.Set("X-Codex-Additional-"+id+"-Limit-Name", extra.Name)
+		}
+	}
+	if r.Credits != nil {
+		out.Set("X-Codex-Credits-Has-Credits", strconv.FormatBool(r.Credits.HasCredits))
+		out.Set("X-Codex-Credits-Unlimited", strconv.FormatBool(r.Credits.Unlimited))
+		if r.Credits.Balance != "" {
+			out.Set("X-Codex-Credits-Balance", r.Credits.Balance.String())
+		}
+	}
+	return out
+}
+
 type codexUsageAnswer struct {
 	identity   string
 	until      time.Time
@@ -117,6 +151,7 @@ func (s *Server) codexUsageFor(ctx context.Context, auth *ayauth.Auth) codexUsag
 		}
 	}
 	failed := codexUsageAnswer{status: http.StatusBadGateway}
+	asked := time.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, codexUsageURL, nil)
 	if err != nil {
 		return failed
@@ -136,6 +171,9 @@ func (s *Server) codexUsageFor(ctx context.Context, auth *ayauth.Auth) codexUsag
 	now := time.Now()
 	answer := codexUsageAnswer{identity: identity, status: resp.StatusCode}
 	switch resp.StatusCode {
+	case http.StatusUnauthorized:
+		s.handlers.AuthManager.RenewRefusedCodexToken(auth)
+		return answer
 	case http.StatusTooManyRequests:
 		answer.retryAfter = resp.Header.Get("Retry-After")
 		answer.until = now.Add(5 * time.Minute)
@@ -155,6 +193,7 @@ func (s *Server) codexUsageFor(ctx context.Context, auth *ayauth.Auth) codexUsag
 			report.Extra[i].Limits.prepare(now, &answer.until)
 		}
 		answer.report = &report
+		s.handlers.AuthManager.ObserveLimits(auth, report.headers(), asked)
 	default:
 		if resp.StatusCode >= 400 {
 			return answer
