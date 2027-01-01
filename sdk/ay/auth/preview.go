@@ -32,6 +32,7 @@ const (
 	OutLimit         OutReason = "limit_reached"
 	OutResting       OutReason = "resting"
 	OutPlanEnded     OutReason = ErrorCodePlanEnded
+	OutVerify        OutReason = ErrorKindNeedsVerification
 	OutPlugin        OutReason = "not_for_this_key"
 	OutNoWeight      OutReason = "weight_zero"
 	OutLowerPriority OutReason = "lower_priority"
@@ -118,6 +119,9 @@ func blockedReason(ctx context.Context, auth *Auth, model string, why blockReaso
 	}
 	if until, ended := auth.PlanEnded(now); ended && !until.IsZero() {
 		return OutPlanEnded
+	}
+	if _, until, needed := auth.NeedsVerification(now); needed && !until.IsZero() {
+		return OutVerify
 	}
 	limited := why == blockReasonCooldown && auth.Quota.Exceeded
 	for name, state := range auth.ModelStates {

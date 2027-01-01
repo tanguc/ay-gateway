@@ -72,6 +72,8 @@ func errorKind(err error, e tries.Error) string {
 	switch {
 	case e.Code == ErrorCodePlanEnded:
 		return ErrorCodePlanEnded
+	case isAntigravityValidationRequiredError(err):
+		return ErrorKindNeedsVerification
 	case isCredentialScopedError(err):
 		return "limit_reached"
 	case e.Status == http.StatusUnauthorized || e.Status == 0 && isUnauthorizedError(err):

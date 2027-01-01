@@ -61,19 +61,19 @@ func atPlanLimit(result Result, headers http.Header) bool {
 		(result.CredentialScope || len(rejectedClaudeSignalsForCooldown(result.Provider, headers)) > 0)
 }
 
-// clearPlanEnded is for when the plan works again: it ends the rest of the login and
+// clearPlanEnded is for when the login works again: it ends the rest of the login and
 // of all models that were refused with it, and reports whether there was one.
 func clearPlanEnded(auth *Auth, now time.Time) bool {
-	cleared := auth.planEnded
-	auth.planEnded = false
-	if isPlanEndedResultError(auth.nonAuthCredentialLastError) {
+	cleared := auth.planEnded || auth.verification.needed
+	auth.planEnded, auth.verification = false, loginVerification{}
+	if isLoginRefusal(auth.nonAuthCredentialLastError) {
 		auth.credentialRetryAfter = time.Time{}
 		auth.nonAuthCredentialRetryAfter = time.Time{}
 		auth.nonAuthCredentialLastError = nil
 		cleared = true
 	}
 	for _, state := range auth.ModelStates {
-		if state != nil && isPlanEndedResultError(state.LastError) {
+		if state != nil && isLoginRefusal(state.LastError) {
 			resetModelState(state, now)
 			cleared = true
 		}
