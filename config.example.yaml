@@ -535,6 +535,11 @@ client:
     # Default false preserves existing behavior for clients such as TTS consumers.
     # opt in for one Claude Messages request with X-Ay-Visible-Codex-Commentary: 1
     show-codex-commentary: false
+    # A Codex model can end an answer without a tool call and still say that it is not
+    # finished (end_turn: false). The Codex client then asks it to go on, Claude clients
+    # stop. Set how many times the gateway may ask again inside one request, 10 at most.
+    # Every follow-up is a request of its own. 0 (default) only logs such answers.
+    continue-unfinished-codex: 0
 
 # Shared upstream behavior applies to OAuth and API-key credentials.
 upstream:

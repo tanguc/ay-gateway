@@ -211,6 +211,14 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, re
 		return nil, err
 	}
 
+	httpResp.Body = codexContinuation{
+		cfg: e.cfg, from: from, to: responseFormat, model: baseModel,
+		request: httpReq, body: upstreamBody, client: httpClient, prepareHeaders: prepareHeaders,
+		publish: func(sent, completed []byte) {
+			e.publishContinuedCodexAnswer(ctx, auth, baseModel, upstreamModel, sent, completed)
+		},
+	}.wrap(ctx, httpResp.Body)
+
 	bufferedFrames := 0
 	bufferedBytes := 0
 	budgetExhausted := false
@@ -354,6 +362,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, re
 						data = patchCodexCompletedOutput(data, outputItemsByIndex, outputItemsFallback)
 					}
 					if eventType == "response.completed" || eventType == "response.done" {
+						codexEndTurns.observe(ctx, responseFormat, baseModel, data)
 						cacheCodexReasoningReplayFromCompleted(replayScope, data)
 					}
 					translatedLine = append([]byte("data: "), data...)
@@ -541,6 +550,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Auth, re
 						data = patchCodexCompletedOutput(data, outputItemsByIndex, outputItemsFallback)
 					}
 					if eventType == "response.completed" || eventType == "response.done" {
+						codexEndTurns.observe(ctx, responseFormat, baseModel, data)
 						cacheCodexReasoningReplayFromCompleted(replayScope, data)
 					}
 					translatedLine = append([]byte("data: "), data...)

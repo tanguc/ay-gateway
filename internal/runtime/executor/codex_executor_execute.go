@@ -269,6 +269,13 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayex
 		err = newCodexStatusErrWithHeadersAndCooling(httpResp.StatusCode, httpResp.Header, b, e.modelLevelCooling())
 		return resp, err
 	}
+	httpResp.Body = codexContinuation{
+		cfg: e.cfg, from: from, to: responseFormat, model: baseModel,
+		request: httpReq, body: upstreamBody, client: httpClient, prepareHeaders: prepareHeaders,
+		publish: func(sent, completed []byte) {
+			e.publishContinuedCodexAnswer(ctx, auth, baseModel, upstreamModel, sent, completed)
+		},
+	}.wrap(ctx, httpResp.Body)
 	data, errRead := io.ReadAll(httpResp.Body)
 	helps.AppendAPIResponseChunk(ctx, e.cfg, data)
 
@@ -333,6 +340,7 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *ayauth.Auth, req ayex
 
 		completedData := patchCodexCompletedOutput(eventData, outputItemsByIndex, outputItemsFallback)
 		if eventType == "response.completed" {
+			codexEndTurns.observe(ctx, responseFormat, baseModel, completedData)
 			cacheCodexReasoningReplayFromCompleted(replayScope, completedData)
 		}
 

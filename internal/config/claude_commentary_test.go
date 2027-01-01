@@ -41,3 +41,23 @@ func TestClaudeCommentaryConfigV8(t *testing.T) {
 		})
 	}
 }
+
+func TestContinueUnfinishedCodexIsOffAndBounded(t *testing.T) {
+	for source, want := range map[string]int{
+		"config-version: 8\n": 0,
+		"config-version: 8\nclient:\n  claude:\n    continue-unfinished-codex: -1\n":  0,
+		"config-version: 8\nclient:\n  claude:\n    continue-unfinished-codex: 3\n":   3,
+		"config-version: 8\nclient:\n  claude:\n    continue-unfinished-codex: 999\n": maxCodexContinuations,
+	} {
+		if err := ValidateV8Config([]byte(source)); err != nil {
+			t.Fatalf("ValidateV8Config: %v", err)
+		}
+		var cfg Config
+		if err := yaml.Unmarshal([]byte(source), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Client.Claude.CodexContinuations(); got != want {
+			t.Errorf("%q: %d follow-ups, want %d", source, got, want)
+		}
+	}
+}

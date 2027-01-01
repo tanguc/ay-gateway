@@ -160,6 +160,18 @@ type ClaudeClientConfig struct {
 	// ShowCodexCommentary sends public Codex progress as visible Claude text.
 	// Default false preserves the existing hidden-commentary behavior.
 	ShowCodexCommentary bool `yaml:"show-codex-commentary" json:"show-codex-commentary"`
+
+	// ContinueUnfinishedCodex is how many times one request may ask a Codex model to
+	// go on after an answer that says it is not finished. 0, the default, never does.
+	ContinueUnfinishedCodex int `yaml:"continue-unfinished-codex" json:"continue-unfinished-codex"`
+}
+
+// maxCodexContinuations bounds what one request can spend if a model never finishes.
+const maxCodexContinuations = 10
+
+// CodexContinuations is ContinueUnfinishedCodex within its bounds.
+func (c ClaudeClientConfig) CodexContinuations() int {
+	return min(max(c.ContinueUnfinishedCodex, 0), maxCodexContinuations)
 }
 
 // CodexClientConfig configures Codex client compatibility and the model catalog.
