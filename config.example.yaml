@@ -424,6 +424,15 @@ requests:
   #           protocol: "meta"
   #       params:
   #         prompt_cache_retention: "24h" # opt into Meta's 24h prompt cache when the client omits prompt_cache_retention
+  #     # Untested, leave it off until one request proves it: the Codex client asks GPT-6 models to
+  #     # use the reasoning of all earlier turns. Without the field the provider decides, today that
+  #     # is the current turn only. Claude clients already send the earlier reasoning back.
+  #     - models:
+  #         - name: "gpt-6*"
+  #           protocol: "codex"
+  #           from-protocol: "claude"
+  #       params:
+  #         "reasoning.context": "all_turns"
   #   default-raw: # Default raw rules set parameters using raw JSON when missing (must be valid JSON).
   #     - models:
   #         - name: "gemini-2.5-pro" # Supports wildcards (e.g., "gemini-*")
