@@ -66,6 +66,21 @@ func TestALoginThatNeedsVerificationIsNotTriedAgainSoon(t *testing.T) {
 	})
 }
 
+func TestATestOfTheAccountEndsTheWaitAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newPlanSetup(t, "rest-a")
+		s.fails["rest-a"] = errWantsVerification
+		_, _ = s.of(restModel)
+		delete(s.fails, "rest-a")
+		s.MarkResult(context.Background(), Result{AuthID: "rest-a", Provider: "claude", Model: otherRestModel, Success: true, CompletedResponse: true, OperatorVerify: true, ExecutionSeq: s.nextExecutionSeq()})
+		if _, _, needed := s.verifies("rest-a"); needed {
+			t.Error("still waits")
+		}
+		asked, err := s.of(restModel)
+		s.wants("the next request", asked, err, []string{"rest-a"}, 0)
+	})
+}
+
 func TestVerificationOutlivesARestartAndATokenRenewal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := NewFileCooldownStateStore(t.TempDir())
