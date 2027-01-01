@@ -366,7 +366,7 @@ func TestAModelOfAnotherAccountIsAnUnknownModel(t *testing.T) {
 				how = " streamed"
 			}
 			status, unknown := ask(route.path, "listtest-nobody"+how, route.header...)
-			if status != http.StatusBadRequest || !strings.Contains(unknown, "unknown provider for model") {
+			if status != http.StatusBadRequest || !strings.Contains(unknown, "No account of this key offers the model") {
 				t.Fatalf("a model nobody has = %d %s", status, unknown)
 			}
 			for _, foreign := range []string{"listtest-one", "listtest-client"} {

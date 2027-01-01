@@ -802,6 +802,7 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 			}
 		}
 	}
+	cooldownStateChanged = applyCodexPlanChange(auth, existing, now) || cooldownStateChanged
 	auth.UpdatedAt = now
 	cooldownStateChanged = m.migrateAuthAliasModelStatesLocked(auth, nil, now, false) || cooldownStateChanged
 	seedInitialForceCooldownDeadlines(auth)

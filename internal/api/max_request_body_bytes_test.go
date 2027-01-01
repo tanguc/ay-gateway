@@ -264,7 +264,7 @@ access:
 		req.Header.Set("Content-Type", "application/json")
 		rr := httptest.NewRecorder()
 		srv.engine.ServeHTTP(rr, req)
-		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "unknown provider for model gpt-5") {
+		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "No account of this key offers the model gpt-5") {
 			t.Fatalf("default-off status = %d body = %s, want 400 model_not_found", rr.Code, rr.Body.String())
 		}
 
@@ -299,7 +299,7 @@ access:
 		reqExact.Header.Set("Content-Type", "application/json")
 		rrExact := httptest.NewRecorder()
 		srvExact.engine.ServeHTTP(rrExact, reqExact)
-		if rrExact.Code != http.StatusBadRequest || !strings.Contains(rrExact.Body.String(), "unknown provider for model gpt-5") {
+		if rrExact.Code != http.StatusBadRequest || !strings.Contains(rrExact.Body.String(), "No account of this key offers the model gpt-5") {
 			t.Fatalf("exact boundary status = %d body = %s, want 400 model_not_found", rrExact.Code, rrExact.Body.String())
 		}
 	})
@@ -313,7 +313,7 @@ access:
 		reqNeg.Header.Set("Content-Type", "application/json")
 		rrNeg := httptest.NewRecorder()
 		srvNegative.engine.ServeHTTP(rrNeg, reqNeg)
-		if rrNeg.Code != http.StatusBadRequest || !strings.Contains(rrNeg.Body.String(), "unknown provider for model gpt-5") {
+		if rrNeg.Code != http.StatusBadRequest || !strings.Contains(rrNeg.Body.String(), "No account of this key offers the model gpt-5") {
 			t.Fatalf("negative limit status = %d body = %s, want 400 model_not_found", rrNeg.Code, rrNeg.Body.String())
 		}
 	})
@@ -391,7 +391,7 @@ access:
 		reqMax.Header.Set("Content-Encoding", "zstd")
 		rrMax := httptest.NewRecorder()
 		srvMaxInt64.engine.ServeHTTP(rrMax, reqMax)
-		if rrMax.Code != http.StatusBadRequest || !strings.Contains(rrMax.Body.String(), "unknown provider for model gpt-5") {
+		if rrMax.Code != http.StatusBadRequest || !strings.Contains(rrMax.Body.String(), "No account of this key offers the model gpt-5") {
 			t.Fatalf("MaxInt64 zstd status = %d body = %s, want 400 model_not_found", rrMax.Code, rrMax.Body.String())
 		}
 	})

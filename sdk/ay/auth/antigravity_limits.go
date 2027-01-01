@@ -109,9 +109,9 @@ func (m *Manager) NoteNeedsVerification(ctx context.Context, asked *Auth, status
 	return true
 }
 
-// AntigravityLimitReached reports whether a window that covers the model is used up,
+// antigravityLimitReached reports whether a window that covers the model is used up,
 // and until when if Google said. "" asks for the pool all Gemini models share.
-func (a *Auth) AntigravityLimitReached(model string, now time.Time) (until time.Time, reached bool) {
+func (a *Auth) antigravityLimitReached(model string, now time.Time) (until time.Time, reached bool) {
 	if a == nil || !strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity") {
 		return time.Time{}, false
 	}

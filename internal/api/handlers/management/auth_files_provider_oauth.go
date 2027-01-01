@@ -387,7 +387,7 @@ func (h *Handler) RequestCodexToken(c *gin.Context) {
 		// Create token storage and persist
 		tokenStorage := openaiAuth.CreateTokenStorage(bundle)
 		tokenStorage.PlanType = planType
-		fileName := codex.CredentialFileName(tokenStorage.Email, planType, hashAccountID, true)
+		fileName := codex.NewCredentialFileName(tokenStorage.Email, planType, hashAccountID)
 		record := &coreauth.Auth{
 			ID:       fileName,
 			Provider: "codex",
@@ -553,7 +553,13 @@ func (h *Handler) commitAndCompleteBuiltinOAuthSession(ctx context.Context, stat
 			return "", false
 		}
 		ctx = withTargetedOAuthSave(ctx)
+	} else if errFind := sdkAuth.UseCodexAccountFile(ctx, h.tokenStoreWithBaseDir(), record); errFind != nil {
+		// a second file for the account would strand the keys that name the first
+		SetOAuthSessionError(state, failSaveMessage)
+		log.Errorf("%s: %v", failSaveMessage, errFind)
+		return "", false
 	}
+	sdkAuth.TurnOnCodexAccount(record)
 
 	var hadPrevAuth bool
 	var prevVersion uint64

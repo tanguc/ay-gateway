@@ -728,6 +728,12 @@ form for every format:
 - `limits` of an Antigravity login are `5h` and `7d` for the pool all Gemini models share. Other pools have their name in
   front, like `claude and gpt 5h`. Google does not send them with an answer, so the gateway asks: every 15 minutes, every
   5 while the login is used, and when a limit is reached.
+- A Codex login whose paid plan became the free one is `plan_ended`, too, until the next answer of a model. It does not
+  rest, because the free plan has models, so `until` is `null`, and it keeps its `plan`. The gateway renews the token at
+  once when an answer or the Codex usage names another plan than the token.
+- `limit_reached` is an account that was refused because of a limit, and a Claude, Codex or Antigravity login with a window
+  that is 100% used and covers all models. `until` is the reset. A used up window of some models only, like the week of Fable,
+  shows in the [dry run](#who-answers) for these models. `GET /credentials` marks it with `limit_reached: true`.
 - `used_by.consumers` are the consumers that can reach the account. Keys nothing limits aren't in it.
 - Not in the example: `email` (who is signed in), `plan` (`Max 20x`, missing until it is known), `scope` (the group of
   account-scope), `since` (the first sign-in, for logins from this version on), `proxy` of a bought key and `weight`.
@@ -1540,7 +1546,8 @@ consumption; operators may explicitly opt in by passing `verify: true` (and opti
 `verify_model`) when starting the targeted login, or trigger verification explicitly
 after adoption via `POST /v8/management/credentials/verify` (`{"name":"<file>","model":"<optional-model>"}`).
 For a login without a target, `start_off: true` in the POST body makes an account that is not on the
-gateway yet start disabled; one that is there keeps its state. `github_host` (`acme.ghe.com`) signs in to
+gateway yet start disabled; one that is there keeps its state, except a Codex account, which a sign-in turns on.
+A Codex account keeps its file, whatever plan is in the name. `github_host` (`acme.ghe.com`) signs in to
 Copilot on a company's own GitHub. Once a login is `ok`, the status also has `account_id` and
 `account_new`, which is false when the login renewed an account that was there.
 The login response includes the authorization URL and a session `state` (plus `target_auth_id`

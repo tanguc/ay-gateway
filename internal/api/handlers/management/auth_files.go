@@ -750,8 +750,13 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 	if !nextRetryAfter.IsZero() {
 		entry["next_retry_after"] = nextRetryAfter
 	}
-	if state, _ := AccountState(auth, time.Now()); quota.v8 && (state == AccountEnded || state == AccountVerify) {
-		entry[state] = true
+	if state, _ := AccountState(auth, time.Now()); quota.v8 {
+		switch state {
+		case AccountEnded, AccountVerify:
+			entry[state] = true
+		case accountLimit:
+			entry["limit_reached"] = true
+		}
 	}
 	if path != "" {
 		entry["path"] = path

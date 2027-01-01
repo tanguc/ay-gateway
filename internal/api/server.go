@@ -266,6 +266,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	s.handlers.SetPluginHost(s.interceptorHost)
 	s.handlers.ModelsForClient = s.modelsForClient
 	s.handlers.SetModelReach(s.modelOutOfReach)
+	s.handlers.SetModelMissing(s.whyModelMissing)
 	s.handlers.OwnersForClient = s.ownersForClient
 	if optionState.pluginHost != nil {
 		optionState.pluginHost.SetModelExecutor(s.handlers)

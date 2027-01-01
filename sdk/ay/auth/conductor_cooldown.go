@@ -1725,6 +1725,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 	}
 
 	var authSnapshot *Auth
+	saidPlan := ""
 	cooldownStateChanged := false
 	scheduleUnauthorizedRefresh := false
 	releasedCredentialQuota := false
@@ -1762,6 +1763,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 		}
 		now = time.Now()
 		responseHeaders := internallogging.GetResponseHeaders(ctx)
+		saidPlan = responseHeaders.Get(codexPlanHeader)
 		var cooldownRecordsBefore []CooldownStateRecord
 		trackCooldownState := m.cooldownStore != nil
 		if trackCooldownState {
@@ -2520,6 +2522,8 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 			m.queueRefreshReschedule(result.AuthID)
 		}
 	}
+
+	m.noteCodexPlan(authSnapshot, saidPlan)
 
 	supportedModels, regEpoch := registry.GetGlobalRegistry().GetModelsAndEpochForClient(result.AuthID)
 	reg := registry.GetGlobalRegistry()

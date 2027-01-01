@@ -281,7 +281,7 @@ func (a *CodexAuthenticator) buildAuthRecord(authSvc *codex.CodexAuth, authBundl
 	}
 	tokenStorage.PlanType = planType
 
-	fileName := codex.CredentialFileName(tokenStorage.Email, planType, hashAccountID, true)
+	fileName := codex.NewCredentialFileName(tokenStorage.Email, planType, hashAccountID)
 	metadata := map[string]any{
 		"email":     tokenStorage.Email,
 		"plan_type": planType,

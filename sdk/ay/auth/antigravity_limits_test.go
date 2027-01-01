@@ -26,18 +26,18 @@ func TestAntigravityLimitReachedForTheModel(t *testing.T) {
 	full := note(AntigravityWindow{"5h", 40, in(time.Hour)}, AntigravityWindow{"claude and gpt 5h", 100, in(2 * time.Hour)}, AntigravityWindow{"claude and gpt 7d", 100, in(50 * time.Hour)},
 		AntigravityWindow{"gemini 4 argon 7d", 100, in(70 * time.Hour)})
 	for model, want := range map[string]time.Time{"": {}, "gemini-4-neon-xhigh": {}, "claude-opus-5-5": in(50 * time.Hour), "gpt-oss-120b": in(50 * time.Hour), "gemini-4-argon-high": in(70 * time.Hour)} {
-		if until, reached := full.AntigravityLimitReached(model, now); reached == want.IsZero() || !until.Equal(want) {
+		if until, reached := full.LimitReached(model, now); reached == want.IsZero() || !until.Equal(want) {
 			t.Errorf("%q: %v until %v, want %v", model, reached, until, want)
 		}
 	}
 
 	full = note(AntigravityWindow{"5h", 100, in(time.Hour)}, AntigravityWindow{"7d", 100, time.Time{}}, AntigravityWindow{"gemini 4 argon 7d", 3, in(70 * time.Hour)})
 	for model, want := range map[string]bool{"": true, "gemini-4-neon-xhigh": true, "gemini-4-argon-high": false, "claude-opus-5-5": false} {
-		if _, reached := full.AntigravityLimitReached(model, now); reached != want {
+		if _, reached := full.LimitReached(model, now); reached != want {
 			t.Errorf("%q: %v, want %v", model, reached, want)
 		}
 	}
-	if _, reached := full.AntigravityLimitReached("", now.Add(2*time.Hour)); reached {
+	if _, reached := full.LimitReached("", now.Add(2*time.Hour)); reached {
 		t.Error("still at the limit after the reset")
 	}
 }

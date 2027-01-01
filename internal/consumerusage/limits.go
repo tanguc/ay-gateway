@@ -7,15 +7,12 @@ import (
 	"context"
 	"encoding/json" // see names.go
 	"errors"
-	"maps"
-	"math"
 	"slices"
 	"sort"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/tanguc/ay-gateway/internal/kvstore"
+	"github.com/tanguc/ay-gateway/internal/planlimits"
 )
 
 const (
@@ -23,9 +20,6 @@ const (
 	// LimitDays is how long the history of the limits is kept.
 	LimitDays   = 35
 	limitsEvery = 10 * time.Minute
-	// a provider names its windows, so their number is bounded
-	maxWindows   = 12
-	maxWindowLen = 64
 	// maxLimitPoints bounds one line of an answer, maxLimitAnswer all of them
 	maxLimitPoints = 500
 	maxLimitAnswer = 10000
@@ -53,9 +47,7 @@ func (a Account) known() knownAccount {
 	return knownAccount{Name: a.Name, Provider: a.Provider, Host: a.Host}
 }
 
-// limitPoint is a time, the used percent and when the window starts anew,
-// 0 when unknown. The times are Unix seconds.
-type limitPoint [3]float64
+type limitPoint = planlimits.Point
 
 // limitsDay is the stored form: account to window to points.
 type limitsDay map[string]map[string][]limitPoint
@@ -156,76 +148,8 @@ func (d limitsDay) add(account, window string, points ...limitPoint) {
 	d[account][window] = append(d[account][window], points...)
 }
 
-// limitWindows reads the used percent of each window from the signals of an
-// account. Claude, Codex and Devin send them.
 func limitWindows(a Account) map[string]limitPoint {
-	out := map[string]limitPoint{}
-	signals := make(map[string]string, len(a.Signals))
-	for name, value := range a.Signals {
-		signals[strings.ToLower(name)] = strings.TrimSpace(value)
-	}
-	number := func(name string) (float64, bool) {
-		v, err := strconv.ParseFloat(strings.TrimSuffix(signals[name], "%"), 64)
-		return v, err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0
-	}
-	put := func(window string, percent, reset float64) {
-		if window != "" && len(window) <= maxWindowLen {
-			out[window] = limitPoint{float64(a.ObservedAt.Unix()), math.Round(min(percent, 1000)*10) / 10, reset}
-		}
-	}
-	for _, name := range sortedKeys(signals) {
-		if len(out) >= maxWindows {
-			break
-		}
-		if rest, ok := strings.CutPrefix(name, "anthropic-ratelimit-unified-"); ok {
-			if window, isUse := strings.CutSuffix(rest, "-utilization"); isUse {
-				if used, valid := number(name); valid {
-					reset, _ := number("anthropic-ratelimit-unified-" + window + "-reset")
-					put(window, used*100, reset)
-				}
-			}
-		} else if rest, ok = strings.CutPrefix(name, "x-codex-"); ok {
-			base, isUse := strings.CutSuffix(rest, "-used-percent")
-			used, valid := number(name)
-			if !isUse || !valid {
-				continue
-			}
-			reset, hasReset := number("x-codex-" + base + "-reset-at")
-			if after, ok := number("x-codex-" + base + "-reset-after-seconds"); ok && !hasReset {
-				reset = float64(a.ObservedAt.Unix()) + after
-			}
-			minutes, _ := number("x-codex-" + base + "-window-minutes")
-			put(codexWindow(base, minutes), used, reset)
-		} else if window, isLeft := strings.CutSuffix(name, "_quota_remaining_percent"); isLeft {
-			if left, valid := number(name); valid && left <= 100 {
-				reset := 0.0
-				if at, err := time.Parse(time.RFC3339, signals[window+"_quota_reset_at"]); err == nil {
-					reset = float64(at.Unix())
-				}
-				put(window, 100-left, reset)
-			}
-		}
-	}
-	return out
-}
-
-// codexWindow names a window by its length, with the limit it belongs to in
-// front when that is not the main one.
-func codexWindow(base string, minutes float64) string {
-	limit, kind := "", base
-	if i := strings.LastIndexByte(base, '-'); i >= 0 {
-		limit, kind = base[:i]+" ", base[i+1:]
-	}
-	switch m := int64(minutes); {
-	case m <= 0:
-		return limit + kind
-	case m%1440 == 0:
-		return limit + strconv.FormatInt(m/1440, 10) + "d"
-	case m%60 == 0:
-		return limit + strconv.FormatInt(m/60, 10) + "h"
-	default:
-		return limit + strconv.FormatInt(m, 10) + "m"
-	}
+	return planlimits.Read(a.Signals, a.ObservedAt)
 }
 
 func loadLimits(ctx context.Context, client kvstore.KVClient, slot string) (limitsDay, error) {
@@ -375,27 +299,9 @@ func sortedKeys(m map[string]string) []string {
 }
 
 // Window is one limit of an account as its provider last reported it.
-type Window struct {
-	Window      string     `json:"window"`
-	UsedPercent float64    `json:"used_percent"`
-	ResetsAt    *time.Time `json:"resets_at"`
-}
+type Window = planlimits.Window
 
-// Windows returns the limits of an account now. One that started anew since it
-// was reported is left out: how much of it is used is not known.
+// Windows returns the limits of an account now.
 func Windows(a Account, now time.Time) []Window {
-	out := []Window{}
-	windows := limitWindows(a)
-	for _, name := range slices.Sorted(maps.Keys(windows)) {
-		w := Window{Window: name, UsedPercent: windows[name][1]}
-		if reset := windows[name][2]; reset > 0 {
-			at := time.Unix(int64(reset), 0).UTC()
-			if !at.After(now) {
-				continue
-			}
-			w.ResetsAt = &at
-		}
-		out = append(out, w)
-	}
-	return out
+	return planlimits.Windows(a.Signals, a.ObservedAt, now)
 }

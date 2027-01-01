@@ -43,7 +43,7 @@ func (h *BaseAPIHandler) selectionError(ctx context.Context, err error, provider
 	if h != nil && h.outOfReach != nil && isAuthSelectionUnavailable(err) {
 		if c, _ := ctx.Value("gin").(*gin.Context); c != nil && h.outOfReach(c, model, thinking.ParseSuffix(model).ModelName) {
 			log.Warnf("no account of this key has model %.120q (providers=%s)", requested, strings.Join(providers, ","))
-			return modelOutOfReach{body: unknownModelBody(requested)}
+			return unknownModel{requested, h.whyMissing(ctx, requested)}
 		}
 	}
 	return enrichAuthSelectionError(err, providers, model)

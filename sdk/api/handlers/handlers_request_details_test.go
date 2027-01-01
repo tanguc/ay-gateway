@@ -178,7 +178,7 @@ func TestGetRequestDetails_UnknownModelErrorResistsJSONInjection(t *testing.T) {
 			if got := ojson.Get(body, "error.code").String(); got != "model_not_found" {
 				t.Fatalf("error code = %q, want model_not_found; the caller controlled the body: %s", got, body)
 			}
-			if got, want := ojson.Get(body, "error.message").String(), "unknown provider for model "+model; got != want {
+			if got, want := ojson.Get(body, "error.message").String(), "No account of this key offers the model "+model+"."; got != want {
 				t.Fatalf("error message = %q, want %q", got, want)
 			}
 		})

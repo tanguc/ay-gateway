@@ -84,6 +84,12 @@ func (m *Manager) Login(ctx context.Context, provider string, cfg *config.Config
 		if dirSetter, ok := m.store.(interface{ SetBaseDir(string) }); ok {
 			dirSetter.SetBaseDir(cfg.AuthDir)
 		}
+	}
+	if err = UseCodexAccountFile(ctx, m.store, record); err != nil {
+		return record, "", err
+	}
+	TurnOnCodexAccount(record)
+	if cfg != nil {
 		if strings.TrimSpace(cfg.AuthDir) != "" {
 			targetFile := record.FileName
 			if targetFile == "" {

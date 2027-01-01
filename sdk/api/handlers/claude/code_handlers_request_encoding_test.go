@@ -150,7 +150,7 @@ func TestClaudeRoutesDecodeRequestBody(t *testing.T) {
 			if got := atomic.LoadInt32(&called); got == 0 {
 				t.Fatalf("executor was never reached; handler saw compressed bytes (status=%d body=%s)", rec.Code, rec.Body.String())
 			}
-			if strings.Contains(rec.Body.String(), "unknown provider for model") {
+			if strings.Contains(rec.Body.String(), "No account of this key offers the model") {
 				t.Fatalf("misleading model-routing error: %s", rec.Body.String())
 			}
 			if rec.Code != http.StatusOK {

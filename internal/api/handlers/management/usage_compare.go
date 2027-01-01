@@ -183,6 +183,11 @@ func better(a string, aUntil *time.Time, b string, bUntil *time.Time) bool {
 // modelState is the state of one model on an account that works.
 func modelState(auth *coreauth.Auth, now time.Time, names ...string) (string, *time.Time) {
 	for _, name := range names {
+		if at, reached := auth.LimitReached(name, now); reached {
+			return accountLimit, &at
+		}
+	}
+	for _, name := range names {
 		state := auth.ModelStates[name]
 		if !isModelStateBlocked(state, now) {
 			continue
