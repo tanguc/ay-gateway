@@ -914,8 +914,8 @@ func TestXAIImagesRoutesWithPrefixedModelWhenForceModelPrefixEnabled(t *testing.
 		if resp.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want %d: %s", resp.Code, http.StatusBadRequest, resp.Body.String())
 		}
-		if got := ojson.GetBytesNoCopy(resp.Body.Bytes(), "error.message").String(); got != "unknown provider for model grok-imagine-image-2.0" {
-			t.Fatalf("error.message = %q, want %q", got, "unknown provider for model grok-imagine-image-2.0")
+		if got := ojson.GetBytesNoCopy(resp.Body.Bytes(), "error.message").String(); got != "No account of this key offers the model grok-imagine-image-2.0." {
+			t.Fatalf("error.message = %q, want %q", got, "No account of this key offers the model grok-imagine-image-2.0.")
 		}
 		if len(executor.Calls()) != before {
 			t.Fatalf("expected no executor call for unprefixed model")
@@ -999,8 +999,8 @@ func TestXAIImagesSupportsBuiltInPrefixFallbackAndCustomCredentialPrefix(t *test
 		if resp.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want %d: %s", resp.Code, http.StatusBadRequest, resp.Body.String())
 		}
-		if got := ojson.GetBytesNoCopy(resp.Body.Bytes(), "error.message").String(); got != "unknown provider for model xai/grok-imagine-image-2.0" {
-			t.Fatalf("error.message = %q, want %q", got, "unknown provider for model xai/grok-imagine-image-2.0")
+		if got := ojson.GetBytesNoCopy(resp.Body.Bytes(), "error.message").String(); got != "No account of this key offers the model xai/grok-imagine-image-2.0." {
+			t.Fatalf("error.message = %q, want %q", got, "No account of this key offers the model xai/grok-imagine-image-2.0.")
 		}
 		if len(executor.Calls()) != 0 {
 			t.Fatalf("expected no executor call, got %d", len(executor.Calls()))

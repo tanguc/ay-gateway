@@ -405,6 +405,7 @@ func (h *BaseAPIHandler) runStreamWithAuthManagerFormats(ctx context.Context, en
 	}
 	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions)
 	if errMsg != nil {
+		h.explainUnknownModel(ctx, errMsg)
 		if execOptions.steps != nil {
 			execOptions.steps.unknownModel(modelName)
 		} else {

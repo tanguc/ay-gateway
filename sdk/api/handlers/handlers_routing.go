@@ -1,14 +1,13 @@
 package handlers
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-
+	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	. "github.com/tanguc/ay-gateway/internal/constant"
 	"github.com/tanguc/ay-gateway/internal/interfaces"
@@ -216,7 +215,7 @@ func (h *BaseAPIHandler) getRequestDetailsWithOptions(modelName string, allowIma
 		log.Warnf("unknown provider for model %.120q", modelName)
 		return nil, "", &interfaces.ErrorMessage{
 			StatusCode: http.StatusBadRequest,
-			Error:      errors.New(unknownModelBody(modelName)),
+			Error:      unknownModel{modelName, ""},
 		}
 	}
 
@@ -225,22 +224,41 @@ func (h *BaseAPIHandler) getRequestDetailsWithOptions(modelName string, allowIma
 	return providers, resolvedModelName, nil
 }
 
-func unknownModelBody(modelName string) string {
-	body := `{"error":{"message":"","type":"invalid_request_error","code":"model_not_found","param":"model"}}`
-	body, errSet := ojson.Set(body, "error.message", "unknown provider for model "+modelName)
-	if errSet != nil {
-		body = `{"error":{"message":"unknown provider for model","type":"invalid_request_error","code":"model_not_found","param":"model"}}`
+// unknownModel is the answer for a model that no account of the client's key has,
+// whether nobody has it or only accounts the key does not reach: a key must not
+// find out what the accounts of others offer. why is about the key's own accounts.
+//
+// Clients know it by the status, the type and the code. Claude Code shows the
+// message as it is and does not try again.
+type unknownModel struct{ name, why string }
+
+func (e unknownModel) StatusCode() int { return http.StatusBadRequest }
+
+func (e unknownModel) Error() string {
+	text := "No account of this key offers the model " + e.name + "."
+	if e.why != "" {
+		text += " " + e.why
+	}
+	body, err := ojson.Set(`{"error":{"message":"","type":"invalid_request_error","code":"model_not_found","param":"model"}}`, "error.message", text)
+	if err != nil {
+		return `{"error":{"message":"No account of this key offers this model.","type":"invalid_request_error","code":"model_not_found","param":"model"}}`
 	}
 	return body
 }
 
-// modelOutOfReach is the answer for a model that only accounts have which
-// the client's key does not reach. It is the answer for a model nobody has,
-// so a key can't find out what the accounts of others offer.
-type modelOutOfReach struct{ body string }
+// explainUnknownModel adds to the answer for an unknown model why it is missing.
+func (h *BaseAPIHandler) explainUnknownModel(ctx context.Context, msg *interfaces.ErrorMessage) {
+	if missing, ok := msg.Error.(unknownModel); ok {
+		msg.Error = unknownModel{missing.name, h.whyMissing(ctx, missing.name)}
+	}
+}
 
-func (e modelOutOfReach) Error() string   { return e.body }
-func (e modelOutOfReach) StatusCode() int { return http.StatusBadRequest }
+func (h *BaseAPIHandler) whyMissing(ctx context.Context, model string) string {
+	if c, _ := ctx.Value("gin").(*gin.Context); c != nil && h != nil && h.modelMissing != nil {
+		return h.modelMissing(c, model)
+	}
+	return ""
+}
 
 // RegisteredModelProviders resolves a model and its suffix-free base against
 // the registry. Exact Copilot routes take precedence over base-model inference.

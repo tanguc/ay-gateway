@@ -87,6 +87,7 @@ func (h *BaseAPIHandler) runWithAuthManagerFormats(ctx context.Context, entryPro
 	}
 	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions)
 	if errMsg != nil {
+		h.explainUnknownModel(ctx, errMsg)
 		if execOptions.steps != nil {
 			execOptions.steps.unknownModel(modelName)
 		} else {
@@ -199,6 +200,7 @@ func (h *BaseAPIHandler) runCountWithAuthManager(ctx context.Context, handlerTyp
 	}
 	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, false, routeDecision, execOptions)
 	if errMsg != nil {
+		h.explainUnknownModel(ctx, errMsg)
 		execOptions.steps.unknownModel(modelName)
 		return nil, nil, errMsg
 	}

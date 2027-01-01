@@ -542,6 +542,8 @@ type BaseAPIHandler struct {
 
 	// outOfReach is set by SetModelReach
 	outOfReach func(c *gin.Context, models ...string) bool
+	// modelMissing is set by SetModelMissing
+	modelMissing func(c *gin.Context, model string) string
 
 	// OwnersForClient returns owned_by of the models as the accounts of the
 	// client have it, nil when the client can use all accounts.
@@ -651,6 +653,14 @@ func (h *BaseAPIHandler) SetPluginHost(host PluginInterceptorHost) {
 	h.runtimeMu.Lock()
 	h.PluginHost = host
 	h.runtimeMu.Unlock()
+}
+
+// SetModelMissing tells the handlers how to find out why no account of the
+// client's key has a model. The answer is a sentence, or "".
+func (h *BaseAPIHandler) SetModelMissing(why func(c *gin.Context, model string) string) {
+	if h != nil {
+		h.modelMissing = why
+	}
 }
 
 // SetModelReach tells the handlers how to find out that none of the accounts
