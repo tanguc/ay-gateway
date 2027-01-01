@@ -219,13 +219,29 @@ func (m *Manager) PreviewPick(ctx context.Context, plugin string, providers []st
 		p.Closed = true
 		return p
 	}
-	_, _, _, p.Err = m.pickNextMixedTraced(ctx, providers, model, opts, nil, trace)
-	if m.mayAskResting(ctx, nil, p.Err) {
+	// a request tries an account that is at its limit at most once and goes on, so
+	// who answers is found as if it had been tried
+	full := m.atPlanLimit(ctx, model, opts.Headers)
+	tried := make(map[string]struct{}, len(full))
+	for id := range full {
+		tried[id] = struct{}{}
+	}
+	_, _, _, p.Err = m.pickNextMixedTraced(ctx, providers, model, opts, tried, trace)
+	if m.mayAskResting(ctx, tried, p.Err) {
 		first := p.Err
 		clear(trace.outs)
 		ctx = askResting(ctx)
-		if _, _, _, p.Err = m.pickNextMixedTraced(ctx, providers, model, opts, nil, trace); p.Err != nil {
+		if _, _, _, p.Err = m.pickNextMixedTraced(ctx, providers, model, opts, tried, trace); p.Err != nil {
 			p.Err = restingError(ctx, first, p.Err)
+		}
+	}
+	for id, until := range full {
+		if _, out := p.Out[id]; out {
+			continue
+		}
+		p.Out[id] = Out{OutLimit, until}
+		if _, barred := p.Barred[id]; !barred && isAuthNotFoundError(p.Err) {
+			p.Err = &Error{Code: "auth_unavailable", Message: "every account that could answer is at its limit"}
 		}
 	}
 	p.OtherPlugins = trace.others
@@ -243,9 +259,9 @@ func (m *Manager) PreviewPick(ctx context.Context, plugin string, providers []st
 	switch selector.(type) {
 	case *FillFirstSelector:
 		p.Strategy = "fill-first"
-		if fast, ok := m.fastPathProviders(ctx, providers, model, opts, nil); ok && len(fast) > 0 {
+		if fast, ok := m.fastPathProviders(ctx, providers, model, opts, tried); ok && len(fast) > 0 {
 			// with several providers this goes by provider first. It takes no turn
-			if one, _, err := m.scheduler.pickMixed(ctx, fast, model, opts, nil); err == nil && one != nil {
+			if one, _, err := m.scheduler.pickMixed(ctx, fast, model, opts, tried); err == nil && one != nil {
 				pool = moveFirst(pool, one.ID)
 			}
 		}
@@ -280,6 +296,33 @@ func (m *Manager) PreviewPick(ctx context.Context, plugin string, providers []st
 	}
 	sort.Strings(p.Answers)
 	return p
+}
+
+// atPlanLimit returns the accounts that have a used up window for the model, and
+// until when. One that is out for another reason than a limit or a rest is not in
+// it, the pick names that reason.
+func (m *Manager) atPlanLimit(ctx context.Context, model string, headers http.Header) map[string]time.Time {
+	out, now := map[string]time.Time{}, time.Now()
+	for _, auth := range m.List() {
+		check := m.selectionModelForAuth(auth, model)
+		until, full := auth.LimitReached(check, now)
+		if !full {
+			continue
+		}
+		if blocked, why, next := isAuthBlockedForModelForRequest(ctx, auth, check, now, headers); blocked {
+			switch blockedReason(ctx, auth, check, why, now, headers) {
+			case OutLimit:
+				if next.After(until) {
+					until = next
+				}
+			case OutResting:
+			default:
+				continue
+			}
+		}
+		out[auth.ID] = until
+	}
+	return out
 }
 
 // nameRest gives a reason to credentials that were free but had no weight or

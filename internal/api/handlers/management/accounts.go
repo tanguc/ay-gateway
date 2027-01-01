@@ -141,12 +141,18 @@ func AccountState(auth *coreauth.Auth, now time.Time) (string, *time.Time) {
 	if !next.IsZero() && next.After(now) {
 		until = &next
 	}
+	full, reached := auth.LimitReached("", now)
 	switch {
 	case unavailable && auth.Quota.Exceeded:
 		if at := auth.Quota.NextRecoverAt; until == nil && at.After(now) {
 			until = &at
 		}
+		if reached && (until == nil || full.After(*until)) {
+			until = &full
+		}
 		return accountLimit, until
+	case reached:
+		return accountLimit, &full
 	case unavailable:
 		return accountResting, until
 	case status == coreauth.StatusError:

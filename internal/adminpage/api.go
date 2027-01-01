@@ -222,6 +222,7 @@ type account struct {
 	RequiresSignIn bool            `json:"requires_sign_in"`
 	QuotaBlocked   bool            `json:"quota_blocked"`
 	PlanEnded      bool            `json:"plan_ended,omitempty"`
+	LimitReached   bool            `json:"limit_reached,omitempty"`
 	NextRetryAfter *time.Time      `json:"next_retry_after,omitempty"`
 	Cooldowns      json.RawMessage `json:"cooldowns,omitempty"`
 	Quota          json.RawMessage `json:"quota,omitempty"`

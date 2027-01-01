@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/tanguc/ay-gateway/internal/planlimits"
 )
 
 func TestLimitWindowsOfEachProvider(t *testing.T) {
@@ -37,7 +39,7 @@ func TestLimitWindowsOfEachProvider(t *testing.T) {
 	for i := range 100 {
 		many[fmt.Sprint("Anthropic-Ratelimit-Unified-w", i, "-Utilization")] = "0.1"
 	}
-	if n := len(limitWindows(Account{Signals: many, ObservedAt: at})); n != maxWindows {
+	if n := len(limitWindows(Account{Signals: many, ObservedAt: at})); n != planlimits.MaxWindows {
 		t.Errorf("%d windows", n)
 	}
 }
