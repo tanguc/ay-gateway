@@ -79,6 +79,7 @@ func ServeUsageLive(c *gin.Context, view UsageView, key string, check func() str
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-store")
 	c.Header("X-Accel-Buffering", "no") // a proxy must not collect events
+	NoCompression(c)
 	c.Status(http.StatusOK)
 	sink := &liveSink{c: c, control: http.NewResponseController(c.Writer), view: view, zone: zone.String()}
 	if zone == time.Now().Location() {
@@ -87,6 +88,11 @@ func ServeUsageLive(c *gin.Context, view UsageView, key string, check func() str
 	defer func() { _ = sink.control.SetWriteDeadline(time.Time{}) }()
 	_ = stream.Run(c.Request.Context(), sink)
 }
+
+// NoCompression is for a stream that stays open: an encoder holds 1 to 2.6 MB for
+// as long, and the events are small. Response compression leaves an answer alone
+// that says how it is encoded.
+func NoCompression(c *gin.Context) { c.Header("Content-Encoding", "identity") }
 
 func liveSet(raw string) (consumerusage.LiveSet, bool) {
 	name, list, ok := strings.Cut(raw, ":")

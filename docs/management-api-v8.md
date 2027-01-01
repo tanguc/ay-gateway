@@ -1252,6 +1252,7 @@ The first `usage` event has everything, the next ones only the parts that change
 - `today` starts at midnight in `tz`, and then a new event with `"full": true` follows.
 - `recent` is the last 5 minutes, in steps of 5 seconds. It falls to zero without new requests.
 - Changes within 250 ms come as one event. A comment line comes every 15 seconds.
+- The stream is never compressed: an encoder takes up to 2.6 MB of memory for as long as a stream is open.
 - `event: end` with a `reason` comes before the gateway closes the stream: `shutting_down`,
   `usage_access_changed`, or the code a request of the key would get, like `client_key_paused`.
 
