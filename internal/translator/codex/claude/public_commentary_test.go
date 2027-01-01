@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
@@ -32,6 +33,34 @@ func TestVisiblePublicCommentaryPreservesReasoningAndFinalAnswer(t *testing.T) {
 	}
 	if len(got.thinking) != 2 || got.thinking[0] != "Private reasoning summary" || got.signatures[1] != codexCommentarySignatureMarker {
 		t.Fatalf("reasoning and replay marker must be preserved: %#v", got)
+	}
+}
+
+func TestVisibleCommentaryPrecedesToolUse(t *testing.T) {
+	chunks := [][]byte{
+		[]byte(`data: {"type":"response.created","response":{"id":"r","model":"gpt-6.2-sol"}}`),
+		[]byte(`data: {"type":"response.output_item.added","item":{"type":"message","role":"assistant","phase":"commentary"}}`),
+		[]byte(`data: {"type":"response.output_text.delta","delta":"I will edit the scratch file."}`),
+		[]byte(`data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","phase":"commentary"}}`),
+		[]byte(`data: {"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"Edit","arguments":""}}`),
+		[]byte(`data: {"type":"response.function_call_arguments.done","output_index":1,"item_id":"fc_1","arguments":"{}"}`),
+		[]byte(`data: {"type":"response.output_item.done","output_index":1,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"Edit","arguments":"{}"}}`),
+		[]byte(`data: {"type":"response.completed","response":{"usage":{}}}`),
+	}
+	for _, enabled := range []bool{false, true} {
+		ctx := translatorcommon.WithVisibleCodexCommentary(context.Background(), enabled)
+		var state any
+		var wire bytes.Buffer
+		for _, chunk := range chunks {
+			for _, part := range ConvertCodexResponseToClaude(ctx, "gpt-6.2-sol", nil, nil, chunk, &state) {
+				wire.Write(part)
+			}
+		}
+		progress := bytes.Index(wire.Bytes(), []byte(`"type":"text_delta","text":"I will edit the scratch file."`))
+		tool := bytes.Index(wire.Bytes(), []byte(`"type":"tool_use"`))
+		if tool < 0 || (enabled && (progress < 0 || progress >= tool)) || (!enabled && progress >= 0) {
+			t.Fatalf("visibility %t: public progress offset = %d, tool offset = %d", enabled, progress, tool)
+		}
 	}
 }
 
