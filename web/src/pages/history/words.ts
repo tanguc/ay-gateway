@@ -48,6 +48,7 @@ const deeds: Record<string, Said> = {
   "POST /consumers/:name/undo": ["keys", "took back the last change of $"],
   "POST /consumers/:name/key": ["keys", "renewed $"],
   "DELETE /consumers/:name/overlap": ["keys", "ended the old key of $ early"],
+  "PATCH /consumers/:name": ["keys", "renamed the key $"],
   "DELETE /consumers/:name": ["keys", "revoked $"],
   "POST /unnamed-keys/:fingerprint/consumer": ["keys", "named the key $"],
   "PUT /unnamed-keys/:fingerprint/note": ["keys", "changed what the key $ is called"],

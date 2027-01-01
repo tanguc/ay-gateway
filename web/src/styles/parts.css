@@ -1423,7 +1423,7 @@ select.inp {
   .set .inp {
     width: 100%;
   }
-  .flt label {
+  .flt :is(label, .account-filter) {
     flex: 1 1 45%;
   }
   .flt .inp {
@@ -1436,14 +1436,14 @@ select.inp {
   align-items: center;
   flex-wrap: wrap;
 }
-.flt label {
+.flt :is(label, .account-filter) {
   flex: 0 1 170px;
 }
 .flt .inp {
   height: 34px;
 }
 @media (max-width: 640px) {
-  .flt label {
+  .flt :is(label, .account-filter) {
     flex: 1 1 45%;
   }
   .flt .inp {

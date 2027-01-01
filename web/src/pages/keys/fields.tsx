@@ -4,23 +4,25 @@ import { Icon } from "@/components/icon";
 import { Segmented } from "@/components/ui/choice";
 import { Field, Input, NumberInput, SearchInput, Select, TextField } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
+import { finds } from "@/lib/find";
 import { count, useTimes } from "@/lib/format";
 import { useModels } from "@/api/models";
-import { type Choice, howFull, inDays, notWith, readAmount, writeAmount } from "./logic";
+import { type Choice, choiceLabels, howFull, inDays, notWith, readAmount, sourceOf, writeAmount } from "./logic";
 
 /** The accounts a key can be given, each with a box to tick */
 export function Accounts({ picked, onPick, choices, main }: { picked: string[]; onPick: (ids: string[]) => void; choices: Choice[]; main: string }) {
   const [text, setText] = useState("");
   const [kind, setKind] = useState("");
-  const kinds = [...new Set(choices.map((c) => c.kind))].sort();
+  const kinds = [...new Set(choices.map(sourceOf))].sort();
+  const labels = choiceLabels(choices);
   const on = choices.filter((c) => picked.includes(c.id));
-  const shown = choices.filter((c) => (!kind || c.kind === kind) && c.name.toLowerCase().includes(text.trim().toLowerCase()));
+  const shown = choices.filter((c) => (!kind || sourceOf(c) === kind) && finds(text, labels.get(c.id), c.account?.email, c.kind, c.group));
   // accounts of the key that the gateway doesn't have any more
   const gone = picked.filter((id) => !choices.some((c) => c.id === id));
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <SearchInput label="Find an account by name" placeholder="Find by name" value={text} onChange={setText} className="max-w-none! flex-[1_1_150px]!" />
+        <SearchInput label="Find an account by name or provider" placeholder="Find by name or provider" value={text} onChange={setText} className="max-w-none! flex-[1_1_150px]!" />
         <div className="flex-[0_1_180px]">
           <Select label="Provider" value={kind} onChange={setKind} options={[{ value: "", label: "Every provider" }, ...kinds.map((k) => ({ value: k, label: k }))]} />
         </div>
@@ -37,8 +39,8 @@ export function Accounts({ picked, onPick, choices, main }: { picked: string[]; 
             <Pick
               key={c.id}
               on={checked}
-              name={c.name}
-              kind={c.kind}
+              name={labels.get(c.id) ?? c.name}
+              kind={c.kind === "Bought key" ? c.kind : undefined}
               why={why}
               text={full.text}
               tone={full.tone}

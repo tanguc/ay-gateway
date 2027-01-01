@@ -1,6 +1,7 @@
 import type { LiveRequest, LiveUsage } from "@/api/live";
 import { tokenSeries, tokensOf, type Series, type StatsQuery, type UsageGroup, type UsageStats, type UsageTotals } from "@/api/usage";
 import { niceTop } from "@/components/ui/charts";
+import { accountLabel, distinctLabels } from "@/lib/find";
 import { addDays, count, type Times, tokens } from "@/lib/format";
 import { app, keyName, provider } from "@/lib/words";
 import type { Stretch } from "./zoom";
@@ -83,21 +84,19 @@ export function nameOf(row: Partial<UsageGroup>, by: By): string {
   if (by === "provider") return id === "(none)" ? "No provider" : id === "(unknown)" ? "Not known" : provider(id);
   if (id === "(none)") return by === "account" ? "No account" : "No model";
   if (id === "(unknown)") return by === "account" ? "Account not known" : "Model not known";
-  return (by === "account" && row.account_name) || id;
+  return by === "account" ? accountLabel(row.account_name || id, row.provider ? provider(row.provider) : undefined) : id;
 }
 
-/** One person can have the same address at two providers, so those get the provider too */
 export function namesOf(rows: UsageGroup[], by: By): Map<string, string> {
   const names = rows.map((row) => nameOf(row, by));
+  if (by === "account") return distinctLabels(new Map(rows.map((row, i) => [idOf(row, by), names[i]!])));
   const seen = new Map<string, number>();
   for (const name of names) seen.set(name, (seen.get(name) ?? 0) + 1);
-  return new Map(
-    rows.map((row, i) => {
-      const twice = seen.get(names[i]!)! > 1;
-      const more = by === "account" && row.provider ? provider(row.provider) : idOf(row, by);
-      return [idOf(row, by), twice ? `${names[i]}, ${more}` : names[i]!];
-    }),
-  );
+  return new Map(rows.map((row, i) => {
+    const id = idOf(row, by);
+    const name = names[i]!;
+    return [id, seen.get(name)! > 1 ? `${name}, ${id}` : name];
+  }));
 }
 
 /** Usage from before apps were noted goes last, however much it is */

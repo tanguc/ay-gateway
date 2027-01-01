@@ -1,6 +1,7 @@
 import { type Account, leftOf } from "@/api/accounts";
 import { type Key, type KeyList, type KeyRules, reachOf } from "@/api/keys";
 import type { Tone } from "@/components/ui/status";
+import { accountLabel, distinctLabels } from "@/lib/find";
 import { percent, plural, type Times, tokens } from "@/lib/format";
 import { app as appWord, keyEnd, labelOf, list, noName, plainNote, provider } from "@/lib/words";
 import type { AuditEntry } from "@/api/audit";
@@ -9,7 +10,10 @@ import type { Program } from "./data";
 const day = 24 * 3600_000;
 
 /** An account a key can be given, with what the accounts page knows of it */
-export type Choice = { id: string; name: string; kind: string; group: string; off: boolean; account?: Account };
+export type Choice = { id: string; name: string; kind: string; source?: string; group: string; off: boolean; account?: Account };
+
+export const sourceOf = (c: Choice) => c.source || c.kind;
+export const choiceLabels = (choices: Choice[]) => distinctLabels(new Map(choices.map((c) => [c.id, accountLabel(c.name, sourceOf(c), c.account?.plan)])));
 
 export function choicesOf(keys: KeyList | undefined, accounts: Account[] = []): Choice[] {
   const of = new Map(accounts.flatMap((a) => a.account_ids.map((id) => [id, a] as const)));
@@ -21,6 +25,7 @@ export function choicesOf(keys: KeyList | undefined, accounts: Account[] = []): 
       id: one.id,
       name: own ? `${plain} ${own.fingerprint.slice(0, 4)}` : plain,
       kind: account?.kind === "bought_key" || keys?.key_names?.[one.id] ? "Bought key" : provider(one.provider),
+      source: provider(account?.provider || one.provider),
       group: one.scope,
       off: one.disabled || account?.enabled === false || own?.enabled === false,
       account: own && account ? { ...account, state: own.state } : account,

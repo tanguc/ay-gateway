@@ -11,10 +11,13 @@ import { Card, Metric, Metrics } from "@/components/ui/card";
 import { type Bucket, niceTop, StackedBars } from "@/components/ui/charts";
 import { Segmented } from "@/components/ui/choice";
 import { Select } from "@/components/ui/field";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Loaded, State } from "@/components/ui/states";
 import { type Column, Table } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
+import { accountLabel, distinctLabels } from "@/lib/find";
 import { addDays, count, dayName, money, ms, plural, share, tokens, useNow, useTimes } from "@/lib/format";
+import { provider } from "@/lib/words";
 import {
   type By,
   byWords,
@@ -141,22 +144,34 @@ function Filters({ view, change, from, to, ready }: FilterProps) {
     account: useStats(ask("account"), { ...options, enabled: ready && named }).data,
     model: useStats(ask("model"), options).data,
     app: useStats(ask("app"), options).data,
+    provider: useStats(ask("provider"), options).data,
   };
   const choices = (by: By) => {
     const groups = (used[by]?.groups ?? []).filter((g) => idOf(g, by) !== "(other)");
-    const names = namesOf(groups, by);
+    const names = by === "account" ? new Map(groups.map((g) => [idOf(g, by), nameOf(g, by)])) : namesOf(groups, by);
+    const emails = new Map<string, string>();
     if (by === "key") for (const k of keys.data?.consumers ?? []) names.has(k.name) || names.set(k.name, k.name);
-    if (by === "account") for (const a of accounts.data ?? []) for (const id of a.account_ids) names.has(id) || names.set(id, a.name);
+    if (by === "account") {
+      for (const a of accounts.data ?? []) for (const id of a.account_ids) {
+        names.set(id, accountLabel(a.name, provider(a.provider), a.plan));
+        if (a.email) emails.set(id, a.email);
+      }
+    }
     const picked = view.filters[by];
     if (picked && !names.has(picked)) names.set(picked, nameOf({ [dims[by]]: picked }, by));
-    return [{ value: "", label: `Every ${byWords[by].toLowerCase()}` }, ...[...names].map(([value, label]) => ({ value, label }))];
+    const items = [...(by === "account" ? distinctLabels(names) : names)].map(([value, label]) => ({ value, label, search: emails.get(value) }));
+    if (by === "account" || by === "provider") items.sort((a, b) => a.label.localeCompare(b.label));
+    return [{ value: "", label: `Every ${byWords[by].toLowerCase()}` }, ...items];
   };
-  return [...others.filter((by) => named || by !== "account"), ...(view.filters.provider ? ["provider" as const] : [])].map((by) => (
-    <label key={by} className="block min-w-0">
-      <span className="vh">{byWords[by]}</span>
-      <Select value={view.filters[by] ?? ""} options={choices(by)} onChange={(value) => change({ [by]: value })} />
-    </label>
-  ));
+  return [...others.filter((by) => named || by !== "account"), "provider" as const].map((by) => {
+    const label = byWords[by];
+    const props = { label, value: view.filters[by] ?? "", options: choices(by), onChange: (value: string) => change({ [by]: value }) };
+    return by === "account" ? (
+      <div key={by} className="account-filter min-w-0"><SearchSelect {...props} /></div>
+    ) : (
+      <label key={by} className="block min-w-0"><Select {...props} /></label>
+    );
+  });
 }
 
 const units: Record<What, string> = { tokens: "tokens", requests: "requests", failed: "failed", refused: "refused" };
@@ -295,12 +310,13 @@ function Rows({ stats, chart, view, change }: { stats: UsageStats; chart?: Usage
   if (stats.rest && isUsed(stats.rest)) rows.push({ ...stats.rest, [dims[by]]: "(other)" });
   if (!rows.length) return <p className="sec px-card pb-5">Nothing in this period.</p>;
 
-  const number = (id: string, head: string, cell: (g: UsageGroup) => string, wide = true): Column<UsageGroup> => ({ id, head, cell, right: true, wide, className: "whitespace-nowrap" });
+  const number = (id: string, head: string, cell: (g: UsageGroup) => string, sort: (g: UsageGroup) => number, wide = true): Column<UsageGroup> => ({ id, head, cell, sort, right: true, wide, className: "whitespace-nowrap" });
   const columns: Column<UsageGroup>[] = [
     {
       id: "name",
       head: byWords[by],
       width: 21,
+      sort: (g) => names.get(idOf(g, by)) ?? nameOf(g, by),
       cell: (g) => {
         const id = idOf(g, by);
         const name = names.get(id) ?? nameOf(g, by);
@@ -324,16 +340,16 @@ function Rows({ stats, chart, view, change }: { stats: UsageStats; chart?: Usage
         );
       },
     },
-    number("tokens", "Tokens", (g) => tokens(tokensOf(g)), false),
-    number("sent", "Sent", (g) => tokens(g.input_tokens)),
-    number("written", "Written", (g) => tokens(g.output_tokens)),
-    number("saved", "Saved to cache", (g) => tokens(g.cache_write_tokens)),
-    number("reads", "Cache reads", (g) => tokens(g.cache_read_tokens)),
-    number("requests", "Requests", (g) => count(g.requests)),
-    number("failed", "Failed", (g) => count(g.failed)),
-    number("refused", "Refused", (g) => count(g.refused)),
-    number("first", "First token", (g) => (g.avg_ttft_ms == null ? "-" : ms(g.avg_ttft_ms))),
-    number("price", "List price", price),
+    number("tokens", "Tokens", (g) => tokens(tokensOf(g)), tokensOf, false),
+    number("sent", "Sent", (g) => tokens(g.input_tokens), (g) => g.input_tokens),
+    number("written", "Written", (g) => tokens(g.output_tokens), (g) => g.output_tokens),
+    number("saved", "Saved to cache", (g) => tokens(g.cache_write_tokens), (g) => g.cache_write_tokens),
+    number("reads", "Cache reads", (g) => tokens(g.cache_read_tokens), (g) => g.cache_read_tokens),
+    number("requests", "Requests", (g) => count(g.requests), (g) => g.requests),
+    number("failed", "Failed", (g) => count(g.failed), (g) => g.failed),
+    number("refused", "Refused", (g) => count(g.refused), (g) => g.refused),
+    number("first", "First token", (g) => (g.avg_ttft_ms == null ? "-" : ms(g.avg_ttft_ms)), (g) => g.avg_ttft_ms ?? -1),
+    number("price", "List price", price, (g) => g.cost_usd == null || unpriced(g) ? -1 : Number(g.cost_usd)),
   ];
   const { totals } = stats;
   return (

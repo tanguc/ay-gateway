@@ -7,12 +7,13 @@ import { useCan } from "@/api/session";
 import { tokensOf, useStats } from "@/api/usage";
 import { Button, TextButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Select } from "@/components/ui/field";
-import { Empty, Loaded, State } from "@/components/ui/states";
+import { SearchInput, Select } from "@/components/ui/field";
+import { Empty, Loaded, NothingFound, State } from "@/components/ui/states";
 import { Tag } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
+import { accountLabel, finds, providersOf } from "@/lib/find";
 import { count, plural, tokens, useNow, useTimes } from "@/lib/format";
-import { keyName, list } from "@/lib/words";
+import { keyName, list, provider } from "@/lib/words";
 import type { Warm } from "@/routes";
 import { Page } from "@/shell/page";
 import { leavingOut, offering } from "./logic";
@@ -115,15 +116,25 @@ type ListProps = {
 
 const mostTags = 6;
 const most = 100;
+const sourcesOf = (m: Model) => providersOf([...m.accounts, ...(m.left_out ?? [])].map((a) => a.provider));
 
 function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
   const [whole, setWhole] = useState(false);
+  const [find, setFind] = useState("");
+  const [from, setFrom] = useState("");
   const everywhere = new Map(all?.map((m) => [m.id, m.keys]));
+  const sources = new Map(models.map((m) => [m.id, sourcesOf(m)]));
+  const providers = [...new Set([...sources.values()].flat())].sort((a, b) => a.localeCompare(b));
+  const rows = models.filter((m) => {
+    const names = sources.get(m.id) ?? [];
+    return (!from || names.includes(from)) && finds(find, m.name, m.id, ...m.other_names, ...names, ...[...m.accounts, ...(m.left_out ?? [])].map((a) => a.name));
+  });
   const columns: Column<Model>[] = [
     {
       id: "model",
       head: "Model",
-      width: 22,
+      width: 20,
+      sort: (m) => m.name || m.id,
       cell: (m) => (
         <>
           <TextButton className="text-left [overflow-wrap:anywhere]" onClick={() => onOpen(m.id)}>
@@ -134,10 +145,12 @@ function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
         </>
       ),
     },
-    { id: "id", head: "Name in requests", width: 18, wide: true, className: "num sec [overflow-wrap:anywhere]", cell: (m) => m.id },
+    { id: "id", head: "Name in requests", width: 18, wide: true, sort: (m) => m.id, className: "num sec [overflow-wrap:anywhere]", cell: (m) => m.id },
+    { id: "provider", head: "Provider", width: 15, sort: (m) => sources.get(m.id)?.join(", ") ?? "", cell: (m) => sources.get(m.id)?.join(", ") || "-" },
     {
       id: "accounts",
       head: "Accounts that offer it",
+      sort: (m) => offering(m, accounts).length,
       wide: true,
       cell: (m) => {
         const has = offering(m, accounts);
@@ -151,7 +164,7 @@ function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
               return (
                 <Tag key={a.id} className={out ? "text-destructive" : left ? "dim" : undefined}>
                   <span className="max-w-[220px] truncate">
-                    {a.name}
+                    {accountLabel(a.name, provider(a.provider))}
                     {left ? ", left out" : out || (!a.enabled ? ", off" : "")}
                   </span>
                 </Tag>
@@ -167,6 +180,7 @@ function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
       head: withKeys ? "Keys" : <span className="mo">Accounts</span>,
       width: 8,
       right: true,
+      sort: (m) => withKeys ? (everywhere.get(m.id) ?? m.keys)?.length ?? -1 : offering(m, accounts).length,
       cell: (m) => {
         const keys = everywhere.get(m.id) ?? m.keys;
         return (
@@ -177,15 +191,21 @@ function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
         );
       },
     },
-    ...(used ? [{ id: "tokens", head: "Tokens today", width: 11, right: true, wide: true, cell: (m: Model) => tokens(used.get(m.id) ?? 0) }] : []),
+    ...(used ? [{ id: "tokens", head: "Tokens today", width: 11, right: true, wide: true, sort: (m: Model) => used.get(m.id) ?? 0, cell: (m: Model) => tokens(used.get(m.id) ?? 0) }] : []),
   ];
   return (
     <>
-      <Table label="Models" tall rows={whole ? models : models.slice(0, most)} rowKey={(m) => m.id} columns={columns} />
-      {models.length > most && !whole && (
+      <div className="ch flex-wrap">
+        <SearchInput label="Find a model" placeholder="Find by model, alias, or provider" value={find} onChange={setFind} />
+        <Select label="Provider" className="w-auto max-w-full" value={from} onChange={setFrom} options={[{ value: "", label: "Every provider" }, ...providers.map((value) => ({ value, label: value }))]} />
+      </div>
+      {rows.length ? <Table label="Models" tall rows={rows} most={whole ? undefined : most} rowKey={(m) => m.id} columns={columns} /> : (
+        <NothingFound what={find.trim() || from} onClear={() => { setFind(""); setFrom(""); }} />
+      )}
+      {rows.length > most && !whole && (
         <div className="border-t border-border px-card py-3">
           <Button small onClick={() => setWhole(true)}>
-            Show all {count(models.length)}
+            Show all {count(rows.length)}
           </Button>
         </div>
       )}

@@ -20,9 +20,15 @@ test("the chart asks for few groups over time, the table for all without it", ()
   expect(questions(view("day=2026-12-22"), "2026-12-24").chart).toMatchObject({ from: "2026-12-22", to: "2026-12-22", bucket: "hour" });
 });
 
-test("two accounts with one name get their provider too", () => {
+test("the account and provider filters both reach the chart and table", () => {
+  const { chart, table } = questions(view("account=codex-work.json&provider=codex"), "2026-12-24");
+  for (const query of [chart, table]) expect(query).toMatchObject({ account: "codex-work.json", provider: "codex" });
+});
+
+test("account rows keep their provider even when there is no duplicate name", () => {
   const rows = [row({ account: "1", account_name: "me@example.com", provider: "claude" }), row({ account: "2", account_name: "me@example.com", provider: "codex" }), row({ account: "(none)" })];
   expect([...namesOf(rows, "account").values()]).toEqual(["me@example.com, Claude", "me@example.com, Codex", "No account"]);
+  expect([...namesOf(rows.slice(0, 1), "account").values()]).toEqual(["me@example.com, Claude"]);
 });
 
 test("usage from before apps were noted comes last", () => {

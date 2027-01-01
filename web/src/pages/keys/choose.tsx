@@ -8,11 +8,13 @@ import { RadioCards, Switch } from "@/components/ui/choice";
 import { NumberInput, Select } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { Accounts } from "./fields";
-import type { Choice } from "./logic";
+import { type Choice, choiceLabels } from "./logic";
 import { answersLine, type Draft, move, orders, pick, setOrder, sharesNow, step, sumOf } from "./turns";
 
-/** The name of an account by its id, also of one that is gone */
-export const namesIn = (choices: Choice[]) => (id: string) => choices.find((c) => c.id === id)?.name ?? id.replace(/\.json$/, "");
+export const namesIn = (choices: Choice[]) => {
+  const labels = choiceLabels(choices);
+  return (id: string) => labels.get(id) ?? id.replace(/\.json$/, "");
+};
 
 /** Each account as long as its share. The numbers stand next to it */
 export function ShareBar({ parts }: { parts: number[] }) {

@@ -226,7 +226,7 @@
   }
   /* 11 columns need less room between them on a small screen */
   @media (min-width: 641px) and (max-width: 1100px) {
-    .flt label {
+    .flt :is(label, .account-filter) {
       flex: 1 1 120px;
     }
     .ut :is(th, td):not(:first-child, :last-child) {

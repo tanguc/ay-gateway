@@ -9,12 +9,14 @@ import { tokensOf, useStats } from "@/api/usage";
 import { Button, TextLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/choice";
-import { SearchInput } from "@/components/ui/field";
+import { SearchInput, Select } from "@/components/ui/field";
 import { LimitBar } from "@/components/ui/limit";
 import { Empty, Loaded, NothingFound, NotAllowed } from "@/components/ui/states";
 import { Status } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
+import { finds, providersOf } from "@/lib/find";
 import { count, percent, tokens, useNow, useTimes } from "@/lib/format";
+import { provider } from "@/lib/words";
 import { Page, useLocked } from "@/shell/page";
 import { AddAccount } from "./add";
 import { useForecast } from "@/api/usage";
@@ -81,6 +83,7 @@ function Accounts({ all }: { all: Account[] }) {
   const readAgain = useReadAgain();
   const [show, setShow] = useState<Show>("all");
   const [find, setFind] = useState("");
+  const [from, setFrom] = useState("");
   const [most, setMost] = useState(100);
   const forecast = useForecast(can("usage"));
   const today = times.dayKey(now);
@@ -94,25 +97,23 @@ function Accounts({ all }: { all: Account[] }) {
     bought_key: (a) => a.kind === "bought_key",
     look: (a) => look.includes(a),
   };
-  const text = find.trim().toLowerCase();
-  const rows = inOrder(
-    all.filter((a) => is[show](a) && (!text || `${a.name} ${kindOf(a)} ${a.note} ${a.email ?? ""} ${a.scope ?? ""}`.toLowerCase().includes(text))),
-    state,
-  );
+  const providers = providersOf(all.map((a) => a.provider));
+  const rows = inOrder(all.filter((a) => is[show](a) && (!from || provider(a.provider) === from)
+    && finds(find, a.name, a.email, provider(a.provider), kindOf(a), a.note, a.scope)), state);
 
   const used = useMemo(() => new Map(usage.data?.groups.map((g) => [g.account ?? "", tokensOf(g)])), [usage.data]);
   const tokensToday = (a: Account) => {
     const known = a.account_ids.filter((id) => used.has(id));
-    // past the first 200 the answer has only their sum
-    if (!known.length && usage.data?.rest?.groups) return "-";
-    return tokens(known.reduce((n, id) => n + used.get(id)!, 0));
+    if (!known.length && usage.data?.rest?.groups) return null;
+    return known.reduce((n, id) => n + used.get(id)!, 0);
   };
 
   const columns: Column<Account>[] = [
     {
       id: "name",
       head: "Account",
-      width: 26,
+      width: 23,
+      sort: (a) => a.name,
       className: "py-2!",
       cell: (a) => (
         <>
@@ -125,10 +126,12 @@ function Accounts({ all }: { all: Account[] }) {
         </>
       ),
     },
+    { id: "provider", head: "Provider", width: 14, sort: sourceOf, cell: sourceOf },
     {
       id: "now",
       head: "Now",
-      width: 17,
+      width: 12,
+      sort: (a) => state(a).text,
       wide: true,
       cell: (a) => {
         const one = state(a);
@@ -139,12 +142,12 @@ function Accounts({ all }: { all: Account[] }) {
         );
       },
     },
-    { id: "five", head: "5 hours left", width: 15, wide: true, cell: (a) => <LeftOrWhy a={a} window="5h" /> },
-    { id: "week", head: "Week left", width: 15, cell: (a) => <LeftOrWhy a={a} window="week" /> },
+    { id: "five", head: "5 hours left", width: 12, wide: true, sort: (a) => quotaLeft(a, "5h") ?? -1, cell: (a) => <LeftOrWhy a={a} window="5h" /> },
+    { id: "week", head: "Week left", width: 14, sort: (a) => quotaLeft(a, "week") ?? -1, cell: (a) => <LeftOrWhy a={a} window="week" /> },
   ];
-  if (usage.data) columns.push({ id: "tokens", head: "Tokens today", width: 10, right: true, wide: true, cell: tokensToday });
-  if (all.some((a) => a.used_by)) columns.push({ id: "keys", head: "Keys", width: 7, right: true, wide: true, cell: (a) => (a.used_by ? count(a.used_by.consumers.length) : "") });
-  if (all.some((a) => a.scope)) columns.push({ id: "group", head: "Group", wide: true, className: "sec [overflow-wrap:anywhere]", cell: (a) => a.scope ?? "" });
+  if (usage.data) columns.push({ id: "tokens", head: "Tokens today", width: 11, right: true, wide: true, sort: (a) => tokensToday(a) ?? -1, cell: (a) => { const n = tokensToday(a); return n === null ? "-" : tokens(n); } });
+  if (all.some((a) => a.used_by)) columns.push({ id: "keys", head: "Keys", width: 6, right: true, wide: true, sort: (a) => a.used_by?.consumers.length ?? -1, cell: (a) => (a.used_by ? count(a.used_by.consumers.length) : "") });
+  if (all.some((a) => a.scope)) columns.push({ id: "group", head: "Group", wide: true, sort: (a) => a.scope ?? "", className: "sec [overflow-wrap:anywhere]", cell: (a) => a.scope ?? "" });
 
   const seen = Math.max(0, ...(forecast.data ?? []).map((f) => Date.parse(f.seen_at ?? "") || 0));
   return (
@@ -162,7 +165,8 @@ function Accounts({ all }: { all: Account[] }) {
             { value: "look", label: `Needs a look ${count(look.length)}` },
           ]}
         />
-        {all.length > 15 && <SearchInput label="Find an account" placeholder="Find by name" value={find} onChange={setFind} />}
+        <SearchInput label="Find an account" placeholder="Find by name or provider" value={find} onChange={setFind} />
+        <Select label="Provider" className="w-auto max-w-full" value={from} onChange={setFrom} options={[{ value: "", label: "Every provider" }, ...providers.map((value) => ({ value, label: value }))]} />
         <span className="grow" />
         {seen > 0 && (
           <button type="button" className="lnk sm dim hm font-normal" title="Read them again" onClick={() => void readAgain("accounts", "forecast")}>
@@ -172,7 +176,7 @@ function Accounts({ all }: { all: Account[] }) {
       </div>
       {rows.length ? (
         <>
-          <Table label="Accounts" tall rows={rows.slice(0, most)} rowKey={(a) => a.id} columns={columns} />
+          <Table label="Accounts" tall rows={rows} most={most} rowKey={(a) => a.id} columns={columns} />
           {rows.length > most && (
             <div className="border-t border-border px-card py-3">
               <Button small onClick={() => setMost(rows.length)}>
@@ -181,13 +185,14 @@ function Accounts({ all }: { all: Account[] }) {
             </div>
           )}
         </>
-      ) : show === "look" && !text ? (
+      ) : show === "look" && !find.trim() && !from ? (
         <p className="sec px-card pb-5">No account needs a look.</p>
       ) : (
         <NothingFound
-          what={find.trim() || undefined}
+          what={find.trim() || from || undefined}
           onClear={() => {
             setFind("");
+            setFrom("");
             setShow("all");
           }}
         />
@@ -196,8 +201,11 @@ function Accounts({ all }: { all: Account[] }) {
   );
 }
 
+const sourceOf = (a: Account) => provider(a.provider);
+const quotaLeft = (a: Account, window: "5h" | "week") => a.state === "needs_sign_in" || a.state === "plan_ended" ? null : leftOf(a, window);
+
 function LeftOrWhy({ a, window }: { a: Account; window: "5h" | "week" }) {
-  const left = a.state === "needs_sign_in" || a.state === "plan_ended" ? null : leftOf(a, window);
+  const left = quotaLeft(a, window);
   if (left === null) return <span className="sm dim">{noLimit(a)}</span>;
   return (
     <>
