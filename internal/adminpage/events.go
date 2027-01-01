@@ -71,6 +71,8 @@ type events struct {
 	at     time.Time
 	open   int
 	perOne map[string]int
+	// asked is when a page without a stream came for the marks
+	asked time.Time
 
 	over    chan struct{}
 	endOnce sync.Once
@@ -121,6 +123,16 @@ func (e *events) leave(viewer string) {
 	}
 }
 
+// Open says whether a page is open and looked at: a hidden one has no stream.
+func (p *Page) Open() bool {
+	if p == nil {
+		return false
+	}
+	p.events.mu.Lock()
+	defer p.events.mu.Unlock()
+	return p.events.open > 0 || time.Since(p.events.asked) < 5*time.Second
+}
+
 // EndEvents ends every stream, and gives them a moment to say so.
 func (p *Page) EndEvents(wait time.Duration) {
 	p.events.endOnce.Do(func() { close(p.events.over) })
@@ -139,6 +151,9 @@ func (p *Page) EndEvents(wait time.Duration) {
 func (p *Page) registerEvents(api *gin.RouterGroup) {
 	api.GET("/events", p.signedIn(p.streamEvents))
 	api.GET("/changes", p.signedIn(func(c *gin.Context, s session) {
+		p.events.mu.Lock()
+		p.events.asked = time.Now()
+		p.events.mu.Unlock()
 		c.JSON(http.StatusOK, gin.H{"parts": p.marksFor(s)})
 	}))
 }

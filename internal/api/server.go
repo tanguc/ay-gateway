@@ -46,6 +46,8 @@ import (
 // It encapsulates the Gin engine, HTTP server, handlers, and configuration.
 type Server struct {
 	codexUsageCache sync.Map // login id -> codexUsageAnswer
+	planQuestions   sync.Map // login id -> *sync.Mutex, see oneQuestion
+	stopPlans       context.CancelFunc
 
 	// askModels stands in for the services of bought keys in tests
 	askModels func(context.Context, adminpage.ModelQuestion) adminpage.ModelAnswer
@@ -373,6 +375,11 @@ func (s *Server) KeepConfigVersions() {
 	if s.scope != nil {
 		s.keepRulesState()
 	}
+	if s.stopPlans == nil {
+		ctx, stop := context.WithCancel(context.Background())
+		s.stopPlans = stop
+		go s.watchPlans(ctx)
+	}
 }
 
 // Start begins listening for and serving HTTP or HTTPS requests.
@@ -514,6 +521,9 @@ func (s *Server) Stop(ctx context.Context) error {
 	if s.stopRules != nil {
 		s.stopRules()
 		ruleswatch.Default().Save()
+	}
+	if s.stopPlans != nil {
+		s.stopPlans()
 	}
 
 	if s.keepAliveEnabled {

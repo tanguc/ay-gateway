@@ -246,6 +246,11 @@ that has it, and `me`.
 - A hidden tab has no stream and asks for nothing. It catches up when it is looked at.
 - 200 pages can be open, 20 of one person.
 - Limits come from the providers and are as old as their last answer. The page shows that age. It counts in the browser.
+- Every answer to a request brings the limits of its account. The gateway looks up a Claude or Codex sign-in that
+  answers nothing every 15 minutes, and every 60 to 75 seconds while a page is open, one question at a time per provider
+  and the same few for any number of pages. After an error it waits twice as long each time, up to an hour, after
+  a 429 at least 5 minutes or as long as the provider says. It never looks up an account of a scope other than the default
+  one of `account-scope`: those are kept apart for somebody else.
 - What a page reads successfully is not in the access log, or the log on the page would grow because somebody reads it.
   Changes and refusals are.
 
