@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -136,5 +137,42 @@ func TestCodexUsageRefusalsAndCache(t *testing.T) {
 	auth.Metadata["access_token"] = "renewed"
 	if got := s.codexUsageFor(context.Background(), auth).status; got != 403 {
 		t.Errorf("new token reused old rate limit: %d", got)
+	}
+}
+
+// renewsToFree is the codex executor of a login whose paid plan is gone.
+type renewsToFree struct{ answersExecutor }
+
+func (*renewsToFree) Identifier() string { return "codex" }
+
+func (*renewsToFree) Refresh(_ context.Context, auth *ayauth.Auth) (*ayauth.Auth, error) {
+	out := auth.Clone()
+	out.Metadata["access_token"], out.Metadata["id_token"], out.Metadata["plan_type"] = "renewed", codexIDToken("free"), "free"
+	return out, nil
+}
+
+func codexIDToken(plan string) string {
+	return "h." + base64.RawURLEncoding.EncodeToString([]byte(`{"https://api.openai.com/auth":{"chatgpt_plan_type":"`+plan+`"}}`)) + ".s"
+}
+
+func TestCodexUsageOfAnEndedPlan(t *testing.T) {
+	s := codexUsageFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"plan_type":"free","rate_limit":{"primary_window":{"used_percent":0,"limit_window_seconds":604800,"reset_at":4000000000}}}`))
+	})
+	manager, ctx := s.handlers.AuthManager, ayauth.WithSkipPersist(context.Background())
+	manager.RegisterExecutor(&renewsToFree{})
+	if _, err := manager.Register(ctx, &ayauth.Auth{ID: "paid.json", FileName: "/auth/paid.json", Provider: "codex", Status: ayauth.StatusActive, Attributes: map[string]string{"plan_type": "pro"},
+		Metadata: map[string]any{"access_token": "paid", "refresh_token": "refresh", "id_token": codexIDToken("pro"), "plan_type": "pro"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.ForceRefreshAuth(ctx, "paid.json"); err != nil {
+		t.Fatal(err)
+	}
+	rr := askCodexUsage(s, "paid.json", looseKey)
+	if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), `"type":"plan_ended"`) || strings.Contains(rr.Body.String(), "retry_at") {
+		t.Fatalf("%d %s", rr.Code, rr.Body)
+	}
+	if rr := askCodexUsage(s, "one.json", looseKey); rr.Code != http.StatusOK {
+		t.Fatalf("another login: %d %s", rr.Code, rr.Body)
 	}
 }

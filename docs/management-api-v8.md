@@ -1354,7 +1354,8 @@ A login that also needs a new sign-in is `needs_sign_in` in the list of accounts
 always, so its 401 comes through.
 
 `GET /v1/codex/usage?auth=` and `GET /v1/antigravity/usage?auth=` with the sha256 of the auth id do the same for those
-logins. The answer about Antigravity has the plan and the windows in the form of the one about Codex, and the
+logins. A Codex login whose paid plan became the free one gets the 403 `plan_ended`, without `retry_at`, until a model
+answers again. The answer about Antigravity has the plan and the windows in the form of the one about Codex, and the
 [state](#accounts) of the login:
 
 ```json

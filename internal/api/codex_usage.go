@@ -15,6 +15,8 @@ import (
 	ayauth "github.com/tanguc/ay-gateway/sdk/ay/auth"
 )
 
+const codexPlanEndedText = "the paid ChatGPT plan of this login has ended, only the models of the free plan are left"
+
 var codexUsageURL = "https://chatgpt.com/backend-api/wham/usage"
 
 // the upstream response can also contain account and user identifiers
@@ -124,6 +126,17 @@ func (s *Server) codexUsage(c *gin.Context) {
 				continue
 			}
 			answer := s.codexUsageFor(c.Request.Context(), auth)
+			// asked after the reading, which can be what shows that the plan ended
+			if now, ok := s.handlers.AuthManager.GetByID(auth.ID); ok {
+				if until, ended := now.PlanEnded(time.Now()); ended {
+					refusal := gin.H{"type": ayauth.ErrorCodePlanEnded, "message": codexPlanEndedText}
+					if !until.IsZero() {
+						refusal["retry_at"] = until.UTC().Format(time.RFC3339)
+					}
+					c.JSON(http.StatusForbidden, gin.H{"error": refusal})
+					return
+				}
+			}
 			if answer.retryAfter != "" {
 				c.Header("Retry-After", answer.retryAfter)
 			}
