@@ -378,7 +378,7 @@ func TestALimitOfAnotherProviderKeepsItsMessage(t *testing.T) {
 			return nil, refused
 		}, whole}})
 		s.add(&coreauth.Auth{ID: t.Name(), Provider: "codex"})
-		wantNoLimit(t, send(s), http.StatusTooManyRequests, "The usage limit has been reached (reset after")
+		wantNoLimit(t, send(s), http.StatusTooManyRequests, "The usage limit has been reached (the gateway tries again in")
 		wantNoLimit(t, send(s), http.StatusTooManyRequests, "cooling down")
 	})
 }

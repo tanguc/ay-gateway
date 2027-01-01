@@ -149,7 +149,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Au
 			err = errRead
 			return nil, err
 		}
-		err = e.applyAntigravityUpstreamError(ctx, auth, selection.ID, useCredits, replayScope, httpResp.StatusCode, httpResp.Header, bodyBytes)
+		err = e.applyAntigravityUpstreamError(ctx, auth, selection.ID, useCredits, replayScope, httpResp.StatusCode, httpResp.Header, bodyBytes, translated)
 		return nil, err
 	}
 	if len(replayRequestPayload) == 0 {
@@ -258,7 +258,7 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *ayauth.Au
 
 			if errorResult := ojson.GetBytesNoCopy(payload, "error"); errorResult.Exists() && errorResult.Type != ojson.Null {
 				statusCode := antigravityInBandErrorStatusCode(errorResult)
-				streamErr = e.applyAntigravityUpstreamError(ctx, auth, selection.ID, useCredits, replayScope, statusCode, nil, payload)
+				streamErr = e.applyAntigravityUpstreamError(ctx, auth, selection.ID, useCredits, replayScope, statusCode, nil, payload, translated)
 				stopDeliverySupport()
 				helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 				select {

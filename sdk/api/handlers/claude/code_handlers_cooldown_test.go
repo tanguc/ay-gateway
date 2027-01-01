@@ -52,8 +52,8 @@ func TestClaudeCooldownMessageMatchesRetryAfter(t *testing.T) {
 				t.Fatalf("error.type = %q, want rate_limit_error", got)
 			}
 			message := ojson.GetBytesNoCopy(recorder.Body.Bytes(), "error.message").String()
-			if !strings.Contains(message, "cooling down") || !strings.Contains(message, "reset after "+tt.resetAfter) {
-				t.Fatalf("error.message = %q, want cooldown message with reset after %s", message, tt.resetAfter)
+			if !strings.Contains(message, "cooling down") || !strings.Contains(message, "the gateway tries again in "+tt.resetAfter) {
+				t.Fatalf("error.message = %q, want cooldown message with the gateway tries again in %s", message, tt.resetAfter)
 			}
 		})
 	}
@@ -85,8 +85,8 @@ func TestClaudeCooldownMessageInCommittedStream(t *testing.T) {
 	}
 	_, event, _ := strings.Cut(body, "event: error\ndata: ")
 	message := ojson.Get(strings.TrimSpace(event), "error.message").String()
-	if !strings.Contains(message, "cooling down") || !strings.Contains(message, "reset after 2h17m30s") {
-		t.Fatalf("SSE error.message = %q, want cooldown message with reset after 2h17m30s", message)
+	if !strings.Contains(message, "cooling down") || !strings.Contains(message, "the gateway tries again in 2h17m30s") {
+		t.Fatalf("SSE error.message = %q, want cooldown message with the gateway tries again in 2h17m30s", message)
 	}
 }
 
@@ -123,7 +123,7 @@ func TestClaudeCooldownTrustedRetryAfterWinsOverPassthrough(t *testing.T) {
 	if got := recorder.Header().Get("Retry-After"); got != "61" {
 		t.Fatalf("Retry-After = %q, want trusted 61", got)
 	}
-	if got := ojson.GetBytesNoCopy(recorder.Body.Bytes(), "error.message").String(); !strings.Contains(got, "reset after 1m1s") {
+	if got := ojson.GetBytesNoCopy(recorder.Body.Bytes(), "error.message").String(); !strings.Contains(got, "the gateway tries again in 1m1s") {
 		t.Fatalf("error.message = %q, want trusted retry delay", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestClaudeCooldownSkipsZeroDelayAndOtherStatuses(t *testing.T) {
 				StatusCode: tt.status,
 				Error:      coreauth.NewModelCooldownError("claude-model", "claude", tt.duration),
 			})
-			if got := ojson.GetBytesNoCopy(recorder.Body.Bytes(), "error.message").String(); strings.Contains(got, "reset after") {
+			if got := ojson.GetBytesNoCopy(recorder.Body.Bytes(), "error.message").String(); strings.Contains(got, "the gateway tries again in") {
 				t.Fatalf("error.message = %q, want no reset hint", got)
 			}
 		})
@@ -218,7 +218,7 @@ func TestClaudeCooldownMessagesRoute(t *testing.T) {
 				t.Fatalf("Retry-After = %q, want positive seconds", recorder.Header().Get("Retry-After"))
 			}
 			message := ojson.GetBytesNoCopy(recorder.Body.Bytes(), "error.message").String()
-			if !strings.Contains(message, "upstream quota exceeded") || !strings.Contains(message, "reset after "+(time.Duration(seconds)*time.Second).String()) {
+			if !strings.Contains(message, "upstream quota exceeded") || !strings.Contains(message, "the gateway tries again in "+(time.Duration(seconds)*time.Second).String()) {
 				t.Fatalf("error.message = %q, want upstream cause and reset matching Retry-After %d", message, seconds)
 			}
 		})

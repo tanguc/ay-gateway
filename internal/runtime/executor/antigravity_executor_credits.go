@@ -794,7 +794,11 @@ func (e *AntigravityExecutor) applyAntigravityUpstreamError(
 	statusCode int,
 	headers http.Header,
 	body []byte,
+	request []byte,
 ) error {
+	if antigravityRefusedRequest(statusCode, headers, body, request) {
+		return newAntigravityRefusedRequestErr()
+	}
 	if statusCode == http.StatusTooManyRequests {
 		if err429 := e.applyAntigravity429State(ctx, auth, upstreamModel, useCredits, headers, body); err429 != nil {
 			return err429
