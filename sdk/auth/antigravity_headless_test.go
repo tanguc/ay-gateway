@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tanguc/ay-gateway/internal/auth/antigravity"
 	"github.com/tanguc/ay-gateway/sdk/auth"
 )
 
@@ -319,5 +320,44 @@ func TestFetchAntigravityUserInfoErrors(t *testing.T) {
 func TestBuildAntigravityAuthNilCheck(t *testing.T) {
 	if auth.BuildAntigravityAuth(nil, "a@b.com", "proj") != nil {
 		t.Fatal("expected nil return for nil token response")
+	}
+}
+
+// Google renews a login only for its own client, and a token of the cli's client
+// reaches Cloud Code only with the header.
+func TestAntigravityLoginNotesItsClient(t *testing.T) {
+	const app, cli = "antigravity-client-id-bf00c4", "antigravity-client-id-69dee4"
+	oldID, oldSecret := antigravity.ClientID, antigravity.ClientSecret
+	t.Cleanup(func() { antigravity.ClientID, antigravity.ClientSecret = oldID, oldSecret })
+	for _, tc := range []struct{ set, client, name, track string }{{"", cli, "unified", "consumer"}, {app, app, "consumer", ""}, {"own.example", "own.example", "", ""}} {
+		antigravity.ClientID, antigravity.ClientSecret = tc.set, "secret"
+		client := &http.Client{Transport: mockRoundTripper(func(req *http.Request) (*http.Response, error) {
+			body := `{"cloudaicompanionProject":"p"}`
+			switch req.URL.Host {
+			case "oauth2.googleapis.com":
+				if err := req.ParseForm(); err != nil || req.PostForm.Get("client_id") != tc.client {
+					t.Errorf("exchanged for %q, want %q", req.PostForm.Get("client_id"), tc.client)
+				}
+				body = `{"access_token":"a","refresh_token":"r","expires_in":3600}`
+			case "www.googleapis.com":
+				body = `{"email":"one@example.com"}`
+			default:
+				if got := req.Header.Get("X-Aicode-Account-Track"); got != tc.track {
+					t.Errorf("%s: track = %q, want %q", tc.client, got, tc.track)
+				}
+			}
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}
+		if link := auth.BuildAntigravityAuthURL("s", ""); !strings.Contains(link, "client_id="+tc.client) {
+			t.Errorf("sign-in page of another client: %s", link)
+		}
+		record, err := auth.CompleteAntigravityOAuth(context.Background(), "code", "", client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name, _ := record.Metadata["oauth_client"].(string)
+		if record.Metadata["client_id"] != tc.client || name != tc.name {
+			t.Errorf("noted %v %q, want %s %q", record.Metadata["client_id"], name, tc.client, tc.name)
+		}
 	}
 }

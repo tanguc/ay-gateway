@@ -680,9 +680,10 @@ func (s *Service) fetchAntigravityModelCapabilityHints(ctx context.Context, auth
 }
 
 func (s *Service) probeAntigravityModelCapabilityHints(ctx context.Context, auth *coreauth.Auth, baseURLs []string, proxyURL, accessToken, userAgent string) (antigravityModelCapabilityHints, antigravityProbeStatus) {
-	project := ""
+	project, metadata := "", map[string]any(nil)
 	if auth != nil && auth.Metadata != nil {
-		project, _ = auth.Metadata["project_id"].(string)
+		metadata = auth.Metadata
+		project, _ = metadata["project_id"].(string)
 	}
 	hints, status := sdkauth.FetchAntigravityAvailableModels(ctx, sdkauth.AntigravityModelProbeRequest{
 		BaseURLs:    baseURLs,
@@ -690,6 +691,7 @@ func (s *Service) probeAntigravityModelCapabilityHints(ctx context.Context, auth
 		AccessToken: accessToken,
 		ProjectID:   project,
 		UserAgent:   userAgent,
+		Metadata:    metadata,
 	})
 	return antigravityModelCapabilityHints{
 		ModelIDs:          hints.ModelIDs,

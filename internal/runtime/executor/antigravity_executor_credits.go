@@ -1098,6 +1098,7 @@ func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context
 	if host := resolveHost(baseURL); host != "" {
 		httpReq.Host = host
 	}
+	applyAntigravityAccountTrack(httpReq, auth)
 	util.ApplyCustomHeadersFromAttrs(httpReq, auth.Attributes, http.Header{})
 
 	httpClient := newAntigravityHTTPClient(ctx, e.cfg, auth, 0)

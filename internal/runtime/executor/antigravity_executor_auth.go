@@ -245,6 +245,7 @@ func (e *AntigravityExecutor) refreshTokenWithOptions(ctx context.Context, auth 
 		auth.Metadata = make(map[string]any)
 	}
 	grantIdentity := prepareAntigravitySignatureGrantForRefresh(auth)
+	antigravity.NoteClient(auth.Metadata, antigravity.ClientOf(auth.Metadata).ID)
 	auth.Metadata["access_token"] = tokenResp.AccessToken
 	if tokenResp.RefreshToken != "" {
 		auth.Metadata["refresh_token"] = tokenResp.RefreshToken
@@ -394,9 +395,10 @@ func antigravityMetaFieldMatches(prevMeta, nextMeta map[string]any, key string, 
 }
 
 func (e *AntigravityExecutor) refreshTokenSingleFlight(ctx context.Context, auth *ayauth.Auth, refreshToken string) (*antigravityTokenRefreshData, error) {
+	client := antigravity.ClientOf(auth.Metadata)
 	form := url.Values{}
-	form.Set("client_id", antigravity.ClientID)
-	form.Set("client_secret", antigravity.ClientSecret)
+	form.Set("client_id", client.ID)
+	form.Set("client_secret", client.Secret)
 	form.Set("grant_type", "refresh_token")
 	form.Set("refresh_token", refreshToken)
 
@@ -572,7 +574,7 @@ func (e *AntigravityExecutor) fetchAntigravityProjectID(ctx context.Context, aut
 	httpClient, cleanup := newAntigravityProjectDiscoveryHTTPClient(acquisitionCtx, e.cfg, auth)
 	defer cleanup()
 	tracedClient := helps.WithAntigravityHTTPClientTrace(httpClient, auth, "project_discovery")
-	projectID, errFetch := sdkAuth.FetchAntigravityProjectID(acquisitionCtx, token, tracedClient)
+	projectID, errFetch := sdkAuth.FetchAntigravityProjectIDFor(acquisitionCtx, token, auth.Metadata, tracedClient)
 	if errFetch != nil {
 		ayexecutor.MarkUpstreamAttempt(ctx)
 		return "", errFetch

@@ -871,6 +871,7 @@ func (h *Handler) RequestAntigravityToken(c *gin.Context) {
 		if projectID != "" {
 			metadata["project_id"] = projectID
 		}
+		antigravity.NoteClient(metadata, tokenResp.ClientID)
 
 		fileName := antigravity.CredentialFileName(email)
 		label := strings.TrimSpace(email)

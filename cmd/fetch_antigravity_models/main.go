@@ -28,6 +28,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
+	"github.com/tanguc/ay-gateway/internal/auth/antigravity"
 	"github.com/tanguc/ay-gateway/internal/config"
 	"github.com/tanguc/ay-gateway/internal/logging"
 	"github.com/tanguc/ay-gateway/internal/misc"
@@ -252,6 +253,9 @@ func fetchModelsFromBaseURLs(ctx context.Context, auth *coreauth.Auth, baseURLs 
 			httpReq.Header.Set("Content-Type", "application/json")
 			httpReq.Header.Set("Authorization", "Bearer "+accessToken)
 			httpReq.Header.Set("User-Agent", misc.AntigravityUserAgent())
+			if auth != nil {
+				antigravity.ApplyAccountTrack(httpReq, antigravity.AccountTrackOf(auth.Metadata))
+			}
 
 			httpClient := client
 			if httpClient == nil {

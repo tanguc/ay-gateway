@@ -49,6 +49,7 @@ func (s *targetedTestAntigravityOAuthService) ExchangeCodeForTokens(_ context.Co
 		RefreshToken: "ag-fresh-refresh-" + code,
 		ExpiresIn:    3600,
 		TokenType:    "Bearer",
+		ClientID:     antigravity.LoginClient().ID,
 	}, nil
 }
 
@@ -429,7 +430,7 @@ func TestTargetedOAuthReloginAntigravityRejectsMismatchedAccountAndUpdatesMatchi
 	authDir := t.TempDir()
 	targetFile := "antigravity-a@x.test.json"
 	targetPath := filepath.Join(authDir, targetFile)
-	initialContent := `{"type":"antigravity","email":"a@x.test","access_token":"old-access","refresh_token":"old-refresh"}`
+	initialContent := `{"type":"antigravity","email":"a@x.test","access_token":"old-access","refresh_token":"old-refresh","oauth_client":"consumer","account_track":"business"}`
 	if errWrite := os.WriteFile(targetPath, []byte(initialContent), 0o600); errWrite != nil {
 		t.Fatalf("write target file: %v", errWrite)
 	}
@@ -525,6 +526,11 @@ func TestTargetedOAuthReloginAntigravityRejectsMismatchedAccountAndUpdatesMatchi
 	savedRaw, errRead := os.ReadFile(targetPath)
 	if errRead != nil || !strings.Contains(string(savedRaw), "ag-fresh-token-match") {
 		t.Fatalf("expected target file updated with fresh token, got %q (err=%v)", string(savedRaw), errRead)
+	}
+	// the new tokens belong to the client of this sign-in, not to that of the old one
+	var saved map[string]any
+	if errSaved := json.Unmarshal(savedRaw, &saved); errSaved != nil || saved["client_id"] != antigravity.LoginClient().ID || saved["oauth_client"] != "unified" || saved["account_track"] != nil {
+		t.Fatalf("client of the saved login: %v %v %v", saved["client_id"], saved["oauth_client"], saved["account_track"])
 	}
 }
 

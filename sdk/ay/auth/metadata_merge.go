@@ -47,6 +47,13 @@ func MergeExistingAuthMetadata(target *Auth, existingMap map[string]any) {
 				continue
 			}
 		}
+		if strings.EqualFold(strings.TrimSpace(target.Provider), "antigravity") {
+			switch strings.ToLower(strings.TrimSpace(k)) {
+			case "oauth_client", "unified", "client_id", "account_track":
+				// they belong to the old sign-in, and the new one can have another client
+				continue
+			}
+		}
 		if strings.EqualFold(strings.TrimSpace(k), "portal") && targetHadOAuthProvider {
 			continue
 		}
