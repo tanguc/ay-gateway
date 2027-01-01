@@ -162,10 +162,7 @@ func AccountState(auth *coreauth.Auth, now time.Time) (string, *time.Time) {
 	case status == coreauth.StatusError:
 		return accountError, nil
 	}
-	if until, reached := auth.AntigravityLimitReached(now); reached {
-		if until.IsZero() {
-			return accountLimit, nil
-		}
+	if until, reached := auth.AntigravityLimitReached("", now); reached {
 		return accountLimit, &until
 	}
 	return accountActive, nil

@@ -109,26 +109,49 @@ func (m *Manager) NoteNeedsVerification(ctx context.Context, asked *Auth, status
 	return true
 }
 
-// AntigravityLimitReached reports whether a window all Gemini models share is used up,
-// and until when if Google said. A pool of other models does not count.
-func (a *Auth) AntigravityLimitReached(now time.Time) (until time.Time, reached bool) {
+// AntigravityLimitReached reports whether a window that covers the model is used up,
+// and until when if Google said. "" asks for the pool all Gemini models share.
+func (a *Auth) AntigravityLimitReached(model string, now time.Time) (until time.Time, reached bool) {
 	if a == nil || !strings.EqualFold(strings.TrimSpace(a.Provider), "antigravity") {
 		return time.Time{}, false
 	}
 	for name, left := range a.Quota.Signals {
 		window, ok := strings.CutSuffix(name, quotaLeftSuffix)
-		if percent, err := strconv.ParseFloat(left, 64); !ok || strings.Contains(window, " ") || err != nil || percent > 0 {
+		percent, err := strconv.ParseFloat(left, 64)
+		if !ok || err != nil || percent > 0 || !antigravityWindowCovers(window, model, a.Quota.Signals) {
 			continue
 		}
-		reset, err := time.Parse(time.RFC3339, a.Quota.Signals[window+quotaResetSuffix])
-		if err != nil {
-			reached = reached || now.Sub(a.Quota.ObservedAt) < time.Hour
-		} else if reset.After(now) {
-			reached = true
-			if reset.After(until) {
-				until = reset
-			}
+		// a window without a reset time does not count: nobody could say when it ends
+		if reset, err := time.Parse(time.RFC3339, a.Quota.Signals[window+quotaResetSuffix]); err == nil && reset.After(now) && reset.After(until) {
+			until = reset
 		}
 	}
-	return until, reached
+	return until, !until.IsZero()
+}
+
+// antigravityWindowCovers reports whether requests for the model count towards a
+// window. A pool of its own has its name in front of the window.
+func antigravityWindowCovers(window, model string, signals map[string]string) bool {
+	model = strings.ToLower(model)
+	at := strings.LastIndexByte(window, ' ')
+	if at < 0 {
+		if model == "" {
+			return true
+		}
+		for name := range signals {
+			if other, ok := strings.CutSuffix(name, quotaLeftSuffix); ok && strings.Contains(other, " ") && antigravityWindowCovers(other, model, signals) {
+				return false
+			}
+		}
+		return strings.Contains(model, "gemini")
+	}
+	if model == "" {
+		return false
+	}
+	pool := window[:at]
+	if strings.HasPrefix(pool, "gemini") {
+		words := strings.Fields(pool)
+		return strings.Contains(model, words[len(words)-1])
+	}
+	return strings.Contains(pool, "claude") && strings.Contains(model, "claude") || strings.Contains(pool, "gpt") && strings.Contains(model, "gpt")
 }
