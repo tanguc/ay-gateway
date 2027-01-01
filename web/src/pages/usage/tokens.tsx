@@ -148,20 +148,32 @@ function Filters({ view, change, from, to, ready }: FilterProps) {
   };
   const choices = (by: By) => {
     const groups = (used[by]?.groups ?? []).filter((g) => idOf(g, by) !== "(other)");
-    const names = by === "account" ? new Map(groups.map((g) => [idOf(g, by), nameOf(g, by)])) : namesOf(groups, by);
-    const emails = new Map<string, string>();
-    if (by === "key") for (const k of keys.data?.consumers ?? []) names.has(k.name) || names.set(k.name, k.name);
-    if (by === "account") {
-      for (const a of accounts.data ?? []) for (const id of a.account_ids) {
-        names.set(id, accountLabel(a.name, provider(a.provider), a.plan));
-        if (a.email) emails.set(id, a.email);
-      }
-    }
     const picked = view.filters[by];
+    const every = { value: "", label: `Every ${byWords[by].toLowerCase()}` };
+    if (by === "account") {
+      const entries = new Map<string, { name: string; source?: string; plan?: string | null; email?: string | null }>();
+      for (const g of groups) {
+        const id = idOf(g, by);
+        entries.set(id, id === "(none)" || id === "(unknown)" ? { name: nameOf(g, by) } : { name: g.account_name || id, source: g.provider ? provider(g.provider) : undefined });
+      }
+      for (const a of accounts.data ?? []) for (const id of a.account_ids) {
+        entries.set(id, { name: a.name, source: a.provider ? provider(a.provider) : undefined, plan: a.plan, email: a.email });
+      }
+      if (picked && !entries.has(picked)) entries.set(picked, { name: nameOf({ account: picked }, by) });
+      const labels = new Map([...entries].map(([id, a]) => [id, accountLabel(a.name, a.source, a.plan)]));
+      const unique = distinctLabels(labels);
+      const items = [...entries].map(([value, a]) => ({
+        value, label: a.name + unique.get(value)!.slice(labels.get(value)!.length),
+        badge: a.source, detail: [a.source, a.plan].filter(Boolean).join(" · "), search: a.email ?? undefined,
+      }));
+      return [every, ...items.sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }) || (a.badge ?? "").localeCompare(b.badge ?? ""))];
+    }
+    const names = namesOf(groups, by);
+    if (by === "key") for (const k of keys.data?.consumers ?? []) names.has(k.name) || names.set(k.name, k.name);
     if (picked && !names.has(picked)) names.set(picked, nameOf({ [dims[by]]: picked }, by));
-    const items = [...(by === "account" ? distinctLabels(names) : names)].map(([value, label]) => ({ value, label, search: emails.get(value) }));
-    if (by === "account" || by === "provider") items.sort((a, b) => a.label.localeCompare(b.label));
-    return [{ value: "", label: `Every ${byWords[by].toLowerCase()}` }, ...items];
+    const items = [...names].map(([value, label]) => ({ value, label }));
+    if (by === "provider") items.sort((a, b) => a.label.localeCompare(b.label));
+    return [every, ...items];
   };
   return [...others.filter((by) => named || by !== "account"), "provider" as const].map((by) => {
     const label = byWords[by];

@@ -2,6 +2,7 @@ import { type CSSProperties, useState } from "react";
 import { Button, TextButton } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import { Status, Tag } from "@/components/ui/status";
+import { PhoneSort, type SortColumn, SortHead, sortRows } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { count, money, plural, rate, times, tokens, useTimes } from "@/lib/format";
 import type { Comparison, Offer, Size } from "./data";
@@ -22,13 +23,24 @@ type Props = { offers: Offer[]; data: Comparison; size: string; onOpen: (o: Offe
 export function Offers({ offers, data, size, onOpen }: Props) {
   const at = useTimes();
   const [whole, setWhole] = useState(false);
+  const [by, setBy] = useState({ id: "", back: false });
   const off = data.price_lists === false;
   const [unknown, setUnknown] = useState(!off);
   const priced = offers.filter((o) => costOf(o) !== null);
   const rest = offers.filter((o) => costOf(o) === null);
   const scale = scaleOf(priced);
   const best = priced.length > 1 ? priced.find((o) => o.state === "active") : undefined;
-  const all = [...priced, ...(unknown ? rest : [])];
+  const columns: SortColumn<Offer>[] = [
+    { id: "model", head: "Model", width: 26, sort: nameOf },
+    { id: "seller", head: "Seller", width: 15, sort: (o) => sellerOf(o).name },
+    { id: "cost", head: scale.many ? `Session cost, and times ${money(scale.least)}` : "Session cost", width: 23, sort: (o) => costOf(o) ?? -1 },
+    { id: "new", head: "New", width: 7, right: true, sort: (o) => o.free ? 0 : Number(o.input ?? -1) },
+    { id: "read", head: "Re-read", width: 7, right: true, sort: (o) => o.free ? 0 : noReread(o) ? -1 : Number(o.cache_read ?? -1) },
+    { id: "written", head: "Written", width: 7, right: true, sort: (o) => o.free ? 0 : Number(o.output ?? -1) },
+    { id: "now", head: "Now", sort: (o) => stateOf(o, at.moment).text },
+  ];
+  const sort = columns.find((c) => c.id === by.id)?.sort;
+  const all = [...sortRows(priced, sort, by.back), ...(unknown ? sortRows(rest, sort, by.back) : [])];
   const shown = whole ? all : all.slice(0, most);
   const first = shown.findIndex((o) => costOf(o) === null);
   const read = offers.flatMap((o) => o.fetched_at ?? []).sort().at(-1);
@@ -46,13 +58,7 @@ export function Offers({ offers, data, size, onOpen }: Props) {
       <table className="t t2 offt hm !table-fixed" aria-label="Offers">
         <thead>
           <tr>
-            <th scope="col" style={{ width: "26%" }}>Model</th>
-            <th scope="col" style={{ width: "15%" }}>Seller</th>
-            <th scope="col" style={{ width: "23%" }}>{scale.many ? `Session cost, and times ${money(scale.least)}` : "Session cost"}</th>
-            {["New", "Re-read", "Written"].map((one) => (
-              <th key={one} scope="col" className="r w3" style={{ width: "7%" }}>{one}</th>
-            ))}
-            <th scope="col">Now</th>
+            {columns.map((c) => <SortHead key={c.id} rows={all} column={c} by={by} onChange={setBy} />)}
           </tr>
         </thead>
         <tbody>
@@ -66,6 +72,7 @@ export function Offers({ offers, data, size, onOpen }: Props) {
           ])}
         </tbody>
       </table>
+      <PhoneSort rows={all} columns={columns} by={by} onChange={setBy} />
       <div className="mo">
         {shown.map((o, i) => [
           i === first && <p key="cut" className="sm sec border-t border-border bg-background px-card py-2.5">{divider}</p>,

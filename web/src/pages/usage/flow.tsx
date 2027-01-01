@@ -236,15 +236,15 @@ function Filled({ name, window, of }: { name: string; window?: Window; of: numbe
 type LinksProps = { links: Link[]; of: number; nameOf: (side: Side, id: string) => string; full?: (id: string) => Full | null };
 
 function Links({ links, of, nameOf, full }: LinksProps) {
-  const number = (id: string, head: string, cell: (l: Link) => string, wide = true): Column<Link> => ({ id, head, cell, right: true, wide });
+  const number = (id: string, head: string, sort: (l: Link) => number, cell: (l: Link) => string, wide = true): Column<Link> => ({ id, head, sort, cell, right: true, wide });
   const used = (window?: Window) => (window ? percent(window.used) : "-");
   const columns: Column<Link>[] = [
-    { id: "key", head: "Key", width: 22, className: "b [overflow-wrap:anywhere]", cell: (l) => nameOf("key", l.key) },
-    { id: "to", head: full ? "Account" : "Model", className: "[overflow-wrap:anywhere]", cell: (l) => nameOf("to", l.to) },
-    number("t", "Tokens, 1 min", (l) => tokens(l.tokens), false),
-    number("p", "Part of all", (l) => partOf(l.tokens, of)),
-    number("n", "Run now", (l) => count(l.run)),
-    ...(full ? [number("5", "5 hours used", (l) => used(full(l.to)?.five)), number("w", "Week used", (l) => used(full(l.to)?.week))] : []),
+    { id: "key", head: "Key", width: 22, className: "b [overflow-wrap:anywhere]", sort: (l) => nameOf("key", l.key), cell: (l) => nameOf("key", l.key) },
+    { id: "to", head: full ? "Account" : "Model", className: "[overflow-wrap:anywhere]", sort: (l) => nameOf("to", l.to), cell: (l) => nameOf("to", l.to) },
+    number("t", "Tokens, 1 min", (l) => l.tokens, (l) => tokens(l.tokens), false),
+    number("p", "Part of all", (l) => l.tokens, (l) => partOf(l.tokens, of)),
+    number("n", "Run now", (l) => l.run, (l) => count(l.run)),
+    ...(full ? [number("5", "5 hours used", (l) => full(l.to)?.five?.used ?? -1, (l) => used(full(l.to)?.five)), number("w", "Week used", (l) => full(l.to)?.week?.used ?? -1, (l) => used(full(l.to)?.week))] : []),
   ];
   return <Table className="lv" label="Tokens of the last minute, by key and where they went" rows={links} rowKey={(l) => JSON.stringify([l.key, l.to])} columns={columns} />;
 }

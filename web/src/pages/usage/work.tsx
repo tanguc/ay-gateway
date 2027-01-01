@@ -8,7 +8,7 @@ import { Segmented } from "@/components/ui/choice";
 import { Loaded, State } from "@/components/ui/states";
 import { type Column, Table } from "@/components/ui/table";
 import { addDays, count, dayName, plural, useNow, useTimes } from "@/lib/format";
-import { byWords, type Change, dims, hours, hoursADay, idOf, namesOf, ticksOf, type View } from "./logic";
+import { byWords, type Change, dims, hours, hoursADay, idOf, namesOf, secondsADay, ticksOf, type View } from "./logic";
 import { PeriodPick } from "./period";
 
 /** How long keys and accounts were at work, as far as the starts of requests tell */
@@ -74,15 +74,16 @@ function Work({ stats, by, days, change }: { stats: UsageStats; by: "key" | "acc
       id: "name",
       head: byWords[by],
       width: 34,
+      sort: (g) => names.get(idOf(g, by)) ?? idOf(g, by),
       cell: (g) => (
         <TextButton className="text-left [overflow-wrap:anywhere]" aria-pressed={g === picked} onClick={() => change({ who: idOf(g, by) })}>
           {names.get(idOf(g, by))}
         </TextButton>
       ),
     },
-    { id: "hours", head: "Hours", right: true, cell: (g) => hours(g.working_seconds ?? 0) },
-    { id: "sessions", head: "Sessions", right: true, cell: (g) => count(g.sessions) },
-    { id: "day", head: "Hours a day, when used", right: true, wide: true, cell: hoursADay },
+    { id: "hours", head: "Hours", right: true, sort: (g) => g.working_seconds ?? 0, cell: (g) => hours(g.working_seconds ?? 0) },
+    { id: "sessions", head: "Sessions", right: true, sort: (g) => g.sessions ?? 0, cell: (g) => count(g.sessions) },
+    { id: "day", head: "Hours a day, when used", right: true, wide: true, sort: secondsADay, cell: hoursADay },
   ];
   return (
     <>

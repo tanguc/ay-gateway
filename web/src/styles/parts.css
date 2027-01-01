@@ -456,20 +456,31 @@ h3 {
 .t .r {
   text-align: right;
 }
+.t thead th.sort-col {
+  padding: 0;
+}
 .srt {
   border: 0;
   background: none;
-  padding: 0;
+  padding: 0 12px;
+  min-height: 36px;
+  width: 100%;
   cursor: pointer;
   color: inherit;
-  font-size: 12.5px;
-  display: inline-flex;
+  font: inherit;
+  text-align: left;
+  display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
-.srt:hover {
-  color: var(--foreground);
-}
+.sort-col:first-child .srt { padding-left: 20px; }
+.sort-col:last-child .srt { padding-right: 20px; }
+.r .srt { justify-content: flex-end; text-align: right; }
+.srt svg { flex: none; }
+.srt .sort-ready { opacity: .7; }
+.srt:hover, .sort-col[aria-sort] .srt { color: var(--foreground); }
+.srt:hover { background: var(--hover); }
+.srt:focus-visible { outline-offset: -2px; }
 .lnk {
   border: 0;
   background: none;

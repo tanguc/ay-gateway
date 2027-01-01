@@ -179,9 +179,11 @@ export function hours(seconds: number) {
 }
 
 /** The gateway sends the time of each day, not on how many of them there was any */
-export function hoursADay(row: UsageGroup) {
+export const hoursADay = (row: UsageGroup) => hours(secondsADay(row));
+
+export function secondsADay(row: UsageGroup) {
   const days = row.series?.working_seconds?.filter((s) => s > 0).length ?? 0;
-  return days ? hours((row.working_seconds ?? 0) / days) : "0";
+  return days ? (row.working_seconds ?? 0) / days : 0;
 }
 
 /** 16:21:48, for a line that dropped */

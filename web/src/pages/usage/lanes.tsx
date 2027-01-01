@@ -295,17 +295,17 @@ function useWidth() {
 }
 
 function Numbers({ by, lanes, now, open, onOpen }: { by: RowBy; lanes: Lane[]; now: number; open: boolean; onOpen: () => void }) {
-  const number = (id: string, head: string, cell: (one: Lane) => string, wide = true): Column<Lane> => ({ id, head, cell, right: true, wide });
+  const number = (id: string, head: string, sort: (one: Lane) => number, cell: (one: Lane) => string, wide = true): Column<Lane> => ({ id, head, sort, cell, right: true, wide });
   const longest = (one: Lane) => Math.max(...ended(one.all, now).map((r) => (r.state === "refused" ? 0 : r.end - r.start)));
   const columns: Column<Lane>[] = [
-    { id: "name", head: byWords[by], width: 26, className: "b [overflow-wrap:anywhere]", cell: (one) => one.name },
-    number("now", "Run now", (one) => count(one.run), false),
-    number("r", "Requests, 5 min", (one) => count(one.sums.requests)),
-    number("l", "Longest", (one) => (longest(one) > 0 ? took(longest(one)) : "-")),
-    number("f", "Failed", (one) => count(one.sums.failed)),
-    number("x", "Refused", (one) => count(one.sums.refused)),
-    number("t", "Tokens, 5 min", (one) => tokens(one.sums.tokens), false),
-    number("c", "Cache reads, 5 min", (one) => tokens(one.sums.reads)),
+    { id: "name", head: byWords[by], width: 26, className: "b [overflow-wrap:anywhere]", sort: (one) => one.name, cell: (one) => one.name },
+    number("now", "Run now", (one) => one.run, (one) => count(one.run), false),
+    number("r", "Requests, 5 min", (one) => one.sums.requests, (one) => count(one.sums.requests)),
+    number("l", "Longest", longest, (one) => (longest(one) > 0 ? took(longest(one)) : "-")),
+    number("f", "Failed", (one) => one.sums.failed, (one) => count(one.sums.failed)),
+    number("x", "Refused", (one) => one.sums.refused, (one) => count(one.sums.refused)),
+    number("t", "Tokens, 5 min", (one) => one.sums.tokens, (one) => tokens(one.sums.tokens), false),
+    number("c", "Cache reads, 5 min", (one) => one.sums.reads, (one) => tokens(one.sums.reads)),
   ];
   return (
     <TableBelow open={open} onOpen={onOpen}>

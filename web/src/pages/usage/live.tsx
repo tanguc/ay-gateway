@@ -146,12 +146,13 @@ function Split({ usage }: { usage: LiveUsage }) {
   const [all, setAll] = useState(false);
   const rows = liveRows(usage, by);
   const refused = by === "key" && rows.some((r) => r.today.refused > 0);
-  const number = (id: string, head: string, cell: (r: LiveRow) => string, wide = true): Column<LiveRow> => ({ id, head, cell, right: true, wide });
+  const number = (id: string, head: string, sort: (r: LiveRow) => number, cell: (r: LiveRow) => string, wide = true): Column<LiveRow> => ({ id, head, sort, cell, right: true, wide });
   const columns: Column<LiveRow>[] = [
     {
       id: "name",
       head: byWords[by],
       width: 26,
+      sort: (r) => r.name,
       className: "b [overflow-wrap:anywhere]",
       cell: (r) => (
         <>
@@ -160,13 +161,13 @@ function Split({ usage }: { usage: LiveUsage }) {
         </>
       ),
     },
-    number("r5", "Requests, 5 min", (r) => count(r.recent.requests), false),
-    number("t5", "Tokens, 5 min", (r) => tokens(tokensOf(r.recent)), false),
-    number("r", "Requests today", (r) => count(r.today.requests)),
-    ...(refused ? [number("x", "Refused today", (r) => count(r.today.refused))] : []),
-    number("t", "Tokens today", (r) => tokens(tokensOf(r.today))),
-    number("c", "Cache reads today", (r) => tokens(r.today.cache_read_tokens)),
-    number("p", "List price today", (r) => (r.today.requests ? price(r.today) : "-")),
+    number("r5", "Requests, 5 min", (r) => r.recent.requests, (r) => count(r.recent.requests), false),
+    number("t5", "Tokens, 5 min", (r) => tokensOf(r.recent), (r) => tokens(tokensOf(r.recent)), false),
+    number("r", "Requests today", (r) => r.today.requests, (r) => count(r.today.requests)),
+    ...(refused ? [number("x", "Refused today", (r) => r.today.refused, (r) => count(r.today.refused))] : []),
+    number("t", "Tokens today", (r) => tokensOf(r.today), (r) => tokens(tokensOf(r.today))),
+    number("c", "Cache reads today", (r) => r.today.cache_read_tokens, (r) => tokens(r.today.cache_read_tokens)),
+    number("p", "List price today", (r) => r.today.requests && !unpriced(r.today) ? Number(r.today.cost_usd ?? 0) : -1, (r) => (r.today.requests ? price(r.today) : "-")),
   ];
   return (
     <Card
@@ -177,7 +178,7 @@ function Split({ usage }: { usage: LiveUsage }) {
       }
     >
       {rows.length ? (
-        <Table className="lv" label="Last 5 minutes and today" tall rows={all ? rows : rows.slice(0, most)} rowKey={(r) => r.id} columns={columns} />
+        <Table className="lv" label="Last 5 minutes and today" tall rows={rows} most={all ? undefined : most} rowKey={(r) => r.id} columns={columns} />
       ) : (
         <p className="sec px-card pb-5">No requests today.</p>
       )}

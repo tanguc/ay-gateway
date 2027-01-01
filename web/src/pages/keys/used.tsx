@@ -106,6 +106,7 @@ function Chart({ stats, by, tints, zoom, onBack, onZoom, onSplit }: ChartProps) 
     {
       id: "name",
       head: by === "model" ? "Model" : "Account",
+      sort: (g) => names.get(idOf(g, by)) ?? nameOf(g, by),
       cell: (g) => (
         <span className="st whitespace-normal">
           <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: color(g) }} aria-hidden="true" />
@@ -113,9 +114,9 @@ function Chart({ stats, by, tints, zoom, onBack, onZoom, onSplit }: ChartProps) 
         </span>
       ),
     },
-    { id: "requests", head: "Requests", right: true, cell: (g) => count(lineOf(g, at).requests) },
-    { id: "tokens", head: "Tokens", right: true, cell: (g) => tokens(lineOf(g, at).tokens) },
-    { id: "cost", head: "List price", right: true, wide: true, cell: (g) => (lineOf(g, at).cost === undefined ? "-" : money(lineOf(g, at).cost)) },
+    { id: "requests", head: "Requests", right: true, sort: (g) => lineOf(g, at).requests, cell: (g) => count(lineOf(g, at).requests) },
+    { id: "tokens", head: "Tokens", right: true, sort: (g) => lineOf(g, at).tokens, cell: (g) => tokens(lineOf(g, at).tokens) },
+    { id: "cost", head: "List price", right: true, wide: true, sort: (g) => lineOf(g, at).cost ?? -1, cell: (g) => (lineOf(g, at).cost === undefined ? "-" : money(lineOf(g, at).cost)) },
   ];
   if (!totals.requests && !totals.refused)
     return (

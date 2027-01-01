@@ -47,22 +47,7 @@ export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, mo
         <thead>
           <tr>
             {columns.map((c) => (
-              <th
-                key={c.id}
-                scope="col"
-                className={cn(c.right && "r", c.wide && "hm")}
-                style={c.width ? { width: `${c.width}%` } : undefined}
-                aria-sort={by.id === c.id ? (sortsUp(rows, c, by.back) ? "ascending" : "descending") : undefined}
-              >
-                {c.sort ? (
-                  <button type="button" className="srt" onClick={() => setBy({ id: c.id, back: by.id === c.id && !by.back })}>
-                    {c.head}
-                    {by.id === c.id && <Icon name="down" size={12} className={sortsUp(rows, c, by.back) ? "rotate-180" : undefined} />}
-                  </button>
-                ) : (
-                  c.head
-                )}
-              </th>
+              <SortHead key={c.id} rows={rows} column={c} by={by} onChange={setBy} />
             ))}
           </tr>
         </thead>
@@ -96,13 +81,64 @@ export function Table<T>({ label, rows, rowKey, columns, phone, sorted, tall, mo
         )}
       </table>
       {phone && (
-        <ul className="mo" aria-label={label}>
-          {ordered.map((row) => (
-            <li key={rowKey(row)}>{phone(row)}</li>
-          ))}
-        </ul>
+        <>
+          <PhoneSort rows={rows} columns={columns} by={by} onChange={setBy} />
+          <ul className="mo" aria-label={label}>
+            {ordered.map((row) => (
+              <li key={rowKey(row)}>{phone(row)}</li>
+            ))}
+          </ul>
+        </>
       )}
     </>
+  );
+}
+
+type Order = { id: string; back: boolean };
+export type SortColumn<T> = Pick<Column<T>, "id" | "head" | "width" | "right" | "wide" | "sort">;
+type SortProps<T> = { rows: T[]; by: Order; onChange: (by: Order) => void };
+
+export function SortHead<T>({ rows, column: c, by, onChange }: SortProps<T> & { column: SortColumn<T> }) {
+  const active = !!c.sort && by.id === c.id;
+  const up = active && sortsUp(rows, c, by.back);
+  return (
+    <th scope="col" className={cn(c.right && "r", c.wide && "hm", c.sort && "sort-col")} style={c.width ? { width: `${c.width}%` } : undefined}
+      aria-sort={active ? (up ? "ascending" : "descending") : undefined}>
+      {c.sort ? (
+        <button type="button" className="srt" onClick={() => onChange({ id: c.id, back: active && !by.back })}>
+          {c.head}
+          {active ? <Icon name="down" size={12} className={up ? "rotate-180" : undefined} /> : (
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" className="sort-ready" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m3.5 4.5 2.5-2 2.5 2m-5 3 2.5 2 2.5-2" />
+            </svg>
+          )}
+        </button>
+      ) : c.head}
+    </th>
+  );
+}
+
+export function PhoneSort<T>({ rows, columns, by, onChange }: SortProps<T> & { columns: SortColumn<T>[] }) {
+  const choices = columns.filter((c) => c.sort && typeof c.head === "string");
+  if (!choices.length) return null;
+  return (
+    <div className="mo px-card py-2">
+      <label className="flex items-center gap-2 text-sm">
+        <span className="sec shrink-0">Sort by</span>
+        <select className="inp min-w-0" value={choices.some((c) => c.id === by.id) ? `${by.id}:${Number(by.back)}` : ""}
+          onChange={(e) => {
+            const [id = "", back] = e.currentTarget.value.split(":");
+            onChange({ id, back: back === "1" });
+          }}>
+          <option value="">Default order</option>
+          {choices.map((c) => (
+            <optgroup key={c.id} label={String(c.head)}>
+              {[false, true].map((back) => <option key={Number(back)} value={`${c.id}:${Number(back)}`}>{c.head} ({sortsUp(rows, c, back) ? "ascending" : "descending"})</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+    </div>
   );
 }
 
@@ -115,7 +151,7 @@ export function sortRows<T>(rows: T[], sort: Column<T>["sort"], back: boolean): 
   });
 }
 
-function sortsUp<T>(rows: T[], c: Column<T>, back: boolean) {
+function sortsUp<T>(rows: T[], c: SortColumn<T>, back: boolean) {
   const numbers = !!rows[0] && typeof c.sort?.(rows[0]) === "number";
   return numbers === back;
 }

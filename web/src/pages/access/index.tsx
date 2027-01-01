@@ -209,6 +209,7 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
       id: "person",
       head: "Person",
       width: 26,
+      sort: (one) => one.name,
       cell: ({ person, name }) => (
         <span className="[overflow-wrap:anywhere]">
           {person ? <TextButton onClick={() => onOpen(person.id)}>{name}</TextButton> : <span className="b">{name}</span>}
@@ -217,11 +218,12 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
         </span>
       ),
     },
-    { id: "role", head: "Role", width: 16, cell: (one) => <Tag className="max-w-full">{one.role}</Tag> },
+    { id: "role", head: "Role", width: 16, sort: (one) => one.role, cell: (one) => <Tag className="max-w-full">{one.role}</Tag> },
     {
       id: "may",
       head: "May do",
       width: 28,
+      sort: (one) => one.invite ? left(one.invite) : one.may,
       wide: true,
       className: "sec",
       cell: ({ invite, may }) =>
@@ -238,6 +240,7 @@ function PeopleTab({ data, main, onOpen, onNewLink }: TabProps) {
       id: "seen",
       head: "Last seen",
       width: 12,
+      sort: (one) => Date.parse((one.person && lastSeen(one.person)) || "") || 0,
       wide: true,
       className: "sec",
       cell: ({ person }) => {

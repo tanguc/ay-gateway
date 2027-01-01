@@ -89,6 +89,7 @@ function Seen({ row }: { row: Row }) {
     {
       id: "app",
       head: "App",
+      sort: (p) => `${appWord(p.app)} ${p.app_version ?? ""}`,
       cell: (p) => (
         <>
           <span className="b [overflow-wrap:anywhere]">{p.app === "(not recorded)" ? "Not recorded" : appWord(p.app)}</span> <span className="num dim text-[12px]">{p.app_version}</span>
@@ -97,11 +98,11 @@ function Seen({ row }: { row: Row }) {
         </>
       ),
     },
-    { id: "first", head: "First seen", wide: true, cell: (p) => <span className="sec">{times.date(p.first_seen, now)}</span> },
-    { id: "last", head: "Last seen", wide: true, cell: (p) => <span className="sec">{times.ago(p.last_seen, now)}</span> },
+    { id: "first", head: "First seen", wide: true, sort: (p) => Date.parse(p.first_seen ?? "") || 0, cell: (p) => <span className="sec">{times.date(p.first_seen, now)}</span> },
+    { id: "last", head: "Last seen", wide: true, sort: (p) => Date.parse(p.last_seen ?? "") || 0, cell: (p) => <span className="sec">{times.ago(p.last_seen, now)}</span> },
     { id: "requests", head: "Requests", right: true, wide: true, sort: (p) => p.requests, cell: (p) => count(p.requests) },
     { id: "tokens", head: "Tokens", right: true, sort: (p) => tokensOf(p), cell: (p) => tokens(tokensOf(p)) },
-    { id: "cost", head: "List price", right: true, wide: true, cell: (p) => money(p.cost_usd) },
+    { id: "cost", head: "List price", right: true, wide: true, sort: (p) => p.cost_usd ?? -1, cell: (p) => money(p.cost_usd) },
   ];
   return (
     <Card title="Seen with this key" action={<span className="sm dim">Last 30 days</span>}>

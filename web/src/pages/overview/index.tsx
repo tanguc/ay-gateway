@@ -415,6 +415,7 @@ function Limits({ accounts }: { accounts: Account[] }) {
       id: "name",
       head: "Account",
       width: 30,
+      sort: (a) => a.name,
       cell: (a) => (
         <>
           <TextLink to={accountPage(a.id)} className="[overflow-wrap:anywhere]">
@@ -428,12 +429,13 @@ function Limits({ accounts }: { accounts: Account[] }) {
         </>
       ),
     },
-    { id: "five", head: "5 hours left", width: 18, wide: true, cell: (a) => <Left left={leftOf(a, "5h")} none="None" /> },
-    { id: "week", head: "Week left", width: 18, cell: (a) => <Left left={leftOf(a, "week")} none="None" /> },
+    { id: "five", head: "5 hours left", width: 18, wide: true, sort: (a) => leftOf(a, "5h") ?? -1, cell: (a) => <Left left={leftOf(a, "5h")} none="None" /> },
+    { id: "week", head: "Week left", width: 18, sort: (a) => leftOf(a, "week") ?? -1, cell: (a) => <Left left={leftOf(a, "week")} none="None" /> },
     {
       id: "then",
       head: "Then",
       width: 24,
+      sort: (a) => a.state === "limit_reached" ? 0 : runsOut(a, forecasts, now)?.at ?? Infinity,
       className: "sm thn",
       cell: (a) => {
         const window = (leftOf(a, "week") ?? 101) <= (leftOf(a, "5h") ?? 101) ? "week" : "5h";
@@ -453,7 +455,7 @@ function Limits({ accounts }: { accounts: Account[] }) {
         );
       },
     },
-    { id: "keys", head: "Keys", width: 10, right: true, wide: true, cell: (a) => (a.used_by ? count(a.used_by.consumers.length) : "") },
+    { id: "keys", head: "Keys", width: 10, right: true, wide: true, sort: (a) => a.used_by?.consumers.length ?? -1, cell: (a) => (a.used_by ? count(a.used_by.consumers.length) : "") },
   ];
   return <Table label="Accounts close to a limit" rows={rows} rowKey={(a) => a.id} columns={columns} />;
 }

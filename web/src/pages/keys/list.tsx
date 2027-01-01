@@ -15,9 +15,10 @@ import { Empty, Loaded, NothingFound } from "@/components/ui/states";
 import { Status, Tag } from "@/components/ui/status";
 import { type Column, Table } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
+import { finds } from "@/lib/find";
 import { tokens, useNow, useTimes } from "@/lib/format";
 import { useDay, usePrograms } from "./data";
-import { appOf, blindText, letters, limitLeft, type Row, rowsOf, type State, stateOf } from "./logic";
+import { appOf, blindText, choiceLabels, letters, limitLeft, type Row, rowsOf, sourceOf, type State, stateOf } from "./logic";
 
 type Line = Row & { state: State; app: ReturnType<typeof appOf>; today: number };
 /** more are drawn after a click, the search finds them all */
@@ -63,7 +64,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
   const [text, setText] = useState("");
   const [which, setWhich] = useState<Which>("all");
   const [full, setFull] = useState(false);
-  const asked = useDeferredValue(text.trim().toLowerCase());
+  const asked = useDeferredValue(text.trim());
   const minute = Math.floor(now.getTime() / 60_000);
 
   const lines = useMemo(() => {
@@ -71,7 +72,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
     return rowsOf(list, accounts.data, programs.data?.apps, named).map((row): Line => ({ ...row, state: stateOf(row, new Date(minute * 60_000)), app: appOf(row, seesUsage), today: used.get(row.id) ?? 0 }));
   }, [list, accounts.data, programs.data, day.data, seesUsage, minute, named]);
   const of = { all: lines, look: lines.filter((l) => l.state.look), paused: lines.filter((l) => l.state.tone === "paused") };
-  const shown = of[which].filter((l) => !asked || [l.name, l.code, l.shown, l.app.name, l.app.below, l.key?.note, l.key?.answers?.same_as, ...(l.key?.users ?? []).map((u) => u.name), ...l.accounts.map((a) => a.name)].some((one) => one?.toLowerCase().includes(asked)));
+  const shown = of[which].filter((l) => !asked || finds(asked, l.name, l.code, l.shown, l.app.name, l.app.below, l.key?.note, l.key?.answers?.same_as, ...(l.key?.users ?? []).map((u) => u.name), ...(l.blind ? [] : l.accounts.flatMap((a) => [a.name, sourceOf(a)]))));
 
   const pickable = (l: Line) => l.kind === "named" && !l.own && !l.key?.template;
   const open = shown.filter(pickable);
@@ -121,6 +122,7 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
       id: "app",
       head: "App",
       width: 14,
+      sort: (l) => l.app.name,
       cell: (l) => (
         <span className="flex min-w-0 items-center gap-2.5">
           <span className="ap" aria-hidden="true">
@@ -139,11 +141,12 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
         </span>
       ),
     },
-    { id: "use", head: "Can use", width: 18, cell: (l) => <CanUse row={l} /> },
+    { id: "use", head: "Can use", width: 18, sort: (l) => l.key?.answers?.same_as ? `Same as ${l.key.answers.same_as}` : l.blind ? blindText(l) : [...choiceLabels(l.accounts).values()].join(", ") || "Nothing", cell: (l) => <CanUse row={l} /> },
     {
       id: "who",
       head: "Who uses it",
       width: 11,
+      sort: (l) => usersText(l.key, me) || (l.kind === "named" && !l.own ? "No command" : ""),
       cell: (l) => {
         const who = usersText(l.key, me);
         return who ? <span className="[overflow-wrap:anywhere]">{who}</span> : l.kind === "named" && !l.own && <span className="dim">No command</span>;
@@ -154,13 +157,14 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
       id: "left",
       head: "Limit left",
       width: 12,
+      sort: (l) => limitLeft(l.key)?.left ?? Infinity,
       cell: (l) => {
         const left = limitLeft(l.key);
         return <Left left={left?.left}>{left?.per}</Left>;
       },
     },
     { id: "last", head: "Last use", width: 9, sort: (l) => (l.lastUsed ? Date.parse(l.lastUsed) : 0), cell: (l) => <span className="sec">{times.ago(l.lastUsed, now)}</span> },
-    { id: "state", head: "Status", width: 14, cell: (l) => <Status tone={l.state.tone} className="whitespace-normal">{l.state.text}</Status> },
+    { id: "state", head: "Status", width: 14, sort: (l) => l.state.text, cell: (l) => <Status tone={l.state.tone} className="whitespace-normal">{l.state.text}</Status> },
   ];
 
   return (
@@ -233,17 +237,19 @@ function Lines({ list, picked, onPick, onBulk, onNew, onName, mayChange }: Props
 function CanUse({ row }: { row: Row }) {
   const same = row.key?.answers?.same_as;
   if (same) return <Tag className="h-auto min-h-[22px] max-w-full whitespace-normal [overflow-wrap:anywhere]">Same as {same}</Tag>;
-  const names = row.accounts.map((a) => a.name);
-  if (!names.length && !row.blind) return <span className="dim">Nothing</span>;
-  if (row.blind) return names.length || row.kind !== "named" ? <Tag className="max-w-full">{blindText(row)}</Tag> : <span className="dim">Nothing</span>;
+  const { accounts } = row;
+  if (!accounts.length && !row.blind) return <span className="dim">Nothing</span>;
+  if (row.blind) return accounts.length || row.kind !== "named" ? <Tag className="max-w-full">{blindText(row)}</Tag> : <span className="dim">Nothing</span>;
+  const names = choiceLabels(accounts);
   return (
-    <span className="flex flex-wrap gap-1.5 py-1.5" title={names.slice(0, 20).join(", ")}>
-      {names.slice(0, 2).map((name, i) => (
-        <Tag key={i} className="max-w-full">
-          <span className="truncate">{name}</span>
+    <span className="flex flex-wrap gap-1.5 py-1.5" title={[...names.values()].slice(0, 20).join("; ")}>
+      {accounts.slice(0, 2).map((a) => (
+        <Tag key={a.id} className="max-w-full gap-1.5">
+          <span className="min-w-0 truncate">{a.name}</span>
+          {sourceOf(a) && <span className="sec max-w-[48%] truncate">{sourceOf(a)}</span>}
         </Tag>
       ))}
-      {names.length > 2 && <Tag className="bg-transparent">+ {names.length - 2}</Tag>}
+      {accounts.length > 2 && <Tag className="bg-transparent">+ {accounts.length - 2}</Tag>}
     </span>
   );
 }

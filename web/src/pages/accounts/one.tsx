@@ -392,6 +392,7 @@ function Keys({ a, onKey, may }: { a: Account; onKey: (key?: BoughtKey) => void;
       id: "key",
       head: "Key",
       width: 34,
+      sort: (k) => k.fingerprint || "No key",
       cell: (k) => (
         <>
           <span className="num">{k.fingerprint || "No key"}</span>
@@ -403,6 +404,7 @@ function Keys({ a, onKey, may }: { a: Account; onKey: (key?: BoughtKey) => void;
       id: "now",
       head: "Now",
       width: 20,
+      sort: (k) => nowOf({ ...a, enabled: k.enabled, state: k.state, until: k.until }, [], times, now).text,
       cell: (k) => {
         const one = nowOf({ ...a, enabled: k.enabled, state: k.state, until: k.until }, [], times, now);
         return (
@@ -412,7 +414,7 @@ function Keys({ a, onKey, may }: { a: Account; onKey: (key?: BoughtKey) => void;
         );
       },
     },
-    { id: "used", head: "Used", width: 28, wide: true, className: "sec", cell: used },
+    { id: "used", head: "Used", width: 28, wide: true, className: "sec", sort: used, cell: used },
   ];
   if (may) {
     columns.push({
@@ -454,13 +456,13 @@ function UsedBy({ a, after }: { a: Account; after: After[] }) {
   const used = new Map(usage.data?.groups.map((g) => [g.consumer ?? "", tokensOf(g)]));
   const rows = [...after].sort((x, y) => (used.get(y.key) ?? 0) - (used.get(x.key) ?? 0) || x.key.localeCompare(y.key));
   const columns: Column<After>[] = [
-    { id: "key", head: "Key", width: 32, className: "b", cell: (k) => <TextLink to={`/keys/${part(k.key)}`} className="[overflow-wrap:anywhere]">{k.key}</TextLink> },
-    ...(usage.data ? [{ id: "tokens", head: "Tokens today", width: 26, right: true, cell: (k: After) => tokens(used.get(k.key) ?? 0) }] : []),
-    { id: "then", head: "If this account stops", width: 42, wide: true, cell: (k) => <span className={cn("[overflow-wrap:anywhere]", k.others.length ? "sec" : "bad")}>{goesOn(k.others)}</span> },
+    { id: "key", head: "Key", width: 32, className: "b", sort: (k) => k.key, cell: (k) => <TextLink to={`/keys/${part(k.key)}`} className="[overflow-wrap:anywhere]">{k.key}</TextLink> },
+    ...(usage.data ? [{ id: "tokens", head: "Tokens today", width: 26, right: true, sort: (k: After) => used.get(k.key) ?? 0, cell: (k: After) => tokens(used.get(k.key) ?? 0) }] : []),
+    { id: "then", head: "If this account stops", width: 42, wide: true, sort: (k) => goesOn(k.others), cell: (k) => <span className={cn("[overflow-wrap:anywhere]", k.others.length ? "sec" : "bad")}>{goesOn(k.others)}</span> },
   ];
   return (
     <Card title="Keys that use it" action={<TextLink to="/access?tab=keys" className="sm sec">Who reaches what</TextLink>}>
-      {rows.length ? <Table label="Keys that use it" rows={more ? rows : rows.slice(0, 12)} rowKey={(k) => k.key} columns={columns} /> : <p className="sec border-t border-border px-card py-4">No key uses it now.</p>}
+      {rows.length ? <Table label="Keys that use it" rows={rows} most={more ? undefined : 12} rowKey={(k) => k.key} columns={columns} /> : <p className="sec border-t border-border px-card py-4">No key uses it now.</p>}
       {rows.length > 12 && !more && (
         <div className="border-t border-border px-card py-3">
           <Button small onClick={() => setMore(true)}>
