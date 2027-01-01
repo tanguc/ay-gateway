@@ -613,7 +613,8 @@ func (h *ClaudeCodeAPIHandler) toClaudeErrorWithRetryAfter(msg *interfaces.Error
 				if seconds <= (1<<63-1)/int64(time.Second) {
 					delay = (time.Duration(seconds) * time.Second).String()
 				}
-				message += " (reset after " + delay + ")"
+				// our own rest, so it must not read like a reset time from the provider
+				message += " (the gateway tries again in " + delay + ")"
 			}
 		}
 	}

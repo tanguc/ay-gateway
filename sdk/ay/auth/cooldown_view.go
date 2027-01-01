@@ -33,6 +33,8 @@ func CooldownSnapshotForAuth(auth *Auth, now time.Time) []CooldownView {
 		views = append(views, newCooldownView("credential", "", auth.Quota.NextRecoverAt, now, auth.Quota, auth.StatusMessage, auth.LastError))
 	} else if until, ended := auth.PlanEnded(now); ended && !until.IsZero() {
 		views = append(views, newCooldownView("credential", "", until, now, QuotaState{}, ErrorCodePlanEnded, auth.nonAuthCredentialLastError))
+	} else if _, until, needed := auth.NeedsVerification(now); needed && !until.IsZero() {
+		views = append(views, newCooldownView("credential", "", until, now, QuotaState{}, ErrorKindNeedsVerification, auth.nonAuthCredentialLastError))
 	} else if len(auth.ModelStates) == 0 {
 		if blocked, _, next := availabilityBlock(auth.Unavailable, auth.Quota.Exceeded, auth.NextRetryAfter, auth.Quota.NextRecoverAt, now); blocked && next.After(now) {
 			views = append(views, newCooldownView("credential", "", next, now, auth.Quota, auth.StatusMessage, auth.LastError))
@@ -137,6 +139,8 @@ func cooldownErrorReason(err *Error) string {
 	switch {
 	case isPlanEndedResultError(err):
 		return ErrorCodePlanEnded
+	case isNeedsVerificationResultError(err):
+		return ErrorKindNeedsVerification
 	case isModelSupportResultError(err):
 		return "model_not_supported"
 	case isCloudflareChallengeResultError(err):
@@ -174,7 +178,7 @@ func cooldownStatusReason(message string) string {
 		return "quota"
 	case "cloudflare challenge":
 		return "cloudflare_challenge"
-	case "invalid_grant", "unauthorized", "payment_required", "not_found", ErrorCodePlanEnded:
+	case "invalid_grant", "unauthorized", "payment_required", "not_found", ErrorCodePlanEnded, ErrorKindNeedsVerification:
 		return strings.TrimSpace(message)
 	case "model_not_supported":
 		return "model_not_supported"

@@ -41,6 +41,8 @@ func knownPlan(auth *ayauth.Auth) string {
 		}
 		plan, _ := auth.Metadata["plan_type"].(string)
 		return planWords(plan)
+	case "antigravity":
+		return ayauth.AntigravityPlan(auth)
 	}
 	return ""
 }

@@ -107,6 +107,7 @@ func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *ayauth.Auth
 	if host := resolveHost(base); host != "" {
 		httpReq.Host = host
 	}
+	applyAntigravityAccountTrack(httpReq, auth)
 	var attrs map[string]string
 	if auth != nil {
 		attrs = auth.Attributes

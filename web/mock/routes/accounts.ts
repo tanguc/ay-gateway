@@ -27,6 +27,7 @@ export function all(flags: Set<string>) {
     set("codex-personal", [34, 86]);
   }
   if (flags.has("ended")) Object.assign(list.find((one) => one.name === "claude-work")!, { state: "plan_ended", until: ahead(24), limits: [], plan: undefined });
+  if (flags.has("verify")) Object.assign(list.find((one) => one.name === "claude-work")!, { provider: "antigravity", state: "needs_verification", until: ahead(1440), verify_url: "https://accounts.google.com/signin/continue?example=1", plan: "Google AI Pro" });
   // askon: Ask AI answers with family-app
   if (flags.has("askon")) for (const a of list) if (keys.find((k) => k.name === "family-app")!.accounts.some((id) => a.account_ids.includes(id))) a.ask_ai = true;
   if (flags.has("fine")) return list.filter((a) => !["copilot-work", "claude-client"].includes(a.name));

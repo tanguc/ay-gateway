@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Forecast } from "./usage";
 import { api } from "./client";
 
-export type AccountState = "active" | "off" | "needs_sign_in" | "plan_ended" | "limit_reached" | "resting" | "error";
+export type AccountState = "active" | "off" | "needs_sign_in" | "needs_verification" | "plan_ended" | "limit_reached" | "resting" | "error";
 
 export type Limit = { window: string; used_percent: number; resets_at?: string };
 
@@ -17,6 +17,8 @@ export type Account = {
   enabled: boolean;
   state: AccountState;
   until: string | null;
+  /** where the owner confirms an account that needs_verification */
+  verify_url?: string;
   billing: "plan" | "pay_by_use";
   /** plan name, when the provider says it */
   plan?: string;

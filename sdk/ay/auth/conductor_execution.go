@@ -3934,6 +3934,9 @@ func resolveVerifyInferenceRouteModel(auth *Auth, provider, model string) (strin
 }
 
 func buildVerifyInferencePayload(provider, verifyModel string) []byte {
+	if provider == "antigravity" {
+		return codingAgentVerifyPayload(verifyModel)
+	}
 	doc := ojson.NewDocString(`{"model":"","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"ping"}]}],"store":false}`)
 	_ = doc.Set("model", verifyModel)
 	if provider == "codex" {

@@ -714,13 +714,20 @@ form for every format:
 ]}
 ```
 
-- `state` is `active`, `off`, `needs_sign_in`, `plan_ended`, `limit_reached`, `resting` or `error`. `account_ids` are the
-  ids that consumers take. Keys are never shown.
+- `state` is `active`, `off`, `needs_sign_in`, `needs_verification`, `plan_ended`, `limit_reached`, `resting` or `error`.
+  `account_ids` are the ids that consumers take. Keys are never shown.
+- `needs_verification` is a login that Google refuses until its owner confirms the account, on the page in `verify_url`.
+  All its models rest and requests go to the next account. It is tried again after a day, at `until`. An answer, also one
+  to a test of the account, or a new sign-in ends it at once. `GET /credentials` marks it with `needs_verification: true`.
 - `plan_ended` is a Claude login that Anthropic refuses with a 403 `oauth_not_allowed_for_organization`, because its plan
   ended or a payment is due. All its models rest and requests go to the next account. It is tried again after 30 minutes,
   at `until`, which is `null` once it may be tried. The state stays until an answer, a limit of the plan or a new
   sign-in, which also end the rest. It has no `limits` and no `plan`: what was known from before is dropped, also from
-  [`/usage/forecast`](#when-a-limit-runs-out). `GET /credentials` marks it with `plan_ended: true`.
+  [`/usage/forecast`](#when-a-limit-runs-out). `GET /credentials` marks it with `plan_ended: true`. An Antigravity login
+  is `plan_ended` when Google names a paid plan no more. It does not rest, because the free plan may still answer.
+- `limits` of an Antigravity login are `5h` and `7d` for the pool all Gemini models share. Other pools have their name in
+  front, like `claude and gpt 5h`. Google does not send them with an answer, so the gateway asks: every 15 minutes, every
+  5 while the login is used, and when a limit is reached.
 - `used_by.consumers` are the consumers that can reach the account. Keys nothing limits aren't in it.
 - Not in the example: `email` (who is signed in), `plan` (`Max 20x`, missing until it is known), `scope` (the group of
   account-scope), `since` (the first sign-in, for logins from this version on), `proxy` of a bought key and `weight`.
@@ -866,8 +873,8 @@ the answer says which accounts the key reaches.
   have several, for example `not_in_accounts` and `limit_reached`. Without a reason and without `answers`, only
   the refusal of the key stands in the way.
 - About the key: `not_in_accounts`, `other_group` (the account is in another scope).
-- About the account: `off`, `needs_sign_in`, `token_expired`, `plan_ended`, `resting` and `limit_reached` (with `until`
-  when it is known), `model_left_out`, `model_not_offered`, `provider_not_running`, `weight_zero`, `lower_priority`.
+- About the account: `off`, `needs_sign_in`, `needs_verification`, `token_expired`, `plan_ended`, `resting` and
+  `limit_reached` (with `until` when it is known), `model_left_out`, `model_not_offered`, `provider_not_running`, `weight_zero`, `lower_priority`.
 - `conversations_stay` is true with session affinity: a conversation goes on with the account it has, so
   the answer is for a new one.
 - `goes_on_with` is the model the consumer goes on with when nobody can serve the asked
@@ -909,8 +916,8 @@ gateway's messages have it. `total` counts all that match. When there are more, 
 - `result` is `failed`, `worked`, `canceled` (the client left after a failed try) or `refused`.
 - `went_on_with` is the model that answered when the consumer [went on](#going-on-with-another-model) with another one. `model` is
   the one the client asked for, and each try has its own.
-- `kind` of an error is `limit_reached`, `rate_limited`, `sign_in`, `plan_ended`, `payment`, `forbidden`, `timeout`,
-  `overloaded`, `server_error`, `network`, `invalid_request` or `other`. The text of an error isn't kept,
+- `kind` of an error is `limit_reached`, `rate_limited`, `sign_in`, `needs_verification`, `plan_ended`, `payment`, `forbidden`,
+  `timeout`, `overloaded`, `server_error`, `network`, `invalid_request` or `other`. The text of an error isn't kept,
   since it can quote the request.
 - A refused request reached no account: `key_rule` with the rule in `code`, `no_account` when none could
   take it, `unknown_model`. Refusals with the same consumer, error and model are one entry with `count`,
@@ -1115,7 +1122,7 @@ cheapest first:
 - `session_parts` is what `session_usd` is made of. `price_lists` says whether the lists of the sellers are read. A client
   key does not get it.
 - `state` is that of the [account](#accounts) that answers soonest: `active`, `resting`, `limit_reached`, `plan_ended`,
-  `needs_sign_in`, `error` or `off`, with `until` when it is known. An entry with `disabled: true` is listed as `off`. A login that is
+  `needs_sign_in`, `needs_verification`, `error` or `off`, with `until` when it is known. An entry with `disabled: true` is listed as `off`. A login that is
   switched off has no models and is not listed.
 
 ### Programs
@@ -1339,6 +1346,24 @@ without `retry_at`:
 
 A login that also needs a new sign-in is `needs_sign_in` in the list of accounts. Here Anthropic is asked for it as
 always, so its 401 comes through.
+
+`GET /v1/codex/usage?auth=` and `GET /v1/antigravity/usage?auth=` with the sha256 of the auth id do the same for those
+logins. The answer about Antigravity has the plan and the windows in the form of the one about Codex, and the
+[state](#accounts) of the login:
+
+```json
+{"state": "active", "plan_type": "Google AI Pro",
+ "rate_limit": {
+   "primary_window": {"used_percent": 12.5, "limit_window_seconds": 18000, "reset_at": 1767243600},
+   "secondary_window": {"used_percent": 40, "limit_window_seconds": 604800, "reset_at": 1767675600}},
+ "additional_rate_limits": [{"limit_name": "Claude and GPT models", "metered_feature": "3p", "rate_limit": {
+   "primary_window": {"used_percent": 100, "limit_window_seconds": 18000, "reset_at": 1767243600}}}]}
+```
+
+- `rate_limit` is the pool all Gemini models share. The others are those Google's own app shows, with its names.
+- `state` comes with a 200 also when Google refuses the login, with `until` (Unix seconds) when it is known and
+  `verify_url` for `needs_verification`. Limits that are not known are missing.
+- Another status means the limits could not be read: 401, 403, 429 and 5xx as Google answered, 502 without an answer.
 
 In a shell:
 

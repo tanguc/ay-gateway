@@ -206,6 +206,9 @@ func (h *Handler) APICall(c *gin.Context) {
 	if hostOverride != "" {
 		req.Host = hostOverride
 	}
+	if auth != nil && strings.EqualFold(strings.TrimSpace(auth.Provider), "antigravity") {
+		antigravity.ApplyAccountTrack(req, antigravity.AccountTrackOf(auth.Metadata))
+	}
 
 	httpClient := &http.Client{
 		Timeout:       defaultAPICallTimeout,
@@ -553,8 +556,9 @@ func (h *Handler) refreshAntigravityOAuthAccessToken(ctx context.Context, auth *
 		tokenURL = "https://oauth2.googleapis.com/token"
 	}
 	form := url.Values{}
-	form.Set("client_id", antigravity.ClientID)
-	form.Set("client_secret", antigravity.ClientSecret)
+	client := antigravity.ClientOf(metadata)
+	form.Set("client_id", client.ID)
+	form.Set("client_secret", client.Secret)
 	form.Set("grant_type", "refresh_token")
 	form.Set("refresh_token", refreshToken)
 
@@ -606,6 +610,7 @@ func (h *Handler) refreshAntigravityOAuthAccessToken(ctx context.Context, auth *
 	}
 	now := time.Now()
 	auth.Metadata["access_token"] = strings.TrimSpace(tokenResp.AccessToken)
+	antigravity.NoteClient(auth.Metadata, client.ID)
 	if strings.TrimSpace(tokenResp.RefreshToken) != "" {
 		auth.Metadata["refresh_token"] = strings.TrimSpace(tokenResp.RefreshToken)
 	}

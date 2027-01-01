@@ -18,6 +18,7 @@ const faults: Record<string, string> = {
   limit_reached: "Account at its limit",
   rate_limited: "Asked to slow down",
   sign_in: "Account signed out",
+  needs_verification: "Account to be verified",
   plan_ended: "Plan ended",
   payment: "Payment needed",
   forbidden: "Not allowed there",

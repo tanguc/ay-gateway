@@ -1,0 +1,46 @@
+{
+  "active": {
+    "state": "active",
+    "plan_type": "Google AI Pro",
+    "rate_limit": {
+      "primary_window": {"used_percent": 12.5, "limit_window_seconds": 18000, "reset_at": 4102444800},
+      "secondary_window": {"used_percent": 40, "limit_window_seconds": 604800, "reset_at": 4102876800}
+    },
+    "additional_rate_limits": [
+      {
+        "limit_name": "Claude and GPT models",
+        "metered_feature": "3p",
+        "rate_limit": {
+          "primary_window": {"used_percent": 100, "limit_window_seconds": 18000, "reset_at": 4102444800},
+          "secondary_window": {"used_percent": 52.4, "limit_window_seconds": 604800, "reset_at": 4102876800}
+        }
+      },
+      {
+        "limit_name": "Gemini 4 Argon",
+        "metered_feature": "gemini-argon-wtu",
+        "rate_limit": {
+          "primary_window": {"used_percent": 30, "limit_window_seconds": 18000, "reset_at": 4102444800},
+          "secondary_window": {"used_percent": 5, "limit_window_seconds": 604800, "reset_at": 4102876800}
+        }
+      }
+    ]
+  },
+  "limit_reached": {
+    "state": "limit_reached",
+    "until": 4102444800,
+    "plan_type": "Google AI Pro",
+    "rate_limit": {
+      "primary_window": {"used_percent": 100, "limit_window_seconds": 18000, "reset_at": 4102444800},
+      "secondary_window": {"used_percent": 61, "limit_window_seconds": 604800, "reset_at": 4102876800}
+    }
+  },
+  "needs_verification": {
+    "state": "needs_verification",
+    "until": 4102531200,
+    "verify_url": "https://accounts.google.com/signin/continue?example=1"
+  },
+  "plan_ended": {
+    "state": "plan_ended",
+    "plan_type": "Antigravity Starter"
+  }
+}

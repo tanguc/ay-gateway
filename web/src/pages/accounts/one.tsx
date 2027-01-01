@@ -55,9 +55,11 @@ import {
   rankName,
   rankOf,
   runsOut,
+  safeLink,
   speaks,
   startsAgain,
   thenWhat,
+  wantsVerification,
   weekBars,
   without,
 } from "./logic";
@@ -275,6 +277,21 @@ function Warning({ a, after, forecasts }: { a: Account; after: After[]; forecast
   if (!a.enabled) return note("paused", "Turned off. The gateway does not spend it.", a.kind === "plan" ? "It stays signed in." : "The keys you bought stay saved.");
   const until = a.until ? times.moment(a.until, now) : "";
   if (a.state === "needs_sign_in") return note("out", "Signed out", known ? `${thenWhat(after, "")} Only you can sign in.` : "Only a person can sign in again.");
+  if (a.state === "needs_verification") {
+    const link = safeLink(a.verify_url ?? "");
+    return note(
+      "out",
+      "Google wants this account verified",
+      <>
+        {wantsVerification(a, times, now)}{" "}
+        {link && (
+          <a className="lnk b" href={link.href} target="_blank" rel="noopener noreferrer">
+            Verify at Google
+          </a>
+        )}
+      </>,
+    );
+  }
   if (a.state === "plan_ended") {
     return note(
       "out",
@@ -317,6 +334,8 @@ function Limits({ a, forecasts }: { a: Account; forecasts?: Forecast[] }) {
         <p className="sec">
           {a.state === "plan_ended"
             ? "The plan of this account has ended, so it has no limits now."
+            : a.provider === "antigravity"
+            ? "The gateway asks Google for the limits. There was no answer yet."
             : a.provider === "claude" || a.provider === "codex" || a.provider === "devin"
             ? "The gateway learns the limits from the answers. There was none yet."
             : `${provider(a.provider)} sends no limits, so the gateway can't say what is left.`}

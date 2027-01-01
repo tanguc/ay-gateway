@@ -388,7 +388,7 @@ func (m *Manager) restoreCooldownRecordLocked(record CooldownStateRecord, now ti
 		return false
 	}
 	auth := m.auths[authID]
-	if auth == nil || auth.Disabled || auth.Status == StatusDisabled || (m.cooldownDisabledForAuth(auth) && !isForceCooldownRecordAt(record, now)) || hasUnauthorizedAuthFailure(auth) {
+	if auth == nil || auth.Disabled || auth.Status == StatusDisabled || (m.cooldownDisabledForAuth(auth) && !isForceCooldownRecordAt(record, now)) || hasUnauthorizedAuthFailure(auth) || isPassingNotFoundRecord(auth, record, now) {
 		return false
 	}
 	updatedAt := record.UpdatedAt
@@ -503,6 +503,9 @@ func (m *Manager) restoreCooldownRecordLocked(record CooldownStateRecord, now ti
 			}
 			if isPlanEndedResultError(recordNonAuthErr) && updatedAt.After(auth.planRefusedAt) {
 				auth.planEnded, auth.planRefusedAt = true, updatedAt
+			}
+			if isNeedsVerificationResultError(recordNonAuthErr) {
+				auth.verification = loginVerification{needed: true, link: recordNonAuthErr.Metadata[verificationLinkKey]}
 			}
 		}
 		if record.NonQuotaCooldownUntil.After(now) && record.NonQuotaCooldownUntil.After(auth.nonQuotaCooldownUntil) {
@@ -1088,7 +1091,7 @@ func clearCooldownStateForAuth(auth *Auth, now time.Time) bool {
 	auth.credentialRetryAfter = time.Time{}
 	auth.nonAuthCredentialRetryAfter = time.Time{}
 	auth.nonAuthCredentialLastError = nil
-	auth.planEnded = false
+	auth.planEnded, auth.verification = false, loginVerification{}
 	auth.nonQuotaCooldownUntil = time.Time{}
 	auth.cooldownRecordedSeq = 0
 	if isDisabled {
@@ -1716,7 +1719,8 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 	}
 	modelKey := canonicalModelKey(result.Model)
 	planEnded := !result.Success && isPlanEndedResultError(result.Error)
-	if planEnded {
+	needsVerification := !result.Success && isNeedsVerificationResultError(result.Error)
+	if planEnded || needsVerification {
 		result.CredentialScope = true
 	}
 
@@ -1999,8 +2003,7 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 							if disableCooling {
 								state.NextRetryAfter = time.Time{}
 							} else {
-								next := now.Add(30 * time.Minute)
-								state.NextRetryAfter = next
+								state.NextRetryAfter = now.Add(restAfterForbidden(result.Error))
 							}
 						case 404:
 							if disableCooling {
@@ -2473,6 +2476,9 @@ func (m *Manager) markResult(ctx context.Context, result Result) bool {
 		auth.Generation++
 		auth.UpdatedAt = now
 
+		if needsVerification {
+			noteNeedsVerification(auth, result.Error, now)
+		}
 		if planEnded {
 			notePlanEnded(auth, result.Error, now)
 		} else if _, ended := auth.PlanEnded(now); !ended && !result.SkipQuotaObservation {
@@ -3381,6 +3387,7 @@ func resultErrorFromError(err error) *Error {
 			resultErr.Metadata = meta
 		}
 	}
+	noteVerificationLink(resultErr, err)
 	switch {
 	case isCredentialScopedError(err):
 		// A credential-scoped failure always stays on the credential quota path;
@@ -4614,11 +4621,13 @@ func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Durati
 			auth.StatusMessage = "payment_required"
 			if isPlanEndedResultError(resultErr) {
 				auth.StatusMessage = ErrorCodePlanEnded
+			} else if isNeedsVerificationResultError(resultErr) {
+				auth.StatusMessage = ErrorKindNeedsVerification
 			}
 			if disableCooling {
 				auth.NextRetryAfter = time.Time{}
 			} else {
-				auth.NextRetryAfter = now.Add(30 * time.Minute)
+				auth.NextRetryAfter = now.Add(restAfterForbidden(resultErr))
 			}
 		case 404:
 			auth.StatusMessage = "not_found"

@@ -10,32 +10,12 @@ const DefaultConsumerProjectID = "aicode-consumers"
 // CallbackPort is the local port of the OAuth redirect
 const CallbackPort = 51121
 
-// credential metadata describing which OAuth client issued the token; unified
-// tokens (agy 1.6+) need the X-Aicode-Account-Track header upstream
-const (
-	OAuthClientMetadataKey = "oauth_client"
-	OAuthClientConsumer    = "consumer"
-	OAuthClientUnified     = "unified"
-)
-
-// the OAuth client is the public Antigravity CLI one, taken from its login
-// flow; the env vars override it for a different app
-const (
-	defaultClientID     = "antigravity-client-id-69dee4"
-	defaultClientSecret = "antigravity-client-secret-a2dded"
-)
-
+// ClientID and ClientSecret are an OAuth client set with AY_ANTIGRAVITY_CLIENT_ID
+// and AY_ANTIGRAVITY_CLIENT_SECRET in place of the built-in ones, see oauth_client.go
 var (
-	ClientID     = antigravityEnvOrDefault("AY_ANTIGRAVITY_CLIENT_ID", defaultClientID)
-	ClientSecret = antigravityEnvOrDefault("AY_ANTIGRAVITY_CLIENT_SECRET", defaultClientSecret)
+	ClientID     = os.Getenv("AY_ANTIGRAVITY_CLIENT_ID")
+	ClientSecret = os.Getenv("AY_ANTIGRAVITY_CLIENT_SECRET")
 )
-
-func antigravityEnvOrDefault(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return fallback
-}
 
 // Scopes defines the OAuth scopes required for Antigravity authentication
 var Scopes = []string{

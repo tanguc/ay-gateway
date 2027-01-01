@@ -62,6 +62,7 @@ export function wrongNumber(text: string, min: number, max: number) {
 export function standing(a: Account): { text: string; tone: string } {
   if (!a.enabled) return { text: "Switched off", tone: "sec" };
   if (a.state === "needs_sign_in") return { text: "Needs a sign-in", tone: "bad" };
+  if (a.state === "needs_verification") return { text: "Verify account", tone: "bad" };
   if (a.state === "plan_ended") return { text: "Plan ended", tone: "bad" };
   if (a.state === "error") return { text: "Does not work", tone: "bad" };
   const [week, five] = [leftOf(a, "week"), leftOf(a, "5h")];
@@ -217,6 +218,8 @@ function reasonText(why: Reason | undefined, model: string, times: Times, now: D
       return "Switched off";
     case "needs_sign_in":
       return "Needs a sign-in";
+    case "needs_verification":
+      return `Google wants the account verified${until.replace(" until ", ", next try ")}`;
     case "plan_ended":
       return `Plan ended${until.replace(" until ", ", next try ")}`;
     case "token_expired":

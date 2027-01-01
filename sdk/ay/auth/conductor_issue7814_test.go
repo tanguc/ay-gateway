@@ -53,7 +53,7 @@ func TestManager_Issue7814_MarkResult_Non429CredentialScopeBlocksSiblingModels(t
 		Metadata: map[string]any{
 			"access_token":  "tok-1",
 			"refresh_token": "ref-1",
-			"expired":       time.Now().Add(time.Hour).Format(time.RFC3339),
+			"expired":       time.Now().Add(2 * verificationRest).Format(time.RFC3339),
 		},
 	}
 	registry.GetGlobalRegistry().RegisterClient(cred.ID, "antigravity", []*registry.ModelInfo{
@@ -108,9 +108,9 @@ func TestManager_Issue7814_MarkResult_Non429CredentialScopeBlocksSiblingModels(t
 	if !proj.Suspended || proj.SuspendUntil.IsZero() {
 		t.Fatalf("clientModelProjectionForAuth(claude-sonnet-4-6) = %+v, want Suspended=true with SuspendUntil", proj)
 	}
-	afterExpiry := before.Add(31 * time.Minute)
+	afterExpiry := before.Add(verificationRest + time.Minute)
 	if !IsAuthAvailableForModel(snap, "gemini-3-flash", afterExpiry) || !IsAuthAvailableForModel(snap, "claude-sonnet-4-6", afterExpiry) {
-		t.Fatal("expected both models available after 30m credential cooldown expires")
+		t.Fatal("expected both models available after the rest for a verification")
 	}
 
 	// Persisted cooldown state must preserve sibling blocking across restart.
@@ -151,8 +151,8 @@ func TestManager_Issue7814_Non429CredentialScopeDoesNotInheritModelLongCooldown(
 		t.Fatalf("Register() error = %v", errReg)
 	}
 
-	// Model-level 2h quota cooldown on gemini-3-flash.
-	longRetry := 2 * time.Hour
+	// a model rest longer than that for a verification
+	longRetry := 2 * verificationRest
 	mgr.MarkResult(ctx, Result{
 		AuthID:     cred.ID,
 		Provider:   "antigravity",
@@ -162,7 +162,7 @@ func TestManager_Issue7814_Non429CredentialScopeDoesNotInheritModelLongCooldown(
 		Error:      &Error{HTTPStatus: http.StatusTooManyRequests, Message: "model quota"},
 	})
 
-	// Credential-scoped 403 VALIDATION_REQUIRED (30m) on gemini-3-flash.
+	// Credential-scoped 403 VALIDATION_REQUIRED on gemini-3-flash.
 	before403 := time.Now()
 	mgr.MarkResult(ctx, Result{
 		AuthID:          cred.ID,
@@ -175,13 +175,13 @@ func TestManager_Issue7814_Non429CredentialScopeDoesNotInheritModelLongCooldown(
 
 	snap, _ := mgr.GetByID(cred.ID)
 	if IsAuthAvailableForModel(snap, "claude-sonnet-4-6", before403.Add(10*time.Minute)) {
-		t.Fatal("expected sibling claude-sonnet-4-6 blocked during 30m 403 cooldown")
+		t.Fatal("expected sibling claude-sonnet-4-6 blocked during the 403 cooldown")
 	}
-	if !IsAuthAvailableForModel(snap, "claude-sonnet-4-6", before403.Add(35*time.Minute)) {
-		t.Fatalf("sibling claude-sonnet-4-6 inherited 2h model cooldown: credentialRetryAfter=%v", snap.credentialRetryAfter)
+	if !IsAuthAvailableForModel(snap, "claude-sonnet-4-6", before403.Add(verificationRest+5*time.Minute)) {
+		t.Fatalf("sibling claude-sonnet-4-6 inherited the longer model cooldown: credentialRetryAfter=%v", snap.credentialRetryAfter)
 	}
-	if IsAuthAvailableForModel(snap, "gemini-3-flash", before403.Add(35*time.Minute)) {
-		t.Fatal("expected gemini-3-flash to retain its 2h model cooldown")
+	if IsAuthAvailableForModel(snap, "gemini-3-flash", before403.Add(verificationRest+5*time.Minute)) {
+		t.Fatal("expected gemini-3-flash to retain its longer model cooldown")
 	}
 }
 
@@ -803,8 +803,8 @@ func TestManager_Issue7814_RefreshClears401CredentialRetryAfterButPreserves403Va
 			RefreshToken:    "ref-401-then-403",
 			Error:           &Error{HTTPStatus: http.StatusUnauthorized, Message: "unauthorized"},
 		})
-		// Set a genuinely longer 401 deadline (+40m) before the 30m 403 arrives.
-		longer401Deadline := before.Add(40 * time.Minute)
+		// a 401 deadline longer than that of the 403
+		longer401Deadline := before.Add(verificationRest + 10*time.Minute)
 		mgr.mu.Lock()
 		authLive := mgr.auths[cred.ID]
 		authLive.credentialRetryAfter = longer401Deadline
@@ -829,8 +829,8 @@ func TestManager_Issue7814_RefreshClears401CredentialRetryAfterButPreserves403Va
 
 		beforeRefresh, _ := mgr.GetByID(cred.ID)
 		expected403Deadline := beforeRefresh.nonAuthCredentialRetryAfter
-		if !beforeRefresh.credentialRetryAfter.Equal(longer401Deadline) || !expected403Deadline.Before(before.Add(31*time.Minute)) {
-			t.Fatalf("expected 401 deadline (+40m) strictly longer than 403 (~+30m) before refresh; credRetry=%v nonAuth=%v",
+		if !beforeRefresh.credentialRetryAfter.Equal(longer401Deadline) || !expected403Deadline.Before(before.Add(verificationRest+time.Minute)) {
+			t.Fatalf("expected the 401 deadline to be longer than that of the 403 before refresh; credRetry=%v nonAuth=%v",
 				beforeRefresh.credentialRetryAfter, expected403Deadline)
 		}
 
@@ -840,15 +840,16 @@ func TestManager_Issue7814_RefreshClears401CredentialRetryAfterButPreserves403Va
 
 		afterRefresh, _ := mgr.GetByID(cred.ID)
 		if !afterRefresh.credentialRetryAfter.Equal(expected403Deadline) {
-			t.Fatalf("expected credentialRetryAfter shrunk from +40m to exact 403 deadline %v, got %v",
+			t.Fatalf("expected credentialRetryAfter shrunk to exact 403 deadline %v, got %v",
 				expected403Deadline, afterRefresh.credentialRetryAfter)
 		}
+		afterRefresh.Metadata["expired"] = before.Add(2 * verificationRest).Format(time.RFC3339)
 		for _, model := range []string{"gemini-3-flash", "gemini-3-pro", "claude-sonnet-4-6"} {
-			if IsAuthAvailableForModel(afterRefresh, model, before.Add(25*time.Minute)) {
-				t.Fatalf("expected %s to remain blocked at +25m by 30m 403", model)
+			if IsAuthAvailableForModel(afterRefresh, model, before.Add(verificationRest-time.Minute)) {
+				t.Fatalf("expected %s to remain blocked by the 403", model)
 			}
-			if !IsAuthAvailableForModel(afterRefresh, model, before.Add(31*time.Minute)) {
-				t.Fatalf("expected %s to recover at +31m after cleared +40m 401; credRetry=%v", model, afterRefresh.credentialRetryAfter)
+			if !IsAuthAvailableForModel(afterRefresh, model, before.Add(verificationRest+time.Minute)) {
+				t.Fatalf("expected %s to recover after the 403, without the cleared 401; credRetry=%v", model, afterRefresh.credentialRetryAfter)
 			}
 		}
 	})
@@ -1071,8 +1072,8 @@ func TestManager_Issue7814_CredentialQuotaPlusValidationRequiredSurvivesRestart(
 	if IsAuthAvailableForModel(restoredSnap, "gemini-3-flash", restoreAt) {
 		t.Fatalf("expected gemini-3-flash to stay blocked at +6m after restore: %+v", restoredSnap)
 	}
-	if !IsAuthAvailableForModel(restoredSnap, "claude-sonnet-4-6", before.Add(31*time.Minute)) {
-		t.Fatalf("expected sibling claude-sonnet-4-6 to recover at +31m after restore")
+	if !IsAuthAvailableForModel(restoredSnap, "claude-sonnet-4-6", before.Add(verificationRest+time.Minute)) {
+		t.Fatalf("expected sibling claude-sonnet-4-6 to recover after the validation cooldown")
 	}
 }
 

@@ -160,7 +160,7 @@ function Models({ models, all, accounts, used, withKeys, onOpen }: ListProps) {
           <span className="flex flex-wrap gap-1 py-2">
             {shown.map((a) => {
               const left = "left" in a;
-              const out = left ? "" : a.account?.state === "needs_sign_in" ? ", signed out" : a.account?.state === "plan_ended" ? ", plan ended" : "";
+              const out = left ? "" : a.account?.state === "needs_sign_in" ? ", signed out" : a.account?.state === "needs_verification" ? ", to be verified" : a.account?.state === "plan_ended" ? ", plan ended" : "";
               return (
                 <Tag key={a.id} className={out ? "text-destructive" : left ? "dim" : undefined}>
                   <span className="max-w-[220px] truncate">

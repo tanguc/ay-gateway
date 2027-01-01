@@ -27,6 +27,8 @@ type TokenResponse struct {
 	RefreshToken string `json:"refresh_token"`
 	ExpiresIn    int64  `json:"expires_in"`
 	TokenType    string `json:"token_type"`
+	// ClientID is the OAuth client the tokens belong to
+	ClientID string `json:"-"`
 }
 
 // userInfo represents Google user profile
@@ -128,7 +130,14 @@ func (e *HTTPStatusError) ResponseBody() []byte {
 
 // AntigravityAuth handles Antigravity OAuth authentication
 type AntigravityAuth struct {
-	httpClient *http.Client
+	httpClient   *http.Client
+	accountTrack string
+}
+
+// ForCredential makes the calls to Cloud Code carry what a credential needs there.
+func (o *AntigravityAuth) ForCredential(metadata map[string]any) *AntigravityAuth {
+	o.accountTrack = AccountTrackOf(metadata)
+	return o
 }
 
 // NewAntigravityAuth creates a new Antigravity auth service.
@@ -221,7 +230,7 @@ func (o *AntigravityAuth) BuildAuthURL(state, redirectURI string) string {
 	}
 	params := url.Values{}
 	params.Set("access_type", "offline")
-	params.Set("client_id", ClientID)
+	params.Set("client_id", LoginClient().ID)
 	params.Set("prompt", "consent")
 	params.Set("redirect_uri", redirectURI)
 	params.Set("response_type", "code")
@@ -232,10 +241,11 @@ func (o *AntigravityAuth) BuildAuthURL(state, redirectURI string) string {
 
 // ExchangeCodeForTokens exchanges authorization code for access and refresh tokens
 func (o *AntigravityAuth) ExchangeCodeForTokens(ctx context.Context, code, redirectURI string) (*TokenResponse, error) {
+	client := LoginClient()
 	data := url.Values{}
 	data.Set("code", code)
-	data.Set("client_id", ClientID)
-	data.Set("client_secret", ClientSecret)
+	data.Set("client_id", client.ID)
+	data.Set("client_secret", client.Secret)
 	data.Set("redirect_uri", redirectURI)
 	data.Set("grant_type", "authorization_code")
 
@@ -272,6 +282,9 @@ func (o *AntigravityAuth) ExchangeCodeForTokens(ctx context.Context, code, redir
 	if errDecode := json.NewDecoder(resp.Body).Decode(&token); errDecode != nil {
 		return nil, fmt.Errorf("antigravity token exchange: decode response: %w", errDecode)
 	}
+	token.ClientID = client.ID
+	// the same service looks up the project next
+	o.ForCredential(map[string]any{ClientIDMetadataKey: client.ID})
 	return &token, nil
 }
 
@@ -369,6 +382,7 @@ func (o *AntigravityAuth) FetchProjectID(ctx context.Context, accessToken string
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", userAgent)
+	ApplyAccountTrack(req, o.accountTrack)
 
 	resp, errDo := o.httpClient.Do(req)
 	if errDo != nil {
@@ -454,6 +468,7 @@ func (o *AntigravityAuth) OnboardUser(ctx context.Context, accessToken, tierID s
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("User-Agent", userAgent)
 		req.Header.Set("X-Goog-Api-Client", misc.AntigravityGoogAPIClientUA)
+		ApplyAccountTrack(req, o.accountTrack)
 
 		resp, errDo := o.httpClient.Do(req)
 		if errDo != nil {

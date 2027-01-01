@@ -794,7 +794,11 @@ func (e *AntigravityExecutor) applyAntigravityUpstreamError(
 	statusCode int,
 	headers http.Header,
 	body []byte,
+	request []byte,
 ) error {
+	if antigravityRefusedRequest(statusCode, headers, body, request) {
+		return newAntigravityRefusedRequestErr()
+	}
 	if statusCode == http.StatusTooManyRequests {
 		if err429 := e.applyAntigravity429State(ctx, auth, upstreamModel, useCredits, headers, body); err429 != nil {
 			return err429
@@ -814,7 +818,12 @@ func (e *AntigravityExecutor) applyAntigravityUpstreamError(
 	case http.StatusUnauthorized:
 		closeAntigravityAuthIdleTransports(auth)
 	}
-	return newAntigravityStatusErrWithHeaders(statusCode, headers, body)
+	err := newAntigravityStatusErrWithHeaders(statusCode, headers, body)
+	if antigravityPassing404(statusCode, headers, body) {
+		rest := antigravityNotFound.next(notFoundKey(auth, upstreamModel), time.Now())
+		err.retryAfter = &rest
+	}
+	return err
 }
 func (e *AntigravityExecutor) maybeRefreshAntigravityCreditsHint(ctx context.Context, auth *ayauth.Auth, accessToken string) {
 	if e == nil || isAntigravityAuthDisabled(auth) || !antigravityCreditsRetryEnabled(e.cfg) || antigravityCoolingDisabled(auth, e.cfg) {
@@ -1094,6 +1103,7 @@ func (e *AntigravityExecutor) updateAntigravityCreditsBalanceForTask(ctx context
 	if host := resolveHost(baseURL); host != "" {
 		httpReq.Host = host
 	}
+	applyAntigravityAccountTrack(httpReq, auth)
 	util.ApplyCustomHeadersFromAttrs(httpReq, auth.Attributes, http.Header{})
 
 	httpClient := newAntigravityHTTPClient(ctx, e.cfg, auth, 0)

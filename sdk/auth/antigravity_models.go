@@ -18,6 +18,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
 	"github.com/tanguc/ay-gateway/internal/antigravitycatalog"
+	"github.com/tanguc/ay-gateway/internal/auth/antigravity"
 	"github.com/tanguc/ay-gateway/sdk/proxyutil"
 )
 
@@ -96,6 +97,8 @@ type AntigravityModelProbeRequest struct {
 	AccessToken string
 	ProjectID   string
 	UserAgent   string
+	// Metadata is that of the credential, for what its OAuth client needs
+	Metadata map[string]any
 }
 
 // FetchAntigravityAvailableModels performs a single-shot POST /v1internal:fetchAvailableModels request
@@ -148,6 +151,7 @@ func FetchAntigravityAvailableModels(ctx context.Context, req AntigravityModelPr
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+accessToken)
 	httpReq.Header.Set("User-Agent", userAgent)
+	antigravity.ApplyAccountTrack(httpReq, antigravity.AccountTrackOf(req.Metadata))
 
 	resp, errDo := client.Do(httpReq)
 	if errDo != nil {

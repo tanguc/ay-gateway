@@ -200,6 +200,7 @@ waitForCallback:
 		RefreshToken: tokenResp.RefreshToken,
 		ExpiresIn:    tokenResp.ExpiresIn,
 		TokenType:    tokenResp.TokenType,
+		ClientID:     tokenResp.ClientID,
 	}, email, projectID), nil
 }
 
@@ -252,9 +253,13 @@ func startAntigravityCallbackServer(port int) (*http.Server, int, <-chan callbac
 
 // FetchAntigravityProjectID exposes project discovery for external callers.
 func FetchAntigravityProjectID(ctx context.Context, accessToken string, httpClient *http.Client) (string, error) {
-	cfg := &config.Config{}
-	authSvc := antigravity.NewAntigravityAuth(cfg, httpClient)
-	return authSvc.FetchProjectID(ctx, accessToken)
+	return FetchAntigravityProjectIDFor(ctx, accessToken, nil, httpClient)
+}
+
+// FetchAntigravityProjectIDFor is FetchAntigravityProjectID with what the credential
+// with this metadata needs.
+func FetchAntigravityProjectIDFor(ctx context.Context, accessToken string, metadata map[string]any, httpClient *http.Client) (string, error) {
+	return antigravity.NewAntigravityAuth(&config.Config{}, httpClient).ForCredential(metadata).FetchProjectID(ctx, accessToken)
 }
 
 // AntigravityDefaultCallbackPort is the default local port used for Antigravity OAuth loopback callbacks.
@@ -266,6 +271,8 @@ type AntigravityTokenResponse struct {
 	RefreshToken string `json:"refresh_token"`
 	ExpiresIn    int64  `json:"expires_in"`
 	TokenType    string `json:"token_type"`
+	// ClientID is the OAuth client the tokens belong to, that of a new sign-in when empty
+	ClientID string `json:"-"`
 }
 
 // AntigravityDefaultCallbackURI returns the default loopback redirect URI for Antigravity OAuth.
@@ -336,6 +343,7 @@ func ExchangeAntigravityCode(ctx context.Context, code, redirectURI string, http
 		RefreshToken: tokenResp.RefreshToken,
 		ExpiresIn:    tokenResp.ExpiresIn,
 		TokenType:    tokenResp.TokenType,
+		ClientID:     tokenResp.ClientID,
 	}, nil
 }
 
@@ -367,9 +375,11 @@ func BuildAntigravityAuth(tokenResp *AntigravityTokenResponse, email, projectID 
 	if projectID != "" {
 		metadata["project_id"] = projectID
 	}
-	// the login client is the agy unified one, and unified tokens need the
-	// X-Aicode-Account-Track header upstream; legacy consumer tokens do not
-	metadata[antigravity.OAuthClientMetadataKey] = antigravity.OAuthClientUnified
+	clientID := strings.TrimSpace(tokenResp.ClientID)
+	if clientID == "" {
+		clientID = antigravity.LoginClient().ID
+	}
+	antigravity.NoteClient(metadata, clientID)
 
 	fileName := antigravity.CredentialFileName(email)
 	label := email
@@ -408,7 +418,7 @@ func CompleteAntigravityOAuth(ctx context.Context, code, redirectURI string, htt
 		return nil, fmt.Errorf("antigravity: empty email returned from user info")
 	}
 
-	projectID, errProject := FetchAntigravityProjectID(ctx, accessToken, httpClient)
+	projectID, errProject := FetchAntigravityProjectIDFor(ctx, accessToken, map[string]any{antigravity.ClientIDMetadataKey: tokenResp.ClientID}, httpClient)
 	if errProject != nil {
 		return nil, fmt.Errorf("antigravity: failed to fetch project ID: %w", errProject)
 	}

@@ -232,6 +232,8 @@ type account struct {
 	Priority *int   `json:"priority,omitempty"`
 	Weight   *int   `json:"weight,omitempty"`
 	Note     string `json:"note,omitempty"`
+	// NeedsVerification is a login Google refuses until its owner confirms it
+	NeedsVerification bool `json:"needs_verification,omitempty"`
 	// CanSignIn is set by the page, see canSignIn
 	CanSignIn bool `json:"can_sign_in"`
 }

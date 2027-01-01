@@ -132,8 +132,8 @@ func TestQuotaStateObserveResponseHeadersRetainsMeasuredClaudeAndCodexWatermarks
 	}
 }
 
-func TestQuotaStateObserveResponseHeadersDropsKimiGrokAndAntigravitySignals(t *testing.T) {
-	for _, provider := range []string{"kimi", "xai", "grok", "antigravity", "gemini", "vertex", "aistudio"} {
+func TestQuotaStateObserveResponseHeadersDropsKimiAndGrokSignals(t *testing.T) {
+	for _, provider := range []string{"kimi", "xai", "grok", "gemini", "vertex", "aistudio"} {
 		quota := QuotaState{
 			ObservedAt: time.Unix(1786082736, 0),
 			Signals:    map[string]string{"old": "value"},
@@ -374,9 +374,17 @@ func TestObserveResponseHeadersTruncatesDeterministically(t *testing.T) {
 	}
 }
 
+func TestAntigravityLimitsAreNotTakenFromHeaders(t *testing.T) {
+	quota := QuotaState{ObservedAt: time.Unix(1786082736, 0), Signals: map[string]string{"5h_quota_remaining_percent": "80"}}
+	if quota.ObserveResponseHeadersForProvider("antigravity", http.Header{"Retry-After": {"60"}, "X-Ratelimit-Remaining-Requests": {"0"}}, time.Now()) ||
+		len(quota.Signals) != 1 || quota.ObservedAt.Unix() != 1786082736 {
+		t.Fatalf("an answer replaced what was read: %#v", quota)
+	}
+}
+
 func TestProviderSupportsQuotaObservation(t *testing.T) {
 	for _, provider := range []string{
-		"", "kimi", "xai", "grok", "antigravity", "gemini", "gemini-interactions",
+		"", "kimi", "xai", "grok", "gemini", "gemini-interactions",
 		"vertex", "aistudio", "openai", "openai-compatibility", "third-party-plugin",
 		"XAI", " Grok ", " Gemini ",
 	} {
@@ -384,7 +392,7 @@ func TestProviderSupportsQuotaObservation(t *testing.T) {
 			t.Fatalf("provider %q unexpectedly supports quota observation", provider)
 		}
 	}
-	for _, provider := range []string{"codex", "claude", "devin", "CODEX", " Claude ", " Devin "} {
+	for _, provider := range []string{"codex", "claude", "devin", "antigravity", "CODEX", " Claude ", " Devin "} {
 		if !ProviderSupportsQuotaObservation(provider) {
 			t.Fatalf("provider %q unexpectedly excluded from quota observation", provider)
 		}

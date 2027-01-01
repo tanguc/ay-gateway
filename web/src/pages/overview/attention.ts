@@ -31,6 +31,8 @@ export function needsYou({ accounts = [], keys, refused = [], forecasts, times, 
         : uses || "No key uses it.";
       if (a.state === "plan_ended") out.push({ id: `plan:${a.id}`, tone: "out", title: `Plan ended: ${a.name}`, text, button: "Look at it", to: accountPage(a.id) });
       else out.push({ id: `in:${a.id}`, tone: "out", title: `${a.name} is signed out`, text, button: "Sign in again", to: `${accountPage(a.id)}&signin`, main: true });
+    } else if (a.state === "needs_verification") {
+      out.push({ id: `verify:${a.id}`, tone: "out", title: `Google wants ${a.name} verified`, text: uses || "No key uses it.", button: "Look at it", to: accountPage(a.id) });
     } else if (a.state === "error") {
       out.push({ id: `err:${a.id}`, tone: "out", title: `${a.name} does not work`, text: uses, button: "Look at it", to: accountPage(a.id) });
     } else {

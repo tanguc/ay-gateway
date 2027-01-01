@@ -167,6 +167,7 @@ type Auth struct {
 	forceCooldownSeeded         bool      `json:"-"`
 	planEnded                   bool
 	planRefusedAt               time.Time
+	verification                loginVerification
 	rest                        transientRest
 	// asksResting marks the copy a request got because nobody else could answer
 	asksResting bool
