@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { useAccounts } from "@/api/accounts";
+import { often } from "@/api/client";
 import { useCan } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -255,7 +256,7 @@ function useFullness(on: boolean) {
   const now = useNow();
   const today = times.dayKey(now);
   // a value stays noted while it does not change, and a week starts again after 7 days
-  const history = useQuery({ ...limitsQuery(today && addDays(today, -7)), enabled: on && times.ready, refetchInterval: 60_000 });
+  const history = useQuery({ ...limitsQuery(today && addDays(today, -7)), enabled: on && times.ready, refetchInterval: often });
   const accounts = useAccounts(useCan()("accounts") && on);
   const find = fullness(history.data, now);
   type Named = { name?: string; provider?: string };

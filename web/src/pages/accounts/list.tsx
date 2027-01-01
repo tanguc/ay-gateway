@@ -85,7 +85,7 @@ function Accounts({ all }: { all: Account[] }) {
   const [most, setMost] = useState(100);
   const forecast = useForecast(can("usage"));
   const today = times.dayKey(now);
-  const usage = useStats({ group_by: "account", from: today, to: today, top: 200 }, { enabled: can("usage") && times.ready, every: 60_000 });
+  const usage = useStats({ group_by: "account", from: today, to: today, top: 200 }, { enabled: can("usage") && times.ready, every: true });
 
   const state = (a: Account) => nowOf(a, forecast.data, times, now);
   const look = all.filter((a) => state(a).look);

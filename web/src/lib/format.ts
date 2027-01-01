@@ -210,6 +210,9 @@ export function timesIn(tz: string) {
   };
 }
 
+/** Today where the gateway is, "" before its zone is known */
+export const dayNow = () => (zone ? timesIn(zone).dayKey() : "");
+
 /** Times in the zone of the gateway. A hook, because the zone comes with the first answer */
 export function useTimes(): Times {
   const tz = useSyncExternalStore(
@@ -235,6 +238,7 @@ function clockOf(every: number) {
   const watch = (call: () => void) => {
     watchers.add(call);
     if (!timer) {
+      tick = Date.now(); // it stood still while nobody looked
       timer = setInterval(turn, every);
       document.addEventListener("visibilitychange", turn);
     }

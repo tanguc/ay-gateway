@@ -43,7 +43,7 @@ export default function Overview() {
   const keys = useKeys(can("keys"));
   const accounts = useAccounts(can("accounts"));
   const today = times.dayKey(now);
-  const usage = useStats({ group_by: "consumer", from: today, to: today, bucket: "hour", top: 30 }, { enabled: can("usage") && times.ready, every: 60_000 });
+  const usage = useStats({ group_by: "consumer", from: today, to: today, bucket: "hour", top: 30 }, { enabled: can("usage") && times.ready, every: true });
 
   const asked = [can("keys") && keys, can("accounts") && accounts, can("usage") && times.ready && usage].filter((q) => !!q);
   const down = asked.some((q) => isCode(q.error, "unreachable"));
@@ -530,7 +530,7 @@ function Busiest({ stats, keys }: { stats: UsageStats; keys?: KeyList }) {
 }
 
 function Apps({ day }: { day: string }) {
-  const { data } = useStats({ group_by: "app", from: day, to: day, top: 4 }, { every: 300_000 });
+  const { data } = useStats({ group_by: "app", from: day, to: day, top: 4 }, { every: true });
   if (!data?.groups.length) return null;
   const parts = data.groups
     .map((g) => ({ name: app(g.app ?? ""), value: tokensOf(g) }))

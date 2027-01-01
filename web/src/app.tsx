@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
 import { askedCode, codeIn } from "./api/computers";
 import { ApiError } from "./api/errors";
+import { firstMarks, forgetMarks } from "./api/events";
 import { askName, end, session, type SessionInfo, token, wrongHost } from "./api/session";
 import { Down, WrongHost } from "./components/down";
 import { base } from "./lib/base";
@@ -39,7 +40,8 @@ export function App({ client }: { client: QueryClient }) {
       return end(false, false);
     }
     try {
-      session.set({ state: "in", ...(await api.get<SessionInfo>("/session")) });
+      const [info] = await Promise.all([api.get<SessionInfo>("/session"), firstMarks().catch(() => {})]);
+      session.set({ state: "in", ...info });
     } catch (e) {
       if (e instanceof ApiError && e.code === "unreachable") setDown(true);
       else end(e instanceof ApiError && e.code === "signed_out", false);
@@ -57,6 +59,7 @@ export function App({ client }: { client: QueryClient }) {
   useEffect(() => {
     if (now.state !== "out") return;
     client.clear();
+    forgetMarks();
     ask.set({ open: false });
   }, [now.state, client]);
 

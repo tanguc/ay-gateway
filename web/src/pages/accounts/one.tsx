@@ -456,7 +456,7 @@ function UsedBy({ a, after }: { a: Account; after: After[] }) {
   const times = useTimes();
   const today = times.dayKey(now);
   const [more, setMore] = useState(false);
-  const usage = useStats({ group_by: "consumer", account: a.account_ids, from: today, to: today, top: 200 }, { enabled: can("usage") && times.ready, every: 60_000 });
+  const usage = useStats({ group_by: "consumer", account: a.account_ids, from: today, to: today, top: 200 }, { enabled: can("usage") && times.ready, every: true });
   const used = new Map(usage.data?.groups.map((g) => [g.consumer ?? "", tokensOf(g)]));
   const rows = [...after].sort((x, y) => (used.get(y.key) ?? 0) - (used.get(x.key) ?? 0) || x.key.localeCompare(y.key));
   const columns: Column<After>[] = [
@@ -628,7 +628,7 @@ function Today({ a }: { a: Account }) {
   const now = useNow();
   const times = useTimes();
   const today = times.dayKey(now);
-  const usage = useStats({ account: a.account_ids, from: today, to: today }, { enabled: times.ready, every: 60_000 });
+  const usage = useStats({ account: a.account_ids, from: today, to: today }, { enabled: times.ready, every: true });
   const all = usage.data?.totals;
   if (usage.isError && !all) {
     return (

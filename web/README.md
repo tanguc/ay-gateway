@@ -30,6 +30,7 @@ The mock signs in with `example-password` or the admin key `example-admin-key`. 
 | `src/shell/` | sidebar, search, banner for a broken config file, and `Page`, the frame of every page |
 | `src/components/ui/` | the common parts. `icon.tsx` and `drawings.tsx` are one level up |
 | `src/api/` | client, session and rights, error words, and the data more than one page uses |
+| `src/api/events.ts` | keeps an open page up to date, see "How a page stays fresh" |
 | `src/confirm/` | the box that asks for the password or the admin key |
 | `src/lib/format.ts` | numbers, money and times. `src/lib/words.ts` has names of providers and apps |
 | `src/styles/` | `app.css` has the colours and sizes, `parts.css` the classes of the design |
@@ -118,6 +119,18 @@ Give the hook and `warm` the same object (`keysQuery`) and the same right, or th
 
 `openAsk("question")` from `src/shell/state.ts` opens Ask AI with a first question. `useLive()` has the numbers
 of the event stream.
+
+## How a page stays fresh
+
+The gateway says in one stream which parts changed, and `src/api/events.ts` reads the queries of the page that have to do
+with them again. A new query needs a line in `reads` with the parts it comes from, `events.test.ts` fails without it.
+Don't add a `refetchInterval` of a second: `often` is only the net below the stream. A part that changes with every
+request should have a small route of its own, like `/accounts/limits`, which `patches` puts into the big answer.
+A list that gets rows on top needs keys that stay with their row, and `useReading` from `src/lib/reading.ts`, or it
+moves under somebody who reads further down. An age counts with `useSecond()`.
+
+In the mock `?mock=nostream` is a line that doesn't get through, and `?mock=traffic` has requests all the time.
+What the gateway itself learns needs a part in `marks()` in `internal/api/server_changes.go`, with its rights in `eventParts`.
 
 ## Rules
 

@@ -57,7 +57,7 @@ export function Tokens({ view, change }: { view: View; change: Change }) {
   const now = useNow();
   const today = times.dayKey(now);
   const asked = questions(view, today);
-  const options = { enabled: times.ready, keep: true, ...(!view.day && !view.zoom.length && { every: 60_000 }) };
+  const options = { enabled: times.ready, keep: true, ...(!view.day && !view.zoom.length && { every: true }) };
   const chart = useStats(asked.chart, options);
   const table = useStats(asked.table, options);
   const filtered = Object.keys(view.filters).length > 0;

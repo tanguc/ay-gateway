@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { memo, useMemo, useState } from "react";
 import { useAccounts } from "@/api/accounts";
-import { api } from "@/api/client";
+import { api, often } from "@/api/client";
 import { useCan } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -28,7 +28,7 @@ export function Limits() {
   const history = useQuery({
     ...limitsQuery(from),
     enabled: times.ready,
-    staleTime: 60_000,
+    refetchInterval: often,
   });
   return (
     <>

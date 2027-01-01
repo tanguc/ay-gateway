@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/field";
 import { Empty, Loaded } from "@/components/ui/states";
 import { Status } from "@/components/ui/status";
 import { count, ms, useNow, useTimes } from "@/lib/format";
+import { useReading } from "@/lib/reading";
 import { keyName } from "@/lib/words";
 import { type Entry, type Filter, idOf, isLimit, type Names, namesOf, useOneRequest, useRequests, why } from "./data";
 import { OneRequest } from "./one";
@@ -48,11 +49,12 @@ export function Requests() {
   const clear = () => set({ what: "", key: "", account: "" });
 
   const today = times.dayKey(now);
-  const stats = useStats({ from: today, to: today, consumer: key || undefined, top: 1 }, { enabled: can("usage") && times.ready, every: 60_000 });
+  const stats = useStats({ from: today, to: today, consumer: key || undefined, top: 1 }, { enabled: can("usage") && times.ready, every: true });
   const heading = headingOf(what, !account && stats.data ? stats.data.totals : undefined);
 
   const list = useRequests({ what, key, account });
-  const rows = useMemo(() => list.data?.rows ?? [], [list.data]);
+  const newest = useMemo(() => list.data?.rows ?? [], [list.data]);
+  const rows = useReading(newest, idOf, `${what} ${key} ${account}`);
   const at = open ? rows.findIndex((one) => idOf(one) === open) : -1;
   // from a link, or gone from the list while it is open
   const alone = useOneRequest(open ?? "", !!open && !!list.data && at < 0);

@@ -22,7 +22,7 @@ export function useConfigFile() {
     queryKey: configFileKey,
     queryFn: ({ signal }) => api.get<ConfigFile>("/config-file", { signal }),
     enabled: can("settings"),
-    refetchInterval: 60_000,
+    refetchInterval: often,
   });
   return { ...query, broken: query.data?.valid === false };
 }

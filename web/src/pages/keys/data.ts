@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, part } from "@/api/client";
+import { api, often, part } from "@/api/client";
 import type { UsageTotals } from "@/api/usage";
 
 /** A program the gateway saw with a key, see "Programs" in docs/management-api-v8.md */
@@ -17,7 +17,7 @@ export function usePrograms(consumer: string | undefined, enabled: boolean) {
     queryKey: ["usage", "apps", consumer ?? ""],
     queryFn: ({ signal }) => api.get<{ from: string; apps: Program[] }>("/usage/apps", { query: { consumer }, signal }),
     enabled,
-    staleTime: 60_000,
+    refetchInterval: often,
   });
 }
 
@@ -27,7 +27,7 @@ export function useDay(day: string, enabled: boolean) {
     queryKey: ["usage", "day", day],
     queryFn: ({ signal }) => api.get<{ totals: (UsageTotals & { consumer: string })[] | null }>("/usage", { query: { from: day, to: day }, signal }),
     enabled,
-    refetchInterval: 60_000,
+    refetchInterval: often,
   });
 }
 
